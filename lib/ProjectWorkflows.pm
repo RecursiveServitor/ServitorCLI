@@ -460,41 +460,58 @@ sub reconcile {
 
 sub dispatch {
     my ($pending) = @_;
-    my $body = JSON::PP->new->decode($pending->{detail});
     my $where = "subscription=$pending->{subscription} AND sequence=$pending->{sequence}";
+    # Older dispatchers cleared detail on skip/reuse, then overwrote the
+    # disposition with an empty error. The instance identifies which survived.
+    if ($pending->{state} eq 'blocked' && !defined($pending->{detail})
+        && defined($pending->{error}) && $pending->{error} eq '') {
+        StateDB::transaction($db,"UPDATE workflow_subscription_receipts
+            SET state=CASE WHEN instance IS NULL THEN 'ignored' ELSE 'started' END,
+                error=NULL,retry_at=NULL WHERE $where;");
+        return;
+    }
+    my $event;
+    my $ok = eval { $event = dispatch_pending($pending,$where); 1 };
+    return $event if $ok;
+    my $error = quote($@);
+    StateDB::transaction($db,"UPDATE workflow_subscription_receipts
+        SET state='blocked',error=$error,retry_at=unixepoch()+5 WHERE $where;");
+    return {event=>'subscription_blocked',instance=>$pending->{instance}};
+}
+
+# No event is a successful result for a wait or a silent disposition.
+sub dispatch_pending {
+    my ($pending,$where) = @_;
+    my $body = JSON::PP->new->decode($pending->{detail});
     my $instance = $pending->{instance};
     my $prepare = $body->{subscription}{prepare};
     my $operation = $prepare && $preparers{$prepare->{operation}};
-    my $ok = eval {
-        unless ($body->{prepared}) {
-            if ($prepare) {
-                die "Unknown pinned subscription preparation operation\n" unless $operation;
-                my $start = $operation->{prepare}->($body);
-                return unless $start;
-                if ($start->{existing} || $start->{skip}) {
-                    my $state = $start->{existing} ? 'started' : 'ignored';
-                    StateDB::transaction($db,"UPDATE workflow_subscription_receipts SET state='$state',instance="
-                        . quote($start->{existing}) . ",detail=NULL,error=NULL,retry_at=NULL WHERE $where;");
-                    return $start->{receipt};
-                }
-                $body->{refs} = $start->{refs};
+    unless ($body->{prepared}) {
+        if ($prepare) {
+            die "Unknown pinned subscription preparation operation\n" unless $operation;
+            my $start = $operation->{prepare}->($body);
+            unless ($start) {
+                StateDB::transaction($db,"UPDATE workflow_subscription_receipts
+                    SET state='pending',error=NULL,retry_at=NULL WHERE $where;")
+                    if $pending->{state} eq 'blocked';
+                return;
             }
-            $body->{prepared} = 1;
-            StateDB::transaction($db,"UPDATE workflow_subscription_receipts SET detail=" . payload($body) . " WHERE $where;
-                INSERT INTO instance_policy VALUES(" . project() . ',' . quote($instance) . ','
-                . payload($body->{policy}) . ");");
+            if ($start->{existing} || $start->{skip}) {
+                my $state = $start->{existing} ? 'started' : 'ignored';
+                StateDB::transaction($db,"UPDATE workflow_subscription_receipts SET state='$state',instance="
+                    . quote($start->{existing}) . ",detail=NULL,error=NULL,retry_at=NULL WHERE $where;");
+                return $start->{receipt};
+            }
+            $body->{refs} = $start->{refs};
         }
-        my $file = TelosInterview::refs_file($body->{refs});
-        TelosInterview::rows('workflow','instance','start','--definition',$body->{definition},'--revision',1,
-            '--id',$instance,'--refs-file',$file->filename);
-        1;
-    };
-    if (!$ok) {
-        my $error = quote($@);
-        StateDB::transaction($db,"UPDATE workflow_subscription_receipts
-            SET state='blocked',error=$error,retry_at=unixepoch()+5 WHERE $where;");
-        return {event=>'subscription_blocked',instance=>$pending->{instance}};
+        $body->{prepared} = 1;
+        StateDB::transaction($db,"UPDATE workflow_subscription_receipts SET detail=" . payload($body) . " WHERE $where;
+            INSERT INTO instance_policy VALUES(" . project() . ',' . quote($instance) . ','
+            . payload($body->{policy}) . ");");
     }
+    my $file = TelosInterview::refs_file($body->{refs});
+    TelosInterview::rows('workflow','instance','start','--definition',$body->{definition},'--revision',1,
+        '--id',$instance,'--refs-file',$file->filename);
     StateDB::transaction($db,"UPDATE workflow_subscription_receipts
         SET state='started',detail=NULL,error=NULL,retry_at=NULL WHERE $where;");
     return {event=>$operation ? $operation->{started} : 'subscription_started',instance=>$instance};
