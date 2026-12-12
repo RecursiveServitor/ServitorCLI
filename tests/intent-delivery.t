@@ -10,6 +10,7 @@ use Test::More;
 use Time::HiRes qw(time sleep);
 
 my $cli = abs_path("$FindBin::Bin/../bin/servitor");
+my $verification = $ENV{SERVITOR_VERIFY_DECISIONS};
 my $renamed = $ENV{SERVITOR_RENAMED_DELIVERY};
 my $dir = tempdir(CLEANUP=>1);
 END { chdir '/' }
@@ -99,7 +100,7 @@ if ($visit eq 'assessing') {
     die "Approved gap missing" unless @$gaps == 1 && $gaps->[0]{obligation} eq 'outputs'
         && $gaps->[0]{criterion} =~ /combined result/;
     $result->{plan}=encode_json({version=>1,dispositions=>[],items=>[map {
-        {id=>$_,mode=>'implement',instructions=>$_,criteria=>"Verify $_",priority=>1,
+        {id=>$_,mode=>($ENV{SERVITOR_VERIFY_DECISIONS} && $_ eq 'alpha' ? 'verify' : 'implement'),instructions=>$_,criteria=>"Verify $_",priority=>1,
          obligations=>['outputs'],requires=>($_ eq 'gamma' ? ['alpha'] : []),resources=>[]}
     } qw(alpha beta gamma)]});
 } elsif ($visit eq 'implementing') {
@@ -107,7 +108,9 @@ if ($visit eq 'assessing') {
     my $dir=$ENV{INTENT_TEST};
     open my $marker,'>',"$dir/started-$kind" or die $!;
     close $marker or die $!;
-    if ($kind eq 'alpha' || $kind eq 'beta') {
+    if ($ENV{SERVITOR_VERIFY_DECISIONS} && $kind eq 'alpha') {
+        die "No prior findings" unless ($refs->{findings}//'') eq 'Missing alpha';
+    } elsif (!$ENV{SERVITOR_VERIFY_DECISIONS} && ($kind eq 'alpha' || $kind eq 'beta')) {
         my $other=$kind eq 'alpha' ? 'beta' : 'alpha';
         for (1..200) { last if -f "$dir/started-$other"; sleep .05 }
         die "Independent work did not overlap" unless -f "$dir/started-$other";
@@ -120,10 +123,21 @@ if ($visit eq 'assessing') {
     die "Verifier lacks the prepublication boundary" unless $input =~ /delivery branch still points to its previous commit at this stage/;
     my $candidate=$refs->{candidate};
     my @names=($refs->{delivery_role}//'') eq 'batch' ? qw(alpha beta gamma) : ($work->{instructions});
-    for my $name (@names) { system('git','cat-file','-e',"$candidate:$name.txt")==0 or die "Missing $name in candidate" }
-    $result->{candidate}=$candidate;
-    if ($visit eq 'testing') { $result->{report}='Verified candidate' }
-    else { die "Missing report" unless $refs->{report}; $result->{verdict}='Reviewed candidate' }
+    if ($ENV{SERVITOR_VERIFY_DECISIONS} && $work->{instructions} eq 'alpha' && !-f 'alpha.txt') {
+        $result->{candidate}=$candidate;
+        if ($visit eq 'testing') {
+            if (!-f "$ENV{INTENT_TEST}/recheck") { $outcome='failed' }
+            $result->{report}='Check alpha output';
+        } else {
+            $outcome='rejected';
+            $result->{findings}='Missing alpha';
+        }
+    } else {
+        for my $name (@names) { system('git','cat-file','-e',"$candidate:$name.txt")==0 or die "Missing $name in candidate" }
+        $result->{candidate}=$candidate;
+        if ($visit eq 'testing') { $result->{report}='Verified candidate' }
+        else { die "Missing report" unless $refs->{report}; $result->{verdict}='Reviewed candidate' }
+    }
 } else { die "Unknown visit $visit" }
 open my $out,'>',$path or die $!;
 print {$out} encode_json({result=>{$outcome=>{refs=>$result,extra_refs=>[]}}});
@@ -144,6 +158,7 @@ sub configure {
     if ($renamed) {
         open my $source,'<:raw',"$FindBin::Bin/../workflows/telos-delivery.json" or die $!;
         my $artifact = decode_json(do { local $/; <$source> });
+        $artifact->{subscriptions}[0]{prepare}{parallel}=1 if $verification;
         $artifact->{id} = 'copied-campaign';
         $artifact->{children}{work}{id} = 'copied-work';
         $artifact->{subscriptions}[0]{prepare}{target} = "refs/heads/$branch";
@@ -237,6 +252,55 @@ if ($renamed) {
     configure('delivery',reviewer=>'reviewer');
 } else {
     configure('delivery',provider=>'prioritizer',providers=>{implementation=>'implementer',testing=>'validator',review=>'reviewer'});
+}
+if ($verification) {
+    my $decide = sub {
+        my ($preview,$choice)=@_;
+        my $request = until_step(sub { one(qw(workflow decision list --open)) });
+        is($request->{request}{subject},$base,'decision identifies the verified candidate');
+        is($request->{request}{preview},$preview,'decision shows the latest evidence');
+        my $id=$request->{instance};
+        my $node=one(qw(telos graph --node),"workflow:$id");
+        is($node->{operator_decision}{id},$request->{id},'canvas exposes the decision');
+        if ($choice eq 'recheck') {
+            until_step(sub { -f "$dir/started-beta" });
+            is(scalar rows(qw(workflow decision list --open)),1,'waiting consumes no slot and creates one decision');
+            my ($dependent)=grep { ($_->{refs}{title}//'') eq 'gamma' } rows(qw(workflow instance list));
+            is(one(qw(telos graph --node),"workflow:$dependent->{id}")->{blocked_by}{title},'alpha','dependent reports the decision blocker');
+            put("$dir/recheck",'');
+        }
+        ok(!-f "$dir/started-alpha" && !-f "$dir/started-gamma",'no implicit edits or dependent start');
+        is(git(qw(rev-parse refs/heads/delivery)),$base,'negative evidence never publishes');
+        my @respond=(qw(workflow decision respond --id),$request->{id},'--file',"$dir/response");
+        my $response={expected=>$request->{visit},subject=>$base,choice=>$choice,operation_id=>"resolve-$choice"};
+        put("$dir/response",encode_json({%$response,subject=>'stale'}));
+        ok(reject(@respond),'wrong candidate cannot resolve the decision');
+        if ($choice eq 'stop') {
+            put("$dir/response",encode_json($response));
+            ok(reject(@respond),'stopping requires a reason');
+            $response->{text}='Stop after negative verification';
+        }
+        put("$dir/response",encode_json($response));
+        my $receipt=one(@respond);
+        is_deeply(one(@respond),$receipt,'response replay is idempotent');
+        return if $choice eq 'stop';
+        is(one(qw(workflow instance show --id),$id)->{state},'awaiting_inputs','resolution queues a new admission');
+    };
+    if ($verification eq 'stop') {
+        $decide->('Check alpha output','stop');
+        my $batch=until_step(sub {
+            my $a=one(qw(telos delivery list));
+            return $a if $a->{state} eq 'blocked';
+            return;
+        });
+        like($batch->{reason},qr/Stop after negative verification/,'batch preserves the operator reason');
+        is(git(qw(rev-parse refs/heads/delivery)),$base,'stopped work cannot publish');
+        ok(!-f "$dir/started-alpha" && !-f "$dir/started-gamma",'stop never starts the fix or dependent');
+        done_testing();
+        exit;
+    }
+    $decide->('Check alpha output','recheck');
+    $decide->('Missing alpha','implement');
 }
 my $done=until_step(sub {
     my ($d)=rows(qw(telos delivery list));

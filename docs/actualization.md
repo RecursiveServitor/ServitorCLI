@@ -244,8 +244,20 @@ Encode it in the scheduler’s [structured result format](../README.md#scheduled
 perl -MJSON::PP -0777 -ne 'print encode_json({outcome => "ok", refs => {plan => $_}}), "\n"' plan.json
 ```
 
-The plan has version `1`, up to 32 items, and a disposition for each gap the items leave uncovered. Item IDs must be unique. Each item lists its obligations, actual predecessors, and any exclusive resource names. Higher integer priorities start first among eligible items. A `verify` item checks its prepared source without an implementation visit. Dispositions are `covered`, `blocked`, or `no_change`, each with a reason. A `covered` disposition also needs a `work` reference to existing open Work for the same spec revision that is eligible for reuse. Dispositions preserve the planning decision. Satisfaction is recorded after integrated verification of the obligations addressed by plan items.
+The plan has version `1`, up to 32 items, and a disposition for each gap the items leave uncovered. Item IDs must be unique. Each item lists its obligations, actual predecessors, and any exclusive resource names. Higher integer priorities start first among eligible items. A `verify` item starts by checking its prepared source. Dispositions are `covered`, `blocked`, or `no_change`, each with a reason. A `covered` disposition also needs a `work` reference to existing open Work for the same spec revision that is eligible for reuse. Dispositions preserve the planning decision. Satisfaction is recorded after integrated verification of the obligations addressed by plan items.
 
 Servitor validates the plan against the current spec, source and gap evidence before starting Work. Reconciliation uses stable IDs so a partial materialization can be replayed. The configured `parallel` limit defaults to 2 and accepts values from 1 through 99. It bounds active Work slices, including their testing and review, while resource names reserve exclusive use across active slices. A dependent item starts from the retained combination of its predecessors' integrated commits. When a prerequisite fails, its dependents show **Blocked by** the prerequisite and remain eligible to run after it integrates. Work with satisfied prerequisites can continue. Explicitly cancelling a prerequisite cancels work that requires it.
+
+### When verification finds a problem
+
+In new bundled deliveries, a failed test or rejected review on a `verify` item opens a decision under **Needs you**. Inspect the report or findings for the candidate. A failed executor still follows execution recovery.
+
+- **Authorize a fix** sends the same Work and its evidence to implementation under the pinned criteria. The resulting candidate must pass testing and review.
+- **Check again** starts testing on the same candidate. A further negative result requires a fresh decision.
+- **Stop this item** records a required reason and cancels the item. Work that requires it is cancelled. Independent items can finish, but the batch cannot publish.
+
+While the decision is open, dependents stay blocked and independent items can use the worker slot and exclusive resources. Both ways to continue return through ordinary admission. A response is tied to the visit and candidate. It cannot certify satisfaction or publish a change. The CLI exposes the same requests through `servitor workflow decision list --open`. Existing batches retain their pinned definitions. Custom workflow copies need the updated child states, transitions, and policy to offer these choices.
+
+### Combined verification
 
 The final candidate is assembled from integrated child receipts, tested and reviewed in separate visits, and fast-forwarded through the Git publication gate. Conflicts, target movement, or failed verification preserve the candidate history and the obligation for inspection. The [actualization fixture](../tests/actualization.t) exercises real Git, controller, Workflow, and Telos state with a deterministic provider. A live self-hosting pilot needs an admitted improvement and an authorized integration target.

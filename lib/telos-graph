@@ -80,6 +80,8 @@ for my $r (rows('workflow',"SELECT i.id,i.definition,i.revision,i.sequence,i.sta
     my $kind=$r->{definition} eq 'telos-interview'?'interview':'workflow';
     my $state=$r->{definition} eq $TelosDelivery::definition && $r->{state} eq 'defining_work' ? 'queued' : $r->{state};
     $state='waiting' if ($r->{definition} eq 'telos-planned-work' || ($r->{delivery_role}//'') eq 'work') && $state eq 'awaiting_inputs';
+    $state='blocked' if ($r->{definition} eq 'telos-planned-work' || ($r->{delivery_role}//'') eq 'work')
+        && Actualization::awaiting_verification_decision($state);
     my $key=node("$kind:$id",$kind,$r->{title}//$r->{definition},$state,id=>$id,sequence=>$r->{sequence},
         terminal=>$r->{terminal} ? JSON::PP::true : JSON::PP::false,
         definition=>$r->{definition},started_at=>$r->{started_at},stage_started_at=>$r->{stage_started_at},

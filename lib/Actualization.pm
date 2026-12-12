@@ -203,9 +203,9 @@ sub merge_into {
     return $combined;
 }
 sub start {
-    my ($id,$definition,$refs) = @_;
+    my ($id,$definition,$refs,$revision) = @_;
     my $file = TelosInterview::refs_file($refs);
-    return one('workflow','instance','start','--id',$id,'--definition',$definition,'--revision',1,
+    return one('workflow','instance','start','--id',$id,'--definition',$definition,'--revision',($revision // 1),
         '--refs-file',$file->filename);
 }
 sub transition {
@@ -239,7 +239,8 @@ sub work {
 sub policy {
     my ($i) = @_;
     my $definition = $i->{definition};
-    return unless $i->{revision} == 1 && ($definition eq $parent || $definition eq $child);
+    return unless ($i->{revision} == 1 && ($definition eq $parent || $definition eq $child))
+        || ($definition eq $child && $i->{revision} == 2);
     my $r = $i->{refs};
     my $providers = recorded_providers($r);
     my %checked;
@@ -248,7 +249,7 @@ sub policy {
         die "Invalid recorded actualization provider for $stage\n"
             unless defined($name) && !ref($name) && ($checked{$name} ||= ProviderAdapter::available($name));
     }
-    my $legacy = { %$i, definition=>$TelosDelivery::definition,
+    my $legacy = { %$i, revision=>1, definition=>$TelosDelivery::definition,
         id=>$definition eq $child ? $i->{id} : 'implementation-' . identifier($i->{id},'combined-policy') };
     my $config = TelosDelivery::policy($legacy);
     $config->{definition} = $definition;
@@ -264,6 +265,11 @@ sub policy {
     }
     if ($definition eq $child) {
         if ($r->{mode} eq 'verify') {
+            if ($i->{revision} == 2) {
+                my $states = ProjectWorkflows::artifact('builtin:telos-delivery')->{children}{work}{policy}{states};
+                $config->{states}{$_} = $states->{$_} for qw(test_decision review_decision);
+                $config->{states}{implementing}{prompt} = $states->{implementing}{prompt};
+            }
             $config->{states}{testing}{outcomes}{failed}='verification_failed';
             $config->{states}{reviewing}{outcomes}{rejected}='verification_rejected';
         }
@@ -615,9 +621,15 @@ sub reconcile {
     return;
 }
 
+sub awaiting_verification_decision {
+    my ($state) = @_;
+    return $state eq 'test_decision' || $state eq 'review_decision';
+}
+
 sub active_children {
     my ($instances) = @_;
-    return grep { is_child($_) && $_->{state} ne 'awaiting_inputs' && !is_terminal($_) } @$instances;
+    return grep { is_child($_) && $_->{state} ne 'awaiting_inputs'
+        && !awaiting_verification_decision($_->{state}) && !is_terminal($_) } @$instances;
 }
 
 sub reconcile_spec {
@@ -680,7 +692,7 @@ sub reconcile_spec {
                         my $id = $_;
                         (grep { $_->{id} eq $id } @{$m->{items}})[0]{instance};
                     } @{$p->{requires}}]),
-                });
+                },$i->{refs}{delivery_role} ? 1 : ($i->{refs}{child_revision} // 1));
                 return {instance=>$p->{instance},event=>'work_materialized'};
             }
             return transition($i,'activate',{});
@@ -701,6 +713,19 @@ sub reconcile_spec {
             }
             next if @dispatching >= $r->{parallel} || grep { $_->{state} ne 'done' } @pre;
             next if grep { $resources{$_} } @{$p->{resources}};
+            # An operator response queues the same Work for fresh admission.
+            # Only the incoming edge can authorize writes for a verify item.
+            if ($p->{mode} eq 'verify' && $pending->{sequence}) {
+                my $last = [call('workflow','transition','history','--id',$pending->{id})]->[-1];
+                if ($last && awaiting_verification_decision($last->{source})) {
+                    my $candidate = $last->{refs}{candidate} // die "Missing decision candidate\n";
+                    return transition($pending,'start_work',{base_commit=>$candidate})
+                        if $last->{name} eq 'authorize_fix';
+                    return transition($pending,'verify_source',{base_commit=>$candidate,candidate=>$candidate})
+                        if $last->{name} eq 'recheck';
+                    die "Unknown verification decision\n";
+                }
+            }
             my @tips = map { all_refs($_)->{integrated_commit} // die "Missing prerequisite integration receipt\n" } @pre;
             my $branch = TelosDelivery::target($p->{instance});
             my $base = eval { merge_into($branch,$r->{base_commit},@tips) };
@@ -744,7 +769,12 @@ sub reconcile_spec {
     for my $definition ($parent,$child) {
         TelosInterview::install_definition($definition,1,"$root/workflows/$definition-v1.json");
     }
+    # Keep previously published v1 definitions and in-flight batches pinned.
+    my $work_definition = ProjectWorkflows::artifact('builtin:telos-delivery')->{children}{work}{definition};
+    my $file = TelosInterview::refs_file($work_definition);
+    TelosInterview::install_definition($child,2,$file->filename);
     start($id,$parent,{
+        child_revision=>2,
         title=>"Actualize $spec->{title}", spec=>"telos:spec:$cfg->{spec_id}:$spec->{revision}",
         spec_id=>$cfg->{spec_id},spec_revision=>$spec->{revision},base_commit=>$target,
         target=>$cfg->{target},%{provider_refs($cfg->{providers})},parallel=>$cfg->{parallel},
