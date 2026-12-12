@@ -71,7 +71,7 @@ if ($visit eq 'planning') {
     die "Gap missing" unless @$gaps == 1 && $gaps->[0]{obligation} eq 'example';
     my $plan={ version=>1, dispositions=>[], items=>[map {
         {id=>$_, mode=>'implement', instructions=>$_, criteria=>"Verify $_",
-         priority=>1, obligations=>['example'], requires=>($_ eq 'gamma' ? ['alpha'] : []), resources=>[]}
+         priority=>1, obligations=>['example'], requires=>($_ eq 'gamma' ? ['alpha'] : []), resources=>($_ eq 'alpha' ? ['exclusive'] : [])}
     } qw(alpha beta gamma)] };
     $result->{plan}=encode_json($plan);
 } elsif ($visit eq 'implementing') {
@@ -177,6 +177,15 @@ while (time<$deadline) {
                 put('.servitor/actualization.json',encode_json($configuration));
                 my $legacy = one(qw(telos graph --node),"workflow:$alpha->{id}")->{retry};
                 ok($legacy->{available},'the failed legacy node exposes Retry');
+                # A different batch acquired the released resource while alpha
+                # was blocked. Model its active visit without launching a provider.
+                put("$dir/owner.json",encode_json({initial=>'implementing',
+                    states=>[qw(implementing done)],terminal=>['done'],transitions=>[
+                        {from=>'implementing',name=>'finish',to=>'done',requires=>[]}]}));
+                one(qw(workflow definition publish --id owner --expected 0 --file),"$dir/owner.json");
+                one(qw(workflow instance start --id other --definition owner --revision 1),
+                    '--ref','delivery_role=work','--ref','parent=other-batch',
+                    '--ref','work=other-work','--ref','resources=["exclusive"]');
                 my @resume = (qw(workflow retry --id),$legacy->{action},'--attempt',$legacy->{attempt},
                     '--expected',$legacy->{visit},qw(--operation-id 3ba02c42-f7c8-4355-a716-9f128c62b3e8));
                 my $receipt = one(@resume);
@@ -189,6 +198,12 @@ while (time<$deadline) {
                 is($retry->{data}{required_workspace_revision},$checkpoint,'retry pins the original checkpoint');
                 is($retry->{data}{provider},'implementer','explicit retry adopts the configured implementation provider');
                 ok(!-f "$dir/started-gamma",'dependent still waits for integration');
+                my $wait = one('step');
+                is($wait->{status},'waiting','resource contention is a normal wait');
+                is(one(qw(action show),$receipt->{attempt})->{state},'prepared',
+                    'spare capacity cannot admit a retry over another resource owner');
+                one(qw(workflow transition apply --id other --expected 0 --name finish --operation-id release));
+                is(one('step')->{event},'handoff_receipt','retry proceeds when its exclusive resource is free');
                 my @history = rows(qw(workflow transition history --id),$gamma->{id});
                 is_deeply([map { $_->{name} } @history],[qw(cancel resume_delivery)],'the previous cancellation remains in history');
                 $resumed = 1;

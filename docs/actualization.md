@@ -248,6 +248,12 @@ The plan has version `1`, up to 32 items, and a disposition for each gap the ite
 
 Servitor validates the plan against the current spec, source and gap evidence before starting Work. Reconciliation uses stable IDs so a partial materialization can be replayed. The configured `parallel` limit defaults to 2 and accepts values from 1 through 99. It bounds active Work slices, including their testing and review, while resource names reserve exclusive use across active slices. A dependent item starts from the retained combination of its predecessors' integrated commits. When a prerequisite fails, its dependents show **Blocked by** the prerequisite and remain eligible to run after it integrates. Work with satisfied prerequisites can continue. Explicitly cancelling a prerequisite cancels work that requires it.
 
+### Worker slots and exclusive resources
+
+Each delivery visit competes for a worker slot and all the exclusive resource names pinned to its Work item. The controller checks active children across the project. During reassignment the replacement inherits the existing slot and resources. A failed attempt or a recovery waiting for input releases the slot while retaining its exclusive resources. Recovery execution and checkpoint retries must reacquire capacity.
+
+Restoring a previously blocked workflow visit is different. That visit released its resources when it became blocked. Its replacement waits for both capacity and resource availability before registering a handoff. Two restorations waiting for the same resource cannot reserve it against one another. Once one is admitted, the next controller step sees its claim.
+
 ### When verification finds a problem
 
 In new bundled deliveries, a failed test or rejected review on a `verify` item opens a decision under **Needs you**. Inspect the report or findings for the candidate. A failed executor still follows execution recovery.

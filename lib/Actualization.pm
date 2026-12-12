@@ -6,6 +6,7 @@ use Encode qw(encode_utf8);
 use File::Temp;
 use JSON::PP;
 use ProjectScope;
+use DeliveryAdmission ();
 use ProjectWorkflows ();
 use ProviderAdapter ();
 use Runs;
@@ -568,7 +569,7 @@ sub prepare_subscription {
 }
 
 sub reconcile_approvals {
-    my ($cfg,$instances,$pending,$held) = @_;
+    my ($cfg,$instances,$pending,$actions) = @_;
     my %instance = map { $_->{id} => $_ } @$instances;
     for my $a (@$pending) {
         my $i = latest_batch($a->{id},\%instance) or next;
@@ -587,7 +588,7 @@ sub reconcile_approvals {
             next if $i->{state} eq 'integrating' && reserved($i);
             return transition($i,'cancel',{reason=>$reason});
         }
-        my $receipt = reconcile_spec({%$cfg,spec_id=>$a->{spec_id}},$instances,$a,$held);
+        my $receipt = reconcile_spec({%$cfg,spec_id=>$a->{spec_id}},$instances,$a,$actions);
         return $receipt if $receipt;
     }
 
@@ -598,13 +599,13 @@ sub reconcile_approvals {
             if $reason && $a->{revision} != $a->{current_revision};
         next if $reason;
         next if grep { is_parent($_) && $_->{refs}{target} eq $a->{target} && !is_terminal($_) } @$instances;
-        return reconcile_spec({%$cfg,spec_id=>$a->{spec_id}},$instances,$a,$held);
+        return reconcile_spec({%$cfg,spec_id=>$a->{spec_id}},$instances,$a,$actions);
     }
     return;
 }
 
 sub reconcile {
-    my ($cfg,$instances,$pending,$held) = @_;
+    my ($cfg,$instances,$pending,$actions) = @_;
     my %instance = map { $_->{id} => $_ } @$instances;
     for my $i (@$instances) {
         next unless is_child($i) && !is_terminal($i);
@@ -614,10 +615,10 @@ sub reconcile {
             if $owner && $owner->{state} eq 'cancelled';
     }
     if (@$pending) {
-        my $receipt = reconcile_approvals($cfg,$instances,$pending,$held);
+        my $receipt = reconcile_approvals($cfg,$instances,$pending,$actions);
         return $receipt if $receipt;
     }
-    return reconcile_spec($cfg,$instances,undef,$held) if $cfg && !$cfg->{mode};
+    return reconcile_spec($cfg,$instances,undef,$actions) if $cfg && !$cfg->{mode};
     return;
 }
 
@@ -633,7 +634,7 @@ sub active_children {
 }
 
 sub reconcile_spec {
-    my ($cfg,$instances,$admission,$held) = @_;
+    my ($cfg,$instances,$admission,$actions) = @_;
     my %instance = map { $_->{id} => $_ } @$instances;
     my @parents = grep { is_parent($_) && $_->{refs}{spec_id} eq $cfg->{spec_id}
         && $_->{refs}{target} eq $cfg->{target}
@@ -700,10 +701,7 @@ sub reconcile_spec {
         return transition($i,'observe',{}) unless @{$m->{items}};
         my %by_id = map { $_->{id}=>$_ } @{$m->{items}};
         my @children = map { $instance{$_->{instance}} // die "Missing materialized Work instance\n" } @{$m->{items}};
-        my @active = active_children($instances);
-        my @dispatching = grep { !$held->{$_->{id}}{$_->{sequence}} } @active;
-        # Unsettled attempts retain their resource fences even when a worker slot is free.
-        my %resources = map { $_=>1 } map { @{read_json($_->{refs}{resources})} } @active;
+        my $snapshot = DeliveryAdmission::snapshot([active_children($instances)],$actions);
         for my $p (sort { $b->{priority}<=>$a->{priority} || $a->{id} cmp $b->{id} } @{$m->{items}}) {
             my $pending = $instance{$p->{instance}};
             next unless $pending->{state} eq 'awaiting_inputs';
@@ -711,8 +709,8 @@ sub reconcile_spec {
             if (grep { $_->{state} eq 'cancelled' } @pre) {
                 return transition($pending,'cancel',{reason=>'A required predecessor did not integrate'});
             }
-            next if @dispatching >= $r->{parallel} || grep { $_->{state} ne 'done' } @pre;
-            next if grep { $resources{$_} } @{$p->{resources}};
+            next if grep { $_->{state} ne 'done' } @pre;
+            next unless DeliveryAdmission::available($snapshot,$pending,$r->{parallel});
             # An operator response queues the same Work for fresh admission.
             # Only the incoming edge can authorize writes for a verify item.
             if ($p->{mode} eq 'verify' && $pending->{sequence}) {

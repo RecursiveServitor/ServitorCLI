@@ -28,6 +28,7 @@ use ProviderAdapter ();
 use RoleBinding ();
 use WorkflowRecovery ();
 use DeliveryRetry ();
+use DeliveryAdmission ();
 use ExecutionResult ();
 
 my $help = <<'HELP';
@@ -1230,25 +1231,28 @@ sub reconcile_investigation {
     return record($action,'recovery_blocked','recovery_unresolved',$refs->{report});
 }
 
-sub held_delivery_slots {
-    my ($all) = @_;
-    my %held;
+sub delivery_actions {
+    # A legacy restoration creates a new action with its own launch ID.
+    # An in-place retry keeps the action ID and replaces only the launch.
+    my $all = rows("SELECT instance,sequence,state,
+        CASE WHEN state='prepared' THEN json_type(data,'\$.previous_attempts') END AS retrying,
+        CASE WHEN state='prepared' THEN id=json_extract(data,'\$.launch_id') END AS restored,
+        CASE WHEN state='recovery_queued' THEN json_extract(data,'\$.recovery.id') END AS recovery_id
+        FROM actions WHERE project=$project");
     for my $action (@$all) {
-        next unless $action->{state} =~ /\A(?:failed|recovery_blocked|recovery_decision)\z/
-            || ($action->{state} eq 'prepared' && $action->{retrying});
-        $held{$action->{instance}}{$action->{sequence}} = 1;
+        # The scheduler may have committed before the controller recorded it.
+        $action->{dispatched} = scheduled_run_exists($action->{recovery_id}) if $action->{recovery_id};
     }
-    return \%held;
+    return $all;
 }
 
-sub retry_slot_available {
+sub delivery_available {
     my ($instance) = @_;
+    return 1 unless Actualization::is_child($instance);
     my $batch = component('workflow','instance','show','--id',$instance->{refs}{parent})->[0];
-    my $held = held_delivery_slots(rows("SELECT instance,sequence,state,
-        json_type(data,'\$.previous_attempts') AS retrying FROM actions WHERE project=$project"));
-    my @active = grep { $_->{id} ne $instance->{id} && !$held->{$_->{id}}{$_->{sequence}} }
-        Actualization::active_children(component('workflow','instance','list','--active'));
-    return @active < $batch->{refs}{parallel};
+    my $instances = component('workflow','instance','list','--active');
+    my $snapshot = DeliveryAdmission::snapshot([Actualization::active_children($instances)],delivery_actions());
+    return DeliveryAdmission::available($snapshot,$instance,$batch->{refs}{parallel});
 }
 
 sub advance {
@@ -1259,7 +1263,10 @@ sub advance {
     my $run_dir = "$directory/launches/$launch";
     my $execution = $d->{execution_id} // $id;
     return apply_delivery_retry($action,$instance) if $state eq 'delivery_retry_requested';
-    return transfer_dispatch($action,$run_dir) if $state eq 'reassigning';
+    if ($state eq 'reassigning') {
+        return if $current && !delivery_available($instance);
+        return transfer_dispatch($action,$run_dir);
+    }
     if ($current && ($state eq 'prepared' || $state eq 'launch_requested')
         && (Actualization::is_parent($instance) || Actualization::is_child($instance))) {
         die "Project no longer authorizes this actualization request\n"
@@ -1301,6 +1308,7 @@ sub advance {
         return record($action,'recovery_running','recovery_receipt_reconciled')
             if $draining && scheduled_run_exists($d->{recovery}{id});
         return if paused();
+        return unless delivery_available($instance);
         my $receipt = eval { recovery_dispatch($action) };
         if (my $error = $@) {
             chomp $error;
@@ -1376,7 +1384,7 @@ sub advance {
     }
 
     if ($state eq 'prepared') {
-        return if $d->{previous_attempts} && Actualization::is_child($instance) && !retry_slot_available($instance);
+        return if $d->{previous_attempts} && !delivery_available($instance);
         if ($d->{publication} || $d->{effect}) {
             return if paused();
             reserve_publication($action);
@@ -1751,12 +1759,11 @@ sub step {
         my $result = advance_one($action,$lock);
         return $result if $result;
     }
-    my $all = rows("SELECT instance,sequence,state,
-        json_type(data,'\$.previous_attempts') AS retrying FROM actions WHERE project=$project");
+    my $all = delivery_actions();
     my $reconciled = eval {
         my $cfg = Actualization::configuration();
         my @pending = TelosObligations::admissions('queued','blocked');
-        ($cfg || @pending) ? Actualization::reconcile($cfg,component('workflow','instance','list'),\@pending,held_delivery_slots($all)) : undef;
+        ($cfg || @pending) ? Actualization::reconcile($cfg,component('workflow','instance','list'),\@pending,$all) : undef;
     };
     my $planning_error = $@;
     return $reconciled if $reconciled;
