@@ -1,6 +1,6 @@
 # Servitor architecture plan
 
-[Implementation and live validation](../reviews/architecture-validation-2026-12-09.md)
+[Current roadmap and next acceptance case](../../ROADMAP.md) · [Implementation and live validation](../reviews/architecture-validation-2026-12-09.md)
 
 **Goal.** After a project changes or a run is interrupted, Servitor can identify what was authorized, what actually happened, which evidence still applies, and the next legal step. Deliver this incrementally in ServitorCLI. Each milestone below ends with an independently useful result.
 

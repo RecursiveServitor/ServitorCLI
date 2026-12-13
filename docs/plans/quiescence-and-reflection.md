@@ -1,6 +1,6 @@
 # Quiescence trigger and reflection workflow
 
-Implementation in progress · 13 December 2026 · baseline `2f40fa8`
+Stages 1–5 implemented · [Current roadmap](../../ROADMAP.md) · 13 December 2026 · baseline `2f40fa8`
 
 [Servitor's purpose](../telos.md) · [Alignment audit](../reviews/telos-alignment-2026-12-13.md) · [Domain ownership](../ownership.md)
 

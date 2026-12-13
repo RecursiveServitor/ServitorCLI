@@ -1,0 +1,73 @@
+# ServitorCLI architecture roadmap
+
+13 December 2026 · Baseline `63141eb` · [Operator intent](docs/telos.md) · [Alignment audit](docs/reviews/telos-alignment-2026-12-13.md)
+
+**Goal** — From a brief through delivery and subsequent evaluation, Servitor owns the next useful action. It resolves operational obstacles, keeps unrelated work moving and asks for a preference only when the available context cannot settle a real conflict between operator objectives.
+
+**Current milestone** — M1. Start with the two failing scenarios below. All milestones are planned. This roadmap is the execution order for the alignment audit. Earlier plans describe individual mechanisms and retain their historical context.
+
+## Where the implementation stands
+
+- [Delivery](docs/actualization.md) checks structured counterevidence before a Git write (`89133d4`). The bundled workflow can recheck one disputed candidate with fresh tester and reviewer sessions (`63141eb`). A persistent contradiction blocks that admission.
+- [Quiescence and reflection](docs/plans/quiescence-and-reflection.md) stages 1–5 provide subscriptions, assessments, authorized investigations and questions, bounded recovery of selected read-only visits and provider trials. The built-in reflection policy is advisory. Its repair grant retries a read-only visit. It conveys no permission to edit a candidate.
+- A delivery receipt proves what landed. Passing the written criteria alone cannot establish that the operator's purpose was met. This matters before giving any successor workflow authority to change code.
+
+## Execution order
+
+| Order | Outcome | Depends on | Audit findings |
+| --- | --- | --- | --- |
+| M1 | Evaluate against the original brief and corrections | Existing admission and reflection history | 1, 3 |
+| M2 | Distinguish an actionable gap from an unresolved preference | M1 | 1, 4 |
+| M3 | Repair a confirmed defect and verify its replacement | M1, M2 and existing publication guard | 2, 5 |
+| M4 | Recover or change strategy when work stalls | M2, M3 | 1, 5 |
+| M5 | Evaluate and reuse a better workflow | M1–M4 and existing provider trials | 6 |
+
+### M1 · Preserve intent through evaluation
+
+Start in [intent-delivery.t](tests/intent-delivery.t) and [reflection.t](tests/reflection.t). Write both cases before changing the evaluator.
+
+1. An interview correction changes the required behavior. Every approved criterion passes, yet the delivered result misses the correction. Show that the evaluator can cite the correction and exact delivered commit, record a gap and propose a focused check without rewriting the delivery receipt.
+2. A later interview or revision changes the same requirement. Replay the first assessment and prove the later answer cannot leak into it. Include a spec with no interview and report the unavailable context without inventing intent.
+
+Trace admission → approval → proposal → brief and answers. Resolve the relevant history at the approval boundary in Telos. Preserve authorship, ordering and stable references. Extend [reflection inputs](lib/Reflection.pm) and the bundled evaluator instructions with that evidence. Use the same identity for the same inputs after restart. Keep inquiry and mutation separate.
+
+**Exit** — Both cases pass. The assessment identifies the objective, evidence, uncertainty and next action. Repeated idle steps on identical facts do not duplicate that action. Scripted tests establish what evidence reaches the evaluator. Record a separate qualitative evaluation of whether a model recognizes the missed purpose, including any unavailable provider.
+
+### M2 · Decide when to involve the operator
+
+Use the M1 evidence in the interview, verification and reflection policies. Record the provisional choice, consequences and evidence that would change it. Route technical obstacles to investigation or recovery. Report missing authority with the operation it prevents. Preserve explicit approval and permission boundaries.
+
+**Exit** — In [verification decisions](tests/verification-decisions.t) and [reflection follow-ups](tests/reflection-followup.t), an inferable choice proceeds with a stated assumption. A genuine tradeoff produces one question explaining what each option sacrifices. Only the affected commitment waits. An unrelated item completes. Restart does not ask twice. A missing grant never becomes a preference question.
+
+### M3 · Repair a confirmed defect
+
+First reproduce a wrong output with a real failing check against the assembled candidate. Keep the existing contradictory-report case separate. Conflicting testimony alone warrants investigation. A reproducible failure within the approved objective can justify implementation work.
+
+1. Preserve the failed candidate, original report, counterexample, affected obligations, approval, target base and attempt lineage. Let a workflow with explicit implementation authority create one successor Work item. Reuse normal workspace and checkpoint handling.
+2. Require a distinct candidate, a passing regression check and fresh combined verification and review. Bind every receipt to its actual candidate. Check the current approval, target, permissions and reservation before publishing. Preserve the original failure history.
+3. Start with one repair attempt per failed candidate lineage. A repeated failure, unchanged output or revoked grant records a specific limit and leaves unrelated work eligible. A new commit ID alone must not reset the budget.
+
+**Exit** — Demonstrate failure → repair → verified delivery without an operator question. Interrupt after successor creation and after the Git write. Each replay yields one successor and one publication. A moved target, withdrawn permission, unresolved counterexample or stale review prevents a fresh write. Keep [recheck](tests/resolved-delivery.t), [persistent failure](tests/contradictory-delivery.t) and [legacy fallback](tests/legacy-dispute.t) passing for workflows without repair authority.
+
+### M4 · Recover without repeating uncertain effects
+
+Extend [recovery](docs/plans/workflow-recovery.md) using the disposition and lineage from M2–M3. Distinguish a transient failure, a recurring cause and an external effect with an unknown outcome. Reconcile receipts before retrying. When the current tactic is exhausted, try an authorized alternative or record the evidence needed to reconsider. Exercise a busy project as well as a quiescent one before deciding whether another trigger is needed.
+
+**Exit** — A transient failure recovers, a repeated cause changes strategy within budget, and a lost acknowledgement causes no duplicate write. Independent work progresses in all three cases. Unchanged evidence creates no retry loop. Extend [effect recovery](tests/effect-recovery.t) and [strategy tests](tests/reflection-strategy.t).
+
+### M5 · Make improvement reusable and reversible
+
+Treat a proposed workflow change as Work with a stated failure pattern and expected benefit. Replay M1–M4 scenarios under the current and proposed policies with the same permissions and inputs. Compare achieved objectives, regressions, repeat failures, cost and operator interruptions. Preserve the policy used by every in-flight visit.
+
+**Exit** — Reject a policy that improves throughput by dropping checks or suppressing a genuine question. Demonstrate a measurable improvement, scoped adoption and rollback under project authority. Replaying a historical receipt still identifies the original policy and inputs.
+
+## How to continue
+
+1. Read the current milestone, linked audit findings and relevant implementation plan. Compare them with the branch and recent commits. Resume the first unmet acceptance case. A new operator instruction takes precedence.
+2. Keep the current milestone, next case and verification evidence here in the same commit as the work. On completion, advance the pointer and record remaining limits. Commit and push each completed increment.
+3. Fix a newly discovered prerequisite or regression in scope and explain the dependency. Queue unrelated findings below with evidence, impact and a proposed milestone. Change the order only when the goal, dependencies or evidence change. Record why.
+4. At each milestone boundary, review the remaining sequence against the operator's intent. Before M5 closes, use the results to plan the next horizon. If no useful action remains, record why and what would reopen it.
+
+## Deferred findings
+
+No additional findings queued at this baseline. The open audit findings are mapped above.

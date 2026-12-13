@@ -2,7 +2,7 @@
 
 13 December 2026 · Forge · `47e02f023ea75bd39558b9bb53794a811c56701f`
 
-[Operator intent](../telos.md) · [Earlier architecture review](architecture-2026-12-11.md) · [Domain ownership](../ownership.md)
+[Current roadmap and execution order](../../ROADMAP.md) · [Operator intent](../telos.md) · [Earlier architecture review](architecture-2026-12-11.md) · [Domain ownership](../ownership.md)
 
 ## Judgment
 
