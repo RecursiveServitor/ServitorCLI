@@ -4,7 +4,7 @@
 
 **Goal** — From a brief through delivery and subsequent evaluation, Servitor owns the next useful action. It resolves operational obstacles, keeps unrelated work moving and asks for a preference only when the available context cannot settle a real conflict between operator objectives.
 
-**Current milestone** — M5. Start with a replay that rejects a faster policy when it skips required evidence. M1–M4 are complete. This roadmap is the execution order for the alignment audit. Earlier plans describe individual mechanisms and retain their historical context.
+**Current milestone** — M5. Next, replay the M2 tradeoff with and without a correction that establishes precedence. M1–M4 are complete. This roadmap is the execution order for the alignment audit. Earlier plans describe individual mechanisms and retain their historical context.
 
 ## Where the implementation stands
 
@@ -65,13 +65,22 @@ Use the M1 evidence in the interview, verification and reflection policies. Reco
 
 ### M5 · Make improvement reusable and reversible
 
-**First case.** Build a paired replay fixture from the existing contradictory delivery scenario. Give the candidate fewer steps by dropping the counterevidence check. Assert that the comparison rejects it even if it reports success sooner. Bind both runs to the same inputs and grants, record the missing evidence and leave the active policy unchanged.
+**First increment · 13 December 2026.** [Paired replay](lib/WorkflowReplay.pm) gives a trusted runner separate copies of one case and its grants. A separate evaluator receives both results. The returned JSON-compatible receipt includes the case, policies, runner, results, evaluator and assessment. The pair digest identifies what was compared independently of who evaluated it. [Tests](tests/workflow-replay.t) demonstrate opposite judgments on identical facts. The engine assigns no meaning to a check name, a score or a verdict.
 
-Then add a genuine tradeoff from M2, the M3 repair and the M4 lost acknowledgement. After those regressions are detectable, test a beneficial change, project-scoped adoption and rollback across an in-flight visit.
+[Delivery replay](tests/DeliveryReplay.pm) uses the [confirmed defect fixture](tests/repair-confirmed.t). The reviewer approves a commit whose consumer prints `wrong`. The independent recheck establishes the consequence. Trusting approval alone would let that commit through. Reading the consumer result directly catches the defect in one check. Both alternatives accept the repaired commit. The same shortcut can look attractive on the repaired case alone. Compare across cases before adopting anything.
 
-Treat a proposed workflow change as Work with a stated failure pattern and expected benefit. Replay M1–M4 scenarios under the current and proposed policies with the same permissions and inputs. Compare achieved objectives, regressions, repeat failures, cost and operator interruptions. Preserve the policy used by every in-flight visit.
+**Verification.** On Forge, 155 assertions passed across five suites covering workflow replay, confirmed repair, contradictory delivery, obligation evidence and reflection strategy. The delivery fixtures ran scripted providers and a real consumer in temporary Git repositories.
 
-**Exit** — Reject a policy that improves throughput by dropping checks or suppressing a genuine question. Demonstrate a measurable improvement, scoped adoption and rollback under project authority. Replaying a historical receipt still identifies the original policy and inputs.
+**Limits.** This replays the decision after review using scripted policies, including the production observation check. It measures checks executed. It does not measure elapsed time, run arbitrary successor workflows, persist receipts or change project defaults. JSON copies isolate data only. Callbacks are trusted and responsible for external isolation. The existing publication guard remains in force.
+
+**Remaining sequence**
+
+1. Replay [M2's output tradeoff](tests/verification-tradeoff.t) and [the correction](tests/verification-infer.t). Freeze the interview before the decision. A later answer must never justify a guess retroactively. Compare a silent choice of brevity, a scoped question and an inference from the earlier correction. Track lost detail, unnecessary interruptions and whether independent work completes. Let the evaluator consider other ways of providing both outputs.
+2. Cover the M1 missed correction, M3 repair and M4 lost acknowledgement. Evaluate the resulting behavior against intent, including applicable explicit commitments. A different method can satisfy the same purpose. An operator-mandated method remains part of that purpose.
+3. Represent a proposed change as Work with its motivation and expected benefit. Run pinned project workflows in isolation with equivalent inputs and authority. Persist provenance and assessments. Let a replaceable evaluation workflow judge outcomes across cases, repeat failures, cost and interruptions. Keep evaluation and adoption authority separate.
+4. Demonstrate measurable benefit, project-scoped adoption and rollback across an in-flight visit. Preserve the original inputs and policy for every historical receipt. Plan the next horizon before closing M5.
+
+**Exit** — Demonstrate that the evaluation workflow detects a missed defect and a sacrificed preference, can prefer a genuinely better method, and can itself be replaced. Prove adoption and rollback without changing existing visits or widening grants.
 
 ## How to continue
 

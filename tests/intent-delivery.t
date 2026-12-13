@@ -5,6 +5,7 @@ use Cwd qw(abs_path);
 use File::Path qw(make_path);
 use File::Temp qw(tempdir);
 use FindBin;
+use lib "$FindBin::Bin/../lib", "$FindBin::Bin";
 use JSON::PP;
 use Test::More;
 use Time::HiRes qw(time sleep);
@@ -528,6 +529,13 @@ if ($repair) {
     if ($repair eq 'success' || $repair eq 'confirmed') {
         is(scalar(grep { $_->{name} eq 'recheck_dispute' } @history),$repair eq 'confirmed' ? 1 : 0,
             'only contradictory results need independent confirmation');
+        if ($repair eq 'confirmed') {
+            require DeliveryReplay;
+            my $policy = join('',run('cat','.servitor/copied-delivery.json'));
+            DeliveryReplay::check(\@history,{target=>'refs/heads/delivery',repair=>JSON::PP::true,
+                approval=>$admission->{id}},join('',run('cat',"$dir/brief","$dir/answer")));
+            is(join('',run('cat','.servitor/copied-delivery.json')),$policy,'replay leaves the selected policy untouched');
+        }
         is($done->{state},'delivered','authorized repair delivers');
         is($done->{source},$tip,'receipt recovered after Git write');
         isnt($repairs[0]{refs}{failed_candidate},$tip,'distinct replacement candidate');
