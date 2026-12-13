@@ -1299,7 +1299,8 @@ sub advance {
             $d->{reserved} = 1;
             return record($action,$state,'publication_reserved');
         }
-        my $publication = GitPublication::apply($d->{publication},\&capture);
+        my $publication = GitPublication::apply($d->{publication},\&capture,
+            sub { Actualization::publication_objection($instance,$_[0]) });
         if ($publication->{state} eq 'present') {
             $d->{result} = $publication->{result};
             return record($action,'result_recorded',

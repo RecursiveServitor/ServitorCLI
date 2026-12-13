@@ -111,7 +111,7 @@ Persist accepted proposals and their individual application receipts. Derive ope
 | 4 | Enable authorized investigation and scoped questions. | Missing `usage` evidence causes one check. Independent work continues during a genuine tradeoff. An answer reopens only affected work. |
 | 5 | Enable recovery, successor planning and evaluated strategy changes. | A transient failure recovers, a repeated failure changes strategy, and an ineffective change cannot loop or silently weaken acceptance. |
 
-The contradictory-report publication check in [audit finding 2](../reviews/telos-alignment-2026-12-13.md) is a separate fix that can proceed in parallel. Keep the existing pre-write checks and reservations throughout rollout. Disabling a subscription stops new offers. Reconcile already started work under its pinned policy and current authority. Never discard an outstanding effect receipt.
+The contradictory-report publication check in [audit finding 2](../reviews/telos-alignment-2026-12-13.md) now runs independently of reflection before a fresh Git publication. A failed assigned criterion blocks the write even after reviewer approval. Automatic repair of that candidate remains open. Keep the existing pre-write checks and reservations throughout rollout. Disabling a subscription stops new offers. Reconcile already started work under its pinned policy and current authority. Never discard an outstanding effect receipt.
 
 ### Progress on 13 December
 

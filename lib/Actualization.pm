@@ -488,14 +488,29 @@ sub delivery_status {
     return $status;
 }
 
-sub assess_delivered {
-    my ($i,$history,$source) = @_;
-    my $r = $i->{refs};
+# The admission transition owns the assignment, even if a later executor
+# has supplied a reference with the same name.
+sub assigned_obligations {
+    my ($history) = @_;
     my ($admission) = grep { $_->{source} eq 'admitting' && $_->{destination} eq 'materializing' } @$history;
     return unless $admission;
     my $m = read_json($admission->{refs}{manifest});
-    my %implemented = map { $_=>1 } map { @{$_->{obligations}} } @{$m->{items}};
-    my $assessments = ObligationEvidence::assessments($history,$source,\%implemented);
+    return {map { $_=>1 } map { @{$_->{obligations}} } @{$m->{items}}};
+}
+
+sub publication_objection {
+    my ($instance,$intent) = @_;
+    return unless is_parent($instance);
+    my $history = [call('workflow','transition','history','--id',$instance->{id})];
+    my $assigned = assigned_obligations($history) or return 'Missing combined verification manifest';
+    return ObligationEvidence::publication_objection($intent->{verification},$assigned);
+}
+
+sub assess_delivered {
+    my ($i,$history,$source) = @_;
+    my $r = $i->{refs};
+    my $assigned = assigned_obligations($history) or return;
+    my $assessments = ObligationEvidence::assessments($history,$source,$assigned);
     return unless keys %$assessments;
     my %satisfied = map { $_->{obligation}=>1 } grep { $_->{status} eq 'satisfied' }
         @{TelosObligations::projection($r->{spec_id},$r->{spec_revision},$source)};

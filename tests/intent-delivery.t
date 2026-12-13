@@ -157,7 +157,9 @@ if (my $context=$req->{reflection}) {
         for my $name (@names) { system('git','cat-file','-e',"$candidate:$name.txt")==0 or die "Missing $name in candidate" }
         $result->{candidate}=$candidate;
         if ($visit eq 'testing') { $result->{report}=encode_json({version=>1,observations=>[
-            {obligations=>['outputs'],outcome=>'pass',detail=>'Verified alpha, beta and gamma via git cat-file'}
+            {obligations=>['outputs'],outcome=>'pass',detail=>'Verified alpha, beta and gamma via git cat-file'},
+            (($ENV{SERVITOR_CONTRADICTORY_DELIVERY} && ($refs->{delivery_role}//'') eq 'batch')
+                ? ({obligations=>['outputs'],outcome=>'fail',detail=>'Counterexample for outputs'}) : ())
         ]}) }
         else { die "Missing report" unless $refs->{report}; $result->{verdict}='Reviewed candidate' }
     }
@@ -324,6 +326,25 @@ if ($verification) {
     }
     $decide->('Check alpha output','recheck');
     $decide->('Missing alpha','implement');
+}
+if ($ENV{SERVITOR_CONTRADICTORY_DELIVERY}) {
+    my $blocked=until_step(sub {
+        my ($d)=rows(qw(telos delivery list));
+        return $d if $d && $d->{state} =~ /^(?:delivered|blocked)$/;
+        return;
+    });
+    is($blocked->{state},'blocked','contradiction blocks the delivery even after approval');
+    like($blocked->{reason},qr/Combined verification reported failure for outputs/,'receipt identifies failed criterion');
+    my ($batch)=grep { ($_->{refs}{delivery_role}//'') eq 'batch' } rows(qw(workflow instance list));
+    my @history=rows(qw(workflow transition history --id),$batch->{id});
+    my ($approval)=grep { $_->{source} eq 'reviewing' && $_->{destination} eq 'integrating' } @history;
+    is($history[-1]{name},'cancel','reservation released and disputed batch cancelled');
+    is($approval->{refs}{verdict},'Reviewed candidate','reviewer approved the contradictory report');
+    one('step') for 1..3;
+    is(scalar rows(qw(workflow decision list --open)),0,'no operator decision required');
+    is(git(qw(rev-parse refs/heads/delivery)),$base,'delivery branch stays at its original commit');
+    done_testing();
+    exit;
 }
 my $done=until_step(sub {
     my ($d)=rows(qw(telos delivery list));

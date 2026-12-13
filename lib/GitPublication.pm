@@ -46,9 +46,14 @@ sub observe {
 }
 
 sub apply {
-    my ($intent,$capture) = @_;
+    my ($intent,$capture,$objection) = @_;
     my $before = observe($intent,$capture);
     return $before unless $before->{state} eq 'absent';
+    # Reconcile a landed write before applying policy to a new one.
+    if ($objection) {
+        my $reason = $objection->($intent);
+        return {state=>'conflict',reason=>$reason} if defined $reason;
+    }
     my ($updated) = $capture->('git','update-ref','--no-deref',@$intent{qw(ref candidate expected)});
     return present($intent,$intent->{candidate}) if $updated;
 

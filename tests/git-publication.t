@@ -64,6 +64,16 @@ for my $case (['symbolic-ref',128],['rev-parse',128],['landed',124],['forward',1
     is($writes,0,'no update attempted');
 }
 
+my $veto = GitPublication::apply($intent,sub {
+    die 'unexpected write' if $_[1] eq 'update-ref';
+    return capture(@_);
+},sub {
+    is($_[0]{verification},'report','policy sees the pinned report');
+    return 'counterexample';
+});
+is_deeply($veto,{state=>'conflict',reason=>'counterexample'},'policy objection prevents a fresh write');
+is(git('rev-parse',$ref),$base,'branch unchanged after objection');
+
 my $attempts = 0;
 my $lost = GitPublication::apply($intent,sub {
     return capture(@_) unless $_[1] eq 'update-ref';
@@ -75,7 +85,7 @@ my $lost = GitPublication::apply($intent,sub {
 ok($lost->{reconciled},'lost acknowledgement resolved from branch');
 is($attempts,1,'no second write');
 is(git('rev-parse',$ref),$candidate,'candidate landed');
-my $replay = GitPublication::apply($intent,\&capture);
+my $replay = GitPublication::apply($intent,\&capture,sub { die "cannot veto a landed write" });
 is_deeply($replay->{result},$lost->{result},'replay and reconciliation agree');
 git('update-ref',$ref,$tip,$candidate);
 is_deeply(GitPublication::observe($intent,\&capture)->{result},

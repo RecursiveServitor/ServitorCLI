@@ -14,7 +14,7 @@ This review covers the bundled interview and approval-driven delivery path. A pr
 
 ## Design revision · 13 December 2026
 
-The findings below still describe the audited commit. The [implementation plan](../plans/quiescence-and-reflection.md) revises the proposed owner of the next move. This is a design decision, not a feature already available in ServitorCLI.
+The findings below still describe the audited commit. The [implementation plan](../plans/quiescence-and-reflection.md) revises the proposed owner of the next move. Stages 1–5 now provide quiescence subscriptions and an opt-in reflection workflow. The publication check in finding 2 also runs when reflection is disabled.
 
 Use project quiescence as the first trigger. An empty dispatch queue can coexist with running executors. Conversely, an open question or parked failure can leave the project quiescent even though the controller reports `waiting`. Detect whether anything is running or eligible after reconciliation. Deliver the event once per relevant state to each interested subscription. A reflection that finds nothing to do must be able to finish without waking itself.
 
@@ -32,13 +32,15 @@ The [delivery fixture](../../tests/intent-delivery.t) deliberately assigns both 
 
 ## 2 · Critical — Contradictory evidence can pass publication
 
-**Reproduced on Forge.** In a disposable copy of [the fixture](../../tests/intent-delivery.t), I changed the mock tester's `outputs` observation at line 139 from `pass` to `fail` with detail `Counterexample for outputs`. The top-level success outcome and affirmative mock review were unchanged. The delivery branch advanced. The subsequent assessment said `unsatisfied`. Five more controller steps left the admission delivered, one batch and zero open decisions. This tests a contradictory provider response, not a defect in the fixture's generated files.
+**Reproduced on Forge at the audited commit.** In a disposable copy of [the fixture](../../tests/intent-delivery.t), I changed the mock tester's `outputs` observation at line 139 from `pass` to `fail` with detail `Counterexample for outputs`. The top-level success outcome and affirmative mock review were unchanged. The delivery branch advanced. The subsequent assessment said `unsatisfied`. Five more controller steps left the admission delivered, one batch and zero open decisions. This tests a contradictory provider response, not a defect in the fixture's generated files.
 
-To repeat, run that copy under `tests/` so its relative paths resolve. Change the expectation at line 319 to `unsatisfied`. After line 321, run five `step` calls, inspect `telos delivery list`, `workflow decision list --open` and the batch count from `workflow instance list`, then finish the test. The original fixture was left unchanged.
+To reproduce the original behavior, use the audited commit. On current `main`, run `prove tests/contradictory-delivery.t tests/intent-delivery.t` to compare a disputed candidate with a delivery that leaves an obligation open.
 
-The [combined tester prompt](../../workflows/telos-delivery.json) line 66 instructs the provider to fail on counterevidence. [Publication admission](../../lib/WorkflowPublication.pm) checks candidate, report, verdict and Work bindings. [ObligationEvidence](../../lib/ObligationEvidence.pm) lines 39–69 interpret observations on the successful path after publication. An accurate post-publication assessment comes too late to challenge that decision.
+The [combined tester prompt](../../workflows/telos-delivery.json) line 66 instructs the provider to fail on counterevidence. [Publication admission](../../lib/WorkflowPublication.pm) checks candidate, report, verdict and Work bindings. [ObligationEvidence](../../lib/ObligationEvidence.pm) originally interpreted observations only after publication. An accurate post-publication assessment comes too late to challenge that decision.
 
-**Change.** For the bundled delivery policy, interpret the same structured observations before publication and after integration. Send a contradiction to independent re-evaluation or repair before advancing the disputed candidate. Keep missing or inconclusive evidence distinct from a counterexample. Seek better evidence and continue independent work. Preserve the existing treatment of legacy prose as insufficient for automatic satisfaction. A blanket rule requiring every criterion to pass would discard best effort.
+**Implemented since the audit.** The [regression test](../../tests/contradictory-delivery.t) combines pass and fail observations with a successful test outcome and affirmative review. Before updating the branch, Servitor checks the pinned report against the original admission manifest. A failure for an assigned criterion blocks the delivery and identifies the criterion. A previously landed write still reconciles. Missing evidence alone leaves a criterion open.
+
+**Remaining work.** The conflict path cancels the batch and leaves the admission blocked. Give a workflow responsibility for independent re-evaluation or repair. Preserve the disputed candidate and observations as inputs, require fresh verification before any new write, and keep unrelated work moving. A contradiction alone does not establish a conflict between operator preferences.
 
 ## 3 · High — The interview narrows purpose before the final judgment
 
@@ -75,7 +77,7 @@ The scheduler already isolates some waiting. [WorkflowComposition](../../lib/Wor
 
 **Change.** Treat a strategy revision as ordinary Work. Record the failure pattern, proposed change, expected improvement and evaluation fixtures. Start a successor plan under the same purpose and delegated permissions, carrying forward only applicable evidence. Retain the old policy and receipts. Compare completion quality, repeat failures, cost and operator interruptions. Reject an apparent improvement that merely removes checks or suppresses questions. Make successful improvements reusable and reversible.
 
-## Recommended sequence
+## Original recommended sequence
 
 1. **Keep the prepublication fix independent.** Reject contradictory structured evidence before the disputed write. Missing evidence remains a separate case.
 2. **Prove generic quiescence.** Have a simple subscriber finish without producing another wake-up. Exercise restarts, blocked visits, multiple subscribers and new work arriving during dispatch.
@@ -86,6 +88,6 @@ The [implementation plan](../plans/quiescence-and-reflection.md) describes the d
 
 ## Validation boundary
 
-On Forge, 475 assertions passed across 12 existing suites. The separate modified fixture passed 35 assertions characterizing current behavior, including the contradictory publication. These tests use scripted providers and temporary repositories. They demonstrate routing, persistence and recovery behavior. They do not measure a model's ability to infer preferences or judge satisfaction.
+On Forge, 475 assertions passed across 12 existing suites. The separate modified fixture passed 35 assertions characterizing the audited behavior, including the contradictory publication. These tests use scripted providers and temporary repositories. They demonstrate routing, persistence and recovery behavior. They do not measure a model's ability to infer preferences or judge satisfaction.
 
 Existing suites run with `prove -j 4` under `tests/` were `intent-delivery`, `workflow-recovery`, `telos-interview`, `verification-decisions`, `workflow-composition`, `obligation-evidence`, `recovery-disposition`, `project-workflows`, `controller-schedule`, `workflow-result`, `subscription-dispatch` and `delivery-admission` (all `.t`).

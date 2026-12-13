@@ -26,6 +26,17 @@ sub history {
 }
 sub assess { ObligationEvidence::assessments($_[0],$source,$assigned) }
 my $raw = report($pass,$fail,$unknown);
+for my $negative ($raw,report($fail,$pass),report(undef,$fail),report($fail,{}),
+    report({%$fail,detail=>undef}),report({%$fail,obligations=>[qw(other b)]})) {
+    is(ObligationEvidence::publication_objection($negative,$assigned),
+        'Combined verification reported failure for b','assigned failure survives other observations');
+}
+is(ObligationEvidence::publication_objection(report($fail,{%$fail,obligations=>[qw(c a b)]}),$assigned),
+    'Combined verification reported failure for a, b, c','failed criteria listed once in stable order');
+for my $other ('legacy',report(),report($pass),report($unknown),report({%$fail,obligations=>['other']}),
+    encode_json({version=>2,observations=>[$fail]})) {
+    ok(!ObligationEvidence::publication_objection($other,$assigned),'no explicit assigned failure');
+}
 my $result = assess(history($raw));
 is_deeply([map { $result->{$_}{status} } qw(a b c)],[qw(satisfied unsatisfied unknown)],
     'one check can support multiple criteria, counterevidence takes precedence');

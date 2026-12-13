@@ -283,7 +283,9 @@ The parent tester returns `refs.candidate` and a string in `refs.report`. For su
 }
 ```
 
-Use IDs assigned to admitted plan items. A check can cover several obligations and an obligation can have several checks. Report failures or incomplete verification through the workflow's failure outcome. If an approved report contains conflicting observations, `fail` takes precedence over `inconclusive`, which takes precedence over `pass`. The resulting statuses are `unsatisfied`, `unknown` and `satisfied`, respectively.
+Use IDs assigned to admitted plan items. A check can cover several obligations and an obligation can have several checks. Report failures or incomplete verification through the workflow's failure outcome. Before advancing the branch, Servitor checks the combined candidate's version 1 report against the original admission manifest. An explicit `fail` for any assigned obligation blocks publication even if the tester reports overall success and the reviewer approves. A malformed sibling observation cannot hide that failure. Inspect the reason with `servitor telos delivery list`. This check does not automatically repair the candidate or open an operator decision. Missing or inconclusive evidence alone permits publication. A retry that finds the candidate already landed records the receipt.
+
+When assessing a delivered source, `fail` takes precedence over `inconclusive`, which takes precedence over `pass`. The resulting statuses are `unsatisfied`, `unknown` and `satisfied`, respectively.
 
 An omitted obligation gets no assessment. A malformed observation, unassigned ID, unsupported version or legacy prose report yields no automatic assessments for the report. Existing assessments remain in the database. Projects with copied or pinned policies need to teach their combined tester this format for new automatic assessments.
 

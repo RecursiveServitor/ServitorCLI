@@ -10,28 +10,44 @@ sub string_value {
     return defined($_[0]) && !ref($_[0]) && $json->encode($_[0]) =~ /\A"/;
 }
 
-# The report is a string ref. Legacy prose and malformed reports provide no
-# criterion-level evidence. Reject the whole report on invalid observations
-# so a malformed counterexample cannot silently disappear.
-sub observations {
+# Positive evidence requires a valid whole report. For publication, a
+# malformed sibling must never erase a failure for an assigned criterion.
+sub parse {
     my ($raw,$assigned) = @_;
     my $report = eval { JSON::PP->new->decode($raw) };
     return {} unless ref($report) eq 'HASH' && $json->encode($report->{version}) eq '1'
         && ref($report->{observations}) eq 'ARRAY';
-    my %by_id;
+    my (%by_id,%failed);
+    my $valid = 1;
     my $index = 0;
     for my $item (@{$report->{observations}}) {
-        return {} unless ref($item) eq 'HASH' && ref($item->{obligations}) eq 'ARRAY'
-            && @{$item->{obligations}} && ($item->{outcome}//'') =~ /\A(?:pass|fail|inconclusive)\z/
-            && string_value($item->{detail}) && $item->{detail} =~ /\S/ && index($item->{detail},"\0") < 0;
+        unless (ref($item) eq 'HASH' && ref($item->{obligations}) eq 'ARRAY'
+            && @{$item->{obligations}} && ($item->{outcome}//'') =~ /\A(?:pass|fail|inconclusive)\z/) {
+            $valid = 0;
+            next;
+        }
+        $valid = 0 unless string_value($item->{detail}) && $item->{detail} =~ /\S/ && index($item->{detail},"\0") < 0;
         my %seen;
         for my $id (@{$item->{obligations}}) {
-            return {} unless string_value($id) && $assigned->{$id} && !$seen{$id}++;
+            unless (string_value($id) && $assigned->{$id} && !$seen{$id}++) {
+                $valid = 0;
+                next;
+            }
+            $failed{$id} = 1 if $item->{outcome} eq 'fail';
             push @{$by_id{$id}}, {index=>$index,outcome=>$item->{outcome},detail=>$item->{detail}};
         }
         ++$index;
     }
-    return \%by_id;
+    return {observations=>$valid ? \%by_id : {},failed=>[sort keys %failed]};
+}
+
+sub observations { parse(@_)->{observations} // {} }
+
+sub publication_objection {
+    my ($raw,$assigned) = @_;
+    my $failed = parse($raw,$assigned)->{failed};
+    return unless $failed && @$failed;
+    return 'Combined verification reported failure for '.join(', ',@$failed);
 }
 
 # Read the exact successful path, never a flattened set of refs that can
