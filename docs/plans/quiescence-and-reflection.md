@@ -1,6 +1,6 @@
 # Quiescence trigger and reflection workflow
 
-Proposed implementation · 13 December 2026 · baseline `2f40fa8`
+Implementation in progress · 13 December 2026 · baseline `2f40fa8`
 
 [Servitor's purpose](../telos.md) · [Alignment audit](../reviews/telos-alignment-2026-12-13.md) · [Domain ownership](../ownership.md)
 
@@ -112,6 +112,12 @@ Persist accepted proposals and their individual application receipts. Derive ope
 | 5 | Enable recovery, successor planning and evaluated strategy changes. | A transient failure recovers, a repeated failure changes strategy, and an ineffective change cannot loop or silently weaken acceptance. |
 
 The contradictory-report publication check in [audit finding 2](../reviews/telos-alignment-2026-12-13.md) is a separate fix that can proceed in parallel. Keep the existing pre-write checks and reservations throughout rollout. Disabling a subscription stops new offers. Reconcile already started work under its pinned policy and current authority. Never discard an outstanding effect receipt.
+
+### Progress on 13 December
+
+Stage 1 is complete. [SubscriptionSources](../../lib/SubscriptionSources.pm) defines fields, preparers and cursor semantics for each event version. [Controller schema 8](../../lib/servitor-v8.sql) adds snapshots, events and subscriber bindings. The internal `offer_quiescence` operation records them with receipts in one transaction. [Source tests](../../tests/subscription-sources.t) cover upgrades, source changes, late subscribers, project isolation and interrupted writes.
+
+Stage 2 still needs to connect this operation to the controller. No automatic events or reflection runs occur yet. Under the step lock, classify ordinary work, project material state and offer the snapshot. Recheck eligibility and freshness before starting a pending subscriber. Prove this with two no-op subscribers and restart tests before adding reflection.
 
 ### Required tests
 

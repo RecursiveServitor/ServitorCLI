@@ -125,11 +125,14 @@ if (rows('workflow',"SELECT name FROM sqlite_master WHERE name='operator_decisio
     }
 }
 if (rows('servitor',"SELECT name FROM sqlite_master WHERE name='workflow_subscription_receipts'")) {
-    for my $r (rows('servitor',"SELECT r.sequence,r.instance,r.state,r.error,s.selection,s.subscription
+    for my $r (rows('servitor',"SELECT r.sequence,r.instance,r.state,r.error,s.selection,s.subscription,
+        json_extract(s.body,'\$.subscription.event') AS event
         FROM workflow_subscription_receipts r JOIN workflow_subscriptions s ON s.id=r.subscription
         WHERE s.project=$project AND r.state!='ignored'")) {
-        my $key = "publication:$r->{sequence}";
-        node($key,'publication','Spec published','recorded',sequence=>$r->{sequence}) unless exists $nodes{$key};
+        my $quiet = ($r->{event} // '') eq 'project.quiescent';
+        my $key = ($quiet ? 'quiescence:' : 'publication:') . $r->{sequence};
+        node($key,$quiet ? 'quiescence' : 'publication',$quiet ? 'Project quiescent' : 'Spec published',
+            'recorded',sequence=>$r->{sequence}) unless exists $nodes{$key};
         my $child = $instances{$r->{instance}};
         unless ($child) {
             $child = "subscription:$r->{instance}";

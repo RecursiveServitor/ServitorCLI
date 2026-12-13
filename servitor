@@ -1720,7 +1720,7 @@ if ($command eq 'workflow check') {
     my $where = $command eq 'action history' ? 'action=' . sql_text($arg) : "sequence>$cursor";
     line($_) for @{events($where)};
 } else {
-    StateDB::init($db,"$FindBin::Bin/lib/servitor.sql",7,1);
+    StateDB::init($db,{7=>"$FindBin::Bin/lib/servitor.sql",8=>"$FindBin::Bin/lib/servitor-v8.sql"},8,1);
     if ($command eq 'project composer') { line(submit_project_composer()); exit }
     make_path($directory);
     exit drain_controller() if $command eq 'drain';

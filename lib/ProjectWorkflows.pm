@@ -8,12 +8,12 @@ use ProjectScope ();
 use Runs ();
 use ServitorRunner ();
 use StateDB ();
+use SubscriptionSources ();
 use TelosInterview ();
 use TelosObligations ();
 
 my $json = JSON::PP->new->canonical->utf8;
 my $db = "$Runs::dir/servitor.sqlite3";
-my %event_field = map { $_=>1 } qw(id sequence type version subject publication instance visit approval criteria admission);
 my %composer_field = map { $_=>1 } qw(text title spec.ref spec.id spec.revision spec.body spec.obligations
     project.delivery_target project.interpreter_provider);
 sub quote { TelosObligations::quote($_[0]) }
@@ -85,15 +85,15 @@ sub normalize_artifact {
     for my $sub (@{$artifact->{subscriptions} // []}) {
         die "Invalid subscription for '$name'\n" unless ref($sub) eq 'HASH'
             && TelosObligations::token($sub->{id}) && !$subscription{$sub->{id}}++
-            && ($sub->{event}//'') eq 'telos.spec.published' && ($sub->{version}//0) eq '1'
             && ref($sub->{require} // []) eq 'ARRAY' && ref($sub->{inputs}) eq 'HASH';
+        my $source = SubscriptionSources::source($sub);
         die "Unknown event field in subscription '$sub->{id}'\n"
-            if grep { !defined || ref || !$event_field{$_} } (@{$sub->{require} // []},values %{$sub->{inputs}});
+            if grep { !defined || ref || !$source->{fields}{$_} } (@{$sub->{require} // []},values %{$sub->{inputs}});
         die "Invalid subscription input name\n"
             if grep { !TelosObligations::token($_) } keys %{$sub->{inputs}};
         next unless exists $sub->{prepare};
         my $operation = ref($sub->{prepare}) eq 'HASH' && $preparers{$sub->{prepare}{operation}//''};
-        die "Unknown subscription preparation operation\n" unless $operation;
+        die "Unknown subscription preparation operation\n" unless $operation && $source->{preparers}{$sub->{prepare}{operation}};
         $operation->{validate}->($artifact,$sub);
     }
     return $artifact;
@@ -396,26 +396,97 @@ sub activate {
         }
     }
     return unless @changes || keys %live;
-    my $frontier = TelosObligations::publication_frontier();
+    my %heads;
+    my $frontier = sub {
+        my ($sub) = @_;
+        my $source = SubscriptionSources::source($sub);
+        return $heads{$sub->{event}}{$sub->{version}} //= $source->{frontier}->($db,$project);
+    };
+    my $close = sub {
+        my ($row) = @_;
+        my $old = JSON::PP->new->decode($row->{body})->{subscription};
+        my $through = $frontier->($old);
+        return "UPDATE workflow_subscriptions SET through_sequence=$through WHERE id=$row->{id};";
+    };
     my $sql = '';
     for my $change (@changes) {
         my ($selection,$subscription,$digest,$body,$previous,$compatibility) = @$change;
-        $sql .= "UPDATE workflow_subscriptions SET through_sequence=$frontier WHERE id=$previous->{id};" if $previous;
+        $sql .= $close->($previous) if $previous;
         my $values = join(',',map { quote($_) } ($selection,$subscription,$digest));
-        my $cursor = $frontier;
-        if ($compatibility && !$previous) {
+        my $sub = $body->{subscription};
+        my $cursor = $frontier->($sub);
+        if ($compatibility && !$previous && SubscriptionSources::source($sub)->{replay_history}) {
             my ($history) = @{StateDB::query($db,"SELECT max(through_sequence) AS last
                 FROM workflow_subscriptions WHERE project=$project AND selection=" . quote($selection) .
-                ' AND subscription=' . quote($subscription) . ';',1)};
+                ' AND subscription=' . quote($subscription) .
+                q{ AND json_extract(body,'$.subscription.event')=} . quote($sub->{event}) .
+                q{ AND CAST(json_extract(body,'$.subscription.version') AS TEXT)=} . quote($sub->{version}),1)};
             $cursor = $history->{last} // 0;
         }
         $sql .= "INSERT INTO workflow_subscriptions(project,selection,subscription,digest,body,cursor)
                  VALUES($project,$values," . payload($body) . ",$cursor);";
     }
     for my $previous (values %live) {
-        $sql .= "UPDATE workflow_subscriptions SET through_sequence=$frontier WHERE id=$previous->{id};";
+        $sql .= $close->($previous);
     }
     StateDB::transaction($db,$sql);
+}
+
+sub receipt_sql {
+    my ($source,$body,$event) = @_;
+    my $id = $source->{id};
+    my $sub = $body->{subscription};
+    my $sequence = $event->{sequence};
+    my $missing = grep { !defined $event->{$_} } (@{$sub->{require} // []},values %{$sub->{inputs}});
+    my $instance;
+    my $sql = '';
+    if (!$missing) {
+        $instance = 'subscription-' . sha256_hex($json->encode([ProjectScope::key(),@$source{qw(selection subscription)},$event->{id}]));
+        my $refs = {map { $_=>$event->{$sub->{inputs}{$_}} } keys %{$sub->{inputs}}};
+        $refs->{title} //= $source->{selection};
+        $refs->{trigger} = $event->{id};
+        $body->{refs} = $refs;
+    }
+    $sql .= "INSERT INTO workflow_subscription_receipts(subscription,sequence,instance,state,detail)
+             VALUES($id,$sequence," . quote($instance) . ',' . quote($missing ? 'ignored' : 'pending')
+          . ',' . ($missing ? 'NULL' : payload($body)) . ");
+             UPDATE workflow_subscriptions SET cursor=$sequence WHERE id=$id;";
+    return $sql;
+}
+
+# Called under the project step lock with a material projection. A quiet
+# event targets only bindings that have not already seen this snapshot.
+sub offer_quiescence {
+    my ($snapshot) = @_;
+    my $project = project();
+    my $digest = sha256_hex($json->encode($snapshot));
+    my $key = quote($digest);
+    my $sources = StateDB::query($db,"SELECT s.* FROM workflow_subscriptions s
+        WHERE s.project=$project AND s.through_sequence IS NULL
+          AND json_extract(s.body,'\$.subscription.event')='project.quiescent'
+          AND NOT EXISTS (SELECT 1 FROM quiescence_bindings b WHERE b.project=s.project
+            AND b.selection=s.selection AND b.name=s.subscription AND b.policy_digest=s.digest AND b.digest=$key)
+        ORDER BY s.id",1);
+    return unless @$sources;
+    my $type = {event=>'project.quiescent',version=>1};
+    my $next = SubscriptionSources::source($type)->{frontier}->($db,$project) + 1;
+    my $event = {type=>$type->{event},version=>1,id=>"quiescence:$next",sequence=>$next,
+        snapshot=>"snapshot:$digest",digest=>$digest};
+    my $sql = "INSERT INTO project_snapshots(project,digest,body) VALUES($project,$key," . payload($snapshot) . ")
+        ON CONFLICT(project,digest) DO NOTHING;
+        INSERT INTO quiescence_events(project,sequence,digest) VALUES($project,$next,$key);";
+    for my $source (@$sources) {
+        my $body = JSON::PP->new->decode($source->{body});
+        $sql .= receipt_sql($source,$body,$event);
+        $sql .= "INSERT INTO quiescence_bindings(project,selection,name,policy_digest,digest,subscription,sequence)
+            SELECT project,selection,subscription,digest,$key,id,$next FROM workflow_subscriptions WHERE id=$source->{id};";
+    }
+    # Subscribers that already saw this snapshot have consumed this sequence too.
+    $sql .= "UPDATE workflow_subscriptions SET cursor=$next WHERE project=$project
+        AND through_sequence IS NULL AND cursor<$next
+        AND json_extract(body,'\$.subscription.event')='project.quiescent';";
+    StateDB::transaction($db,$sql);
+    return $event;
 }
 
 sub reconcile {
@@ -425,30 +496,16 @@ sub reconcile {
     my $sources = StateDB::query($db,"SELECT * FROM workflow_subscriptions WHERE project=$project
         AND (through_sequence IS NULL OR cursor<through_sequence) ORDER BY id;",1);
     for my $source (@$sources) {
-        my $id = $source->{id};
         my $body = JSON::PP->new->decode($source->{body});
         my $sub = $body->{subscription};
-        my ($event) = TelosObligations::publication_events($source->{cursor},$source->{through_sequence},1);
+        my $reader = SubscriptionSources::source($sub)->{read} or next;
+        my $event = $reader->($db,$project,$source);
         next unless $event;
-        my $sequence = $event->{sequence};
-        my $missing = grep { !defined $event->{$_} } (@{$sub->{require} // []},values %{$sub->{inputs}});
-        my $instance;
-        my $sql = '';
-        if (!$missing) {
-            $instance = 'subscription-' . sha256_hex($json->encode([ProjectScope::key(),@$source{qw(selection subscription)},$event->{id}]));
-            my $refs = {map { $_=>$event->{$sub->{inputs}{$_}} } keys %{$sub->{inputs}}};
-            $refs->{title} //= $source->{selection};
-            $refs->{trigger} = $event->{id};
-            $body->{refs} = $refs;
-        }
-        $sql .= "INSERT INTO workflow_subscription_receipts(subscription,sequence,instance,state,detail)
-                 VALUES($id,$sequence," . quote($instance) . ',' . quote($missing ? 'ignored' : 'pending')
-              . ',' . ($missing ? 'NULL' : payload($body)) . ");
-                 UPDATE workflow_subscriptions SET cursor=$sequence WHERE id=$id;";
-        StateDB::transaction($db,$sql);
+        StateDB::transaction($db,receipt_sql($source,$body,$event));
     }
     my $pending = StateDB::query($db,"SELECT r.* FROM workflow_subscription_receipts r
         JOIN workflow_subscriptions s ON s.id=r.subscription WHERE s.project=$project
+        AND json_extract(s.body,'\$.subscription.event') != 'project.quiescent'
         AND (r.state='pending' OR (r.state='blocked' AND r.retry_at<=unixepoch()))
         ORDER BY r.state='blocked',r.sequence,r.subscription;",1);
     for my $receipt (@$pending) {
@@ -520,7 +577,8 @@ sub dispatch_pending {
 sub receipts {
     my $project = project();
     return () unless -f $db && @{StateDB::query($db,"SELECT name FROM sqlite_master WHERE name='workflow_subscription_receipts';",1)};
-    return @{StateDB::query($db,"SELECT s.selection,s.subscription,r.sequence,r.instance,r.state,r.error
+    return @{StateDB::query($db,"SELECT s.selection,s.subscription,r.sequence,r.instance,r.state,r.error,
+        json_extract(s.body,'\$.subscription.event') AS event
         FROM workflow_subscription_receipts r JOIN workflow_subscriptions s ON s.id=r.subscription
         WHERE s.project=$project ORDER BY r.sequence,s.selection,s.subscription;",1)};
 }

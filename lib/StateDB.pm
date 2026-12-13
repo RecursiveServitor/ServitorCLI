@@ -60,9 +60,19 @@ sub init {
         return if $version == $target;
     }
     die "$db: unsupported schema version $version\n" if $version < 0 || $version > $target;
-    open my $fh, '<', $schema_path or die "$schema_path: $!\n";
-    local $/;
-    StateDB::transaction($db, <$fh>);
+    # Each entry upgrades through its key. Keep all pending scripts under
+    # the same schema lock and transaction, including on fresh installs.
+    my $scripts = ref($schema_path) eq 'HASH' ? $schema_path : {$target=>$schema_path};
+    die "Missing schema for version $target\n" unless exists $scripts->{$target};
+    my $sql = '';
+    for my $through (sort { $a <=> $b } keys %$scripts) {
+        next unless $version < $through && $through <= $target;
+        my $path = $scripts->{$through};
+        open my $fh, '<', $path or die "$path: $!\n";
+        local $/;
+        $sql .= <$fh> . "\n";
+    }
+    StateDB::transaction($db, $sql);
 }
 
 # A named CHECK failure aborts the transaction, including any earlier writes.
