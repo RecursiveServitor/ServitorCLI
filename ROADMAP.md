@@ -4,13 +4,19 @@
 
 **Goal** — The operator describes an intent. Machine intelligence works out how to realize it, resolves obstacles and learns from outcomes. Ask the operator when a genuine conflict between objectives survives the available context. Continue safe independent work and make reversible assumptions visible. Respect actual limits on authority.
 
-**Current milestone — D1.** Demonstrate an improvement to a successful workflow using ordinary project facilities. Start with a disposable project and a scripted executor. Record the first obstacle before designing any new mechanism.
+**Current milestone — D2.** Exercise selection and reversal in a disposable project. Use the [executor API](docs/executor.md) to carry the proposed edit between visits. Start with ordinary project tools and revision control. Leave the decision to adopt or restore a method to the executor within its mandate.
 
 **Change of direction.** M1–M4 delivered working defaults. M5 delivered optional proposal, comparison and assessment tools. Further dedicated M5 development is paused. The audit found the same problem across the controller. A project can change a workflow and still be bound by state names, prescribed next actions or a built-in scoring rule. The sequence below supersedes the earlier M5 queue. Reversible improvement remains a goal.
 
 ## Active execution order
 
 ### D1 · Prove executor discretion on a successful run
+
+**Completed 13 December 2026.** The CLI already supported Work and workflow operations. A helper needed a way to recover the current request without consuming stdin, obtain the source trace at its pinned definition, and pass arbitrary bytes across workspaces. [The executor API](docs/executor.md) adds those operations. Executor-authored tools and workflows can enforce additional invariants. Servitor assigns no quality judgment to the artifact.
+
+[The disposable project](tests/executor.t) records a successful run with two render probes. Two scripted dispatches use that same trace to propose one probe or retain both, preserving their reasons. The project publication script declines the single probe when repetition is required and publishes with the same plan when one observation suffices. The script owns that decision. Both executors run as the project user and could edit the fixture directly. This demonstrates cooperation, with no OS isolation or live release. The recorded time is synthetic.
+
+**Verification** — 168 assertions passed across seven suites on Forge. Coverage includes [task checkout context](tests/servitor-schedule.t), [separate job inputs](tests/schedule-receipt.t), controller and recovery, workflow, workflow check and executor tests. The original cases follow.
 
 Use one successful but unnecessarily expensive run. Give an ordinary project workflow access to the relevant history and a bounded mandate. Have its executor identify redundant work and propose a concrete change from that trace. Use existing Work, workflow, provider and project-file operations first. No fabricated failure, special reflection eligibility or mandatory paired trial. Reuse M5 tools where useful.
 
@@ -50,7 +56,7 @@ Run a second observer on project quiescence. Let it identify a successful optimi
 2. Start each change with two legitimate approaches and one forbidden action. Keep hard limits enforceable. Avoid encoding the preferred judgment in the test unless the selected policy requires it.
 3. Record evidence, remaining limits and the next case here in the same commit. Commit and push each completed increment. Reorder only for a changed goal, demonstrated prerequisite or regression and explain why.
 
-**Audit baseline** — 521 assertions passed in 14 targeted suites. Three function probes characterized publication, verification and status. [Evidence, limits and reproduction](docs/reviews/executor-discretion-2026-12-13.md#evidence-and-limits). D1–D5 are planned work.
+**Audit baseline** — 521 assertions passed in 14 targeted suites. Three function probes characterized publication, verification and status. [Evidence, limits and reproduction](docs/reviews/executor-discretion-2026-12-13.md#evidence-and-limits). D1 is complete. D2–D5 remain planned.
 
 ---
 

@@ -1446,6 +1446,9 @@ sub advance {
             local $ENV{SERVITOR_PROVIDER_WORKSPACE} = Runs::project();
             local $ENV{SERVITOR_WORKSPACE_GATE} = $run_dir if $d->{task} || $d->{role_binding};
             local $ENV{SERVITOR_CONTROL_PROJECT} = $scope if $d->{task} || $d->{role_binding};
+            local $ENV{SERVITOR_CLI} = "$FindBin::Bin/bin/servitor";
+            local $ENV{SERVITOR_EXECUTOR_SCOPE} = $scope;
+            local $ENV{SERVITOR_EXECUTOR_REQUEST} = "$run_dir/request.json";
             my $receipt = eval { component('schedule','--json','--launch-key',$launch,'--result-json',@contract,@roles,
                 '--provider',$d->{provider},'--at','now','--guard',"$FindBin::Bin/lib/servitor-launch-guard",@resume,
                 (defined $ENV{SERVITOR_GENERATION} ? () : ('--generation',0)),
@@ -1525,6 +1528,9 @@ sub advance {
         } else {
             $d->{request} //= $request;
         }
+        local $ENV{SERVITOR_CLI} = "$FindBin::Bin/bin/servitor";
+        local $ENV{SERVITOR_EXECUTOR_SCOPE} = $scope;
+        local $ENV{SERVITOR_EXECUTOR_REQUEST} = "$run_dir/request.json";
         ServitorRunner::launch($run_dir,$request,$lock,$run_lock);
         $d->{spawned_at} = time;
         return record($action,'running','launch_dispatched');

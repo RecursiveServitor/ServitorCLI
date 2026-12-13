@@ -37,6 +37,14 @@ local $/;
 my $input = <STDIN>;
 my ($line) = $input =~ /^(\{"contracts".*\})$/m;
 my $r = decode_json($line);
+open my $ctx,'-|',$ENV{SERVITOR_CLI},qw(executor context) or die $!;
+my $visit = decode_json(<$ctx>);
+close $ctx or die "No scheduled context";
+die "Wrong dispatch context" unless $visit->{launch_id} eq $r->{launch_id} && $visit->{sequence} == $r->{sequence};
+open my $trace,'-|',$ENV{SERVITOR_CLI},qw(executor trace),$visit->{instance} or die $!;
+my $view = decode_json(<$trace>);
+close $trace or die "No task trace";
+die "Wrong task trace" unless $view->{instance}{sequence} == $r->{sequence};
 my $id = '003399ac-7682-46ac-b442-60e94efd549c';
 die "scheduled provider ran outside the task workspace" unless -f '.git' && $r->{task} eq $r->{work}{id};
 if (!$r->{sequence}) {

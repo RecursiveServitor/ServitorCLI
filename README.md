@@ -136,6 +136,7 @@ The scheduler returns a run ID when it queues a task. Use `servitor run show RUN
 | Review or revise a specification | [Canvas](docs/telos-interview-web.md) · [Interview CLI](docs/telos-interview.md) |
 | Deliver verified changes to a branch | [Delivery walkthrough](docs/actualization.md) · [Example team](docs/example-team/README.md) |
 | Configure what happens after approval | [Workflow entry points and subscriptions](docs/servitor.md#project-workflow-entry-points-and-publication-subscriptions) |
+| Build tools for workflow executors | [Executor API](docs/executor.md) |
 | Inspect or automate project operations | [Controller guide](docs/servitor.md) · [CLI reference](docs/cli-reference.md) |
 
 ### Direct scheduling and recursive delegation

@@ -354,6 +354,10 @@ printf '\n\n[ServitorCLI]\nGeneration: %s\nCountdown: %s\nInspect this run and i
   "$generation" "$countdown" "$cli" "$SERVITOR_RUN_ID" "$delegation" > "$SERVITOR_RUN_DIR/footer"
 
 export SERVITOR_RUN_ID
+# A delegated job has its own inputs, even when submitted from a workflow visit.
+if [[ ${SERVITOR_EXECUTOR_REQUEST:-} != */"$SERVITOR_RUN_ID"/request.json ]]; then
+  unset SERVITOR_EXECUTOR_REQUEST SERVITOR_EXECUTOR_SCOPE
+fi
 unset SERVITOR_JOB_ID
 export SERVITOR_AFTER_JOB=$after_job
 export SERVITOR_RECORDER=${scheduler%/*}/lib/record

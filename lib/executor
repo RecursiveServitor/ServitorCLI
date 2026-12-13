@@ -1,0 +1,111 @@
+#!/usr/bin/env perl
+use strict;
+use warnings;
+use FindBin;
+use lib $FindBin::Bin;
+use Digest::SHA qw(sha256_hex);
+use Errno qw(EEXIST);
+use File::Path qw(make_path);
+use File::Temp qw(tempfile);
+use IO::Handle;
+use JSON::PP;
+use ProjectScope ();
+use Runs ();
+
+my $help = <<'HELP';
+Usage: servitor executor COMMAND
+  context         Print this dispatch's request as JSON
+  trace INSTANCE  Print the instance, its pinned definition and transition history as JSON
+  put             Store bytes from stdin in this project and print {ref,bytes} as JSON
+  get REF         Write stored bytes to stdout
+HELP
+my $cmd = shift // '';
+if ($cmd eq '--help' || $cmd eq '-h') { print $help; exit }
+die $help unless ($cmd =~ /\A(?:context|put)\z/ && !@ARGV)
+              || ($cmd =~ /\A(?:trace|get)\z/ && @ARGV == 1);
+
+# Helpers may be running in a separate task checkout.
+$ENV{SERVITOR_CONTROL_PROJECT} = $ENV{SERVITOR_EXECUTOR_SCOPE}
+    if defined $ENV{SERVITOR_EXECUTOR_SCOPE};
+
+sub workflow {
+    open my $fh, '-|', "$FindBin::Bin/../workflow", @_ or die "workflow: $!\n";
+    my @rows = map { decode_json($_) } <$fh>;
+    close $fh or die "Cannot read workflow record\n";
+    return @rows;
+}
+
+sub trace {
+    my ($id) = @_;
+    my ($head) = workflow('instance','show','--id',$id);
+    my ($definition) = workflow('definition','show','--id',$head->{definition},'--revision',$head->{revision});
+    # Transitions are append-only. A concurrent advance belongs to a later trace.
+    my @history = grep { $_->{sequence} <= $head->{sequence} }
+        workflow('transition','history','--id',$id);
+    die "Incomplete workflow history\n" unless @history == $head->{sequence};
+    return {instance=>$head,definition=>$definition,history=>\@history};
+}
+
+sub directory {
+    return "$Runs::dir/servitor/" . sha256_hex(ProjectScope::key()) . '/artifacts';
+}
+
+sub artifact {
+    my ($digest) = @_;
+    my $path = directory() . "/$digest";
+    open my $fh, '<:raw', $path or die "Cannot open artifact: $!\n";
+    my $sha = Digest::SHA->new(256);
+    $sha->addfile($fh);
+    die "Artifact digest mismatch\n" unless $sha->hexdigest eq $digest;
+    seek $fh,0,0 or die "Rewind artifact: $!\n";
+    return $fh;
+}
+
+sub put {
+    my $dir = directory();
+    make_path($dir,{mode=>0700});
+    my ($fh,$tmp) = tempfile(DIR=>$dir,UNLINK=>1);
+    my $sha = Digest::SHA->new(256);
+    my $bytes = 0;
+    while (1) {
+        my $n = read STDIN, my $chunk, 65536;
+        die "Read input: $!\n" unless defined $n;
+        last unless $n;
+        $sha->add($chunk);
+        print {$fh} $chunk or die "Write artifact: $!\n";
+        $bytes += $n;
+    }
+    $fh->sync or die "Sync artifact: $!\n";
+    close $fh or die "Close artifact: $!\n";
+    my $digest = $sha->hexdigest;
+    # Publish only complete bytes. Concurrent identical submissions share a ref.
+    unless (link $tmp,"$dir/$digest") {
+        die "Publish artifact: $!\n" unless $! == EEXIST;
+        artifact($digest);
+    }
+    unlink $tmp or die "Remove temporary file: $!\n";
+    open my $directory,'<',$dir or die "Open artifact directory: $!\n";
+    $directory->sync or die "Sync artifact directory: $!\n";
+    return {ref=>"sha256:$digest",bytes=>$bytes};
+}
+
+if ($cmd eq 'context') {
+    my $path = $ENV{SERVITOR_EXECUTOR_REQUEST} // die "No workflow dispatch in this environment\n";
+    open my $fh,'<:raw',$path or die "Open dispatch request: $!\n";
+    local $/;
+    print encode_json(decode_json(<$fh>)),"\n";
+} elsif ($cmd eq 'trace') {
+    print encode_json(trace($ARGV[0])),"\n";
+} elsif ($cmd eq 'put') {
+    print encode_json(put()),"\n";
+} else {
+    my ($digest) = $ARGV[0] =~ /\Asha256:([a-f0-9]{64})\z/ or die "Expected sha256:DIGEST\n";
+    my $fh = artifact($digest);
+    while (1) {
+        my $n = read $fh, my $chunk, 65536;
+        die "Read artifact: $!\n" unless defined $n;
+        last unless $n;
+        print $chunk or die "Write output: $!\n";
+    }
+}
+close STDOUT or die "Close output: $!\n";

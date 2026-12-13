@@ -8,6 +8,7 @@ case ${1:-} in
     cat <<'HELP'
 Usage: servitor COMMAND [arguments...]
 
+  executor               Read visit context and traces, store or load artifacts
   web                    Open the Telos project canvas server
   run                    Run the project controller
   step | status          Advance or inspect the controller
@@ -28,6 +29,7 @@ Usage: servitor COMMAND [arguments...]
 Run servitor COMMAND --help for details.
 HELP
     ;;
+  executor) shift; exec perl "$root/lib/executor" "$@" ;;
   web) shift; exec node "$root/web/server.mjs" "$@" ;;
   run)
     case ${2:-} in
