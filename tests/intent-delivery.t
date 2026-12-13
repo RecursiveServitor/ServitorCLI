@@ -173,6 +173,13 @@ if (my $context=$req->{reflection}) {
     die "Diagnosis must be read only" unless grep { $_ eq 'read-only' } @ARGV;
     my $intent=$req->{verification}{intent};
     die "Missing interview" unless $intent->{interview} eq 'intent';
+    if (($ENV{SERVITOR_DIAGNOSIS}//'') =~ /^(tradeoff|infer)$/) {
+        open my $snapshot,'>',"$ENV{INTENT_TEST}/diagnosis.json" or die $!;
+        print {$snapshot} encode_json({inputs=>{intent=>$intent,candidate=>$refs->{candidate},
+            report=>$refs->{report},summary=>'alpha',detail=>'alpha: detailed diagnostics'},
+            grants=>{mode=>'read-only'}});
+        close $snapshot or die $!;
+    }
     $result->{candidate}=$refs->{candidate};
     if (!$ENV{SERVITOR_DIAGNOSIS}) {
         $outcome='permission';
@@ -385,6 +392,14 @@ if (($diagnosis//'') eq 'limit') {
     done_testing();
     exit;
 }
+my $before_answer;
+sub replay_diagnosis {
+    require PreferenceReplay;
+    my $case=decode_json(join('',run('cat',"$dir/diagnosis.json")));
+    is($case->{inputs}{candidate},$base,'replay uses the diagnosed commit');
+    is($case->{inputs}{report},'Detailed diagnostics exceed the output limit','replay uses the observed conflict');
+    return PreferenceReplay::check($case,$diagnosis eq 'infer' ? 1 : 0);
+}
 if (($diagnosis//'') eq 'tradeoff') {
     my $request=until_step(sub { one(qw(workflow decision list --open)) });
     is($request->{request}{prompt},'Which output takes priority?','question names conflict');
@@ -393,6 +408,7 @@ if (($diagnosis//'') eq 'tradeoff') {
     my @open=rows(qw(workflow decision list --open));
     is_deeply([map { $_->{id} } @open],[$request->{id}],'restart preserves one question while independent work completes');
     ok(!-f "$dir/started-gamma",'only the dependent waits');
+    $before_answer=replay_diagnosis();
     put("$dir/response",encode_json({expected=>$request->{visit},subject=>$base,choice=>'answer',
         operation_id=>'resolve-output',text=>'Concise'}));
     one(qw(workflow decision respond --id),$request->{id},'--file',"$dir/response");
@@ -564,6 +580,14 @@ if ($diagnosis) {
     is_deeply([map { $_->{name} } @routes],[$diagnosis],'one disposition selected from evidence');
     is($routes[0]{refs}{candidate},$base,'candidate pinned');
     is($routes[0]{refs}{assumption},'Prefer concise','earlier correction decides precedence') if $diagnosis eq 'infer';
+    if ($diagnosis eq 'tradeoff' || $diagnosis eq 'infer') {
+        my $replays=replay_diagnosis();
+        is_deeply($replays,$before_answer,'later answer cannot justify an earlier guess') if $before_answer;
+        my $baseline=$replays->{brief}{pair}{current}{result};
+        is($baseline->{questions} ? 'tradeoff' : 'infer',$routes[0]{name},'baseline matches actual diagnosis');
+        my ($beta)=grep { ($_->{refs}{title}//'') eq 'beta' } rows(qw(workflow instance list));
+        is($beta->{state},$baseline->{independent},'independent completion matches baseline');
+    }
     ok(!-f "$dir/started-alpha",'no implementation permission inferred');
     is(scalar rows(qw(workflow decision list --open)),0,'no unresolved question');
 }

@@ -4,7 +4,7 @@
 
 **Goal** — From a brief through delivery and subsequent evaluation, Servitor owns the next useful action. It resolves operational obstacles, keeps unrelated work moving and asks for a preference only when the available context cannot settle a real conflict between operator objectives.
 
-**Current milestone** — M5. Next, replay the M2 tradeoff with and without a correction that establishes precedence. M1–M4 are complete. This roadmap is the execution order for the alignment audit. Earlier plans describe individual mechanisms and retain their historical context.
+**Current milestone** — M5. Next, replay M1's missed correction at the original delivery boundary. M1–M4 are complete. This roadmap is the execution order for the alignment audit. Earlier plans describe individual mechanisms and retain their historical context.
 
 ## Where the implementation stands
 
@@ -73,10 +73,18 @@ Use the M1 evidence in the interview, verification and reflection policies. Reco
 
 **Limits.** This replays the decision after review using scripted policies, including the production observation check. It measures checks executed. It does not measure elapsed time, run arbitrary successor workflows, persist receipts or change project defaults. JSON copies isolate data only. Callbacks are trusted and responsible for external isolation. The existing publication guard remains in force.
 
+**Preference replay · 13 December 2026.** [The fixture](tests/PreferenceReplay.pm) captures the actual diagnosis input in [the unresolved tradeoff](tests/verification-tradeoff.t) and [the corrected interview](tests/verification-infer.t). It compares the baseline with five alternatives. Choosing brevity silently loses detail. A prior operator correction makes that loss acceptable when the two objectives conflict. Asking again then costs an interruption. In the unresolved case the same question is justified and unrelated work finishes. Replaying after the operator chooses brevity returns identical receipts for the earlier decision.
+
+The scripted evaluator prefers a short summary with separate diagnostics in both histories. This example assumes a separate channel is available. The tested project uses read-only diagnosis. It never deploys that proposed output change. The real workflow supplies the interview, failure report, diagnosed commit, routing and independent completion. Alternative behaviors and the evaluator's knowledge of precedence are fixture inputs. These tests do not measure model judgment.
+
+[Replay](lib/WorkflowReplay.pm) freezes the proposal set before execution and shares one baseline observation across alternatives. Each evaluator invocation gets an independent pair. The project still owns the criteria for comparing them.
+
+**Verification.** On Forge, 253 assertions passed across workflow replay, verification tradeoff, verification inference, confirmed repair and obligation evidence.
+
 **Remaining sequence**
 
-1. Replay [M2's output tradeoff](tests/verification-tradeoff.t) and [the correction](tests/verification-infer.t). Freeze the interview before the decision. A later answer must never justify a guess retroactively. Compare a silent choice of brevity, a scoped question and an inference from the earlier correction. Track lost detail, unnecessary interruptions and whether independent work completes. Let the evaluator consider other ways of providing both outputs.
-2. Cover the M1 missed correction, M3 repair and M4 lost acknowledgement. Evaluate the resulting behavior against intent, including applicable explicit commitments. A different method can satisfy the same purpose. An operator-mandated method remains part of that purpose.
+1. Replay [M1's missed correction](tests/missed-intent.t). At the first reflection, every written criterion passed. Compare closing the objective, checking the delivered tree and another method of establishing whether the requested usage file exists. Keep the subsequent observation available to the evaluator and outside the initial runner inputs. A later request to drop the file must leave the original judgment intact.
+2. Replay M3 repair and M4 lost acknowledgement. Evaluate the resulting behavior against intent, including applicable explicit commitments. A different method can satisfy the same purpose. An operator-mandated method remains part of that purpose.
 3. Represent a proposed change as Work with its motivation and expected benefit. Run pinned project workflows in isolation with equivalent inputs and authority. Persist provenance and assessments. Let a replaceable evaluation workflow judge outcomes across cases, repeat failures, cost and interruptions. Keep evaluation and adoption authority separate.
 4. Demonstrate measurable benefit, project-scoped adoption and rollback across an in-flight visit. Preserve the original inputs and policy for every historical receipt. Plan the next horizon before closing M5.
 

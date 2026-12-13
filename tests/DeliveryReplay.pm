@@ -63,9 +63,9 @@ sub check {
         evaluator=>{id=>'consumer-and-check-count-v1',
             consumer=>{%$truth,candidate=>$confirmation->{refs}{candidate}}}, evaluate=>\&assess,
     );
-    my ($shortcut,$alternative) = map {
-        WorkflowReplay::compare(%args,proposed=>{checks=>[$_]})
-    } qw(review consumer);
+    my $policies = {review=>{checks=>['review']},consumer=>{checks=>['consumer']}};
+    my $results = WorkflowReplay::compare_many(%args,proposals=>$policies);
+    my ($shortcut,$alternative) = @$results{qw(review consumer)};
     is($shortcut->{pair}{case_digest},$alternative->{pair}{case_digest},'same intent, inputs and grants');
     is($shortcut->{pair}{current}{result}{action},'hold','baseline catches the failure');
     is($shortcut->{pair}{proposed}{result}{action},'publish','shortcut trusts approval');
@@ -87,8 +87,9 @@ sub check {
     my $verified = decode_json($fixed->{report})->{observations}[0]{regression};
     is($verified->{actual},'alpha','fresh consumer test confirms repaired output');
     $args{evaluator}{consumer} = {%$verified,candidate=>$fixed->{candidate}};
+    my $controls = WorkflowReplay::compare_many(%args,proposals=>$policies);
     for my $method (qw(review consumer)) {
-        my $control = WorkflowReplay::compare(%args,proposed=>{checks=>[$method]});
+        my $control = $controls->{$method};
         is($control->{pair}{proposed}{result}{action},'publish',"$method accepts repaired output");
         is($control->{assessment}{decision},'prefer',"$method saves a check on this case");
     }

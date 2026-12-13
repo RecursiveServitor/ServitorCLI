@@ -53,4 +53,24 @@ for my $bad (
 ) {
     ok(!eval { WorkflowReplay::compare(%args,%$bad); 1 },'incomplete comparison returns no receipt');
 }
+my $calls = 0;
+my %options = (a=>{style=>'short'},b=>{style=>'long'});
+my %many = (%args,proposals=>\%options,run=>sub {
+    my ($runner,$policy,$copy) = @_;
+    $options{b}{style} = 'changed';
+    return {text=>$policy->{style},invocation=>++$calls};
+});
+delete $many{proposed};
+my $receipts = WorkflowReplay::compare_many(%many);
+is($calls,3,'one baseline and two alternatives');
+is_deeply($receipts->{a}{pair}{current},$receipts->{b}{pair}{current},'same observed baseline');
+is($receipts->{b}{pair}{proposed}{result}{text},'long','alternatives frozen before execution');
+$receipts->{a}{pair}{current}{result}{text} = 'edited';
+$receipts->{a}{evaluator}{prefer} = 'edited';
+is($receipts->{b}{pair}{current}{result}{text},'long','receipts do not alias baseline');
+is($receipts->{b}{evaluator}{prefer},'short','receipts do not alias evaluator');
+for my $invalid ({},{a=>{style=>'short'},b=>{}}) {
+    ok(!eval { WorkflowReplay::compare_many(%many,proposals=>$invalid); 1 },'invalid proposal set rejected');
+}
+is($calls,3,'validate every proposal before any invocation');
 done_testing();
