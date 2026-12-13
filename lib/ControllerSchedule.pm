@@ -10,7 +10,7 @@ sub parked { $_[0] eq 'failed' || $_[0] eq 'recovery_blocked' }
 sub decide {
     my ($snapshot) = @_;
     my $now = $snapshot->{now} // die "Missing scheduling time\n";
-    my (@first,@retry);
+    my (@observe,@first,@retry);
     my $waiting = 0;
     for my $action (@{$snapshot->{actions}}) {
         next if $action->{state} =~ /\A(?:applied|recorded|superseded)\z/;
@@ -21,14 +21,17 @@ sub decide {
             my $head = $snapshot->{heads}{$action->{instance}};
             next if $head && $head->{sequence} == $action->{sequence};
         }
-        if (defined $at) {
+        # A busy stream of new visits must not starve bounded receipt checks.
+        if ($action->{state} eq 'effect_observing') {
+            push @observe,$action->{id};
+        } elsif (defined $at) {
             push @retry,$action;
         } else {
             push @first,$action->{id};
         }
     }
     return {
-        immediate=>\@first,
+        immediate=>[@observe,@first],
         retries=>[map { $_->{id} } sort { $a->{retry_at} <=> $b->{retry_at} } @retry],
         fallback=>$waiting ? 'waiting' : 'idle',
     };

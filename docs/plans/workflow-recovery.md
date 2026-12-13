@@ -2,7 +2,13 @@
 
 **Status** · Retry, recovery dispatch, provider selection, and operator evidence are implemented.
 
-Every failed execution node offers **Retry**. When Servitor cannot establish what an attempt accomplished, it automatically dispatches a recovery executor. The controller and canvas use the same contracts for bundled workflows and project-defined workflows, including renamed copies of bundled artifacts.
+Every failed execution node offers **Retry**. When Servitor cannot establish what an executor accomplished, it queues a recovery investigation. External writes have a separate receipt check. The controller and canvas use the same contracts for bundled workflows and project-defined workflows, including renamed copies of bundled artifacts.
+
+## Scheduling recovery
+
+Read-only strategy changes use the existing quiescence subscription. The [strategy scenarios](../../tests/reflection-strategy.t) pair transient and recurring failures with an independent subscriber. Let eligible work finish before spending inference on reflection. A project that never settles may still defer reflection indefinitely.
+
+A pending external receipt already has an owner and a deadline. The [controller scheduler](../../lib/ControllerSchedule.pm) gives due observations priority over new visits even when work is continuously available. During backoff other visits can proceed. These checks require no new workflow trigger. Revisit that choice if strategy changes need a bounded response time under continuous load.
 
 ## Failure and retry
 
@@ -11,7 +17,8 @@ The controller classifies an attempt using its invocation record, result contrac
 | Recorded disposition | Controller and canvas behavior |
 | --- | --- |
 | Failed, safe to retry | Show the reason and **Retry**. A retry uses the workflow's existing attempt policy, inputs, and authority. |
-| Outcome unclear | Record the uncertainty and queue one recovery investigation for the failed attempt. Show **Investigating** while it is queued or active. Keep **Retry** visible and explain when investigation must finish before the original action can run. |
+| External write dispatched, receipt missing | Run bounded [destination observations](../servitor.md) under the original operation ID. After exhaustion, **Retry** performs one fresh observation. Only a matching receipt or attributed confirmation advances the visit. |
+| Executor outcome unclear | Record the uncertainty and queue one recovery investigation for the failed attempt. Show **Investigating** while it is queued or active. Keep **Retry** visible and explain when investigation must finish before the original action can run. |
 | Failed or blocked recovery | Show the evidence already collected and the concrete blocker. **Retry** queues another investigation. If the workflow opens an operator decision, show it on the owning node. |
 | Workflow decision or business outcome | Follow the declared transition or decision request. For example, a valid review that requests changes leads to revision. |
 | Historical or superseded failure | Retain the failure and its attempts in history. If the visit has advanced or its subject was superseded, show why replay is unavailable. |
@@ -74,7 +81,7 @@ Pin the selected provider when committing each investigation’s dispatch intent
 ## Acceptance
 
 1. Fail an ordinary stage, a child stage, and a controller operation before it can apply changes. Retry from CLI and canvas. Assert the same graph node, one new attempt per accepted action, unchanged pinned inputs and role instructions, and durable failure history. Repeat with a renamed copy and a separately authored project workflow.
-2. Interrupt an attempt after a workspace write or after an external commit but before the receipt. Verify automatic investigation, independent workflow progress, evidence inspection, completion without replay when success is verified, and conditional retry when absence is verified. For a divergent target or unverifiable report, assert zero duplicate effects and a visible blocker or decision.
+2. Interrupt an attempt after a workspace write or after an external commit but before the receipt. Verify automatic investigation, independent workflow progress, evidence inspection, completion without replay when success is verified, and conditional retry when absence is verified before dispatch. For a dispatched adapter write, even a subsequent absence must only lead to further observation or a parked visit. For a divergent target or unverifiable report, assert zero duplicate effects and a visible blocker or decision.
 3. Exercise a custom stage's recovery instructions and structured result. Reject an investigator's claim that fails the original result contract or effect verification. Verify that a valid checkpoint resumes the pinned continuation and that button and text responses target the exact recovery request.
 4. Configure a project-local recovery alias and use it in both bundled and renamed workflows. Override the fixture's original stage provider separately. Restart mid-investigation, then change the configured provider and retry a failed investigation. Verify selection history, no change to the original task binding, and actionable behavior for a missing provider.
 5. Double-click Retry, submit concurrently from two clients, lose the acknowledgement, and restart before and after the scheduler claims the work. Verify one dispatch and one transition. Check keyboard access, delayed refresh, and a short viewport with unsent composer text. Verify that failing the investigator does not start a recursive recovery chain.

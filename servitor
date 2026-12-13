@@ -602,6 +602,7 @@ sub observe_effect {
 sub record_effect {
     my ($action,$receipt,$event) = @_;
     my $d = $action->{data};
+    delete @$d{qw(observe_once failure observation)};
     $d->{effect_receipt} = $receipt;
     $d->{result} = {outcome=>'published',refs=>{candidate=>$receipt->{candidate},release=>$receipt->{release}}};
     return record($action,'result_recorded',$event);
@@ -623,7 +624,7 @@ sub resolve_effect {
             return $disposition;
         }
         die "Only a blocked effect can be abandoned\n" unless $action->{blocker}
-            && $action->{state} =~ /\A(?:failed|effect_(?:requested|applying)|recovery_(?:queued|running|blocked|decision))\z/ && $d->{reserved};
+            && $action->{state} =~ /\A(?:failed|effect_(?:requested|applying|observing)|recovery_(?:queued|running|blocked|decision))\z/ && $d->{reserved};
         $d->{abandonment} = $disposition;
         record($action,'release_abandoned_effect','abandon_intent');
         return $disposition;
@@ -634,7 +635,7 @@ sub resolve_effect {
         return $receipt;
     }
     die "Only an unresolved observation can be confirmed\n" unless
-        $action->{state} =~ /\A(?:effect_(?:requested|applying)|recovery_(?:queued|running|blocked|decision))\z/ && $d->{reserved}
+        $action->{state} =~ /\A(?:effect_(?:requested|applying|observing)|recovery_(?:queued|running|blocked|decision))\z/ && $d->{reserved}
         && ($d->{observation} // '') eq 'unknown';
     reserve_publication($action);
     record_effect($action,$receipt,'effect_confirmed');
@@ -922,6 +923,11 @@ sub retry_action {
         $d->{failure}{checkpoint} = $checkpoint if $checkpoint;
         restart_attempt($action,$new);
         $next = 'prepared';
+    } elsif ($mode eq 'investigate' && $d->{effect_checks}) {
+        # An explicit retry after an outage requests one fresh observation.
+        $d->{retry_token} = $new;
+        $d->{observe_once} = 1;
+        $next = 'effect_observing';
     } elsif ($mode eq 'investigate') {
         delete $d->{retry_token};
         push @{$d->{investigations}}, delete $d->{recovery};
@@ -1271,24 +1277,43 @@ sub advance {
         $d->{submission_key} = $handoff->{submission_key};
         return record($action,'handoff_registered','handoff_receipt');
     }
-    if ($state eq 'effect_requested' || $state eq 'effect_applying') {
+    if ($state =~ /\Aeffect_(?:requested|applying|observing)\z/) {
         return if paused();
         my $intent = $d->{effect};
         my $receipt = eval { observe_effect($d) };
         my $error = $@;
-        if (ref($receipt) eq 'HASH' && ($receipt->{state} // '') eq 'absent') {
+        if ($state ne 'effect_observing' && ref($receipt) eq 'HASH' && ($receipt->{state} // '') eq 'absent') {
             # Pre-upgrade actions may already hold a reservation. Observe first
             # so an existing receipt remains recoverable, then guard any write.
             $d->{effect_requirements} //= publication_requirements($d,'published');
             return record($action,'effect_applying','effect_apply_intent') if $state eq 'effect_requested';
-            $receipt = eval { ProviderCommand::invoke(effect_config($d),'apply',$intent,'Effect') };
+            # Persist the one-way boundary before invoking the adapter. A crash
+            # anywhere from here leaves only observation eligible on restart.
+            my $cfg = effect_config($d);
+            record($action,'effect_observing','effect_apply_started');
+            $action->{state} = $state = 'effect_observing';
+            $receipt = eval { ProviderCommand::invoke($cfg,'apply',$intent,'Effect') };
             $error = $@;
         }
         return record_effect($action,$receipt,'effect_receipt') if WorkflowPublication::effect_matches($intent,$receipt);
         $d->{observation} = ref($receipt) eq 'HASH' ? ($receipt->{state} // 'unknown') : 'unknown';
-        my $reason = $error || "Effect unresolved: $d->{observation} " . ($receipt->{detail} // '');
+        my $detail = ref($receipt) eq 'HASH' ? ($receipt->{detail} // '') : '';
+        my $reason = $error || "Effect unresolved: $d->{observation} $detail";
         chomp $reason;
         $d->{failure} = {reason=>$reason,settled=>1};
+        if ($state eq 'effect_observing') {
+            my $manual = delete $d->{observe_once};
+            my $checks = $d->{effect_checks} //= [];
+            push @$checks,{state=>$d->{observation},reason=>$reason};
+            if ($d->{observation} ne 'conflict') {
+                $d->{observation} = 'unknown';
+                my @delay = (1,5,30);
+                return record($action,$state,'effect_observation_pending',$reason,$delay[@$checks-1])
+                    if !$manual && @$checks <= @delay;
+            }
+            return record($action,'recovery_blocked','effect_unresolved',
+                "$reason. Reconcile the original target and candidate with a verified release or abandon the intent.");
+        }
         return record($action,'failed','blocked',$reason) if $d->{observation} eq 'conflict';
         return start_recovery($action,$reason);
     }

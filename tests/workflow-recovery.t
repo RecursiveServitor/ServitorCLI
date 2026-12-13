@@ -211,6 +211,7 @@ EFFECT
 put('.servitor/providers/effect-inspector',<<'INSPECT',1);
 #!/bin/sh
 set -eu
+touch effect-inspected
 prompt=$(cat)
 case "$prompt" in *effect-destination*) ;; *) exit 2 ;; esac
 printf '%s\n' '{"outcome":"unknown","refs":{"report":"Recheck the destination receipt."}}' > "$SERVITOR_RESULT_FILE"
@@ -238,8 +239,9 @@ put('approve',encode_json({expected=>$approval->{visit},subject=>$approval->{req
     choice=>'approve',operation_id=>uuid()}));
 one(qw(workflow decision respond --id),$approval->{id},'--file','approve');
 my $landed = until_state('effect-node','applied');
-is($landed->{data}{recovery}{provider},'effect-inspector','effect uncertainty dispatched project recovery');
-is($landed->{data}{result}{refs}{release},'dest:1','the effect adapter verified the receipt after investigation');
+ok(!-e 'effect-inspected' && !$landed->{data}{recovery},'receipt observation resolves uncertainty without dispatching project recovery');
+is($landed->{data}{effect_checks}[0]{state},'unknown','initial uncertainty remains inspectable');
+is($landed->{data}{result}{refs}{release},'dest:1','the effect adapter verified the receipt after lost acknowledgement');
 open my $destination,'<','effect-destination' or die $!;
 chomp(my @applies = <$destination>);
 is_deeply(\@applies,[$landed->{data}{effect}{operation_id}],'receipt recovery never reapplies the effect');

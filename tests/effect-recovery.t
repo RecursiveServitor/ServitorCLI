@@ -21,13 +21,23 @@ put('adapter',<<'ADAPTER');
 use strict; use warnings; use JSON::PP;
 my $q=decode_json(do {local $/; <STDIN>});
 my $state='absent';
-if(-e 'unobservable') { $state='unknown' }
+if (-e 'lose_ack') {
+    open my $log,'>>','calls' or die $!;
+    print {$log} "$ARGV[0] $q->{operation_id}\n";
+}
+if ($q->{candidate} eq 'other') { $state='present' }
+elsif (-e 'stale') { $state='absent' }
+elsif(-e 'unobservable') { $state='unknown' }
 elsif(-e 'destination') {
     open my $f,'<','destination' or die $!;
     $state=<$f> eq $q->{candidate} ? 'present' : 'conflict';
 } elsif($ARGV[0] eq 'apply') {
     open my $f,'>','destination' or die $!; print {$f} $q->{candidate}; close $f;
     open my $log,'>>','writes' or die $!; print {$log} "$q->{operation_id}\n";
+    if (-e 'lose_ack') {
+        open my $flag,'>','unobservable' or die $!;
+        exit 1;
+    }
     $state='present';
 }
 print encode_json({state=>$state,target=>$q->{target},candidate=>$q->{candidate},release=>'published/1'});
@@ -79,6 +89,7 @@ mkdir 'cut'; symlink "$FindBin::Bin/servitor-test-sqlite","$tmp/cut/sqlite3" or 
     system($cli,qw(step --policy policy));
     ok(-e 'killed' && -e 'destination','controller killed after destination success before receipt');
 }
+is(call(qw(action list --instance first))->{state},'effect_observing','interrupted write leaves observation as the only next step');
 is(step()->{event},'effect_receipt','fresh controller recovers observed destination');
 step(); step(); step();
 is(call(qw(workflow instance show --id first))->{state},'done','receipt advances workflow after restart');
@@ -101,4 +112,56 @@ like($unknown->{detail},qr/unknown/,'unobservable destination blocks');
 my @confirm=(qw(effect confirm --id),$unknown->{action},qw(--target release/1 --candidate abc --release published/1 --authority operator --reason independently-observed));
 is(call(@confirm)->{authority},'operator','manual resolution attributes the supporting decision');
 is(call(@confirm)->{release},'published/1','lost manual resolution receipt replays');
+sub schedule_check {
+    my ($offset)=@_;
+    system('sqlite3',"$ENV{XDG_STATE_HOME}/servitor/servitor.sqlite3",
+        "UPDATE actions SET retry_at=unixepoch()+($offset) WHERE instance='lost'")==0 or die;
+}
+for my $permanent (0,1) {
+    local $ENV{XDG_STATE_HOME}="$tmp/outage-$permanent";
+    unlink qw(destination unobservable writes calls stale);
+    put('lose_ack','');
+    call(qw(workflow definition publish --id release --expected 0 --file def));
+    start('lost');
+    step() for 1..3;
+    my $lost=step();
+    is($lost->{event},'effect_observation_pending','lost acknowledgement schedules observation');
+    my $id=$lost->{action};
+    schedule_check(3600);
+    call(qw(workflow instance start --id independent --definition release --revision 1 --ref candidate=other));
+    step() for 1..8;
+    is(call(qw(workflow instance show --id independent))->{state},'done','unrelated work finishes during outage');
+    schedule_check(-1);
+    is(step()->{event},'effect_observation_pending','unknown observation rescheduled');
+    put('stale','');
+    schedule_check(-1);
+    is(step()->{event},'effect_observation_pending','stale absence never authorizes another apply');
+    unlink 'stale';
+    schedule_check(-1);
+    if ($permanent) {
+        is(step()->{event},'effect_unresolved','exhausted observation budget parks');
+        my $parked=call(qw(action list --instance lost));
+        ok($parked->{data}{reserved} && !defined($parked->{retry_at}),'reservation retained without a timer');
+        like($parked->{blocker},qr/verified release/,'names evidence required to reconsider');
+        my $size=-s 'calls';
+        step() for 1..4;
+        is(-s 'calls',$size,'unchanged evidence triggers no more probes');
+        my @retry=(qw(action retry --id),$id,qw(--expected 0 --attempt),$id,
+            qw(--operation-id 33e7b5cf-0fd6-47be-85d2-f402559cf44a));
+        my $retry=call(@retry);
+        is($retry->{state},'effect_observing','explicit retry only observes');
+        is(step()->{event},'effect_unresolved','one more unknown parks immediately');
+        is_deeply(call(@retry),$retry,'replayed retry cannot replenish budget');
+        call(qw(effect confirm --id),$id,qw(--target release/1 --candidate abc --release published/1 --authority operator --reason verified));
+    } else {
+        unlink 'unobservable';
+        is(step()->{event},'effect_receipt','restored observation recovers receipt automatically');
+    }
+    step() for 1..4;
+    is(call(qw(workflow instance show --id lost))->{state},'done','original visit advanced');
+    open my $log,'<','calls' or die $!;
+    is_deeply([grep { /^apply / } <$log>],["apply $id\n"],'exactly one apply across controller restarts');
+    open my $written,'<','writes' or die $!;
+    is_deeply([<$written>],["$id\n"],'exactly one external write with the original identity');
+}
 chdir '/'; done_testing();

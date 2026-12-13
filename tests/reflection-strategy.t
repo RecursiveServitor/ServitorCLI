@@ -57,6 +57,9 @@ if (my $c=$request->{reflection}) {
     $refs={assessment=>encode_json({version=>1,basis=>$request->{refs}{basis},dispositions=>[{
         objective=>$id,evidence=>[],assumptions=>[],uncertainty=>[],rationale=>'Read-only task',
         reconsider=>'New failure',proposals=>\@proposals}]})};
+} elsif ($worker eq 'independent') {
+    $outcome='done';
+    $refs={report=>'independent'};
 } elsif (exists $request->{refs}{cases}) {
     die "Leaked trial answers or production request" if keys(%{$request->{refs}})!=1 || $input =~ /secret-expected|production-data/;
     die "Different trial inputs" unless join(',',@{decode_json($request->{refs}{cases})}) eq 'A,B';
@@ -82,7 +85,7 @@ MOCK
     chmod 0700,'at','codex';
     mkdir '.servitor';
     mkdir '.servitor/providers';
-    for my $provider (qw(reflection original fallback candidate)) {
+    for my $provider (qw(reflection original fallback candidate independent)) {
         symlink "$FindBin::Bin/../providers/codex",".servitor/providers/$provider" or die $!;
     }
 
@@ -98,7 +101,17 @@ MOCK
     $audit->{policy}{states}{assessing}{followups}={repair=>JSON::PP::true,replan=>'fallback',
         improve=>{candidate=>'candidate',cases=>$cases}};
     put('.servitor/audit.json',encode_json($audit));
-    put('.servitor/workflows.json',encode_json({version=>1,workflows=>{audit=>'.servitor/audit.json',task=>'.servitor/sample.json'}}));
+    my $workflows={audit=>'.servitor/audit.json',task=>'.servitor/sample.json'};
+    my $parallel=$mode eq 'transient' || $mode eq 'replan';
+    if ($parallel) {
+        my $other=decode_json(encode_json($task));
+        $other->{id}='independent';
+        $other->{policy}{states}{check}{provider}='independent';
+        $other->{policy}{states}{check}{recovery}={read_only=>JSON::PP::true};
+        $workflows->{independent}='.servitor/independent.json';
+        put($workflows->{independent},encode_json($other));
+    }
+    put('.servitor/workflows.json',encode_json({version=>1,workflows=>$workflows}));
     call('step');
     put('spec','Classify');
     call(qw(telos spec publish --title Test --body-file spec));
@@ -107,6 +120,11 @@ MOCK
         $last=call('step');
         die encode_json($last) if $last->{blocker} || ($last->{event}//'') eq 'blocked';
         last if ($last->{status}//'') eq 'idle';
+        if ($parallel && ($last->{event}//'') eq 'reflection_retry') {
+            my ($other)=grep { $_->{definition}=~/^independent-/ } call(qw(workflow instance list));
+            is($other->{state},'done','independent subscriber finished before repair');
+            $parallel=0;
+        }
         if ($mode eq 'revoked') {
             $withdraw=1 if ($last->{event}//'') eq 'reflection_retry';
             if ($withdraw && ($last->{event}//'') eq 'claim_receipt') {
@@ -128,6 +146,7 @@ MOCK
             last if $waits>3;
         }
     }
+    ok(!$parallel,'observed repair after independent work');
     my $rest=$mode eq 'tie' ? 'waiting' : 'idle';
     is($last->{status},$rest,'controller settled') or diag encode_json([call(qw(project followups))]);
     my @rows=call(qw(project followups));

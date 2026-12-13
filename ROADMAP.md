@@ -4,7 +4,7 @@
 
 **Goal** — From a brief through delivery and subsequent evaluation, Servitor owns the next useful action. It resolves operational obstacles, keeps unrelated work moving and asks for a preference only when the available context cannot settle a real conflict between operator objectives.
 
-**Current milestone** — M4. Start with an unobservable external write that later becomes observable. M1–M3 are complete. M5 remains planned. This roadmap is the execution order for the alignment audit. Earlier plans describe individual mechanisms and retain their historical context.
+**Current milestone** — M5. Start with a replay that rejects a faster policy when it skips required evidence. M1–M4 are complete. This roadmap is the execution order for the alignment audit. Earlier plans describe individual mechanisms and retain their historical context.
 
 ## Where the implementation stands
 
@@ -57,13 +57,17 @@ Use the M1 evidence in the interview, verification and reflection policies. Reco
 
 ### M4 · Recover without repeating uncertain effects
 
-**First case.** Extend [effect recovery](tests/effect-recovery.t) so the adapter loses the write acknowledgement and initially cannot observe the destination. Verify that unrelated work finishes while observation is unavailable. Restore observation, recover the original receipt and prove there was one write across restarts without manual confirmation. Pair it with a permanently unknown outcome that parks without repeated writes.
+**Completed 13 December 2026.** [Effect recovery](tests/effect-recovery.t) demonstrates one adapter invocation of `apply` and one write across restarts, a lost acknowledgement, an unavailable destination and a stale absence. Three delayed observations can recover the receipt automatically. Exhaustion retains the reservation. An explicit Retry checks once. A crash immediately before invocation can therefore leave a genuinely absent result parked.
 
-Extend [recovery](docs/plans/workflow-recovery.md) using the disposition and lineage from M2–M3. Distinguish a transient failure, a recurring cause and an external effect with an unknown outcome. Reconcile receipts before retrying. When the current tactic is exhausted, try an authorized alternative or record the evidence needed to reconsider. Exercise a busy project as well as a quiescent one before deciding whether another trigger is needed.
+[Strategy tests](tests/reflection-strategy.t) show independent work finishing before a read-only retry and before a change of provider on recurrence. [Scheduling tests](tests/controller-schedule.t) show due receipt checks taking precedence over ready work. Keep reflection at quiescence. Revisit a separate trigger if continuously busy projects need bounded time to strategy change. See [recovery](docs/plans/workflow-recovery.md). On Forge, 453 tests passed across 13 suites including targeted reruns. Providers and the external destination were scripted. The outage fixture advanced persisted deadlines directly.
 
 **Exit** — A transient failure recovers, a repeated cause changes strategy within budget, and a lost acknowledgement causes no duplicate write. Independent work progresses in all three cases. Unchanged evidence creates no retry loop. Extend [effect recovery](tests/effect-recovery.t) and [strategy tests](tests/reflection-strategy.t).
 
 ### M5 · Make improvement reusable and reversible
+
+**First case.** Build a paired replay fixture from the existing contradictory delivery scenario. Give the candidate fewer steps by dropping the counterevidence check. Assert that the comparison rejects it even if it reports success sooner. Bind both runs to the same inputs and grants, record the missing evidence and leave the active policy unchanged.
+
+Then add a genuine tradeoff from M2, the M3 repair and the M4 lost acknowledgement. After those regressions are detectable, test a beneficial change, project-scoped adoption and rollback across an in-flight visit.
 
 Treat a proposed workflow change as Work with a stated failure pattern and expected benefit. Replay M1–M4 scenarios under the current and proposed policies with the same permissions and inputs. Compare achieved objectives, regressions, repeat failures, cost and operator interruptions. Preserve the policy used by every in-flight visit.
 

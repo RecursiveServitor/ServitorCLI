@@ -17,6 +17,11 @@ my $snapshot = {now=>10,actions=>[
     {id=>'second',state=>'running'},
     {id=>'same',state=>'failed',retry_at=>10},
 ]};
+is_deeply(ControllerSchedule::decide({now=>10,actions=>[
+    {id=>'busy',state=>'prepared'},
+    {id=>'waiting',state=>'effect_observing',retry_at=>11},
+    {id=>'receipt',state=>'effect_observing',retry_at=>10},
+]})->{immediate},[qw(receipt busy)],'due receipt checks progress under continuous load');
 my $before = $json->encode($snapshot);
 my $plan = ControllerSchedule::decide($snapshot);
 is_deeply($plan,{immediate=>[qw(first second)],retries=>[qw(older due same)],fallback=>'waiting'},
@@ -107,7 +112,7 @@ for my $state (qw(failed recovery_blocked recovery_decision linked)) {
     ok(quiet($state),"parked $state");
     ok(!quiet($state,undef,live=>1),"live runner overrides $state");
 }
-for my $state (qw(launch_requested running recovery_running effect_applying transition_requested discarding unknown)) {
+for my $state (qw(launch_requested running recovery_running effect_observing effect_applying transition_requested discarding unknown)) {
     ok(!quiet($state,20),"$state cannot be inferred quiet from backoff");
 }
 ok(quiet('preparation_blocked',11),'future retry');
