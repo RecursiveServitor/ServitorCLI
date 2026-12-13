@@ -4,7 +4,7 @@
 
 **Goal** — From a brief through delivery and subsequent evaluation, Servitor owns the next useful action. It resolves operational obstacles, keeps unrelated work moving and asks for a preference only when the available context cannot settle a real conflict between operator objectives.
 
-**Current milestone** — M3. Start with a reproducible failure in the assembled candidate. M1 and M2 are complete. M4 and M5 remain planned. This roadmap is the execution order for the alignment audit. Earlier plans describe individual mechanisms and retain their historical context.
+**Current milestone** — M4. Start with an unobservable external write that later becomes observable. M1–M3 are complete. M5 remains planned. This roadmap is the execution order for the alignment audit. Earlier plans describe individual mechanisms and retain their historical context.
 
 ## Where the implementation stands
 
@@ -45,7 +45,9 @@ Use the M1 evidence in the interview, verification and reflection policies. Reco
 
 ### M3 · Repair a confirmed defect
 
-First extend [the delivery fixture](tests/intent-delivery.t) so each child passes its own check but the assembled consumer produces the wrong output. Run the consumer against the exact combined commit and preserve the failing command, expected result and observed result before introducing repair. Keep the existing contradictory-report case separate. Conflicting testimony alone warrants investigation. A reproducible failure within the approved objective can justify implementation work.
+**Completed 13 December 2026.** [Opt-in repair](docs/actualization.md#repairing-a-confirmed-integration-defect) creates one successor Work item for a reproducible mismatch. On Forge, 564 assertions passed across 17 suites. [Restart tests](tests/repair-success.t) interrupted Work creation after its commit and Git publication before its receipt. [Confirmation](tests/repair-confirmed.t), [repeat failure](tests/repair-repeat.t), [revocation](tests/repair-revoke.t), [moved target](tests/repair-moved.t) and [no grant](tests/repair-ungranted.t) cover the boundaries. Scripted providers ran a real consumer against exported Git commits. The controller checks evidence consistency and relies on providers to run and report the checks honestly.
+
+**Acceptance case.** Extend [the delivery fixture](tests/intent-delivery.t) so each child passes its own check but the assembled consumer produces the wrong output. Run the consumer against the exact combined commit and preserve the failing command, expected result and observed result before introducing repair. Keep the existing contradictory-report case separate. Conflicting testimony alone warrants investigation. A reproducible failure within the approved objective can justify implementation work.
 
 1. Preserve the failed candidate, original report, counterexample, affected obligations, approval, target base and attempt lineage. Let a workflow with explicit implementation authority create one successor Work item. Reuse normal workspace and checkpoint handling.
 2. Require a distinct candidate, a passing regression check and fresh combined verification and review. Bind every receipt to its actual candidate. Check the current approval, target, permissions and reservation before publishing. Preserve the original failure history.
@@ -54,6 +56,8 @@ First extend [the delivery fixture](tests/intent-delivery.t) so each child passe
 **Exit** — Demonstrate failure → repair → verified delivery without an operator question. Interrupt after successor creation and after the Git write. Each replay yields one successor and one publication. A moved target, withdrawn permission, unresolved counterexample or stale review prevents a fresh write. Keep [recheck](tests/resolved-delivery.t), [persistent failure](tests/contradictory-delivery.t) and [legacy fallback](tests/legacy-dispute.t) passing for workflows without repair authority.
 
 ### M4 · Recover without repeating uncertain effects
+
+**First case.** Extend [effect recovery](tests/effect-recovery.t) so the adapter loses the write acknowledgement and initially cannot observe the destination. Verify that unrelated work finishes while observation is unavailable. Restore observation, recover the original receipt and prove there was one write across restarts without manual confirmation. Pair it with a permanently unknown outcome that parks without repeated writes.
 
 Extend [recovery](docs/plans/workflow-recovery.md) using the disposition and lineage from M2–M3. Distinguish a transient failure, a recurring cause and an external effect with an unknown outcome. Reconcile receipts before retrying. When the current tactic is exhausted, try an authorized alternative or record the evidence needed to reconsider. Exercise a busy project as well as a quiescent one before deciding whether another trigger is needed.
 

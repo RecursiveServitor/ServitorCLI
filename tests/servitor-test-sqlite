@@ -6,10 +6,12 @@ use Time::HiRes qw(sleep time);
 
 my $sqlite = $ENV{SERVITOR_TEST_SQLITE};
 my $event = $ENV{SERVITOR_TEST_CUT};
-if ($event && @ARGV && $ARGV[-1] =~ m{/servitor\.sqlite3\z}) {
+if ($event && @ARGV && ($ARGV[-1] =~ m{/servitor\.sqlite3\z}
+        || ($event eq 'start_repair' && $ARGV[-1] =~ m{/workflow\.sqlite3\z}))) {
     local $/;
     my $sql = <STDIN> // '';
     if ($sql =~ /,'\Q$event\E',(?:NULL|'[^'\n]*'),unixepoch\(\)\);/
+        || ($event eq 'start_repair' && $sql =~ /INSERT INTO transitions/ && $sql =~ /e\.name='start_repair'/)
         || ($event eq 'subscription_started' && $sql =~ /UPDATE workflow_subscription_receipts\s+SET state='started'/)) {
         if (my $ready = $ENV{SERVITOR_TEST_CUT_READY}) {
             my $deadline = time + 10;

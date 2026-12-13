@@ -42,7 +42,7 @@ The [combined tester prompt](../../workflows/telos-delivery.json) line 66 instru
 
 The bundled workflow now [rechecks the same candidate](../../tests/resolved-delivery.t) once in fresh tester and reviewer sessions. Each disputed ID needs explicit passing evidence. A second contradiction blocks the admission. Older pinned workflows without the return transition still block immediately.
 
-**Remaining work.** Give a workflow responsibility for repairing a confirmed defect. Preserve the disputed candidate and observations as inputs, require fresh verification before any new write, and keep unrelated work moving. A contradiction alone does not establish a conflict between operator preferences.
+**Implemented in M3.** A project can [authorize one repair](../actualization.md#repairing-a-confirmed-integration-defect) after a combined test reports a reproducible mismatch. The successor starts from the failed commit. Publication requires a changed descendant, passing regressions and fresh review. The [integration fixture](../../tests/repair-success.t) injects interruptions after Work creation and the Git update. A contradiction alone does not establish a conflict between operator preferences.
 
 ## 3 · High — The interview narrows purpose before the final judgment
 

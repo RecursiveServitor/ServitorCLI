@@ -299,6 +299,29 @@ The bundled delivery workflow releases the publication reservation and takes the
 
 A persistent contradiction leaves the admission blocked. Inspect the reason with `servitor telos delivery list`. Workflows without this transition retain the original blocking behavior. The recheck neither edits the candidate nor requests an operator decision.
 
+### Repairing a confirmed integration defect
+
+Repair is off by default. To authorize one repair in a project copy of [the delivery workflow](../workflows/telos-delivery.json), set `subscriptions[0].prepare.repair` to the JSON boolean `true`. Set `policy.states.repairing.provider` to an implementation adapter authorized to edit a task workspace. Select the copy in the project registry and run `servitor workflow check NAME` before starting a new batch. Existing batches retain their original grants. Changing the repair stage or removing the grant invalidates pending authority.
+
+The combined tester must return the `failed` outcome for a confirmed defect, the exact candidate and a version 1 report. For example, a test of the assembled consumer could return this observation inside `refs.report`.
+
+```json
+{
+  "obligations": ["outputs"],
+  "outcome": "fail",
+  "detail": "With both inputs present, the consumer selected the wrong value.",
+  "regression": {"command":"perl consumer.pl","expected":"alpha","actual":"wrong"}
+}
+```
+
+All failed observations need an assigned obligation and a concrete mismatch. An unavailable check, an invalid report or overall success with contradictory evidence cannot by itself authorize edits. The controller treats the three regression strings as evidence. It never runs the reported command. Providers are responsible for reproducing failures safely and reporting results accurately.
+
+The batch creates one successor Work item at the failed commit. Its ID is deterministic across interruption. The original report remains in the `report_defect` receipt. The `start_repair` receipt binds the successor, failed commit and counterexamples to the existing batch and approval. The implementation session checkpoints a new candidate. Testing must repeat every regression and return matching `command` and `expected` strings with `actual` equal to `expected`. A fresh review must approve that candidate. Publication requires a changed descendant of the failed commit, current authority and the original target base.
+
+A second failure exhausts the batch's repair attempt even if the commit ID changes. Inspect `servitor telos delivery list` and `servitor workflow transition history --id INSTANCE` for the reason and evidence. A lost publication receipt is reconciled from Git before any new write.
+
+### Assessing the delivered source
+
 When assessing a delivered source, `fail` takes precedence over `inconclusive`, which takes precedence over `pass`. The resulting statuses are `unsatisfied`, `unknown` and `satisfied`, respectively.
 
 An omitted obligation gets no assessment. A malformed observation, unassigned ID, unsupported version or legacy prose report yields no automatic assessments for the report. Existing assessments remain in the database. Projects with copied or pinned policies need to teach their combined tester this format for new automatic assessments.

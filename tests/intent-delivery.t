@@ -10,6 +10,7 @@ use Test::More;
 use Time::HiRes qw(time sleep);
 
 my $cli = abs_path("$FindBin::Bin/../bin/servitor");
+my $repair = $ENV{SERVITOR_REPAIR_TEST};
 my $missed = $ENV{SERVITOR_MISSED_INTENT};
 my $verification = $ENV{SERVITOR_VERIFY_DECISIONS};
 my $diagnosis = $ENV{SERVITOR_DIAGNOSIS};
@@ -36,7 +37,7 @@ sub reject { system($cli,@_) != 0 }
 sub interview { one(qw(telos interview show --id intent)) }
 sub until_step {
     my ($check) = @_;
-    my $deadline = time + 95;
+    my $deadline = time + ($repair ? 185 : 95);
     while (time < $deadline) {
         my $receipt = one('step');
         die $receipt->{blocker} if $receipt->{blocker};
@@ -79,7 +80,7 @@ my ($line)=$input =~ /^({"contracts".*})$/m;
 my $req=decode_json($line);
 my ($path)=map { $ARGV[$_+1] } grep { $ARGV[$_] eq '--output-last-message' } 0..$#ARGV;
 my ($visit,$refs,$work)=@$req{qw(visit refs work)};
-my %adapter = (diagnosing=>'validator',assessing=>'prioritizer',planning=>'prioritizer',implementing=>'implementer',
+my %adapter = (repairing=>'implementer',diagnosing=>'validator',assessing=>'prioritizer',planning=>'prioritizer',implementing=>'implementer',
     testing=>'validator',reviewing=>($ENV{SERVITOR_RENAMED_DELIVERY} ? 'copied-reviewer' : 'reviewer'));
 $adapter{$visit}='reflection' if $req->{reflection};
 $adapter{$visit}='validator' if $refs->{inquiry};
@@ -154,6 +155,19 @@ if (my $context=$req->{reflection}) {
     open my $file,'>',"$kind.txt" or die $!;
     print {$file} "$kind\n";
     close $file or die $!;
+    if ($ENV{SERVITOR_REPAIR_TEST} && $kind eq 'gamma') {
+        open my $consumer,'>','consumer.pl' or die $!;
+        print {$consumer} 'print -f "beta.txt" ? "wrong" : "alpha";';
+        close $consumer or die $!;
+    }
+} elsif ($visit eq 'repairing') {
+    die "Missing repair lineage" unless $refs->{failed_candidate} eq $refs->{candidate}
+        && decode_json($refs->{counterexamples})->[0]{actual} eq 'wrong'
+        && $work->{instructions} =~ /Repair the combined candidate/;
+    die "Bad repair base" unless -f 'beta.txt' && -f 'consumer.pl';
+    open my $consumer,'>','consumer.pl' or die $!;
+    print {$consumer} $ENV{SERVITOR_REPAIR_TEST} eq 'repeat' ? 'print "still wrong";' : 'print "alpha";';
+    close $consumer or die $!;
 } elsif ($visit eq 'diagnosing') {
     die "Diagnosis must be read only" unless grep { $_ eq 'read-only' } @ARGV;
     my $intent=$req->{verification}{intent};
@@ -201,10 +215,32 @@ if (my $context=$req->{reflection}) {
         $result->{candidate}=$candidate;
         if ($visit eq 'testing') {
             if ($refs->{disputed_report}) {
+                my $failure = $ENV{SERVITOR_REPAIR_TEST} ? 'Consumer returned the wrong value after integration'
+                    : 'Counterexample for outputs';
                 die "Missing dispute context" unless decode_json($refs->{disputed_obligations})->[0] eq 'outputs'
-                    && $refs->{disputed_report} =~ /Counterexample for outputs/;
+                    && index($refs->{disputed_report},$failure) >= 0;
             }
             my @checks=({obligations=>['outputs'],outcome=>'pass',detail=>'Verified alpha, beta and gamma via git cat-file'});
+            if ($ENV{SERVITOR_REPAIR_TEST} && (($refs->{delivery_role}//'') eq 'batch' || $work->{instructions} eq 'gamma')) {
+                require File::Temp;
+                require Cwd;
+                my $cwd=Cwd::getcwd();
+                my $tree=File::Temp::tempdir(CLEANUP=>1);
+                system('git','archive','--format=tar',"-o","$tree/input.tar",$candidate)==0 or die 'Cannot export candidate';
+                chdir $tree or die $!;
+                system('tar','-xf','input.tar')==0 or die 'Cannot unpack fixture';
+                open my $run,'-|',$^X,'consumer.pl' or die $!;
+                my $actual=<$run>;
+                close $run or die 'Consumer failed';
+                chdir $cwd or die $!;
+                $checks[0]{regression}={command=>'perl consumer.pl',expected=>'alpha',actual=>$actual};
+                if ($actual ne 'alpha') {
+                    die "Child must pass" unless $refs->{delivery_role} eq 'batch';
+                    $checks[0]{outcome}='fail';
+                    $checks[0]{detail}='Consumer returned the wrong value after integration';
+                    $outcome='failed' unless $ENV{SERVITOR_REPAIR_TEST} eq 'confirmed' && !$refs->{disputed_report};
+                }
+            }
             my $fail=$ENV{SERVITOR_CONTRADICTORY_DELIVERY} || ($ENV{SERVITOR_RESOLVED_DELIVERY} && !$refs->{disputed_report});
             if ($fail && ($refs->{delivery_role}//'') eq 'batch') {
                 push @checks,{obligations=>['outputs'],outcome=>'fail',detail=>'Counterexample for outputs'};
@@ -241,6 +277,9 @@ sub configure {
         }
         $artifact->{children}{work}{id} = 'copied-work';
         $artifact->{subscriptions}[0]{prepare}{target} = "refs/heads/$branch";
+        $artifact->{subscriptions}[0]{prepare}{repair}=JSON::PP::true
+            if $repair && $repair ne 'ungranted' && !$overrides{revoke};
+        $artifact->{policy}{states}{repairing}{provider} = 'implementer';
         $artifact->{policy}{states}{planning}{provider} = 'prioritizer';
         $artifact->{policy}{states}{testing}{provider} = 'validator';
         $artifact->{policy}{states}{reviewing}{provider} = $overrides{reviewer} // 'copied-reviewer';
@@ -425,6 +464,82 @@ if ($ENV{SERVITOR_CONTRADICTORY_DELIVERY}) {
     one('step') for 1..3;
     is(scalar rows(qw(workflow decision list --open)),0,'no operator decision required');
     is(git(qw(rev-parse refs/heads/delivery)),$base,'delivery branch stays at its original commit');
+    done_testing();
+    exit;
+}
+if (($repair//'') eq 'ungranted') {
+    my $blocked=until_step(sub {
+        my $a=one(qw(telos delivery list));
+        return $a if $a->{state} eq 'blocked';
+        return;
+    });
+    my ($batch)=grep { ($_->{refs}{delivery_role}//'') eq 'batch' } rows(qw(workflow instance list));
+    my @history=rows(qw(workflow transition history --id),$batch->{id});
+    is($history[-1]{name},'tests_failed','failed test without repair authority blocks');
+    is_deeply(decode_json($history[-1]{refs}{report})->{observations}[0]{regression},
+        {command=>'perl consumer.pl',expected=>'alpha',actual=>'wrong'},'combined commit reproduces the defect');
+    is(git(qw(rev-parse refs/heads/delivery)),$base,'failed candidate never published');
+    done_testing();
+    exit;
+}
+if ($repair) {
+    my ($batch)=grep { ($_->{refs}{delivery_role}//'') eq 'batch' } rows(qw(workflow instance list));
+    my $id=$batch->{id};
+    until_step(sub { one(qw(workflow instance show --id),$id)->{state} eq 'repair_pending' });
+    my $cut = sub {
+        my ($event)=@_;
+        local $ENV{PATH}="$dir/cut:$ENV{PATH}";
+        local @ENV{qw(SERVITOR_TEST_SQLITE SERVITOR_TEST_CUT SERVITOR_TEST_CUT_MARKER)} =
+            ($sqlite,$event,"$dir/cut-$event");
+        open my $step,'-|',$cli,'step' or die $!;
+        1 while <$step>;
+        close $step;
+        ok(-f "$dir/cut-$event","interrupted before $event receipt");
+    };
+    if ($repair eq 'success') {
+        $cut->('start_repair');
+        is(one(qw(workflow instance show --id),$id)->{state},'repair_pending','Work creation precedes transition');
+    }
+    my $expected_branch=$base;
+    if ($repair ne 'repeat') {
+        until_step(sub {
+            my $r=shift;
+            die "Missed publication boundary" if ($r->{status}//'') eq 'idle';
+            return ($r->{event}//'') eq 'publish_intent';
+        });
+        $cut->('publication_receipt') if $repair eq 'success';
+        configure('delivery',revoke=>1) if $repair eq 'revoke';
+        if ($repair eq 'moved') {
+            $expected_branch=git('commit-tree',"$base^{tree}",'-p',$base,'-m','External change');
+            git(qw(update-ref refs/heads/delivery),$expected_branch,$base);
+        }
+    }
+    my $done=until_step(sub {
+        my $a=one(qw(telos delivery list));
+        return $a if $a->{state} =~ /^(delivered|blocked)$/;
+        return;
+    });
+    my @history=rows(qw(workflow transition history --id),$id);
+    my @repairs=grep { $_->{name} eq 'start_repair' } @history;
+    is(scalar @repairs,1,'one repair transition');
+    is(scalar(grep { $_->{instructions} =~ /Repair the combined candidate/ } rows(qw(telos work list))),1,'one successor Work');
+    is(scalar rows(qw(workflow decision list --open)),0,'no operator intervention');
+    my $tip=git(qw(rev-parse refs/heads/delivery));
+    if ($repair eq 'success' || $repair eq 'confirmed') {
+        is(scalar(grep { $_->{name} eq 'recheck_dispute' } @history),$repair eq 'confirmed' ? 1 : 0,
+            'only contradictory results need independent confirmation');
+        is($done->{state},'delivered','authorized repair delivers');
+        is($done->{source},$tip,'receipt recovered after Git write');
+        isnt($repairs[0]{refs}{failed_candidate},$tip,'distinct replacement candidate');
+        is_deeply([map { $_->{name} } @history[-4..-1]],[qw(submit_candidate tests_passed approve record_integration)],'fresh verification and review');
+        is(scalar(grep { $_->{refs}{candidate} eq $tip } @history[-4..-1]),4,'all receipts cite repaired commit');
+        is(git(qw(reflog show --format=%H refs/heads/delivery)),"$tip\n$base",'exactly one branch advance');
+    } else {
+        is($done->{state},'blocked','failed or unauthorized attempt stops');
+        is($tip,$expected_branch,'no disputed publication');
+        my %reason=(repeat=>qr/budget exhausted/,revoke=>qr/authorization expired/,moved=>qr/target moved/);
+        like($done->{reason},$reason{$repair},'specific limit');
+    }
     done_testing();
     exit;
 }

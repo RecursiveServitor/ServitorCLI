@@ -104,7 +104,18 @@ sub validate_subscription {
         && ($op->{parallel}//'') =~ /\A[1-9][0-9]?\z/
         && ($sub->{inputs}{admission}//'') eq 'admission' && ($sub->{inputs}{spec}//'') eq 'subject'
         && TelosObligations::token($op->{child}) && $artifact->{children}{$op->{child}};
+    die "Invalid delivery repair grant\n" if exists($op->{repair}) && !JSON::PP::is_bool($op->{repair});
+    die "Repair requires a scheduled implementation provider\n"
+        if $op->{repair} && !$artifact->{policy}{states}{repairing}{provider};
 }
+# A project opts in on the subscription. Pin the entire writer stage so
+# changing the adapter or its instructions cannot widen an existing grant.
+sub repair_digest {
+    my ($op,$states) = @_;
+    return unless $op->{repair};
+    return TelosObligations::digest($states->{repairing});
+}
+
 sub providers_in {
     my ($artifact,$sub) = @_;
     my $states = $artifact->{policy}{states};
@@ -121,6 +132,7 @@ sub configuration {
     my $policy = $selection->{subscription}{prepare};
     my $providers = providers_in(@$selection{qw(artifact subscription)});
     return {mode=>'approved-specs',target=>$policy->{target},parallel=>$policy->{parallel},
+        repair_digest=>scalar repair_digest($policy,$selection->{artifact}{policy}{states}),
         providers=>$providers,selection=>$selection->{selection}};
 }
 sub compatibility_workflow {
@@ -142,6 +154,7 @@ sub set_legacy_providers {
     $states->{planning}{provider} = $providers->{planning};
     $work->{diagnosing}{provider} = $providers->{testing} if $work->{diagnosing};
     $work->{implementing}{provider} = $providers->{implementation};
+    $states->{repairing}{provider} = $providers->{implementation} if $states->{repairing};
     $states->{testing}{provider} = $work->{testing}{provider} = $providers->{testing};
     $states->{reviewing}{provider} = $work->{reviewing}{provider} = $providers->{review};
 }
@@ -154,6 +167,7 @@ sub authorized_policy {
     my ($cfg,$refs) = @_;
     return unless $cfg && $cfg->{target} eq $refs->{target}
         && ($refs->{admission} ? $cfg->{mode} : ($cfg->{spec_id} // '') eq $refs->{spec_id});
+    return if $refs->{repair_digest} && ($cfg->{repair_digest}//'') ne $refs->{repair_digest};
     return ($cfg->{selection} // '') eq $refs->{delivery_selection} if defined $refs->{delivery_selection};
     return same_providers($cfg,$refs);
 }
@@ -181,6 +195,10 @@ sub authorized {
     }
     my $cfg = configuration();
     return unless authorized_policy($cfg,$refs);
+    if ($instance && $instance->{state} eq 'repairing' && is_parent($instance)) {
+        return unless $refs->{repair_digest} && $refs->{admission}
+            && (TelosObligations::head($refs->{target})//'') eq $refs->{base_commit};
+    }
     if ($refs->{admission}) {
         my $a = TelosObligations::admission($refs->{spec_id},$refs->{spec_revision});
         return unless $a && $a->{id} eq $refs->{admission} && $a->{state} eq 'queued'
@@ -473,7 +491,7 @@ sub delivery_status {
     if ($i) {
         $status->{instance} = $i->{id};
         my %stage = (planning=>'planning',admitting=>'planning',materializing=>'planning',
-            executing=>'implementing',testing=>'verifying',reviewing=>'verifying',integrating=>'verifying',done=>'verifying');
+            executing=>'implementing',repair_pending=>'verifying',repairing=>'implementing',testing=>'verifying',reviewing=>'verifying',integrating=>'verifying',done=>'verifying');
         $status->{state} = $stage{$i->{state}} // 'blocked';
         $reason //= terminal_reason($i,all_refs($i)) if $status->{state} eq 'blocked';
         my ($action) = grep { $_->{sequence} == $i->{sequence} && defined $_->{blocker} }
@@ -499,16 +517,72 @@ sub assigned_obligations {
     return {map { $_=>1 } map { @{$_->{obligations}} } @{$m->{items}}};
 }
 
+sub prepare_repair {
+    my ($i,$target) = @_;
+    my $initial = $i->{refs};
+    my $decline = sub { transition($i,'decline_repair',{reason=>$_[0]}) };
+    return $decline->('Repair authority unavailable') unless $initial->{repair_digest} && authorized($initial,$i);
+    return $decline->('Delivery target moved before repair') if $target ne $initial->{base_commit};
+    my $history = [call('workflow','transition','history','--id',$i->{id})];
+    return $decline->('Repair budget exhausted after one attempt')
+        if grep { $_->{name} eq 'start_repair' } @$history;
+    my ($assembly) = grep { $_->{name} eq 'assembled' } @$history;
+    my $failure = $history->[-1];
+    my $candidate = $failure->{refs}{candidate};
+    return $decline->('Failure does not match the assembled candidate')
+        unless $assembly && $failure->{name} eq 'report_defect'
+            && $assembly->{refs}{candidate} eq $candidate;
+    my $assigned = assigned_obligations($history) or return $decline->('Missing repair manifest');
+    my $checks = ObligationEvidence::counterexamples($failure->{refs}{report},$assigned)
+        or return $decline->('Verification did not supply a reproducible counterexample');
+    my $criteria = join "\n",map { "- $_->{criterion}" } @{read_json($initial->{gaps})};
+    my $work = work($initial,identifier($i->{id},'combined-repair'),
+        "Repair the combined candidate $candidate within the approved criteria. Reproduce the reported counterexamples and add regression coverage.",
+        $criteria);
+    return transition($i,'start_repair',{work=>$work,base_commit=>$candidate,
+        failed_candidate=>$candidate,counterexamples=>refs_json($checks)});
+}
+
+sub replacement_objection {
+    my ($failed,$candidate) = @_;
+    return 'Repair did not retain the failed candidate history'
+        unless TelosObligations::object_id($failed) && TelosObligations::object_id($candidate)
+            && defined git('merge-base','--is-ancestor',$failed,$candidate);
+    my $before = git('rev-parse','--verify',"$failed^{tree}");
+    my $after = git('rev-parse','--verify',"$candidate^{tree}");
+    return 'Cannot verify repair trees' unless defined $before && defined $after;
+    return 'Repair did not change the failed tree' if $before eq $after;
+    return;
+}
+
 sub publication_check {
     my ($instance,$intent) = @_;
     return {} unless is_parent($instance);
     my $history = [call('workflow','transition','history','--id',$instance->{id})];
     my $assigned = assigned_obligations($history) or return {reason=>'Missing combined verification manifest'};
+    my ($repair) = grep { $_->{name} eq 'start_repair' } @$history;
+    if ($repair) {
+        return {reason=>'Repair authorization expired before publication'}
+            unless $instance->{refs}{repair_digest} && authorized($instance->{refs},$instance);
+        my $failed = $repair->{refs}{failed_candidate};
+        my $candidate = $intent->{candidate};
+        my ($submission) = grep { $_->{source} eq 'repairing' && $_->{name} eq 'submit_candidate' } @$history;
+        return {reason=>'Repair does not match submitted candidate'}
+            unless $submission && $submission->{refs}{candidate} eq $candidate;
+        my $objection = replacement_objection($failed,$candidate);
+        return {reason=>$objection} if defined $objection;
+        my $reason = ObligationEvidence::regression_objection($intent->{verification},$assigned,
+            read_json($repair->{refs}{counterexamples}));
+        return {reason=>$reason} if defined $reason;
+    }
     my ($prior) = grep { $_->{name} eq 'recheck_dispute' } @$history;
-    return {reason=>'Disputed candidate changed'} if $prior && $prior->{refs}{candidate} ne $intent->{candidate};
+    # A recheck can confirm the original defect. Only an authorized repair
+    # can replace that candidate, and the original dispute still needs a pass.
+    my $original = $repair ? $repair->{refs}{failed_candidate} : $intent->{candidate};
+    return {reason=>'Disputed candidate changed'} if $prior && $prior->{refs}{candidate} ne $original;
     my $disputed = $prior ? read_json($prior->{refs}{disputed_obligations}) : [];
     my $check = ObligationEvidence::publication_check($intent->{verification},$assigned,$disputed);
-    if (!$prior && $check->{failed} && $instance->{refs}{admission}) {
+    if (!$repair && !$prior && $check->{failed} && $instance->{refs}{admission}) {
         $check->{recheck} = {candidate=>$intent->{candidate},disputed_report=>$intent->{verification},
             disputed_obligations=>refs_json($check->{failed})};
     }
@@ -597,8 +671,10 @@ sub prepare_subscription {
         my $work = $body->{policy}{children}{$op->{child}}{states};
         set_legacy_providers($states,$work,$cfg->{providers});
     }
+    my $grant = repair_digest($op,$body->{policy}{states});
     return {refs=>{%{$body->{refs}},title=>"Actualize $admission->{title}",spec_id=>$admission->{spec_id},
         spec_revision=>$admission->{revision},base_commit=>$target,target=>$op->{target},parallel=>$op->{parallel},
+        ($grant ? (repair_enabled=>'yes',repair_digest=>$grant) : ()),
         delivery_role=>'batch',delivery_child=>$op->{child},
         (defined $cfg->{selection} ? (delivery_selection=>$cfg->{selection}) : provider_refs($cfg->{providers})->%*),
         gaps=>refs_json($gaps),active_work=>work_snapshot(open_work($admission->{spec_id},\@instances))}};
@@ -616,7 +692,7 @@ sub reconcile_approvals {
         return terminal_admission($i,$a) if is_terminal($i);
         my $reason = rejection_reason($cfg,$a);
         $reason //= 'Delivery provider or workflow changed' if $cfg && !authorized_policy($cfg,$i->{refs});
-        if (!$reason && $i->{state} eq 'integrating') {
+        if (!$reason && ($i->{state} eq 'integrating' || $i->{refs}{repair_digest})) {
             my $tip = TelosObligations::head($a->{target});
             $reason = 'Delivery target moved before publication' unless defined($tip) && $tip eq $i->{refs}{base_commit};
         }
@@ -756,6 +832,7 @@ sub reconcile_spec {
 
     for my $i (@parents) {
         my $state = $i->{state};
+        return prepare_repair($i,$target) if $state eq 'repair_pending';
         next unless $state eq 'admitting' || $state eq 'materializing' || $state eq 'executing';
         my $r = all_refs($i);
         if ($state eq 'admitting') {

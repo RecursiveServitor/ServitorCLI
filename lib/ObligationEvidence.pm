@@ -34,7 +34,8 @@ sub parse {
                 next;
             }
             $failed{$id} = 1 if $item->{outcome} eq 'fail';
-            push @{$by_id{$id}}, {index=>$index,outcome=>$item->{outcome},detail=>$item->{detail}};
+            push @{$by_id{$id}}, {index=>$index,outcome=>$item->{outcome},detail=>$item->{detail},
+                (exists $item->{regression} ? (regression=>$item->{regression}) : ())};
         }
         ++$index;
     }
@@ -42,6 +43,53 @@ sub parse {
 }
 
 sub observations { parse(@_)->{observations} // {} }
+
+# A regression is provider evidence, never a command for the controller.
+# Preserve each failing check even when several share one obligation.
+sub regression {
+    my ($check) = @_;
+    return unless ref($check) eq 'HASH';
+    for my $field (qw(command expected actual)) {
+        return unless string_value($check->{$field}) && index($check->{$field},"\0") < 0;
+    }
+    return $check->{command} =~ /\S/;
+}
+
+sub counterexamples {
+    my ($raw,$assigned) = @_;
+    my $parsed = parse($raw,$assigned);
+    my @checks;
+    for my $id (@{$parsed->{failed} // []}) {
+        my $items = $parsed->{observations}{$id} or return;
+        for my $item (@$items) {
+            next unless $item->{outcome} eq 'fail';
+            my $r = $item->{regression};
+            return unless regression($r) && $r->{actual} ne $r->{expected};
+            push @checks,{obligation=>$id,command=>$r->{command},expected=>$r->{expected},actual=>$r->{actual}};
+        }
+    }
+    return @checks ? \@checks : undef;
+}
+
+sub regression_objection {
+    my ($raw,$assigned,$checks) = @_;
+    my $observed = observations($raw,$assigned);
+    for my $check (@$checks) {
+        my $id = $check->{obligation};
+        my $items = $observed->{$id} // [];
+        my $passed;
+        for my $item (@$items) {
+            return "Repair did not resolve $id" unless $item->{outcome} eq 'pass';
+            my $r = $item->{regression};
+            next unless regression($r) && $r->{command} eq $check->{command}
+                && $r->{expected} eq $check->{expected};
+            return "Regression still fails for $id" unless $r->{actual} eq $check->{expected};
+            $passed = 1;
+        }
+        return "Missing passing regression for $id" unless $passed;
+    }
+    return;
+}
 
 sub publication_check {
     my ($raw,$assigned,$disputed) = @_;
