@@ -3,6 +3,8 @@ use strict;
 use warnings;
 use WorkflowStatus ();
 
+sub parked { $_[0] eq 'failed' || $_[0] eq 'recovery_blocked' }
+
 # Inputs are observations. Return only scalar identities and leave mutable
 # action payloads with the interpreter. Preserve row order for ties.
 sub decide {
@@ -15,6 +17,10 @@ sub decide {
         $waiting = 1;
         my $at = $action->{retry_at};
         next if defined($at) && $at > $now;
+        if (parked($action->{state}) && $snapshot->{heads}) {
+            my $head = $snapshot->{heads}{$action->{instance}};
+            next if $head && $head->{sequence} == $action->{sequence};
+        }
         if (defined $at) {
             push @retry,$action;
         } else {

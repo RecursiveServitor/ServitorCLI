@@ -99,6 +99,8 @@ Record which observations justify each assessment, including the candidate and a
 | 1,000 historical deliveries | Time to admit a new delivery |
 | Interruptions between durable writes | Time and steps to converge |
 
+[Forge measurements and follow-up changes, 13 December 2026](reconciliation-2026-12-13.md) cover these fixtures, including an interruption after queue submission.
+
 ## Recommended sequence
 
 1. **P0** Fix subscription dispositions and define what follows negative verification.

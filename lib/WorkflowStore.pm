@@ -29,6 +29,24 @@ sub quoted {
     return Runs::quote_sql(encode_utf8($value));
 }
 
+# Project only the current visit and, when requested, one reference from
+# its incoming transition. Never inherit a value from a previous visit.
+sub visit_heads {
+    my ($ids,$ref) = @_;
+    return {} unless @$ids;
+    my $project = project_sql();
+    my $members = join ',',map { quoted($_) } @$ids;
+    my $field = '';
+    if (defined $ref) {
+        my $key = quoted(name($ref));
+        $field = ",(SELECT ref FROM transition_refs t WHERE t.project=i.project
+            AND t.instance=i.id AND t.sequence=i.sequence AND t.name=$key) AS value";
+    }
+    my $rows = StateDB::query(database(),"SELECT i.id,i.sequence$field FROM instances i
+        WHERE i.project=$project AND i.id IN ($members)",1);
+    return {map { $_->{id}=>$_ } @$rows};
+}
+
 sub same_rows {
     my ($stored,$request) = @_;
     return "NOT EXISTS ($stored EXCEPT $request) AND NOT EXISTS ($request EXCEPT $stored)";

@@ -30,6 +30,7 @@ use WorkflowRecovery ();
 use DeliveryRetry ();
 use DeliveryAdmission ();
 use ControllerSchedule ();
+use WorkflowStore ();
 use ExecutionResult ();
 
 my $help = <<'HELP';
@@ -1352,7 +1353,7 @@ sub advance {
         return unless $decision->{status} eq 'resolved' && $decision->{kind} eq 'recovery';
         return start_recovery($action,'Operator supplied evidence for the failed attempt.',$decision->{response});
     }
-    return if $current && $state =~ /\A(?:failed|recovery_blocked)\z/;
+    return if $current && ControllerSchedule::parked($state);
     if ($current && $state eq 'preparation_blocked') {
         return prepare($instance,$id) // record($action,$state,'blocked','Awaiting a matching policy',5);
     }
@@ -1775,18 +1776,21 @@ sub step {
         CASE WHEN retry_at IS NULL OR retry_at <= $now THEN data END AS data
         FROM actions WHERE project=$project AND state NOT IN ('applied','superseded','recorded')
         ORDER BY rowid");
-    my $plan = ControllerSchedule::decide({now=>$now,actions=>$active});
+    my @parked = map { $_->{instance} } grep { defined($_->{data})
+        && ControllerSchedule::parked($_->{state}) } @$active;
+    my $heads = WorkflowStore::visit_heads(\@parked);
+    my $plan = ControllerSchedule::decide({now=>$now,actions=>$active,heads=>$heads});
     my %actions = map { $_->{id}=>$_ } @$active;
     for my $id (@{$plan->{immediate}}) {
         my $result = advance_one(decode_action($actions{$id}),$lock);
         return $result if $result;
     }
-    my $all = delivery_actions();
-    my $instances;
+    my ($all,$instances);
     my $reconciled = eval {
         my $cfg = Actualization::configuration();
         my @pending = TelosObligations::admissions('queued','blocked');
         if ($cfg || @pending) {
+            $all = delivery_actions();
             $instances = component('workflow','instance','list');
             Actualization::reconcile($cfg,$instances,\@pending,$all);
         } else { undef }
@@ -1797,6 +1801,7 @@ sub step {
     my $subscription_error = $@;
     return $subscriptions if $subscriptions;
     $instances //= component('workflow','instance','list','--active');
+    $all //= @$instances ? delivery_actions() : [];
     my %by_id = map { $_->{id}=>$_ } @$instances;
     for my $visit (@{ControllerSchedule::preparations($instances,$all)}) {
         my $instance = $by_id{$visit->{instance}};

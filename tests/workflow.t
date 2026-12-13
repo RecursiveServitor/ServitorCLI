@@ -4,6 +4,8 @@ use warnings;
 use Test::More;
 use File::Temp qw(tempdir);
 use FindBin;
+use lib "$FindBin::Bin/../lib";
+use WorkflowStore ();
 use JSON::PP;
 use POSIX qw(_exit);
 
@@ -207,5 +209,17 @@ is_deeply([map {$_->{disposition}} @closed],[('closed_visit') x 2],'supersession
 ok(rejected('workflow',qw(child start --id parent --expected 1 --child late --definition delivery --revision 1 --until done)),
     'a closed visit cannot register additional children');
 
+{
+    local $Runs::dir = "$tmp/state/servitor";
+    my $heads = WorkflowStore::visit_heads([qw(parent unfinished independent missing)],'reason');
+    is($heads->{parent}{value},'operator','latest transition supplies the requested ref');
+    ok(!defined WorkflowStore::visit_heads(['parent'],'spec')->{parent}{value},
+        'a reference on the previous visit cannot stand in for the latest receipt');
+    is($heads->{unfinished}{value},'failed','each instance retains its own reference');
+    is($heads->{independent}{sequence},0,'initial visit has no incoming transition');
+    ok(!defined($heads->{independent}{value}) && !exists($heads->{missing}),'absent ref and missing instance are distinct');
+    chdir "$tmp/clone" or die $!;
+    is_deeply(WorkflowStore::visit_heads(['parent']),{},'bulk reads respect project scope');
+}
 chdir '/' or die $!;
 done_testing();

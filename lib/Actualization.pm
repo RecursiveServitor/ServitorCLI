@@ -10,6 +10,7 @@ use WorkflowComposition ();
 use ObligationEvidence ();
 use DeliveryAdmission ();
 use WorkflowStatus ();
+use WorkflowStore ();
 use ProjectWorkflows ();
 use ProviderAdapter ();
 use Runs;
@@ -700,8 +701,12 @@ sub reconcile_spec {
     my $gaps = snapshot_gaps($cfg,$spec,$target);
     my @work = open_work($cfg->{spec_id},$instances);
 
-    for my $i (@parents) {
-        next unless integrated($i);
+    # Only receipts at the present target can support an assessment. Read
+    # their full histories again before interpreting the evidence.
+    my @done = grep { integrated($_) } @parents;
+    my $heads = WorkflowStore::visit_heads([map { $_->{id} } @done],'integrated_commit');
+    for my $i (@done) {
+        next unless ($heads->{$i->{id}}{value} // '') eq $target;
         my $history = [call('workflow','transition','history','--id',$i->{id})];
         next unless ($history->[-1]{refs}{integrated_commit} // '') eq $target;
         my $receipt = assess_delivered($i,$history,$target);

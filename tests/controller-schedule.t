@@ -56,6 +56,16 @@ for my $case (0..(@states ** 3)-1) {
 }
 is_deeply(\@errors,[],'216 schedules preserve eligibility, uniqueness and retry order across a tick');
 
+my $paused = ControllerSchedule::decide({now=>10,heads=>{a=>{sequence=>2}},actions=>[
+    {id=>'failed',instance=>'a',sequence=>2,state=>'failed'},
+    {id=>'blocked',instance=>'a',sequence=>2,state=>'recovery_blocked',retry_at=>10},
+    {id=>'stale',instance=>'a',sequence=>1,state=>'failed'},
+    {id=>'missing',instance=>'b',sequence=>1,state=>'recovery_blocked'},
+    {id=>'decision',instance=>'a',sequence=>2,state=>'recovery_decision'},
+]});
+is_deeply($paused,{immediate=>[qw(stale missing decision)],retries=>[],fallback=>'waiting'},
+    'only confirmed current parked visits skip reconciliation');
+
 my $instances = [
     {id=>'a',sequence=>1,terminal=>0,state=>'blocked'},
     {id=>'b',sequence=>1,terminal=>1,state=>'blocked'},
