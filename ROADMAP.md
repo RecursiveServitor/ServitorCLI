@@ -4,7 +4,7 @@
 
 **Goal** — From a brief through delivery and subsequent evaluation, Servitor owns the next useful action. It resolves operational obstacles, keeps unrelated work moving and asks for a preference only when the available context cannot settle a real conflict between operator objectives.
 
-**Current milestone** — M5. Next, run the pinned evaluator on stored comparison evidence without re-executing the workflows. M1–M4 are complete. This roadmap is the execution order for the alignment audit. Earlier plans describe individual mechanisms and retain their historical context.
+**Current milestone** — M5. Next, test whether repeated failures and operator interruptions change the evaluator's recommendation across cases. M1–M4 are complete. This roadmap is the execution order for the alignment audit. Earlier plans describe individual mechanisms and retain their historical context.
 
 ## Where the implementation stands
 
@@ -120,11 +120,18 @@ The comparison uses the real adapter invocation and receipt matching code with s
 
 **Verification.** On Forge, 465 assertions passed across 12 suites, including schema migration to 11. The integration run used a temporary Debian Bubblewrap package. [Execution requirements and limits](docs/workflow-proposals.md#run-a-local-comparison) include local executor stages only, no external effect adapters and no live Work handoffs. The runner records refs and transitions. It does not retain temporary trees or assess outcomes.
 
+**Assessment of stored cases · 13 December 2026.** [The pinned evaluator](lib/WorkflowAssessment.pm) runs in an empty disposable workspace with a read-only evidence file. Its [separate grant](docs/workflow-proposals.md#assess-the-stored-cases) covers the proposal, assessment ID and every capture digest. A new named judgment preserves earlier assessments. The engine retains terminal state, refs, transitions and provenance. The evaluator supplies the recommendation and its meaning.
+
+[The integration test](tests/workflow-comparison.t) compares two alternatives that each cut six executor visits to four across two cases. The scripted evaluator prefers the candidate that still detects mismatched input. It rejects the equally short alternative that reports success on both inputs. This measures visits in one fixture. Elapsed time, deployed model judgment and general applicability remain unmeasured.
+
+The test removes both compared executors, revises the Work and changes the live selection before assessment. It then kills the CLI after commit and removes the evaluator and grant. Retrying recovers the original judgment. Fresh assessment requires new authority and cites identical evidence. No assessment activates a policy.
+
+**Verification.** On Forge, 471 assertions passed across 12 suites, including the upgrade to schema 12, with a temporary Debian Bubblewrap package for the isolation tests.
+
 **Remaining sequence**
 
-1. **Assess stored evidence.** Give the pinned evaluator an isolated visit with the original Work, Spec, comparison purpose and identified case captures. Verify assessment authority independently. Remove both compared executors and change the live selection before assessment. Recover from interruption after saving a judgment. A new assessment should cite the same inputs and preserve earlier judgments.
-2. **Evaluate across cases.** Have a replaceable evaluation workflow assess the cases together against the original purpose. Include counterexamples, repeated failures, cost and operator interruptions. Demonstrate a measured gain that survives adverse cases. Let the evaluator explain remaining uncertainty and the scope where the recommendation applies. Keep recommendation and adoption authority separate.
-3. **Adopt and roll back.** Apply a selection only under current project authority and against the expected predecessor. Test stale selection, withdrawn grants, project isolation, restart and rollback across an in-flight visit. Preserve earlier receipts and instance policies. Plan the next horizon before closing M5.
+1. **Broaden the evaluation.** Pair a recurring technical failure with an unresolved operator tradeoff and a correction that establishes precedence. Keep the candidate's apparent savings constant. Compare observed outcomes, repeated failures, cost and interruptions. Have the evaluator cite the cases that limit its recommendation. Show a replacement evaluator can reach a different conclusion from equivalent evidence without changing the engine. Keep the original assessment accessible.
+2. **Adopt and roll back.** Apply a selection only under current project authority and against the expected predecessor. Test stale selection, withdrawn grants, project isolation, restart and rollback across an in-flight visit. Preserve earlier receipts and instance policies. Plan the next horizon before closing M5.
 
 **Exit** — Demonstrate that the evaluation workflow detects a missed defect and a sacrificed preference, can prefer a genuinely better method, and can itself be replaced. Prove adoption and rollback without changing existing visits or widening grants.
 

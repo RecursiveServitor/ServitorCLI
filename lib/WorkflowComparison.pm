@@ -75,7 +75,7 @@ sub sandbox {
 }
 
 sub prepare {
-    my ($dir,$pinned,$commit,$bwrap)=@_;
+    my ($dir,$pinned,$commit,$bwrap,$evidence)=@_;
     mkdir $dir or die $!;
     my $policy=$pinned->{policy};
     die "Comparison requires a local workflow without role bindings or children\n"
@@ -98,8 +98,17 @@ sub prepare {
         }
         $executors{$visit}=$copy;
     }
-    checkout($dir,$commit);
     my @sandbox=sandbox($bwrap,$dir);
+    if (defined $evidence) {
+        die "Ambiguous sandbox input\n" if defined $commit;
+        mkdir "$dir/$_" or die $! for qw(project state);
+        open my $fh,'>:raw',"$dir/evidence" or die $!;
+        print {$fh} $evidence or die $!;
+        close $fh or die $!;
+        push @sandbox,'--ro-bind',"$dir/evidence",'/evidence.json';
+    } else {
+        checkout($dir,$commit);
+    }
     command('',@sandbox,'--','/bin/true');
     return {dir=>$dir,executors=>\%executors,sandbox=>\@sandbox};
 }

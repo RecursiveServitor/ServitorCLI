@@ -10,13 +10,16 @@ if ($event && @ARGV && ($ARGV[-1] =~ m{/servitor\.sqlite3\z}
         || ($event eq 'start_repair' && $ARGV[-1] =~ m{/workflow\.sqlite3\z}))) {
     local $/;
     my $sql = <STDIN> // '';
-    if ($event eq 'comparison_reply' && $sql =~ /INSERT INTO workflow_comparisons/) {
+    if (($event eq 'comparison_reply' && $sql =~ /INSERT INTO workflow_comparisons/)
+        || ($event eq 'assessment_reply' && $sql =~ /INSERT INTO workflow_assessments/)) {
         open my $armed,'>',"$ENV{SERVITOR_TEST_CUT_MARKER}.armed" or die $!;
         close $armed or die $!;
     }
     if ($sql =~ /,'\Q$event\E',(?:NULL|'[^'\n]*'),unixepoch\(\)\);/
         || ($event eq 'comparison_reply' && -e "$ENV{SERVITOR_TEST_CUT_MARKER}.armed"
             && $sql =~ /SELECT \* FROM workflow_comparisons/)
+        || ($event eq 'assessment_reply' && -e "$ENV{SERVITOR_TEST_CUT_MARKER}.armed"
+            && $sql =~ /SELECT .*receipt FROM workflow_assessments/)
         || ($event eq 'proposal_reply' && $sql =~ /SELECT operation_id,work_ref,digest,created_at,snapshot FROM workflow_proposals/)
         || ($event eq 'start_repair' && $sql =~ /INSERT INTO transitions/ && $sql =~ /e\.name='start_repair'/)
         || ($event eq 'subscription_started' && $sql =~ /UPDATE workflow_subscription_receipts\s+SET state='started'/)) {

@@ -80,3 +80,46 @@ This runner allows up to 64 visits per side, 45 seconds per visit and 4 MiB per 
 One completed comparison is retained per project, operation ID and case. Retrying that key returns the existing capture before checking execution authority or reading files. Use a new proposal ID for a fresh run or another commit. If interrupted before the combined capture commits, a retry needs the grant and runs both disposable workflows again. No evaluation, adoption or live publication occurs.
 
 See the [comparison and interruption test](../tests/workflow-comparison.t).
+
+## Assess the stored cases
+
+Finish a comparison for each case in the proposal. The assessment command runs the original evaluator once over the complete set. It uses the same local executor restrictions as comparison. It needs the pinned evaluator executable and Bubblewrap. The two compared executors and their source checkout can be absent.
+
+Create a separate local grant for this assessment. Use the proposal's `digest` and each comparison's `capture.digest`. For the example above, a grant file would contain the following fields.
+
+```json
+{
+  "proposal_digest": "<proposal digest>",
+  "assessment_id": "review-a",
+  "captures": {
+    "broken": "<broken capture digest>",
+    "repaired": "<repaired capture digest>"
+  }
+}
+```
+
+```sh
+servitor project assess --id review-1 --assessment review-a --grant "$HOME/assessment.json"
+servitor project assessments --id review-1
+servitor project assessments --id review-1 --assessment review-a
+```
+
+Each visit checks the grant. Missing cases, mismatched digests or a changed evaluator prevent a new judgment. Grant files are operator-supplied local inputs with the same trust boundary as comparison grants.
+
+### Evaluator inputs and outputs
+
+The evaluator starts with empty private project and state directories. The initial workflow refs include `evidence`, a path to a read-only JSON file, and `evidence_digest`, the SHA-256 digest of its bytes.
+
+| JSON field | Meaning |
+| --- | --- |
+| `version` | Evidence format version 1 |
+| `proposal_digest` | Identity of the pinned proposal |
+| `request` | Original proposal including failure, benefit and cases |
+| `work` | Resolved Work revision, criteria and source Spec |
+| `captures` | Case names mapped to stored captures, including their digests |
+
+For a case, inspect `runs.base.current.result` and `runs.alternatives.proposed.result` inside its capture. Each result includes the terminal state, refs and transition history. Treat workflow outputs as evidence from the compared runs. The evaluator defines how to interpret them and what to return. The engine saves the terminal state, refs and transitions under `receipt.result`. There is no built-in ranking or automatic adoption.
+
+### Recovery and reassessment
+
+The assessment name identifies one judgment within a project and proposal. A retry of a committed name returns its saved receipt even if the grant or executables are gone. An interruption before commit may require rerunning the evaluator. Neither path reruns the compared workflows. Use a new name and matching grant for a fresh judgment over the same evidence. The original remains available.
