@@ -4,6 +4,8 @@ ServitorCLI is the Linux command-line interface for Servitor. Use `servitor` to 
 
 On Linux, install Perl with its standard modules, Git, `at`, and `sqlite3`. Start `atd` for scheduled execution. Put your provider CLI on PATH and configure it for unattended use.
 
+See [Servitor’s purpose](docs/telos.md) and the [Telos alignment audit](docs/reviews/telos-alignment-2026-12-13.md) for the design goals and current gaps.
+
 ## Setup
 
 ```sh

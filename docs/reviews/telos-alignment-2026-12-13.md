@@ -1,0 +1,81 @@
+# Architecture audit against the Servitor thesis
+
+13 December 2026 · Forge · `47e02f023ea75bd39558b9bb53794a811c56701f`
+
+[Operator intent](../telos.md) · [Earlier architecture review](architecture-2026-12-11.md) · [Domain ownership](../ownership.md)
+
+## Judgment
+
+**Servitor can complete a delivery while still knowing that the operator's problem is open. Who owns the next move?** The default workflow assigns responsibility to a delivery batch. Once that batch settles, the system can retain accurate evidence of a shortfall without scheduling anyone to act on it.
+
+The most important missing capability is continued responsibility for the outcome across workflow boundaries. Put that responsibility in Telos. Let workflows remain replaceable ways to pursue it. The controller already offers useful guarantees for this design, including pinned inputs, conditional publication, independent recovery verification and durable receipts.
+
+This review covers the bundled interview and approval-driven delivery path. A project can supply other policies. Findings about defaults are not limits on what an arbitrary executable can do. Priorities reflect impact on the interview goals. Proposed behavior below is design advice.
+
+## 1 · Critical — Delivery can end the pursuit of an unmet objective
+
+The [delivery fixture](../../tests/intent-delivery.t) deliberately assigns both `outputs` and `usage` but reports only `outputs`. Lines 312–323 confirm integration, missing evidence for `usage`, a warning and a single batch. This is good evidence accounting. The warning has no owner.
+
+[Actualization](../../lib/Actualization.pm) lines 491–529 assess the integrated commit and settle the admission as `delivered` even with remaining gaps. [The controller](../../servitor) lines 1587–1592 select queued and blocked admissions. The subscription reuses an existing batch (Actualization lines 540–543). The continuous single-spec path is separate (lines 610–625). Simply requeuing the same admission risks replaying the completed batch.
+
+**Change.** Preserve the receipt. Give each outstanding objective a durable next disposition, such as a targeted check, a new approach, a pending preference, or a documented limit with a condition for reconsideration. Reconcile once per relevant evidence or intent change. Repeated idle steps must not create work. A one-time delivery request does not imply indefinite monitoring of unrelated future commits.
+
+## 2 · Critical — Contradictory evidence can pass publication
+
+**Reproduced on Forge.** In a disposable copy of [the fixture](../../tests/intent-delivery.t), I changed the mock tester's `outputs` observation at line 139 from `pass` to `fail` with detail `Counterexample for outputs`. The top-level success outcome and affirmative mock review were unchanged. The delivery branch advanced. The subsequent assessment said `unsatisfied`. Five more controller steps left the admission delivered, one batch and zero open decisions. This tests a contradictory provider response, not a defect in the fixture's generated files.
+
+To repeat, run that copy under `tests/` so its relative paths resolve. Change the expectation at line 319 to `unsatisfied`. After line 321, run five `step` calls, inspect `telos delivery list`, `workflow decision list --open` and the batch count from `workflow instance list`, then finish the test. The original fixture was left unchanged.
+
+The [combined tester prompt](../../workflows/telos-delivery.json) line 66 instructs the provider to fail on counterevidence. [Publication admission](../../lib/WorkflowPublication.pm) checks candidate, report, verdict and Work bindings. [ObligationEvidence](../../lib/ObligationEvidence.pm) lines 39–69 interpret observations on the successful path after publication. An accurate post-publication assessment comes too late to challenge that decision.
+
+**Change.** For the bundled delivery policy, interpret the same structured observations before publication and after integration. Send a contradiction to independent re-evaluation or repair before advancing the disputed candidate. Keep missing or inconclusive evidence distinct from a counterexample. Seek better evidence and continue independent work. Preserve the existing treatment of legacy prose as insufficient for automatic satisfaction. A blanket rule requiring every criterion to pass would discard best effort.
+
+## 3 · High — The interview narrows purpose before the final judgment
+
+[Interview policy](../../workflows/telos-interview.json) lines 18–52 retain conversation history and bind approval to a proposal. [Delivery admissions](../../lib/telos.sql) retain interview and approval identities. But the [delivery subscription](../../workflows/telos-delivery.json) lines 33–44 passes the spec and admission. Planning and review prompts at lines 57 and 76 focus on gaps, Work and the specification. There is no required comparison with the original purpose. A faithful implementation of an incomplete draft can therefore pass every assigned check.
+
+**Change.** Resolve the admission back to the brief and relevant answers. Give an independent evaluator the original objective, subsequent corrections, candidate, evidence, and residual uncertainties. Ask what the result lets the operator do, what still frustrates that purpose and why. Preserve the distinction between an operator correction and a model inference. Propose new checks or a successor specification when the representation is wrong. Keep earlier decisions bound to their actual inputs.
+
+**Test.** The brief asks for unattended operation. The approved criteria cover successful execution only. A forced provider outage leaves an operator-only retry. A passing happy path must still produce a finding about unattended recovery.
+
+## 4 · High — Escalation follows workflow states rather than unresolved preferences
+
+The interview asks when ambiguity changes observable behavior and always offers draft review. Verification-only failures offer fix, recheck or stop ([delivery policy](../../workflows/telos-delivery.json), lines 117–160). A broken test environment and a genuine product conflict can therefore both consume operator attention. Approval may also grant real publication authority. Removing every approval would silently widen that authority.
+
+The scheduler already isolates some waiting. [WorkflowComposition](../../lib/WorkflowComposition.pm) lines 70–100 dispatch ready siblings. The [verification fixture](../../tests/intent-delivery.t) lines 258–277 demonstrates beta starting while alpha waits and gamma stays dependent. [WorkflowStatus](../../lib/WorkflowStatus.pm) lines 24–55 project obstruction and recovery. No equivalent durable record describes an uncertain interpretation that permits work.
+
+**Change.** Record the uncertainty, supporting context, provisional choice, affected objectives and what would overturn it. Infer precedence from the broader intent first. Only request a preference when viable alternatives sacrifice different operator objectives and context cannot decide. Gate the smallest affected commitment. A permission request should name the unavailable authority. An operational limit should name what was tried and what could unblock it.
+
+| Situation | Expected action |
+| --- | --- |
+| Output layout unspecified and easy to revise | Choose a consistent layout, record the assumption and continue. |
+| A test runner fails to start | Diagnose or substitute a permitted runner. Preserve uncertainty about the test result. |
+| Verification-only authority excludes edits | Recheck independently. Seek specific permission only if the necessary repair exceeds delegated authority. |
+| Offline use and immediate global consistency conflict during a partition | Check prior priorities. If unresolved, explain the loss on each side and ask which behavior matters more. Continue unrelated work. |
+
+## 5 · High — Recovery can diagnose a problem and still leave execution to the operator
+
+[WorkflowRecovery](../../lib/WorkflowRecovery.pm) lines 59–101 separates findings from independent evidence. Keep that boundary. In [the controller](../../servitor) lines 1032–1059, a verified retry becomes `failed` with event `retry_verified`, while a permitted verified resume can restart immediately. [ControllerSchedule](../../lib/ControllerSchedule.pm) parks failed actions. At the batch level, combined test failure and review rejection lead to terminal `blocked` states (delivery lines 6–22), even though ordinary implementation children can loop through repair.
+
+**Change.** Give an authorized recovery policy the next move. Retry a transient failure when independently safe. If the same cause recurs, change strategy or gather discriminating evidence. For an unknown external write, continue observation and independent work without duplicating the effect. Exhausting a retry budget establishes a limit on that tactic. It does not create an operator preference.
+
+## 6 · High — Strategy can be configured, but learning has no owner
+
+[ProjectWorkflows](../../lib/ProjectWorkflows.pm) lines 156–184 and 509–510 pin configured policies. [Actualization](../../lib/Actualization.pm) lines 310–343 admits a generated plan and lines 726–759 execute its manifest. This is meaningful autonomy within a strategy. I found no default loop that compares approaches, revises a workflow after repeated failure and evaluates whether that revision helped.
+
+**Change.** Treat a strategy revision as ordinary Work. Record the failure pattern, proposed change, expected improvement and evaluation fixtures. Start a successor plan under the same purpose and delegated permissions, carrying forward only applicable evidence. Retain the old policy and receipts. Compare completion quality, repeat failures, cost and operator interruptions. Reject an apparent improvement that merely removes checks or suppresses questions. Make successful improvements reusable and reversible.
+
+## Recommended sequence
+
+1. **Close the contradictory-report gap.** Turn the probe into a regression with the desired outcome. No disputed branch advance, an automatic check or repair, and no operator question for a purely technical discrepancy.
+2. **Follow one unmet objective through a second strategy.** Extend the existing missing-`usage` case. Keep the delivery receipt, schedule one focused check, survive restart, and close the gap or explain the remaining limitation. Compare the result with the original brief even when all criteria pass.
+3. **Exercise autonomous recovery and selective escalation.** Inject a transient failure, a recurring failure and a genuine tradeoff. Require automatic recovery, a changed strategy and one scoped question respectively. Verify that unrelated tasks progress in all three cases.
+4. **Evaluate self-improvement across runs.** Replay those scenarios against a proposed workflow revision. Require preserved evidence and authority, then reuse the successful strategy on a new instance.
+
+Use the existing subscription, Work, evidence and decision mechanisms for the first slice. A delivery receipt should stay immutable. The new durable fact is who is pursuing the unresolved objective and which observation will trigger the next decision.
+
+## Validation boundary
+
+On Forge, 475 assertions passed across 12 existing suites. The separate modified fixture passed 35 assertions characterizing current behavior, including the contradictory publication. These tests use scripted providers and temporary repositories. They demonstrate routing, persistence and recovery behavior. They do not measure a model's ability to infer preferences or judge satisfaction.
+
+Existing suites run with `prove -j 4` under `tests/` were `intent-delivery`, `workflow-recovery`, `telos-interview`, `verification-decisions`, `workflow-composition`, `obligation-evidence`, `recovery-disposition`, `project-workflows`, `controller-schedule`, `workflow-result`, `subscription-dispatch` and `delivery-admission` (all `.t`).
