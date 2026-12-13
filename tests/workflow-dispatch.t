@@ -1,0 +1,68 @@
+#!/usr/bin/env perl
+use strict;
+use warnings;
+use FindBin;
+use lib "$FindBin::Bin/../lib";
+use Test::More;
+use JSON::PP;
+use WorkflowDispatch ();
+
+my $stage = {provider=>'default',provider_ref=>'selected'};
+my $initial = {base_commit=>'initial',selected=>'pinned'};
+my $refs = {base_commit=>'merged',source=>'project',checkpoint=>'saved'};
+my $config = {source_ref=>'source',revision_ref=>'checkpoint',provider=>'git'};
+my $history = [
+    {name=>'resume_delivery',refs=>{retry_providers=>'{"planning":"old"}'}},
+    {name=>'resume_delivery',refs=>{retry_providers=>encode_json({
+        planning=>'planner',implementation=>'builder',testing=>'tester',review=>'reviewer'})}},
+    {name=>'resume_delivery',refs=>{}},
+];
+sub unexpected { die "Unexpected batch lookup\n" }
+sub workspace {
+    my ($plan) = @_;
+    my ($cfg,$revision) = WorkflowDispatch::workspace($plan,$config,$initial,$refs);
+    return [$cfg->{source},$revision,$cfg->{provider}];
+}
+
+my $batch = {definition=>$Actualization::parent,state=>'planning',refs=>$initial};
+my $plan = WorkflowDispatch::plan($batch,$stage,$history,\&unexpected);
+is($plan->{provider},'planner','planning reuses latest explicit override in observed batch history');
+is($plan->{publication_base},'initial','publication remains bound to planning snapshot');
+is_deeply(workspace($plan),['merged',undef,'git'],'batch uses current visit base without project checkpoint');
+
+my $child = {definition=>$Actualization::child,state=>'implementing',refs=>{%$initial,parent=>'batch'}};
+my @reads;
+for my $case ([implementing=>'builder'],[testing=>'tester'],[reviewing=>'reviewer']) {
+    my $dispatch = WorkflowDispatch::plan({%$child,state=>$case->[0]},$stage,[],sub { push @reads,$_[0]; return $history });
+    is($dispatch->{provider},$case->[1],"retry provider for $case->[0]");
+    ok($dispatch->{scheduled} && $dispatch->{verify_candidate_tree} && !exists $dispatch->{publication_base},
+        'child verifies candidates without batch publication constraint');
+}
+is_deeply(\@reads,[('batch') x 3],'one batch history read per legacy child dispatch');
+for my $key (qw(executor effect publish_ref)) {
+    my $direct = WorkflowDispatch::plan($child,{%$stage,$key=>'direct'},[],\&unexpected);
+    ok(!$direct->{scheduled} && $direct->{provider} eq 'pinned',"$key skips scheduled overrides");
+}
+my $admitted = {%$child,refs=>{%{$child->{refs}},admission=>'approved'}};
+is(WorkflowDispatch::plan($admitted,$stage,[],\&unexpected)->{provider},'pinned','admitted delivery keeps original selection');
+my $copy = {%$child,definition=>'custom',refs=>{%{$child->{refs}},delivery_role=>'work'}};
+my $renamed = WorkflowDispatch::plan($copy,$stage,[],\&unexpected);
+is($renamed->{provider},'pinned','project delivery cannot inherit legacy overrides');
+ok($renamed->{verify_candidate_tree},'delivery role still requires candidate verification');
+is_deeply(workspace($renamed),['merged',undef,'git'],'renamed work uses visit base');
+my $single = WorkflowDispatch::plan({%$batch,definition=>$TelosDelivery::definition},$stage,[],\&unexpected);
+is_deeply(workspace($single),['initial',undef,'git'],'standalone implementation uses initial base');
+my $other = WorkflowDispatch::plan({definition=>'other',refs=>{}},$stage,[],\&unexpected);
+is($other->{provider},'default','missing provider input retains stage default');
+ok(!$other->{verify_candidate_tree},'ordinary workflow has no delivery constraint');
+is_deeply(workspace($other),['project','saved','git'],'ordinary workflow resolves both project inputs');
+ok(!exists $config->{source},'resolving inputs leaves configuration unchanged');
+for my $missing (qw(source checkpoint)) {
+    my %partial = %$refs;
+    delete $partial{$missing};
+    eval { WorkflowDispatch::workspace($other,$config,$initial,\%partial) };
+    like($@,qr/Missing workspace $missing reference/,"missing $missing cannot silently reset workspace");
+}
+eval { WorkflowDispatch::plan($child,$stage,[],sub { return [$history->[0]] }) };
+like($@,qr/Missing retry provider for implementation/,'incomplete retry binding cannot silently fall back');
+done_testing();

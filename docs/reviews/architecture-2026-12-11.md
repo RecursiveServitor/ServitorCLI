@@ -10,7 +10,7 @@ The findings below describe the original snapshot. Subsequent changes on Forge a
 
 | Finding | Change | Remaining boundary |
 | --- | --- | --- |
-| 1. Controller | `c02c25e` isolates scheduling and rechecks visits before preparation. [WorkflowResult](../../lib/WorkflowResult.pm) now interprets proposals and builds decision evidence. | The loop still selects delivery providers and initializes workspaces. |
+| 1. Controller | `c02c25e` isolates scheduling and rechecks visits before preparation. [WorkflowResult](../../lib/WorkflowResult.pm) now interprets proposals and builds decision evidence. | The loop still builds executor contracts and selects prior attempts for session reuse. |
 | 2. Composition | `d471a29` extracts [workflow composition](../workflow-composition.md) and exercises a language-comprehension fixture. | A Perl adapter still supplies domain-specific operations. |
 | 3. State semantics | `d39f693` uses pinned terminality and separates outcome, obstruction and recovery. | Outcome conventions still depend on the workflow. |
 | 4. Subscriptions | `2bf3be0` preserves preparation dispositions and replay identity. | Historical receipts can only be repaired from surviving evidence. |
@@ -22,7 +22,11 @@ The findings below describe the original snapshot. Subsequent changes on Forge a
 
 [Result interpretation tests](../../tests/workflow-result.t) cover a renamed interview, malformed proposals, retry under a pinned policy, and recovered evidence. A delivery review now requires draft and criteria from the same transition. Older project copies need the [policy binding](../servitor.md#interpreting-results) to reject malformed proposals before advancing.
 
-Next, separate delivery provider selection and workspace setup from the controller. Preserve the provider and workspace identities recorded for retries.
+[WorkflowDispatch](../../lib/WorkflowDispatch.pm) selects the provider, candidate verification requirement, publication base and first workspace inputs. Dispatch and retry share the stage-to-provider mapping. Legacy batches reuse their observed history. Legacy children read their batch history directly. Project copies and admitted deliveries keep their pinned provider selection. The controller still commits new workspace bindings alongside the action and leaves existing task workspaces intact.
+
+[Dispatch tests](../../tests/workflow-dispatch.t) distinguish the planning snapshot used for publication, the current base used by delivery work, and the initial base used by standalone implementation. They also cover missing project checkpoints and provider overrides.
+
+Next, isolate executor result contracts and the rules for reusing a prior attempt. Preserve the Work, candidate, role and provider checks that determine whether a session can resume.
 
 ## Assessment
 

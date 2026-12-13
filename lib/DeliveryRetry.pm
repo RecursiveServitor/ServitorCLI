@@ -83,8 +83,7 @@ sub plan {
     if ($old_single) {
         $rows[-1]{refs}{retry_providers} = JSON::PP->new->canonical->encode($cfg->{providers})
             if $parent->{state} eq 'blocked';
-        my %stage = (implementing=>'implementation',testing=>'testing',reviewing=>'review');
-        $plan{provider} = $cfg->{providers}{$stage{$last->{source}}};
+        $plan{provider} = $cfg->{providers}{Actualization::provider_key($last->{source})};
     }
     return \%plan;
 }

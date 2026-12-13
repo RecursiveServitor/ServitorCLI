@@ -28,6 +28,7 @@ use ProviderAdapter ();
 use RoleBinding ();
 use WorkflowRecovery ();
 use WorkflowResult ();
+use WorkflowDispatch ();
 use DeliveryRetry ();
 use DeliveryAdmission ();
 use ControllerSchedule ();
@@ -482,28 +483,20 @@ sub prepare {
     my $work = $refs{work} ? component('telos','resolve','--ref',$refs{work})->[0] : undef;
     my $id = $existing // uuid();
     my $prior = $existing ? actions('id=' . sql_text($id))->[0]{data} : {};
-    my $provider = $stage->{provider} // 'local';
-    $provider = $instance->{refs}{$stage->{provider_ref}} // $provider if exists $stage->{provider_ref};
+    my $dispatch = WorkflowDispatch::plan($instance,$stage,$history,sub {
+        return component('workflow','transition','history','--id',$_[0]);
+    });
+    my $scheduled = $dispatch->{scheduled};
     my $data = {
         map({ $_=>$prior->{$_} } grep { exists $prior->{$_} } qw(retry_receipts retry_token)),
         instance => $instance->{id}, sequence => $instance->{sequence}, visit => $instance->{state},
         definition => $instance->{definition}, revision => $instance->{revision}, policy_digest => sha256_hex($utf8->encode($config)), refs => \%refs, work => $work,
         executor => $stage->{executor}, executor_digest => $stage->{executor_digest}, cwd => $config->{cwd},
-        outcomes => $stage->{outcomes}, provider => $provider,
+        outcomes => $stage->{outcomes}, provider => $dispatch->{provider},
         queue_ref => $refs{work} // "servitor:$id", launch_id => $id,
     };
     $data->{result_interpreters} = $stage->{result_interpreters} if $stage->{result_interpreters};
-    $data->{verify_candidate_tree} = 1 if Actualization::is_parent($instance) || Actualization::is_child($instance);
-    my $scheduled = !defined($stage->{executor}) && !defined($stage->{publish_ref}) && !defined($stage->{effect});
-    if (($instance->{definition} eq $Actualization::parent || $instance->{definition} eq $Actualization::child)
-        && !$instance->{refs}{admission} && $scheduled) {
-        my $batch = $instance->{refs}{parent}
-            ? component('workflow','instance','show','--id',$instance->{refs}{parent})->[0] : $instance;
-        if (my $providers = Actualization::retry_providers($batch)) {
-            my %stage_provider = (planning=>'planning',implementing=>'implementation',testing=>'testing',reviewing=>'review');
-            $data->{provider} = $providers->{$stage_provider{$instance->{state}}} if $stage_provider{$instance->{state}};
-        }
-    }
+    $data->{verify_candidate_tree} = 1 if $dispatch->{verify_candidate_tree};
     $data->{recovery_policy} = $stage->{recovery} // {};
     $data->{tags} = $stage->{tags} // [];
     $data->{prerequisites} = $stage->{prerequisites} // [];
@@ -570,8 +563,8 @@ sub prepare {
         die "Publication requires a mapping for integrated\n" unless exists $stage->{outcomes}{integrated};
         $data->{publication} = build_publication($stage,$history,\%refs,$work);
         die "Actualization target advanced since the planning snapshot\n"
-            if Actualization::is_parent($instance)
-            && $data->{publication}{expected} ne $instance->{refs}{base_commit};
+            if exists $dispatch->{publication_base}
+            && $data->{publication}{expected} ne $dispatch->{publication_base};
         if (defined(my $edge = $stage->{outcomes}{integrated})) {
             my ($transition) = grep { $_->{name} eq $edge } @{component('workflow','transition','list','--id',$instance->{id})};
             my %available = map { $_ => 1 } qw(candidate integrated_commit verification);
@@ -587,15 +580,8 @@ sub prepare {
         $data->{candidate_transition} = $stage->{candidate_transition} // 'submit_candidate';
         my $existing = rows("SELECT 1 FROM task_workspaces WHERE project=$project AND task=$tid")->[0];
         unless ($existing) {
-            my $cfg = TaskWorkspace::configuration();
-            my $actualizing = Actualization::is_parent($instance) || Actualization::is_child($instance);
-            my $source = $actualizing ? $refs{base_commit}
-                : $instance->{definition} eq $TelosDelivery::definition ? $instance->{refs}{base_commit}
-                : defined $cfg->{source_ref} ? $refs{$cfg->{source_ref}} // die "Missing workspace source reference\n"
-                : $cfg->{source};
-            $cfg->{source} = $source;
-            my $resume = !$actualizing && $instance->{definition} ne $TelosDelivery::definition && defined($cfg->{revision_ref})
-                ? $refs{$cfg->{revision_ref}} // die "Missing workspace checkpoint reference\n" : undef;
+            my ($cfg,$resume) = WorkflowDispatch::workspace($dispatch,TaskWorkspace::configuration(),
+                $instance->{refs},\%refs);
             $workspace_sql = "INSERT INTO task_workspaces(project,task,config,revision) VALUES($project,$tid," . payload($cfg) . "," . sql_text($resume) . ");";
         }
     }

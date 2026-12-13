@@ -157,10 +157,18 @@ sub authorized_policy {
     return same_providers($cfg,$refs);
 }
 
+my %provider_key = (planning=>'planning',implementing=>'implementation',testing=>'testing',reviewing=>'review');
+sub provider_key { return $provider_key{$_[0]} }
+
 sub retry_providers {
     my ($instance) = @_;
+    return providers_from_history([call('workflow','transition','history','--id',$instance->{id})]);
+}
+
+sub providers_from_history {
+    my ($history) = @_;
     my ($resume) = grep { $_->{name} eq 'resume_delivery' && exists $_->{refs}{retry_providers} }
-        reverse call('workflow','transition','history','--id',$instance->{id});
+        reverse @$history;
     return $resume ? read_json($resume->{refs}{retry_providers}) : undef;
 }
 
