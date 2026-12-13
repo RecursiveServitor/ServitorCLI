@@ -11,6 +11,7 @@ use Time::HiRes qw(time sleep);
 use lib "$FindBin::Bin/../lib";
 use Actualization ();
 use StateDB ();
+use File::Copy qw(copy);
 use Runs ();
 
 my $cli=abs_path("$FindBin::Bin/../bin/servitor");
@@ -201,8 +202,25 @@ while (time<$deadline) {
                     '--expected',$legacy->{visit},qw(--operation-id 3ba02c42-f7c8-4355-a716-9f128c62b3e8));
                 my $receipt = one(@resume);
                 is_deeply(one(@resume),$receipt,'replay returns the original retry intent');
+                # Interrupt the real controller between the workflow and action commits.
+                {
+                    my $sqlite = (grep { -x $_ } map { "$_/sqlite3" } split /:/,$ENV{PATH})[0] // die "sqlite3 missing\n";
+                    mkdir "$dir/cut" or die $!;
+                    copy("$FindBin::Bin/servitor-test-sqlite","$dir/cut/sqlite3") or die $!;
+                    chmod 0700,"$dir/cut/sqlite3" or die $!;
+                    local $ENV{PATH} = "$dir/cut:$ENV{PATH}";
+                    local $ENV{SERVITOR_TEST_SQLITE} = $sqlite;
+                    local $ENV{SERVITOR_TEST_CUT} = 'delivery_retry_resumed';
+                    local $ENV{SERVITOR_TEST_CUT_MARKER} = "$dir/cut/marker";
+                    system($cli,'step');
+                    die "Missed delivery retry interruption\n" unless ($? & 127) == 9 && -f "$dir/cut/marker";
+                }
+                is(one(qw(workflow instance show --id),$parent->{id})->{state},'executing',
+                    'the workflow batch committed before interruption');
+                is(one(qw(action show),$legacy->{action})->{state},'delivery_retry_requested',
+                    'workflow compensation can commit before the controller receipt');
                 put("$dir/retried-alpha",'');
-                is(one('step')->{event},'delivery_retry_resumed','controller reopens the existing batch');
+                is(one('step')->{event},'delivery_retry_resumed','controller recovers after the workflow commit');
                 is(one(qw(workflow instance show --id),$parent->{id})->{state},'executing','the original batch is running again');
                 is(one(qw(workflow instance show --id),$gamma->{id})->{state},'awaiting_inputs','the original dependent is waiting again');
                 my $retry = one(qw(action show),$receipt->{attempt});

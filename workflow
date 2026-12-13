@@ -4,7 +4,7 @@ use warnings;
 use FindBin;
 use lib "$FindBin::Bin/lib";
 use Runs;
-use ProjectScope;
+use WorkflowStore ();
 use StateDB;
 use Encode qw(decode encode encode_utf8 FB_CROAK LEAVE_SRC);
 use Getopt::Long qw(GetOptionsFromArray :config no_auto_abbrev no_ignore_case);
@@ -99,12 +99,7 @@ sub number {
     die "Invalid --$key\n" unless $n =~ /\A[0-9]{1,18}\z/ && $n >= $min;
     return 0 + $n;
 }
-sub name {
-    my ($value) = @_;
-    die "Expected a name using letters, digits, underscores or hyphens\n"
-        unless defined $value && !ref($value) && $value =~ /\A[a-zA-Z0-9_][a-zA-Z0-9_-]*\z/;
-    return $value;
-}
+sub name { WorkflowStore::name($_[0]) }
 sub names {
     my ($values) = @_;
     die "Expected a list of names\n" unless ref($values) eq 'ARRAY';
@@ -125,8 +120,8 @@ sub fields {
 }
 
 umask 0077;
-my $project = Runs::quote_sql(ProjectScope::key());
-my $db = "$Runs::dir/workflow.sqlite3";
+my $project = WorkflowStore::project_sql();
+my $db = WorkflowStore::database();
 my $json = JSON::PP->new->canonical;
 
 sub definition_rows {
@@ -217,11 +212,7 @@ sub request_refs {
     return $sql;
 }
 
-sub same_refs {
-    my ($stored) = @_;
-    my $request = 'SELECT name,ref FROM request_refs';
-    return "NOT EXISTS ($stored EXCEPT $request) AND NOT EXISTS ($request EXCEPT $stored)";
-}
+sub same_refs { WorkflowStore::same_rows($_[0],'SELECT name,ref FROM request_refs') }
 
 sub instance_rows {
     my ($where, $start_receipt) = @_;
@@ -649,7 +640,6 @@ my %reads = (
     'handoff list' => \&list_handoffs,
     'handoff show' => sub { handoff_rows('h.submission_key=' . value('key')) },
 );
-StateDB::init($db, "$FindBin::Bin/lib/workflow.sql",7);
 my $write = $writes{$command};
 my $sql = ($write // $reads{$command})->();
 my $rows = $write ? StateDB::transaction($db, $sql) : StateDB::query($db, $sql, 1);

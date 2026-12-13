@@ -3,9 +3,7 @@ use strict;
 use warnings;
 use Actualization ();
 use JSON::PP;
-use ProjectScope ();
-use Runs ();
-use StateDB ();
+use WorkflowStore ();
 use TelosObligations ();
 
 sub history { return Actualization::call('workflow','transition','history','--id',$_[0]{id}) }
@@ -97,37 +95,10 @@ sub restore {
         prior=>$prior->{operation_id},refs=>{}};
 }
 
-# Append compensating visits atomically. The operation is also the receipt for
-# recovery after the controller restarts between the workflow and action writes.
 sub apply {
     my ($plan) = @_;
-    my $db = "$Runs::dir/workflow.sqlite3";
-    my $project = Runs::quote_sql(ProjectScope::key());
-    my $op = Runs::quote_sql($plan->{operation});
-    my $sql = '';
-    for my $r (@{$plan->{rows}}) {
-        my ($id,$from,$to,$prior) = map { TelosObligations::quote($_) } @$r{qw(id from to prior)};
-        my $before = $r->{sequence};
-        my $after = $before+1;
-        my $instance = "project=$project AND id=$id";
-        my $history = "project=$project AND instance=$id";
-        my $same = "EXISTS (SELECT 1 FROM transitions WHERE $history AND sequence=$after AND operation_id=$op AND name='resume_delivery')";
-        my $eligible = "EXISTS (SELECT 1 FROM instances WHERE $instance AND sequence=$before AND state=$from)
-            AND EXISTS (SELECT 1 FROM transitions WHERE $history AND sequence=$before AND operation_id=$prior
-                         AND source=$to AND destination=$from)
-            AND NOT EXISTS (SELECT 1 FROM visit_reservations WHERE $history AND sequence=$before)";
-        $sql .= StateDB::guard("delivery_resume", "$same OR ($eligible)");
-        # Guards are temporary tables; multiple siblings may have the same sequence.
-        $sql .= "DROP TABLE guard_delivery_resume;
-            INSERT INTO transitions SELECT $project,$id,$after,$op,'resume_delivery',$from,$to,unixepoch()
-            WHERE NOT ($same);
-            UPDATE instances SET sequence=$after,state=$to WHERE $instance AND sequence=$before;";
-        for my $key (keys %{$r->{refs}}) {
-            my ($k,$v) = map { TelosObligations::quote($_) } ($key,$r->{refs}{$key});
-            $sql .= "INSERT OR IGNORE INTO transition_refs VALUES($project,$id,$after,$k,$v);";
-        }
-    }
-    StateDB::transaction($db,$sql);
+    WorkflowStore::compensate('resume_delivery',$plan->{operation},$plan->{rows});
+    # Admission is a separate, replayable Telos operation.
     TelosObligations::reopen_admission($plan->{admission}) if $plan->{admission};
 }
 1;

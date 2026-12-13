@@ -150,7 +150,15 @@ expected launch and inputs returns the same replacement launch ID.
 
 ## Workflow Retry and recovery
 
-A failed controller action appears with **Retry** on its workflow node and in its details. Use `servitor workflow retry --id ACTION --expected VISIT --attempt ATTEMPT --operation-id UUID` to submit the same action from the CLI. Read the current action and attempt from `servitor telos graph`. Reuse the operation ID if acknowledgement is lost. A retry preserves the workflow visit, pinned inputs, and role instructions. Its new attempt links to the old one.
+A failed controller action appears with **Retry** on its workflow node and in its details. Use `servitor workflow retry --id ACTION --expected VISIT --attempt ATTEMPT --operation-id UUID` to submit the same action from the CLI. Read the current action and attempt from `servitor telos graph`. Reuse the operation ID if acknowledgement is lost. An ordinary retry preserves the workflow visit, pinned inputs, and role instructions. Its new attempt links to the old one.
+
+Older delivery failures may already have advanced a workflow to a blocked visit. [DeliveryRetry](../lib/DeliveryRetry.pm) checks the original project authority, Work revision, specification, delivery target and manifest. It selects the failed child, any dependents cancelled by that failure, and the parent if dependency reconciliation blocked it.
+
+[WorkflowStore](../lib/WorkflowStore.pm) appends a compensating transition for each selected instance in one transaction. Each transition returns to the source of the immediately preceding operation at the expected visit. A reserved or stale member prevents the whole batch from committing. History retains the original failure and cancellation receipts.
+
+The project, compensation name and operation ID identify the batch. Replay must match the complete set of instances, sequences, prior operations, states and references. An exact replay leaves later visits untouched. This internal operation has no public command for reversing arbitrary transitions.
+
+The workflow commit, reopening a Telos admission and recording the replacement controller attempt are separate steps. If interrupted after the workflow commit, the controller replays the saved request and completes the remaining steps. The replacement still needs its retained workspace checkpoint and ordinary resource admission.
 
 Servitor queues an investigation when an invocation or external effect may have completed without a usable result. The investigator inspects the recorded inputs, result or logs, and available workspace evidence. A failed investigation leaves the original node in place with a reason and a retry action. If an investigator requests operator evidence, the response starts a new investigation of the same original attempt. Respond from the canvas or through `workflow decision respond`. A workflow can also declare choices that advance a visit.
 
