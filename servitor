@@ -28,6 +28,7 @@ use ProviderAdapter ();
 use RoleBinding ();
 use WorkflowRecovery ();
 use WorkflowResult ();
+use WorkflowPublication ();
 use WorkflowDispatch ();
 use DeliveryRetry ();
 use DeliveryAdmission ();
@@ -404,39 +405,26 @@ sub git_value {
 }
 
 sub build_publication {
-    my ($stage, $history, $refs, $work) = @_;
-    my $ref = $stage->{publish_ref};
+    my ($ref,$history,$data,$dispatch) = @_;
     die "Publication requires a branch ref\n" unless $ref =~ m{\Arefs/heads/} && defined git_value('check-ref-format',$ref);
-    my $candidate = $refs->{candidate} // '';
+    my $candidate = $data->{refs}{candidate} // '';
     die "Publication requires a full candidate commit ID\n" unless $candidate =~ /\A(?:[a-f0-9]{40}|[a-f0-9]{64})\z/
         && (git_value('rev-parse','--verify',"$candidate^{commit}") // '') eq $candidate;
-    my @earlier = reverse @$history;
-    # A retry of the same candidate preserves the original review and test evidence.
-    shift @earlier while @earlier && $earlier[0]{source} eq 'integrating'
-        && $earlier[0]{destination} eq 'integrating' && ($earlier[0]{refs}{candidate} // '') eq $candidate;
-    my $review = shift @earlier;
-    my ($test) = grep { $_->{destination} eq 'reviewing' } @earlier;
-    die "Publication requires test and review evidence for this candidate\n"
-        unless $review && $review->{source} eq 'reviewing' && $review->{destination} eq 'integrating' && $review->{refs}{candidate} eq $candidate
-            && $review->{refs}{verdict} && $test && $test->{refs}{candidate} eq $candidate && $test->{refs}{report};
-    my @basis;
-    for my $edge ($test,$review) {
+    my $edges = WorkflowPublication::evidence($history,$candidate);
+    my %records;
+    for my $edge (@$edges) {
         my $action = actions('id=' . sql_text($edge->{operation_id}) . ' AND instance=' . sql_text($edge->{instance}))->[0];
-        my $binding = $action ? $action->{data}{decision} : undef;
-        if ($binding) {
-            die "Evidence belongs to a different subject or work revision\n"
-                unless $binding->{subject} eq $candidate && ($binding->{work} // '') eq ($refs->{work} // '');
-        } elsif ($work) {
-            # Older controller actions already captured pinned work, result and evidence.
-            my $old = $action ? $action->{data} : {};
-            die "Work-bound admission requires recorded evidence for this revision; repeat test and review\n"
-                unless ($old->{work}{ref} // '') eq $work->{ref} && ($old->{result}{refs}{candidate} // '') eq $candidate
-                    && defined $old->{evidence};
-        }
-        push @basis, $edge->{operation_id};
+        $records{$edge->{operation_id}} = $action->{data} if $action;
     }
-    my $expected = git_value('rev-parse','--verify',$ref) // die "Cannot read integration target $ref\n";
-    return {ref => $ref, expected => $expected, candidate => $candidate, verification => $test->{refs}{report}, basis=>\@basis};
+    my $head = git_value('rev-parse','--verify',$ref);
+    return WorkflowPublication::git_intent($ref,$data,$dispatch,$edges,\%records,$head);
+}
+
+sub publication_requirements {
+    my ($data,$kind) = @_;
+    my $edges = defined $data->{outcomes}{$kind}
+        ? component('workflow','transition','list','--id',$data->{instance}) : [];
+    return WorkflowPublication::requirements($data->{outcomes},$kind,$edges);
 }
 
 sub visit_current {
@@ -520,36 +508,12 @@ sub prepare {
         }
     }
     if ($stage->{effect}) {
-        die "Effect requires candidate and published outcome\n" unless length($refs{candidate} // '') && exists $stage->{outcomes}{published};
-        my $incoming = @$history ? $history->[-1]{refs} : $instance->{refs};
-        die "Effect requires a candidate on the incoming transition\n" unless ($incoming->{candidate} // '') eq $refs{candidate};
-        $data->{effect} = {%{$stage->{effect}},operation_id=>$id,candidate=>$refs{candidate},precondition=>'absent_or_same',
-            basis=>@$history ? [$history->[-1]{operation_id}] : [],policy=>$data->{policy_digest}};
-        if (my $inputs = $stage->{effect}{inputs}) {
-            my %bound;
-            for my $name (keys %$inputs) {
-                $bound{$name} = $refs{$inputs->{$name}} // die "Missing effect input '$name'\n";
-            }
-            for my $name (keys %{$stage->{effect}{optional_inputs} // {}}) {
-                my $ref = $stage->{effect}{optional_inputs}{$name};
-                $bound{$name} = $refs{$ref} if exists $refs{$ref};
-            }
-            @{$data->{effect}}{qw(inputs instance visit)} = (\%bound,$instance->{id},$instance->{sequence});
-        }
-
+        $data->{effect} = WorkflowPublication::effect($stage->{effect},$data,$instance->{refs},$history);
+        $data->{effect_requirements} = publication_requirements($data,'published');
     }
     if (defined $stage->{publish_ref}) {
-        die "Publication requires a mapping for integrated\n" unless exists $stage->{outcomes}{integrated};
-        $data->{publication} = build_publication($stage,$history,\%refs,$work);
-        die "Actualization target advanced since the planning snapshot\n"
-            if exists $dispatch->{publication_base}
-            && $data->{publication}{expected} ne $dispatch->{publication_base};
-        if (defined(my $edge = $stage->{outcomes}{integrated})) {
-            my ($transition) = grep { $_->{name} eq $edge } @{component('workflow','transition','list','--id',$instance->{id})};
-            my %available = map { $_ => 1 } qw(candidate integrated_commit verification);
-            die "Publication outcome cannot advance the current visit\n"
-                unless $transition && !grep { !$available{$_} } @{$transition->{requires}};
-        }
+        publication_requirements($data,'integrated');
+        $data->{publication} = build_publication($stage->{publish_ref},$history,$data,$dispatch);
     }
     my $workspace_sql = '';
     if ($work && !$data->{publication} && !$data->{effect}) {
@@ -610,13 +574,6 @@ sub effect_config {
 sub observe_effect {
     my ($d) = @_;
     return ProviderCommand::invoke(effect_config($d),'observe',$d->{effect},'Effect');
-}
-
-sub effect_matches {
-    my ($intent,$receipt) = @_;
-    return ref($receipt) eq 'HASH' && ($receipt->{state} // '') eq 'present'
-        && ($receipt->{target} // '') eq $intent->{target}
-        && ($receipt->{candidate} // '') eq $intent->{candidate} && length($receipt->{release} // '');
 }
 
 sub publish_git {
@@ -1118,7 +1075,7 @@ sub reconcile_investigation {
     my ($kind,$refs) = @$finding{qw(outcome refs)};
     if ($d->{effect}) {
         my $actual = observe_effect($d);
-        return record_effect($action,$actual,'effect_reconciled') if effect_matches($d->{effect},$actual);
+        return record_effect($action,$actual,'effect_reconciled') if WorkflowPublication::effect_matches($d->{effect},$actual);
         return record($action,'failed','retry_verified',$refs->{report}) if ($actual->{state} // '') eq 'absent';
     } elsif ($d->{publication}) {
         my $actual = observe_publication($d->{publication});
@@ -1352,11 +1309,14 @@ sub advance {
         my $receipt = eval { observe_effect($d) };
         my $error = $@;
         if (ref($receipt) eq 'HASH' && ($receipt->{state} // '') eq 'absent') {
+            # Pre-upgrade actions may already hold a reservation. Observe first
+            # so an existing receipt remains recoverable, then guard any write.
+            $d->{effect_requirements} //= publication_requirements($d,'published');
             return record($action,'effect_applying','effect_apply_intent') if $state eq 'effect_requested';
             $receipt = eval { ProviderCommand::invoke(effect_config($d),'apply',$intent,'Effect') };
             $error = $@;
         }
-        return record_effect($action,$receipt,'effect_receipt') if effect_matches($intent,$receipt);
+        return record_effect($action,$receipt,'effect_receipt') if WorkflowPublication::effect_matches($intent,$receipt);
         $d->{observation} = ref($receipt) eq 'HASH' ? ($receipt->{state} // 'unknown') : 'unknown';
         my $reason = $error || "Effect unresolved: $d->{observation} " . ($receipt->{detail} // '');
         chomp $reason;

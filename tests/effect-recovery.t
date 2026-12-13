@@ -39,6 +39,31 @@ put('def',encode_json({initial=>'publish',states=>[qw(publish done)],terminal=>[
 call(qw(workflow definition publish --id release --expected 0 --file def));
 sub start { call(qw(workflow instance start --id),$_[0],qw(--definition release --revision 1 --ref candidate=abc)) }
 sub step { call(qw(step --policy policy)) }
+{
+    local $ENV{XDG_STATE_HOME}="$tmp/invalid";
+    put('invalid-def',encode_json({initial=>'publish',states=>[qw(publish done)],terminal=>['done'],transitions=>[
+        {from=>'publish',name=>'finish',to=>'done',requires=>[qw(candidate release unavailable)]}]}));
+    call(qw(workflow definition publish --id release --expected 0 --file invalid-def));
+    start('invalid');
+    my $first = step();
+    is($first->{state},'preparation_blocked','unfulfillable transition blocks before reservation');
+    like($first->{detail},qr/Effect outcome cannot advance/,'blocker identifies the effect mapping');
+    step() for 1..3;
+    ok(!-e 'destination','unfulfillable transition cannot publish externally');
+    # Recreate an older controller's reserved action with no pinned requirements.
+    # The adapter's observe operation reports absent, so apply would write.
+    my $id = $first->{action};
+    call(qw(workflow transition reserve --id invalid --expected 0 --name finish --operation-id),$id);
+    my ($digest) = split / /, qx(sha256sum adapter);
+    my $data = encode_json({instance=>'invalid',sequence=>0,launch_id=>$id,cwd=>$tmp,reserved=>1,
+        outcomes=>{published=>'finish'},effect=>{operation_id=>$id,adapter=>"$tmp/adapter",digest=>$digest,
+        candidate=>'abc',target=>'release/1',precondition=>'absent_or_same'}});
+    $data =~ s/'/''/g;
+    system('sqlite3',"$tmp/invalid/servitor/servitor.sqlite3",
+        "UPDATE actions SET state='effect_applying',blocker=NULL,retry_at=NULL,data='$data' WHERE instance='invalid'")==0 or die;
+    like(step()->{detail},qr/Effect outcome cannot advance/,'pending legacy action checks before apply');
+    ok(!-e 'destination','legacy action leaves destination untouched');
+}
 start('first');
 step(); step();
 ok(!-e 'destination','intent recorded before external write');

@@ -223,7 +223,10 @@ transition. Cancellation can win before the reservation. Once reserved, the
 publication and its receipt can finish across a controller restart. A failed
 Git precondition releases the reservation so an operator can retry or retest.
 An integration retry for the same candidate retains its original test and
-review evidence.
+review evidence. The mapped transition can require `candidate`,
+`integrated_commit`, `target_revision` and `verification`. If the branch
+already contains the candidate, `target_revision` reports the observed
+branch tip and `integrated_commit` identifies the approved candidate.
 
 Queue submissions replay by key, and queue claims replay by the action's
 token. A superseded dispatch withdraws its pending item or closes its own claim and cancels any open Telos execution. Preparation failures are recorded against their visit and independent work continues. The local runner records the launch request and uses a durable start
@@ -360,6 +363,13 @@ A local stage can declare an inspectable effect. The adapter path is resolved fr
   "outcomes": {"published": "publish_release"}
 }
 ```
+
+Before reserving a visit, Servitor checks that the mapped transition can
+advance with the receipt's `candidate` and `release` references. A missing
+transition or an additional required reference blocks preparation. A null
+mapping retains the result without advancing. Required and optional effect
+inputs must use distinct names. An older pending action can still reconcile
+an existing receipt and must pass the transition check before a new write.
 
 The controller reserves the visit and records the operation ID, target, candidate, policy and precondition before applying the effect. Each invocation receives the same intent on stdin. The adapter implements two operations:
 

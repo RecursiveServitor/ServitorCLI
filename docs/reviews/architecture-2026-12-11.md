@@ -10,7 +10,7 @@ The findings below describe the original snapshot. Subsequent changes on Forge a
 
 | Finding | Change | Remaining boundary |
 | --- | --- | --- |
-| 1. Controller | `c02c25e` isolates scheduling and rechecks visits before preparation. [WorkflowResult](../../lib/WorkflowResult.pm) now interprets proposals and builds decision evidence. | The loop still builds effect requests and interprets publication preconditions. |
+| 1. Controller | `c02c25e` isolates scheduling and rechecks visits before preparation. [WorkflowResult](../../lib/WorkflowResult.pm) now interprets proposals and builds decision evidence. | The loop still handles Git observations, conditional updates and receipt persistence. |
 | 2. Composition | `d471a29` extracts [workflow composition](../workflow-composition.md) and exercises a language-comprehension fixture. | A Perl adapter still supplies domain-specific operations. |
 | 3. State semantics | `d39f693` uses pinned terminality and separates outcome, obstruction and recovery. | Outcome conventions still depend on the workflow. |
 | 4. Subscriptions | `2bf3be0` preserves preparation dispositions and replay identity. | Historical receipts can only be repaired from surviving evidence. |
@@ -28,7 +28,9 @@ The findings below describe the original snapshot. Subsequent changes on Forge a
 
 [ExecutionResult](../../lib/ExecutionResult.pm) now derives the executor contract from the transition requirements and checks submitted and recovered results. [Contract tests](../../tests/executor-contract.t) distinguish the checkpoint-supplied candidate from references the executor must return. [Dispatch](../../lib/WorkflowDispatch.pm) selects the newest eligible session in one pass. Automatic continuation now checks the actual provider even without roles, skips verifier-supplied results and clears the previous attempt binding when a retry changes provider. Explicit scheduler continuation is unchanged.
 
-Next, separate effect request construction and publication preconditions from execution. Keep the reservation, observation and receipt writes in the controller.
+[WorkflowPublication](../../lib/WorkflowPublication.pm) builds effect requests, selects publication evidence and checks receipt requirements before reservation. [A local adapter regression](../../tests/effect-recovery.t) reproduced a destination write followed by an unsatisfiable transition. Preparation now blocks that configuration. An older pending action observes the destination before checking whether a new write is permitted. [Publication tests](../../tests/workflow-publication.t) cover candidate changes, Work revisions, planning snapshots and retry evidence.
+
+Next, unify Git observation and application decisions. Both paths currently check ancestry and construct integration receipts separately. Keep the final conditional ref update and treat failed observations as uncertainty.
 
 ## Assessment
 
