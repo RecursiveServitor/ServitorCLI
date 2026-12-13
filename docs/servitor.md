@@ -209,7 +209,7 @@ Each executor stage can declare a `recovery` object in its policy.
 | `resume` | Allows automatic continuation when the verifier confirms the exact recorded workspace checkpoint. |
 | `decision` | Supplies the normal decision choices and target transitions for an investigator's question. Without a declared decision, the operator can provide evidence for another investigation. |
 
-A verifier returns `{"verified":"completed","result":{"outcome":"ok","refs":{}}}`, `{"verified":"retry"}`, or `{"verified":"resume","checkpoint":"REV"}` after checking the evidence. Servitor checks the original result contract and matching workspace checkpoint before applying a finding. Git and external effects use their existing observation and conditional application contracts. The investigator's report remains visible on the action.
+A verifier returns `{"verified":"completed","result":{"outcome":"ok","refs":{}}}`, `{"verified":"retry"}`, or `{"verified":"resume","checkpoint":"REV"}` after checking the evidence. Servitor checks recovered results against the original outcome contract. A recovered candidate submission must match the checkpoint retained for the failed attempt. Resume requires the investigator, verifier, failed attempt and current workspace to agree on the same revision. The workspace must still be open and have no owner. A mismatch blocks recovery. With automatic resume disabled, a verified checkpoint remains available for an explicit retry. Git and external effects use their existing observation and conditional application contracts. The investigator's report remains visible on the action.
 
 ## Integration and recovery
 

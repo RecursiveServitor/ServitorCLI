@@ -10,7 +10,7 @@ The findings below describe the original snapshot. Subsequent changes on Forge a
 
 | Finding | Change | Remaining boundary |
 | --- | --- | --- |
-| 1. Controller | `c02c25e` isolates scheduling and rechecks visits before preparation. [WorkflowResult](../../lib/WorkflowResult.pm) now interprets proposals and builds decision evidence. | The loop still owns reservation and receipt persistence and coordinates recovery. |
+| 1. Controller | `c02c25e` isolates scheduling and rechecks visits before preparation. [WorkflowResult](../../lib/WorkflowResult.pm) now interprets proposals and builds decision evidence. | The loop still gathers recovery evidence, launches investigations and commits recovery operations. |
 | 2. Composition | `d471a29` extracts [workflow composition](../workflow-composition.md) and exercises a language-comprehension fixture. | A Perl adapter still supplies domain-specific operations. |
 | 3. State semantics | `d39f693` uses pinned terminality and separates outcome, obstruction and recovery. | Outcome conventions still depend on the workflow. |
 | 4. Subscriptions | `2bf3be0` preserves preparation dispositions and replay identity. | Historical receipts can only be repaired from surviving evidence. |
@@ -32,7 +32,9 @@ The findings below describe the original snapshot. Subsequent changes on Forge a
 
 [GitPublication](../../lib/GitPublication.pm) shares observation, fast-forward eligibility and receipt construction between execution and recovery. The controller acts on explicit states instead of matching exception text. Previously a failed ancestry command could look like negative evidence and either release the reservation or authorize a retry. [Git publication tests](../../tests/git-publication.t) cover failed observations, concurrent movement and a lost acknowledgement after a successful conditional update.
 
-Next, isolate recovery disposition from the controller. Distinguish evidence supplied by an investigator from the independent observation or verifier that authorizes completion, retry or resume.
+[WorkflowRecovery](../../lib/WorkflowRecovery.pm) decides how to act on a finding and independent evidence. The controller performs the selected operation. Previously the investigator and verifier could agree on a newer workspace revision and resume it even when the failed attempt recorded a different checkpoint. Resume now requires the original revision on an open, unowned task workspace. [Recovery disposition tests](../../tests/recovery-disposition.t) cover stale revisions, unsettled attempts, verifier disagreements, destination observations and reserved decisions.
+
+Next, isolate the rules for retiring and replacing attempts. Keep queue claims, role bindings, workspace checkpoints and prior evidence consistent across retry, resume and reassignment.
 
 ## Assessment
 

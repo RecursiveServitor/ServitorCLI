@@ -826,9 +826,7 @@ sub restart_attempt {
 sub retained_checkpoint {
     my ($d) = @_;
     return unless $d->{task} && $d->{workspace_revision} && !$d->{effect} && !$d->{publication};
-    my $work = task_row($d->{task});
-    return $work && $work->{state} eq 'open' && !$work->{owner}
-        && ($work->{revision} // '') eq $d->{workspace_revision} ? $work->{revision} : undef;
+    return WorkflowRecovery::retained_checkpoint($d,task_row($d->{task}));
 }
 
 sub request_delivery_retry {
@@ -1039,72 +1037,53 @@ sub reconcile_investigation {
     }
     $r->{provider_attempt} = $run->{attempt_id};
     my $finding = $r->{finding} = $run->{result};
-    die "Recovery returned an invalid finding\n" unless $finding && ExecutionResult::valid_result($finding)
-        && WorkflowRecovery::contract()->{$finding->{outcome}}
-        && !grep { !exists $finding->{refs}{$_} } @{WorkflowRecovery::contract()->{$finding->{outcome}}};
-    my ($kind,$refs) = @$finding{qw(outcome refs)};
+    return record($action,'recovery_blocked','recovery_unresolved','Recovery returned an invalid finding')
+        unless WorkflowRecovery::finding($finding);
+    my %evidence;
     if ($d->{effect}) {
-        my $actual = observe_effect($d);
-        return record_effect($action,$actual,'effect_reconciled') if WorkflowPublication::effect_matches($d->{effect},$actual);
-        return record($action,'failed','retry_verified',$refs->{report}) if ($actual->{state} // '') eq 'absent';
+        $evidence{observation} = observe_effect($d);
     } elsif ($d->{publication}) {
-        my $actual = GitPublication::observe($d->{publication},\&capture);
-        if ($actual->{state} eq 'present') {
-            $d->{result} = $actual->{result};
-            return record($action,'result_recorded','publication_reconciled');
-        }
-        return record($action,'failed','retry_verified',$refs->{report}) if $actual->{state} eq 'absent';
-    } elsif ($kind =~ /\A(?:completed|retry|resume)\z/ && original_settled($d)) {
+        $evidence{observation} = GitPublication::observe($d->{publication},\&capture);
+    } elsif ($finding->{outcome} =~ /\A(?:completed|retry|resume)\z/ && original_settled($d)) {
         my $w = $d->{task} ? task_row($d->{task}) : undef;
         if ($w && ($w->{owner} // '') eq $action->{id}) {
             return finish_workspace_use($action,"$directory/launches/$d->{launch_id}",'recovery_running');
         }
-        my $verification = verify_recovery($d,$finding);
-        if ($verification && ($verification->{verified} // '') eq $kind) {
-            if ($kind eq 'completed') {
-                my $result = $verification->{result};
-                die "Recovered result violates the original outcome contract\n"
-                    unless ExecutionResult::matches_outcome($d,$result);
-                my $edge = $d->{outcomes}{$result->{outcome}};
-                if ($w && defined($edge) && $edge eq $d->{candidate_transition}) {
-                    die "Recovered candidate does not match the recorded checkpoint\n"
-                        unless ($w->{revision} // '') ne '' && ($w->{revision} // '') eq ($d->{workspace_revision} // '')
-                            && ($result->{refs}{candidate} // $w->{revision}) eq $w->{revision};
-                    $result->{refs}{candidate} = $w->{revision};
-                }
-                $result->{role_bundle_digest} = $d->{role_binding}{digest} if $d->{role_binding};
-                $d->{recovered_by} = {provider=>$r->{provider},attempt=>$r->{provider_attempt},
-                    investigation=>$r->{id},verifier=>$d->{recovery_policy}{verify_digest}};
-                $d->{result} = $result;
-                ServitorRunner::publish("$directory/launches/$d->{launch_id}",'recovered.json',$result);
-                $d->{result_path} = "$directory/launches/$d->{launch_id}/recovered.json";
-                return record($action,'result_recorded','result_recovered');
-            }
-            if ($kind eq 'resume') {
-                die "Recovered checkpoint does not match the recorded workspace revision\n"
-                    unless $w && !$w->{owner} && ($w->{revision} // '') eq $refs->{checkpoint}
-                        && ($verification->{checkpoint} // '') eq $refs->{checkpoint};
-                $d->{failure}{checkpoint} = $w->{revision};
-                if ($d->{recovery_policy}{resume}) {
-                    restart_attempt($action,uuid());
-                    return record($action,'prepared','checkpoint_resume_requested',$refs->{report});
-                }
-                return record($action,'failed','checkpoint_verified',$refs->{report});
-            }
-            return record($action,'failed','retry_verified',$refs->{report}) if $kind eq 'retry';
-        }
+        $evidence{workspace} = $w;
+        $evidence{verification} = verify_recovery($d,$finding);
     }
-    if ($kind eq 'decision') {
-        my $policy = !$d->{reserved} && $d->{recovery_policy}{decision};
-        my $file = TelosInterview::refs_file({%{$policy || {}},
-            prompt=>$refs->{question},preview=>$refs->{report},subject=>$r->{source}});
+    my $plan = WorkflowRecovery::disposition($d,$finding,\%evidence);
+    my $op = $plan->{operation};
+    my $report = $finding->{refs}{report};
+    return record_effect($action,$plan->{receipt},'effect_reconciled') if $op eq 'effect';
+    return record($action,'failed','retry_verified',$report) if $op eq 'retry';
+    if ($op eq 'publication') {
+        $d->{result} = $plan->{result};
+        return record($action,'result_recorded','publication_reconciled');
+    }
+    if ($op eq 'complete') {
+        $d->{recovered_by} = {provider=>$r->{provider},attempt=>$r->{provider_attempt},
+            investigation=>$r->{id},verifier=>$d->{recovery_policy}{verify_digest}};
+        $d->{result} = $plan->{result};
+        ServitorRunner::publish("$directory/launches/$d->{launch_id}",'recovered.json',$d->{result});
+        $d->{result_path} = "$directory/launches/$d->{launch_id}/recovered.json";
+        return record($action,'result_recorded','result_recovered');
+    }
+    if ($op eq 'resume' || $op eq 'checkpoint') {
+        $d->{failure}{checkpoint} = $plan->{checkpoint};
+        return record($action,'failed','checkpoint_verified',$report) if $op eq 'checkpoint';
+        restart_attempt($action,uuid());
+        return record($action,'prepared','checkpoint_resume_requested',$report);
+    }
+    if ($op eq 'decision') {
+        my $file = TelosInterview::refs_file($plan->{request});
         my ($decision) = @{component('workflow','decision','request','--id',$instance->{id},
             '--expected',$action->{sequence},'--file',$file->filename,
-            $policy ? () : ('--recovery',$r->{id}))};
+            $plan->{standalone} ? ('--recovery',$r->{id}) : ())};
         $r->{decision} = $decision->{id};
         return record($action,'recovery_decision','recovery_decision_requested');
     }
-    return record($action,'recovery_blocked','recovery_unresolved',$refs->{report});
+    return record($action,'recovery_blocked','recovery_unresolved',$plan->{reason});
 }
 
 sub delivery_actions {

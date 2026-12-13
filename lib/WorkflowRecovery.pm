@@ -2,6 +2,8 @@ package WorkflowRecovery;
 use strict;
 use warnings;
 use JSON::PP;
+use ExecutionResult ();
+use WorkflowPublication ();
 
 sub uuid {
     return defined($_[0]) && !ref($_[0]) && $_[0] =~ /\A[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\z/;
@@ -32,6 +34,71 @@ sub descriptor {
 sub contract {
     return {completed=>[qw(report result)],retry=>['report'],
         resume=>[qw(report checkpoint)],decision=>[qw(report question)],unknown=>['report']};
+}
+
+sub finding {
+    my ($result) = @_;
+    return unless ExecutionResult::valid_result($result);
+    my $required = contract()->{$result->{outcome}} or return;
+    return if grep { !exists $result->{refs}{$_} } @$required;
+    return $result;
+}
+
+# Workspace observations may have advanced since the original attempt.
+sub retained_checkpoint {
+    my ($data,$workspace) = @_;
+    my $revision = $data->{workspace_revision};
+    return unless $data->{task} && defined($revision) && length($revision)
+        && $workspace && $workspace->{state} eq 'open' && !$workspace->{owner}
+        && ($workspace->{revision} // '') eq $revision;
+    return $revision;
+}
+
+# Interpret a parsed finding against independent observations. The controller
+# owns verifier invocation, reservation, workspace handoff and durable writes.
+sub disposition {
+    my ($d,$finding,$evidence) = @_;
+    my ($kind,$refs) = @$finding{qw(outcome refs)};
+    my $blocked = {operation=>'block',reason=>$refs->{report}};
+    if ($d->{effect} || $d->{publication}) {
+        my $actual = $evidence->{observation} // {};
+        if ($d->{effect}) {
+            return {operation=>'effect',receipt=>$actual}
+                if WorkflowPublication::effect_matches($d->{effect},$actual);
+        } elsif (($actual->{state} // '') eq 'present' && $actual->{result}) {
+            return {operation=>'publication',result=>$actual->{result}};
+        }
+        return {operation=>'retry'} if ($actual->{state} // '') eq 'absent';
+    } elsif ($d->{failure}{settled} && $kind =~ /\A(?:completed|retry|resume)\z/) {
+        my $verified = $evidence->{verification};
+        return $blocked unless $verified && ($verified->{verified} // '') eq $kind;
+        return {operation=>'retry'} if $kind eq 'retry';
+        my $checkpoint = retained_checkpoint($d,$evidence->{workspace});
+        if ($kind eq 'resume') {
+            return {operation=>'block',reason=>'Recovered checkpoint does not match the recorded workspace revision'}
+                unless defined($checkpoint) && $checkpoint eq $refs->{checkpoint}
+                    && ($verified->{checkpoint} // '') eq $checkpoint;
+            return {operation=>$d->{recovery_policy}{resume} ? 'resume' : 'checkpoint',checkpoint=>$checkpoint};
+        }
+        my $result = $verified->{result};
+        return {operation=>'block',reason=>'Recovered result violates the original outcome contract'}
+            unless ExecutionResult::matches_outcome($d,$result);
+        my $copy = {%$result,refs=>{%{$result->{refs}}}};
+        my $edge = $d->{outcomes}{$copy->{outcome}};
+        if ($d->{task} && defined($edge) && $edge eq $d->{candidate_transition}) {
+            return {operation=>'block',reason=>'Recovered candidate does not match the recorded checkpoint'}
+                unless defined($checkpoint) && ($copy->{refs}{candidate} // $checkpoint) eq $checkpoint;
+            $copy->{refs}{candidate} = $checkpoint;
+        }
+        $copy->{role_bundle_digest} = $d->{role_binding}{digest} if $d->{role_binding};
+        return {operation=>'complete',result=>$copy};
+    }
+    if ($kind eq 'decision') {
+        my $policy = !$d->{reserved} && $d->{recovery_policy}{decision};
+        return {operation=>'decision',standalone=>!$policy,request=>{%{$policy || {}},
+            prompt=>$refs->{question},preview=>$refs->{report},subject=>$d->{recovery}{source}}};
+    }
+    return $blocked;
 }
 
 1;
