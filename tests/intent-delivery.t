@@ -635,12 +635,24 @@ is(scalar rows(qw(telos delivery list)),1,'restart leaves exactly one admission'
 ok(reject(qw(telos obligation define --spec-id),$published->{id},qw(--revision 1 --id unreviewed --scope test --criterion extra)),
     'an approved set cannot gain an unreviewed criterion');
 is(interview()->{delivery}{source},$tip,'interview links to the delivered commit');
+my ($capture,$oracle,$judgments);
 unless ($verification || $renamed) {
     open my $source,'<:raw',"$FindBin::Bin/../workflows/reflection.json" or die $!;
     my $audit=decode_json(do { local $/; <$source> });
     $audit->{policy}{states}{assessing}{followups}={investigate=>'validator'};
     put('.servitor/audit.json',encode_json($audit));
     put('.servitor/workflows.json',encode_json({version=>1,workflows=>{audit=>'.servitor/audit.json'}}));
+    if ($missed) {
+        require IntentReplay;
+        my $initial=until_step(sub {
+            my ($row)=rows(qw(project reflections));
+            return $row && $row->{assessment} ? $row : undef;
+        });
+        my $context=one(qw(action show),$initial->{action})->{data}{reflection};
+        $capture=IntentReplay::capture($context->{facts},$initial->{assessment}{dispositions}[0],
+            \%assessed,$audit->{policy}{states}{assessing}{followups});
+        put("$dir/replay.json",encode_json($capture));
+    }
     until_step(sub { ($_[0]{status}//'') eq 'idle' });
     my @checks=rows(qw(project followups));
     is(scalar @checks,1,'usage gap causes one investigation');
@@ -666,6 +678,8 @@ unless ($verification || $renamed) {
         is_deeply([map { $facts->{$_}{content}{kind} } @{$intent->{turns}}],
             [qw(brief questions answer draft changes draft)],'interview order through approval');
         is($facts->{$d->{evidence}[1]}{content}{author},'operator','operator correction cited alongside observation');
+        $oracle={id=>'usage-observation-v1',observation=>$fact,correction=>$d->{evidence}[1]};
+        $judgments=IntentReplay::assess($capture,$oracle);
         is(one('step')->{status},'idle','identical facts stay quiet');
         is(scalar rows(qw(project followups)),1,'no duplicate check');
         put("$dir/brief","Drop usage.txt for the next release.\n");
@@ -713,6 +727,9 @@ if ($missed) {
     my $latest=one(qw(project reflections));
     my $data=one(qw(action show),$latest->{action})->{data};
     my $again=Reflection::context("$dir/state/servitor/servitor.sqlite3",TelosObligations::project(),$data->{refs});
+    my $restored=decode_json(join('',run('cat',"$dir/replay.json")));
+    is_deeply(IntentReplay::assess($restored,$oracle),$judgments,
+        'later request to drop usage and moved branch cannot change the prior assessment');
     is_deeply($again->{facts},$data->{reflection}{facts},'later interview and revision cannot alter earlier inputs or IDs');
     done_testing();
     exit;

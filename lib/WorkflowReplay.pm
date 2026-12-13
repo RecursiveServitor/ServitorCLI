@@ -22,17 +22,23 @@ sub compare {
     return compare_many(%args,proposals=>{single=>$proposed})->{single};
 }
 
+sub compare_many {
+    my (%args) = @_;
+    my $evaluator = snapshot('evaluator',delete $args{evaluator});
+    my $evaluate = delete $args{evaluate};
+    return assess_many(capture=>capture_many(%args),evaluator=>$evaluator,evaluate=>$evaluate);
+}
+
 # Freeze all alternatives before invoking the runner. A provider can give
 # different answers on successive calls. Each pair gets the same observed
 # baseline, and its own copy of the receipt. Labels stay outside evaluation.
-sub compare_many {
+sub capture_many {
     my (%args) = @_;
     my $case = snapshot('case',$args{case});
     for my $field (qw(inputs grants)) {
         die "Expected case $field object\n" unless ref($case->{$field}) eq 'HASH';
     }
     my $runner = snapshot('runner',$args{runner});
-    my $evaluator = snapshot('evaluator',$args{evaluator});
     my $current = snapshot('current',$args{current});
     my $proposals = snapshot('proposals',$args{proposals});
     my @names = sort keys %$proposals;
@@ -48,10 +54,28 @@ sub compare_many {
     };
     my $base = {version=>1,case=>$case,case_digest=>digest($case),
         runner=>$runner,current=>$execute->($current)};
-    my %receipts;
+    my %alternatives;
     for my $name (@names) {
-        my $pair = snapshot('baseline',$base);
-        $pair->{proposed} = $execute->($proposals->{$name});
+        $alternatives{$name} = $execute->($proposals->{$name});
+    }
+    my $runs = {base=>$base,alternatives=>\%alternatives};
+    return {runs=>$runs,digest=>digest($runs)};
+}
+
+# Later observations belong to assessment. Never invoke a runner here.
+# The digest detects accidental changes, not forgery by an untrusted caller.
+sub assess_many {
+    my (%args) = @_;
+    my $capture = snapshot('capture',$args{capture});
+    my $runs = $capture->{runs};
+    die "Replay capture changed\n" unless ref($runs) eq 'HASH'
+        && digest($runs) eq ($capture->{digest}//'');
+    my $evaluator = snapshot('evaluator',$args{evaluator});
+    my $alternatives = snapshot('alternatives',$runs->{alternatives});
+    my %receipts;
+    for my $name (sort keys %$alternatives) {
+        my $pair = snapshot('baseline',$runs->{base});
+        $pair->{proposed} = $alternatives->{$name};
         my $assessment = $args{evaluate}->(snapshot('evaluator',$evaluator),snapshot('pair',$pair));
         $receipts{$name} = {pair=>$pair,pair_digest=>digest($pair),
             evaluator=>snapshot('evaluator',$evaluator),assessment=>snapshot('assessment',$assessment)};

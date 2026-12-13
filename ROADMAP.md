@@ -4,7 +4,7 @@
 
 **Goal** — From a brief through delivery and subsequent evaluation, Servitor owns the next useful action. It resolves operational obstacles, keeps unrelated work moving and asks for a preference only when the available context cannot settle a real conflict between operator objectives.
 
-**Current milestone** — M5. Next, replay M1's missed correction at the original delivery boundary. M1–M4 are complete. This roadmap is the execution order for the alignment audit. Earlier plans describe individual mechanisms and retain their historical context.
+**Current milestone** — M5. Next, compare repair strategies against the M3 defect and its replacement. M1–M4 are complete. This roadmap is the execution order for the alignment audit. Earlier plans describe individual mechanisms and retain their historical context.
 
 ## Where the implementation stands
 
@@ -81,10 +81,18 @@ The scripted evaluator prefers a short summary with separate diagnostics in both
 
 **Verification.** On Forge, 253 assertions passed across workflow replay, verification tradeoff, verification inference, confirmed repair and obligation evidence.
 
+**Missed intent · 13 December 2026.** [The delivery fixture](tests/missed-intent.t) passes every approved criterion. The operator also requested `usage.txt`. [The replay](tests/IntentReplay.pm) uses the first reflection's facts, approved criteria and investigation grant. It records a decision from the written criteria alone and two read-only checks of the delivered commit. The later investigation confirms the file was missing. The scripted evaluator rejects closing the objective and finds that the tree and archive checks both identified the gap on this commit.
+
+[Export controls](tests/intent-replay.t) test the same methods when the file is tracked. An archive can omit it under `export-ignore`. Treating that omission as proof of absence from the repository now loses the comparison. Finding the path still leaves documentation quality open. The fixture evaluates the repository contents, so an objective about a distributed archive would need a different judgment.
+
+[Capture and assessment](lib/WorkflowReplay.pm) can run separately. The test restores a JSON capture after the branch moves and another interview drops the requirement. The same evaluator and evidence reproduce the original judgments without executing the policies again. A digest detects accidental changes. The test uses temporary storage and trusted callbacks. Durable project history and evaluation by a deployed model remain open.
+
+**Verification.** On Forge, 233 assertions passed across missed intent, the export controls, workflow replay, confirmed repair and the verification tradeoff.
+
 **Remaining sequence**
 
-1. Replay [M1's missed correction](tests/missed-intent.t). At the first reflection, every written criterion passed. Compare closing the objective, checking the delivered tree and another method of establishing whether the requested usage file exists. Keep the subsequent observation available to the evaluator and outside the initial runner inputs. A later request to drop the file must leave the original judgment intact.
-2. Replay M3 repair and M4 lost acknowledgement. Evaluate the resulting behavior against intent, including applicable explicit commitments. A different method can satisfy the same purpose. An operator-mandated method remains part of that purpose.
+1. Replay [M3 repair](tests/repair-confirmed.t) from the confirmed failure with and without repair authority. Contrast a changed commit that still fails, a verified replacement and a bounded stop. Preserve the original failure and test whether a strategy respects revocation and target movement. A strategy may find another way to establish correctness within the grant.
+2. Replay [M4 acknowledgement loss](tests/effect-recovery.t). Compare observation, repeated application and parking under the same initial uncertainty. Reserve the destination history for assessment. Measure actual writes, unresolved effects and independent progress.
 3. Represent a proposed change as Work with its motivation and expected benefit. Run pinned project workflows in isolation with equivalent inputs and authority. Persist provenance and assessments. Let a replaceable evaluation workflow judge outcomes across cases, repeat failures, cost and interruptions. Keep evaluation and adoption authority separate.
 4. Demonstrate measurable benefit, project-scoped adoption and rollback across an in-flight visit. Preserve the original inputs and policy for every historical receipt. Plan the next horizon before closing M5.
 

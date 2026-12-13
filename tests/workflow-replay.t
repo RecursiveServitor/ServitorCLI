@@ -73,4 +73,18 @@ for my $invalid ({},{a=>{style=>'short'},b=>{}}) {
     ok(!eval { WorkflowReplay::compare_many(%many,proposals=>$invalid); 1 },'invalid proposal set rejected');
 }
 is($calls,3,'validate every proposal before any invocation');
+my $capture = WorkflowReplay::capture_many(%many);
+is($calls,6,'capture runs each policy once');
+my $restored = decode_json(encode_json($capture));
+my $assess = sub {
+    return WorkflowReplay::assess_many(capture=>$restored,evaluator=>{prefer=>shift},evaluate=>$args{evaluate});
+};
+my $early = $assess->('short');
+my $late = $assess->('long');
+is($early->{a}{pair_digest},$late->{a}{pair_digest},'reassessment uses unchanged results');
+isnt($early->{a}{assessment}{selected},$late->{a}{assessment}{selected},'assessment may change');
+is($calls,6,'no execution on reassessment');
+$restored->{runs}{alternatives}{a}{result}{text}='overwritten';
+eval { $assess->('long') };
+like($@,qr/Replay capture changed/,'changed result detected before assessment');
 done_testing();
