@@ -96,6 +96,34 @@ completes its queue item. For visits with a Telos work revision, Servitor
 records the execution and an evidence reference to the durable result. Telos
 acceptance remains an explicit decision.
 
+### Interpreting results
+
+A stage can bind an outcome to a built-in validator. The bundled interview's
+assessing stage includes this field in its policy.
+
+```json
+"result_interpreters": {"propose": "telos.proposal.v1"}
+```
+
+Policy validation rejects unknown interpreters and outcomes missing from the
+stage's outcome map. The action pins the binding for retries. Renaming a
+workflow preserves this behavior when you copy its policy.
+
+The proposal requires a nonblank `draft`. When the instance starts with a
+`delivery_target`, the same result must include version 1 `obligations`.
+A result cannot introduce or change the target. An invalid proposal fails
+the action with `proposal_error` before any transition or review request.
+Retry the failed action to submit a corrected proposal.
+
+A `delivery_review` uses the initial target and reads both the draft and
+criteria from the incoming transition. This prevents a revision from
+inheriting earlier criteria. The preview and subject digest cover the same
+proposal.
+
+Existing project policies without the binding keep their previous outcome
+handling. Add the field to project copies for new instances. The original
+revision 2 Telos interview retains validation even on older actions.
+
 ### Roles from tags
 
 Attach task tags with repeatable `--tag` options on `telos work create` or `telos work revise`.

@@ -33,7 +33,9 @@ PROMPT
     return {
         definition=>$definition,
         states=>{
-            assessing=>{provider=>$instance->{refs}{interpreter_provider} // 'codex', recovery=>{read_only=>JSON::PP::true},
+            assessing=>{($instance->{revision} == $delivery_revision
+                    ? (result_interpreters=>{propose=>'telos.proposal.v1'}) : ()),
+                provider=>$instance->{refs}{interpreter_provider} // 'codex', recovery=>{read_only=>JSON::PP::true},
                 include_history=>1, prompt=>$prompt, outcomes=>{ask=>'ask',propose=>'propose'}},
             publishing=>{effect=>{adapter=>"$root/effect-providers/telos-interview",target=>$instance->{id}},
                 outcomes=>{published=>'publish'}},
@@ -108,12 +110,44 @@ sub snapshot {
 
 sub draft_revision { return 'sha256:' . sha256_hex(encode_utf8($_[0])) }
 
+sub plain_proposal {
+    my ($draft) = @_;
+    die "Expected a draft\n" unless defined($draft) && !ref($draft) && $draft =~ /\S/ && index($draft,"\0") < 0;
+    return {draft=>$draft,draft_revision=>draft_revision($draft)};
+}
+
 sub proposal {
     my ($instance,$refs) = @_;
-    my $draft = $refs->{draft};
-    die "Expected a draft\n" unless defined($draft) && !ref($draft) && $draft =~ /\S/ && index($draft,"\0") < 0;
-    return {draft=>$draft,draft_revision=>draft_revision($draft)} if $instance->{revision} == $revision;
-    return delivery_proposal($draft,$refs->{obligations},$instance->{refs}{delivery_target});
+    return plain_proposal($refs->{draft}) if $instance->{revision} == $revision;
+    return delivery_proposal($refs->{draft},$refs->{obligations},$instance->{refs}{delivery_target});
+}
+
+sub check_proposal {
+    my ($instance,$refs) = @_;
+    my $target = $instance->{refs}{delivery_target};
+    die "Proposal cannot change the delivery target\n" if exists $refs->{delivery_target}
+        && (!defined($target) || $target ne $refs->{delivery_target});
+    return delivery_proposal($refs->{draft},$refs->{obligations},$target)
+        if defined($target) || (is_interview($instance) && $instance->{revision} == $delivery_revision);
+    return plain_proposal($refs->{draft});
+}
+
+sub validate_review {
+    my ($bindings) = @_;
+    require TelosObligations;
+    die "Invalid delivery review reference bindings\n" unless ref($bindings) eq 'HASH'
+        && keys(%$bindings) == 3 && !grep { !TelosObligations::token($bindings->{$_}) } qw(target body criteria);
+}
+
+sub bind_review {
+    my ($request,$bindings,$initial,$incoming) = @_;
+    my $target = $initial->{$bindings->{target}} // return;
+    # A revision must supply its own criteria even if an earlier proposal
+    # already supplied a reference of the same name.
+    my $proposal = delivery_proposal(@$incoming{@$bindings{qw(body criteria)}},$target);
+    $request->{subject} = $proposal->{draft_revision};
+    $request->{preview} = $proposal->{draft} . "\n\n### Delivery target \x{b7} $target\n\n### Acceptance criteria\n\n"
+        . join('',map { "- $_->{scope} \x{b7} $_->{criterion}\n" } @{$proposal->{obligations}});
 }
 
 sub delivery_proposal {

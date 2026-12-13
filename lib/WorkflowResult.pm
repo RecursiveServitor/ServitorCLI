@@ -1,0 +1,91 @@
+package WorkflowResult;
+use strict;
+use warnings;
+use Digest::SHA qw(sha256_hex);
+use Encode qw(encode_utf8);
+use TelosInterview ();
+
+# Only trusted code supplies validators. Policies pin names, never executable
+# code. A validator sees the original visit inputs and this result alone.
+my %interpreters = (
+    'telos.proposal.v1' => {check=>\&TelosInterview::check_proposal,diagnostic=>'proposal_error'},
+);
+
+sub validate_stage {
+    my ($stage) = @_;
+    if (exists $stage->{result_interpreters}) {
+        my $bindings = $stage->{result_interpreters};
+        die "Expected result interpreters keyed by outcome\n"
+            unless ref($bindings) eq 'HASH' && ref($stage->{outcomes}) eq 'HASH' && !exists $stage->{decision};
+        for my $outcome (sort keys %$bindings) {
+            my $name = $bindings->{$outcome};
+            die "No policy for interpreted outcome $outcome\n" unless exists $stage->{outcomes}{$outcome};
+            die "Unknown result interpreter for $outcome\n"
+                unless defined($name) && !ref($name) && exists $interpreters{$name};
+        }
+    }
+    if (ref($stage->{decision}) eq 'HASH' && exists $stage->{decision}{delivery_review}) {
+        TelosInterview::validate_review($stage->{decision}{delivery_review});
+    }
+}
+
+# Return controller fields, never executor-supplied fields. Invalid results
+# stay on the same visit and cannot produce decision or transition intent.
+sub interpret {
+    my ($instance,$data) = @_;
+    my $outcome = $data->{result}{outcome};
+    my $binding = $data->{result_interpreters};
+    my $name = $binding ? $binding->{$outcome} : undef;
+    # Older revision-two actions predate the policy field.
+    $name //= 'telos.proposal.v1' if $outcome eq 'propose'
+        && TelosInterview::is_interview($instance) && $instance->{revision} == $TelosInterview::delivery_revision;
+    if (defined $name) {
+        my $handler = $interpreters{$name} or die "Unknown pinned result interpreter $name\n";
+        unless (eval { $handler->{check}->($instance,$data->{result}{refs}); 1 }) {
+            my $reason = $@;
+            chomp $reason;
+            return {failure=>{reason=>$reason,settled=>1},$handler->{diagnostic}=>$reason};
+        }
+    }
+    die "No policy for outcome $outcome\n" unless exists $data->{outcomes}{$outcome};
+    return {edge=>$data->{outcomes}{$outcome}};
+}
+
+sub decision_request {
+    my ($bindings,$refs,$initial,$incoming) = @_;
+    my %request = %$bindings;
+    for my $field (qw(subject prompt preview)) {
+        next unless exists $request{"${field}_ref"};
+        my $ref = delete $request{"${field}_ref"};
+        $request{$field} = $refs->{$ref} // die "Missing decision $field reference '$ref'\n";
+    }
+    if (exists $request{subject_digest_ref}) {
+        my $ref = delete $request{subject_digest_ref};
+        die "Missing decision subject reference '$ref'\n" unless exists $refs->{$ref};
+        $request{subject} = 'sha256:' . sha256_hex(encode_utf8($refs->{$ref}));
+    }
+    if (my $review = delete $request{delivery_review}) {
+        TelosInterview::bind_review(\%request,$review,$initial,$incoming);
+    }
+    return \%request;
+}
+
+sub evidence {
+    my ($d,$spec_head) = @_;
+    my $subject = $d->{result}{refs}{candidate} // return;
+    my $w = $d->{work};
+    my $authority = $d->{actual_provider} // $d->{executor} // $d->{provider};
+    $authority = ($d->{effect_receipt} // {})->{authority} // $d->{effect}{adapter} if $d->{effect};
+    $authority = 'policy:' . $d->{policy_digest} if $d->{publication};
+    $authority = 'recovery-verifier:' . $d->{recovered_by}{verifier} if $d->{recovered_by};
+    return {subject=>$subject,work=>$w ? $w->{ref} : undef,
+        spec=>$w ? {id=>$w->{spec_id},revision=>$w->{spec_revision}} : undef,
+        observed_spec_revision=>$spec_head, applicability=>$w
+            ? "Evidence applies to the submitted subject under the pinned Work and spec revisions only."
+            : "Evidence applies to the submitted subject under the pinned workflow policy.",
+        outcome=>$d->{result}{outcome},policy=>$d->{policy_digest},
+        authority=>$authority,attempt=>$d->{recovered_by} ? $d->{recovered_by}{attempt} : $d->{attempt_id},
+        evidence=>$d->{evidence},basis=>$d->{publication} ? $d->{publication}{basis} : $d->{effect} ? $d->{effect}{basis} : undef};
+}
+
+1;

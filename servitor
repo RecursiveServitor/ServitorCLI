@@ -27,6 +27,7 @@ use ProviderCommand;
 use ProviderAdapter ();
 use RoleBinding ();
 use WorkflowRecovery ();
+use WorkflowResult ();
 use DeliveryRetry ();
 use DeliveryAdmission ();
 use ControllerSchedule ();
@@ -254,6 +255,7 @@ sub policy {
         $config->{role_root} = abs_path(Runs::project());
     }
     for my $stage (values %{$config->{states}}) {
+        WorkflowResult::validate_stage($stage) if ref($stage) eq 'HASH';
         if (ref($stage) eq 'HASH' && exists $stage->{recovery}) {
             my $r = $stage->{recovery};
             my %fields = map { $_=>1 } qw(read_only instructions verify decision resume);
@@ -273,10 +275,6 @@ sub policy {
             die "A decision stage requires a decision object and has no executor\n"
                 unless ref($stage->{decision}) eq 'HASH'
                     && !grep { exists $stage->{$_} } qw(provider executor publish_ref publish_ref_input effect);
-            my $delivery = $stage->{decision}{delivery_review};
-            die "Invalid delivery review reference bindings\n" if exists $stage->{decision}{delivery_review}
-                && (ref($delivery) ne 'HASH' || keys(%$delivery) != 3
-                    || grep { !TelosObligations::token($delivery->{$_}) } qw(target body criteria));
             next;
         }
         die "Each stage requires outcomes and a provider, executor, publish_ref, or effect\n"
@@ -471,29 +469,12 @@ sub prepare {
     if ($stage->{decision}) {
         my $requests = component('workflow','decision','list','--id',$instance->{id},'--open');
         return if @$requests;
-        my %request = %{$stage->{decision}};
-        for my $field (qw(subject prompt preview)) {
-            next unless exists $request{"${field}_ref"};
-            my $ref = delete $request{"${field}_ref"};
-            $request{$field} = $refs{$ref} // die "Missing decision $field reference '$ref'\n";
-        }
-        if (exists $request{subject_digest_ref}) {
-            my $ref = delete $request{subject_digest_ref};
-            die "Missing decision subject reference '$ref'\n" unless exists $refs{$ref};
-            $request{subject} = 'sha256:' . sha256_hex(encode_utf8($refs{$ref}));
-        }
-        if (my $delivery = delete $request{delivery_review}) {
-            if (defined(my $target = $refs{$delivery->{target}})) {
-                my $proposal = TelosInterview::delivery_proposal($refs{$delivery->{body}},$refs{$delivery->{criteria}},$target);
-                $request{subject} = $proposal->{draft_revision};
-                $request{preview} = $proposal->{draft} . "\n\n### Delivery target \x{b7} $target\n\n### Acceptance criteria\n\n"
-                    . join('',map { "- $_->{scope} \x{b7} $_->{criterion}\n" } @{$proposal->{obligations}});
-            }
-        }
+        my $request = WorkflowResult::decision_request($stage->{decision},\%refs,$instance->{refs},
+            @$history ? $history->[-1]{refs} : $instance->{refs});
         my $id = sql_text($instance->{id});
         return unless visit_current($instance);
         save("INSERT INTO instance_policy VALUES($project,$id," . payload($config) . ") ON CONFLICT DO NOTHING;");
-        my $file = TelosInterview::refs_file(\%request);
+        my $file = TelosInterview::refs_file($request);
         my ($decision) = @{component('workflow','decision','request','--id',$instance->{id},
             '--expected',$instance->{sequence},'--file',$file->filename)};
         return {event=>'decision_requested',instance=>$instance->{id},decision=>$decision->{id}};
@@ -511,6 +492,7 @@ sub prepare {
         outcomes => $stage->{outcomes}, provider => $provider,
         queue_ref => $refs{work} // "servitor:$id", launch_id => $id,
     };
+    $data->{result_interpreters} = $stage->{result_interpreters} if $stage->{result_interpreters};
     $data->{verify_candidate_tree} = 1 if Actualization::is_parent($instance) || Actualization::is_child($instance);
     my $scheduled = !defined($stage->{executor}) && !defined($stage->{publish_ref}) && !defined($stage->{effect});
     if (($instance->{definition} eq $Actualization::parent || $instance->{definition} eq $Actualization::child)
@@ -1656,33 +1638,16 @@ sub advance {
         return record($action,'delivered','telos_evidence');
     }
     if ($state eq 'delivered') {
-        if (TelosInterview::is_interview($instance) && $instance->{revision} == $TelosInterview::delivery_revision
-            && $d->{result}{outcome} eq 'propose') {
-            unless (eval { TelosInterview::proposal($instance,$d->{result}{refs}); 1 }) {
-                chomp($d->{proposal_error} = $@);
-                $d->{failure} = {reason=>$d->{proposal_error},settled=>1};
-                return record($action,'failed','blocked',$d->{proposal_error});
-            }
+        my $interpretation = WorkflowResult::interpret($instance,$d);
+        @{$d}{keys %$interpretation} = values %$interpretation;
+        if (my $failure = $interpretation->{failure}) {
+            return record($action,'failed','blocked',$failure->{reason});
         }
-        if (defined(my $subject = $d->{result}{refs}{candidate})) {
+        if (defined $d->{result}{refs}{candidate}) {
             my $w = $d->{work};
             my $spec_head = $w ? component('telos','spec','show','--id',$w->{spec_id})->[0]{current_revision} : undef;
-            my $authority = $d->{actual_provider} // $d->{executor} // $d->{provider};
-            $authority = $d->{effect_receipt}{authority} // $d->{effect}{adapter} if $d->{effect};
-            $authority = 'policy:' . $d->{policy_digest} if $d->{publication};
-            $authority = 'recovery-verifier:' . $d->{recovered_by}{verifier} if $d->{recovered_by};
-            $d->{decision} = {subject=>$subject,work=>$w ? $w->{ref} : undef,
-                spec=>$w ? {id=>$w->{spec_id},revision=>$w->{spec_revision}} : undef,
-                observed_spec_revision=>$spec_head, applicability=>$w
-                    ? "Evidence applies to the submitted subject under the pinned Work and spec revisions only."
-                    : "Evidence applies to the submitted subject under the pinned workflow policy.",
-                outcome=>$d->{result}{outcome},policy=>$d->{policy_digest},
-                authority=>$authority,attempt=>$d->{recovered_by} ? $d->{recovered_by}{attempt} : $d->{attempt_id},
-                evidence=>$d->{evidence},basis=>$d->{publication} ? $d->{publication}{basis} : $d->{effect} ? $d->{effect}{basis} : undef};
+            $d->{decision} = WorkflowResult::evidence($d,$spec_head);
         }
-        my $outcome = $d->{result}{outcome};
-        die "No policy for outcome $outcome\n" unless exists $d->{outcomes}{$outcome};
-        $d->{edge} = $d->{outcomes}{$outcome};
         unless (defined $d->{edge}) {
             component('workflow','transition','release','--id',$action->{instance},'--expected',$action->{sequence},'--operation-id',$id) if $d->{reserved};
             return record($action,'recorded','result_retained');
