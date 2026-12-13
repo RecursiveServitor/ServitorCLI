@@ -498,12 +498,29 @@ sub assigned_obligations {
     return {map { $_=>1 } map { @{$_->{obligations}} } @{$m->{items}}};
 }
 
-sub publication_objection {
+sub publication_check {
     my ($instance,$intent) = @_;
-    return unless is_parent($instance);
+    return {} unless is_parent($instance);
     my $history = [call('workflow','transition','history','--id',$instance->{id})];
-    my $assigned = assigned_obligations($history) or return 'Missing combined verification manifest';
-    return ObligationEvidence::publication_objection($intent->{verification},$assigned);
+    my $assigned = assigned_obligations($history) or return {reason=>'Missing combined verification manifest'};
+    my ($prior) = grep { $_->{name} eq 'recheck_dispute' } @$history;
+    return {reason=>'Disputed candidate changed'} if $prior && $prior->{refs}{candidate} ne $intent->{candidate};
+    my $disputed = $prior ? read_json($prior->{refs}{disputed_obligations}) : [];
+    my $check = ObligationEvidence::publication_check($intent->{verification},$assigned,$disputed);
+    if (!$prior && $check->{failed} && $instance->{refs}{admission}) {
+        $check->{recheck} = {candidate=>$intent->{candidate},disputed_report=>$intent->{verification},
+            disputed_obligations=>refs_json($check->{failed})};
+    }
+    return $check;
+}
+
+# Only workflows that declare the return edge opt in. Check after releasing
+# the publication reservation so the visit can transition again.
+sub recheck_dispute {
+    my ($instance,$refs) = @_;
+    return unless grep { $_->{name} eq 'recheck_dispute' }
+        call('workflow','transition','list','--id',$instance->{id});
+    return transition($instance,'recheck_dispute',$refs);
 }
 
 sub assess_delivered {

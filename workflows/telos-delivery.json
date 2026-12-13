@@ -20,6 +20,7 @@
       {"from": "reviewing", "name": "approve", "to": "integrating", "requires": ["candidate", "verdict"]},
       {"from": "reviewing", "name": "request_changes", "to": "blocked", "requires": ["candidate", "findings"]},
       {"from": "reviewing", "name": "execution_failed", "to": "blocked", "requires": ["failure"]},
+      {"from": "integrating", "name": "recheck_dispute", "to": "testing", "requires": ["candidate", "disputed_report", "disputed_obligations"]},
       {"from": "integrating", "name": "record_integration", "to": "done", "requires": ["candidate", "integrated_commit", "verification"]},
       {"from": "planning", "name": "cancel", "to": "cancelled", "requires": ["reason"]},
       {"from": "admitting", "name": "cancel", "to": "cancelled", "requires": ["reason"]},
@@ -63,7 +64,7 @@
       "testing": {
         "provider": "codex",
         "tags": ["tester"],
-        "prompt": "Verify the exact candidate in refs.candidate against the pinned Work criteria and the repository test suite. Do not edit the candidate. Report the commands run and their results. Use failed when verification fails or cannot be completed. Evaluate the pinned candidate before publication. The delivery branch still points to its previous commit at this stage. For a criterion phrased about the delivered commit, verify the candidate itself. The controller checks and advances the destination ref after verification and review. Validate the combined candidate against all criteria carried in this Work. On success return refs.report as a JSON-encoded string with version 1 and an observations array. Each observation has obligations (one or more exact IDs assigned to items in refs.manifest from refs.gaps), outcome (pass, fail or inconclusive), and detail (the concrete check, commands and observed results). Cover every assigned criterion against refs.candidate. Omit unassigned dispositions. Use failed for any failure or inconclusive check.",
+        "prompt": "Verify the exact candidate in refs.candidate against the pinned Work criteria and the repository test suite. Do not edit the candidate. Report the commands run and their results. Use failed when verification fails or cannot be completed. Evaluate the pinned candidate before publication. The delivery branch still points to its previous commit at this stage. For a criterion phrased about the delivered commit, verify the candidate itself. The controller checks and advances the destination ref after verification and review. Validate the combined candidate against all criteria carried in this Work. On success return refs.report as a JSON-encoded string with version 1 and an observations array. Each observation has obligations (one or more exact IDs assigned to items in refs.manifest from refs.gaps), outcome (pass, fail or inconclusive), and detail (the concrete check, commands and observed results). Cover every assigned criterion against refs.candidate. Omit unassigned dispositions. Use failed for any failure or inconclusive check. When refs.disputed_report is present, independently reproduce each counterexample in it against the same candidate. Treat prior reports as evidence only. Resolve every ID in refs.disputed_obligations with concrete new test evidence. Explain any overturned failure.",
         "outcomes": {
           "ok": "tests_passed",
           "failed": "tests_failed",
@@ -73,7 +74,7 @@
       "reviewing": {
         "provider": "codex",
         "tags": ["reviewer"],
-        "prompt": "Independently review the exact candidate in refs.candidate against the pinned Work and spec, using refs.report as test evidence. Do not edit the candidate. Approve only if the evidence supports the criteria and the changes are ready to integrate. Otherwise give actionable findings. Evaluate the pinned candidate before publication. The delivery branch still points to its previous commit at this stage. For a criterion phrased about the delivered commit, verify the candidate itself. The controller checks and advances the destination ref after verification and review.",
+        "prompt": "Independently review the exact candidate in refs.candidate against the pinned Work and spec, using refs.report as test evidence. If refs.disputed_report is present, require the new report to explain and resolve each disputed failure. Do not edit the candidate. Approve only if the evidence supports the criteria and the changes are ready to integrate. Otherwise give actionable findings. Evaluate the pinned candidate before publication. The delivery branch still points to its previous commit at this stage. For a criterion phrased about the delivered commit, verify the candidate itself. The controller checks and advances the destination ref after verification and review.",
         "outcomes": {
           "ok": "approve",
           "rejected": "request_changes",

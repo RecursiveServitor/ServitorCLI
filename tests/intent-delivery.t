@@ -156,11 +156,18 @@ if (my $context=$req->{reflection}) {
     } else {
         for my $name (@names) { system('git','cat-file','-e',"$candidate:$name.txt")==0 or die "Missing $name in candidate" }
         $result->{candidate}=$candidate;
-        if ($visit eq 'testing') { $result->{report}=encode_json({version=>1,observations=>[
-            {obligations=>['outputs'],outcome=>'pass',detail=>'Verified alpha, beta and gamma via git cat-file'},
-            (($ENV{SERVITOR_CONTRADICTORY_DELIVERY} && ($refs->{delivery_role}//'') eq 'batch')
-                ? ({obligations=>['outputs'],outcome=>'fail',detail=>'Counterexample for outputs'}) : ())
-        ]}) }
+        if ($visit eq 'testing') {
+            if ($refs->{disputed_report}) {
+                die "Missing dispute context" unless decode_json($refs->{disputed_obligations})->[0] eq 'outputs'
+                    && $refs->{disputed_report} =~ /Counterexample for outputs/;
+            }
+            my @checks=({obligations=>['outputs'],outcome=>'pass',detail=>'Verified alpha, beta and gamma via git cat-file'});
+            my $fail=$ENV{SERVITOR_CONTRADICTORY_DELIVERY} || ($ENV{SERVITOR_RESOLVED_DELIVERY} && !$refs->{disputed_report});
+            if ($fail && ($refs->{delivery_role}//'') eq 'batch') {
+                push @checks,{obligations=>['outputs'],outcome=>'fail',detail=>'Counterexample for outputs'};
+            }
+            $result->{report}=encode_json({version=>1,observations=>\@checks});
+        }
         else { die "Missing report" unless $refs->{report}; $result->{verdict}='Reviewed candidate' }
     }
 } else { die "Unknown visit $visit" }
@@ -185,6 +192,10 @@ sub configure {
         my $artifact = decode_json(do { local $/; <$source> });
         $artifact->{subscriptions}[0]{prepare}{parallel}=1 if $verification;
         $artifact->{id} = 'copied-campaign';
+        if ($ENV{SERVITOR_LEGACY_DISPUTE}) {
+            my $edges = $artifact->{definition}{transitions};
+            @$edges = grep { $_->{name} ne 'recheck_dispute' } @$edges;
+        }
         $artifact->{children}{work}{id} = 'copied-work';
         $artifact->{subscriptions}[0]{prepare}{target} = "refs/heads/$branch";
         $artifact->{policy}{states}{planning}{provider} = 'prioritizer';
@@ -338,6 +349,9 @@ if ($ENV{SERVITOR_CONTRADICTORY_DELIVERY}) {
     my ($batch)=grep { ($_->{refs}{delivery_role}//'') eq 'batch' } rows(qw(workflow instance list));
     my @history=rows(qw(workflow transition history --id),$batch->{id});
     my ($approval)=grep { $_->{source} eq 'reviewing' && $_->{destination} eq 'integrating' } @history;
+    my $rechecks=$ENV{SERVITOR_LEGACY_DISPUTE} ? 0 : 1;
+    is(scalar(grep { $_->{name} eq 'recheck_dispute' } @history),$rechecks,'only an opted-in workflow rechecks once');
+    is(scalar(grep { $_->{name} eq 'approve' } @history),1+$rechecks,'each attempt independently reviewed');
     is($history[-1]{name},'cancel','reservation released and disputed batch cancelled');
     is($approval->{refs}{verdict},'Reviewed candidate','reviewer approved the contradictory report');
     one('step') for 1..3;
@@ -364,6 +378,18 @@ like($done->{reason},qr/remain open/,'delivery receipt flags incomplete coverage
 my @parents=grep { ($_->{refs}{delivery_role}//'') eq 'batch' } rows(qw(workflow instance list));
 is(scalar @parents,1,'restart leaves exactly one batch');
 is(one(qw(project subscriptions))->{instance},$parents[0]{id},'default delivery starts through the publication subscription');
+if ($ENV{SERVITOR_RESOLVED_DELIVERY}) {
+    my @history=rows(qw(workflow transition history --id),$parents[0]{id});
+    my @rechecks=grep { $_->{name} eq 'recheck_dispute' } @history;
+    is(scalar @rechecks,1,'one counterexample triggered one recheck');
+    is($rechecks[0]{refs}{candidate},$tip,'the disputed commit was checked again');
+    unlike($history[-1]{refs}{verification},qr/Counterexample/,'publication cites the new evidence');
+    my @checks=grep { $_->{data}{visit} =~ /^(testing|reviewing)$/ } rows(qw(action list --instance),$parents[0]{id});
+    is(scalar @checks,4,'two tests and two reviews');
+    ok(!grep($_->{data}{source_attempt},@checks),'fresh sessions for independent re-evaluation');
+    done_testing();
+    exit;
+}
 if ($renamed) {
     like($parents[0]{definition},qr/^copied-campaign-/,'the renamed definition owns the delivery');
     my @children = grep { ($_->{refs}{parent}//'') eq $parents[0]{id} } rows(qw(workflow instance list));

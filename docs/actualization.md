@@ -283,7 +283,11 @@ The parent tester returns `refs.candidate` and a string in `refs.report`. For su
 }
 ```
 
-Use IDs assigned to admitted plan items. A check can cover several obligations and an obligation can have several checks. Report failures or incomplete verification through the workflow's failure outcome. Before advancing the branch, Servitor checks the combined candidate's version 1 report against the original admission manifest. An explicit `fail` for any assigned obligation blocks publication even if the tester reports overall success and the reviewer approves. A malformed sibling observation cannot hide that failure. Inspect the reason with `servitor telos delivery list`. This check does not automatically repair the candidate or open an operator decision. Missing or inconclusive evidence alone permits publication. A retry that finds the candidate already landed records the receipt.
+Use IDs assigned to admitted plan items. A check can cover several obligations and an obligation can have several checks. Report failures or incomplete verification through the workflow's failure outcome. Before advancing the branch, Servitor checks the combined candidate's version 1 report against the original admission manifest. An explicit `fail` for any assigned obligation blocks publication even if the tester reports overall success and the reviewer approves. A malformed sibling observation cannot hide that failure. Missing or inconclusive evidence alone permits publication. A retry that finds the candidate already landed records the receipt.
+
+The bundled delivery workflow releases the publication reservation and takes the `recheck_dispute` transition once. A fresh tester session receives the same candidate, the original report in `refs.disputed_report` and the disputed IDs in `refs.disputed_obligations`. A successful recheck goes through a fresh review session. Publication requires a valid new report with only passing observations for every disputed ID and no new assigned failure. The controller checks the observations. The reviewer judges whether the evidence explains the earlier failure.
+
+A persistent contradiction leaves the admission blocked. Inspect the reason with `servitor telos delivery list`. Workflows without this transition retain the original blocking behavior. The recheck neither edits the candidate nor requests an operator decision.
 
 When assessing a delivered source, `fail` takes precedence over `inconclusive`, which takes precedence over `pass`. The resulting statuses are `unsatisfied`, `unknown` and `satisfied`, respectively.
 

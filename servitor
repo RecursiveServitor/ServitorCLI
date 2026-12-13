@@ -535,7 +535,7 @@ sub prepare {
         my $edges = component('workflow','transition','list','--id',$instance->{id});
         my $submission = $work ? ($stage->{candidate_transition} // 'submit_candidate') : undef;
         @{$data}{qw(contracts result_contract)} = ExecutionResult::contracts($edges,$data->{outcomes},$submission);
-        if (defined $refs{candidate}) {
+        if (defined $refs{candidate} && !$dispatch->{fresh_session}) {
             my $prior = actions('instance=' . sql_text($instance->{id}) . " AND state='applied' AND sequence < " . $instance->{sequence});
             my $source = WorkflowDispatch::source_attempt($data,$prior);
             $data->{source_attempt} = $source if defined $source;
@@ -1299,8 +1299,12 @@ sub advance {
             $d->{reserved} = 1;
             return record($action,$state,'publication_reserved');
         }
+        my $check;
         my $publication = GitPublication::apply($d->{publication},\&capture,
-            sub { Actualization::publication_objection($instance,$_[0]) });
+            sub {
+                $check = Actualization::publication_check($instance,$_[0]);
+                return $check->{reason};
+            });
         if ($publication->{state} eq 'present') {
             $d->{result} = $publication->{result};
             return record($action,'result_recorded',
@@ -1309,6 +1313,7 @@ sub advance {
         my $reason = $publication->{reason};
         $d->{failure} = {reason=>$reason,settled=>1};
         if ($publication->{state} eq 'conflict') {
+            $d->{recheck_dispute} = $check->{recheck} if $check && $check->{recheck};
             $d->{publication_conflict} = $reason if $instance->{refs}{admission};
             return record($action,'release_publication','publication_conflict',$reason);
         }
@@ -1317,6 +1322,9 @@ sub advance {
     if ($state eq 'release_publication') {
         component('workflow','transition','release','--id',$action->{instance},'--expected',$action->{sequence},'--operation-id',$id);
         delete $d->{reserved};
+        if ($d->{recheck_dispute} && Actualization::recheck_dispute($instance,$d->{recheck_dispute})) {
+            return record($action,'superseded','recheck_dispute',$d->{publication_conflict});
+        }
         if ($d->{publication_conflict}) {
             Actualization::transition($instance,'cancel',{reason=>$d->{publication_conflict}});
             return record($action,'superseded','publication_conflict',$d->{publication_conflict});

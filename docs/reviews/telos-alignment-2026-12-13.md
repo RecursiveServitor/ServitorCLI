@@ -40,7 +40,9 @@ The [combined tester prompt](../../workflows/telos-delivery.json) line 66 instru
 
 **Implemented since the audit.** The [regression test](../../tests/contradictory-delivery.t) combines pass and fail observations with a successful test outcome and affirmative review. Before updating the branch, Servitor checks the pinned report against the original admission manifest. A failure for an assigned criterion blocks the delivery and identifies the criterion. A previously landed write still reconciles. Missing evidence alone leaves a criterion open.
 
-**Remaining work.** The conflict path cancels the batch and leaves the admission blocked. Give a workflow responsibility for independent re-evaluation or repair. Preserve the disputed candidate and observations as inputs, require fresh verification before any new write, and keep unrelated work moving. A contradiction alone does not establish a conflict between operator preferences.
+The bundled workflow now [rechecks the same candidate](../../tests/resolved-delivery.t) once in fresh tester and reviewer sessions. Each disputed ID needs explicit passing evidence. A second contradiction blocks the admission. Older pinned workflows without the return transition still block immediately.
+
+**Remaining work.** Give a workflow responsibility for repairing a confirmed defect. Preserve the disputed candidate and observations as inputs, require fresh verification before any new write, and keep unrelated work moving. A contradiction alone does not establish a conflict between operator preferences.
 
 ## 3 · High — The interview narrows purpose before the final judgment
 

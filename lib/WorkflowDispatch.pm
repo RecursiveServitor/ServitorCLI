@@ -23,8 +23,11 @@ sub plan {
     }
     my $parent = Actualization::is_parent($instance);
     my $delivery = $parent || Actualization::is_child($instance);
+    # Keep the provider and workspace but never resume the disputed sessions.
+    my $fresh = $parent && $instance->{state} =~ /\A(?:testing|reviewing)\z/
+        && grep { $_->{name} eq 'recheck_dispute' } @$history;
     return {
-        provider=>$provider, scheduled=>$scheduled, verify_candidate_tree=>$delivery,
+        fresh_session=>$fresh, provider=>$provider, scheduled=>$scheduled, verify_candidate_tree=>$delivery,
         workspace_source=>$delivery ? 'visit' : $instance->{definition} eq $TelosDelivery::definition ? 'initial' : 'project',
         ($parent ? (publication_base=>$initial->{base_commit}) : ()),
     };

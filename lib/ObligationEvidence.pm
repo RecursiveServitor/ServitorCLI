@@ -43,11 +43,19 @@ sub parse {
 
 sub observations { parse(@_)->{observations} // {} }
 
-sub publication_objection {
-    my ($raw,$assigned) = @_;
-    my $failed = parse($raw,$assigned)->{failed};
-    return unless $failed && @$failed;
-    return 'Combined verification reported failure for '.join(', ',@$failed);
+sub publication_check {
+    my ($raw,$assigned,$disputed) = @_;
+    my $parsed = parse($raw,$assigned);
+    my $failed = $parsed->{failed} // [];
+    return {reason=>'Combined verification reported failure for '.join(', ',@$failed),failed=>$failed}
+        if @$failed;
+    my @open;
+    for my $id (@{$disputed // []}) {
+        my $items = $parsed->{observations}{$id};
+        push @open,$id if !$items || grep { $_->{outcome} ne 'pass' } @$items;
+    }
+    return {reason=>'Combined verification did not resolve '.join(', ',@open)} if @open;
+    return {};
 }
 
 # Read the exact successful path, never a flattened set of refs that can

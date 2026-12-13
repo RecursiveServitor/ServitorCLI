@@ -30,6 +30,15 @@ is($plan->{provider},'planner','planning reuses latest explicit override in obse
 is($plan->{publication_base},'initial','publication remains bound to planning snapshot');
 is_deeply(workspace($plan),['merged',undef,'git'],'batch uses current visit base without project checkpoint');
 
+my $dispute = [{name=>'recheck_dispute'}];
+for my $state (qw(testing reviewing)) {
+    my $visit = {state=>$state,definition=>'copy',refs=>{delivery_role=>'batch'}};
+    ok(WorkflowDispatch::plan($visit,$stage,$dispute,\&unexpected)->{fresh_session},"fresh $state on dispute");
+    ok(!WorkflowDispatch::plan($visit,$stage,[],\&unexpected)->{fresh_session},"ordinary $state may resume");
+    ok(!WorkflowDispatch::plan({%$visit,refs=>{}},$stage,$dispute,\&unexpected)->{fresh_session},
+        'unrelated workflow can reuse the edge name');
+}
+
 my $child = {definition=>$Actualization::child,state=>'implementing',refs=>{%$initial,parent=>'batch'}};
 my @reads;
 for my $case ([implementing=>'builder'],[testing=>'tester'],[reviewing=>'reviewer']) {
