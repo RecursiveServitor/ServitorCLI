@@ -8,9 +8,19 @@
 
 **Servitor can complete a delivery while still knowing that the operator's problem is open. Who owns the next move?** The default workflow assigns responsibility to a delivery batch. Once that batch settles, the system can retain accurate evidence of a shortfall without scheduling anyone to act on it.
 
-The most important missing capability is continued responsibility for the outcome across workflow boundaries. Put that responsibility in Telos. Let workflows remain replaceable ways to pursue it. The controller already offers useful guarantees for this design, including pinned inputs, conditional publication, independent recovery verification and durable receipts.
+The most important missing capability is continued responsibility for the outcome across workflow boundaries. Assign that responsibility to a replaceable **reflection workflow**. Telos retains intent and evidence. The controller detects a scheduling condition and delivers an event. A project chooses what to do with it. The controller already offers useful guarantees for this design, including pinned inputs, conditional publication, independent recovery verification and durable receipts.
 
 This review covers the bundled interview and approval-driven delivery path. A project can supply other policies. Findings about defaults are not limits on what an arbitrary executable can do. Priorities reflect impact on the interview goals. Proposed behavior below is design advice.
+
+## Design revision · 13 December 2026
+
+The findings below still describe the audited commit. The [implementation plan](../plans/quiescence-and-reflection.md) revises the proposed owner of the next move. This is a design decision, not a feature already available in ServitorCLI.
+
+Use project quiescence as the first trigger. An empty dispatch queue can coexist with running executors. Conversely, an open question or parked failure can leave the project quiescent even though the controller reports `waiting`. Detect whether anything is running or eligible after reconciliation. Deliver the event once per relevant state to each interested subscription. A reflection that finds nothing to do must be able to finish without waking itself.
+
+Reflection compares outcomes with the original purpose, investigates uncertainty and chooses follow-up work. It may change its own strategy under delegated authority. It can leave an assumption visible without asking a question. Only an unresolved tradeoff between operator objectives warrants an alignment question. Other projects can subscribe maintenance or review workflows to the same event.
+
+Quiescence is an opportunity to think, never evidence of satisfaction. A continuously busy project may never reach it. A later progress-based trigger could invoke the same workflow. Contradictions found before an external write still need a synchronous policy check. Reflection after delivery cannot undo publication.
 
 ## 1 · Critical — Delivery can end the pursuit of an unmet objective
 
@@ -18,7 +28,7 @@ The [delivery fixture](../../tests/intent-delivery.t) deliberately assigns both 
 
 [Actualization](../../lib/Actualization.pm) lines 491–529 assess the integrated commit and settle the admission as `delivered` even with remaining gaps. [The controller](../../servitor) lines 1587–1592 select queued and blocked admissions. The subscription reuses an existing batch (Actualization lines 540–543). The continuous single-spec path is separate (lines 610–625). Simply requeuing the same admission risks replaying the completed batch.
 
-**Change.** Preserve the receipt. Give each outstanding objective a durable next disposition, such as a targeted check, a new approach, a pending preference, or a documented limit with a condition for reconsideration. Reconcile once per relevant evidence or intent change. Repeated idle steps must not create work. A one-time delivery request does not imply indefinite monitoring of unrelated future commits.
+**Change.** Preserve the receipt. Give each outstanding objective a durable next disposition, such as a targeted check, a new approach, a pending preference, or a documented limit with a condition for reconsideration. Have the reflection workflow record that disposition against its input snapshot. Repeated idle steps must not create work. A one-time delivery request does not imply indefinite monitoring of unrelated future commits.
 
 ## 2 · Critical — Contradictory evidence can pass publication
 
@@ -67,12 +77,12 @@ The scheduler already isolates some waiting. [WorkflowComposition](../../lib/Wor
 
 ## Recommended sequence
 
-1. **Close the contradictory-report gap.** Turn the probe into a regression with the desired outcome. No disputed branch advance, an automatic check or repair, and no operator question for a purely technical discrepancy.
-2. **Follow one unmet objective through a second strategy.** Extend the existing missing-`usage` case. Keep the delivery receipt, schedule one focused check, survive restart, and close the gap or explain the remaining limitation. Compare the result with the original brief even when all criteria pass.
-3. **Exercise autonomous recovery and selective escalation.** Inject a transient failure, a recurring failure and a genuine tradeoff. Require automatic recovery, a changed strategy and one scoped question respectively. Verify that unrelated tasks progress in all three cases.
-4. **Evaluate self-improvement across runs.** Replay those scenarios against a proposed workflow revision. Require preserved evidence and authority, then reuse the successful strategy on a new instance.
+1. **Keep the prepublication fix independent.** Reject contradictory structured evidence before the disputed write. Missing evidence remains a separate case.
+2. **Prove generic quiescence.** Have a simple subscriber finish without producing another wake-up. Exercise restarts, blocked visits, multiple subscribers and new work arriving during dispatch.
+3. **Prove reflection against one unmet objective.** Extend the missing-`usage` case. Preserve the delivery receipt, initiate one focused check and compare the result with the original brief. A subsequent reflection should be able to conclude that no further work is justified.
+4. **Exercise autonomous adaptation.** Recover from a transient failure, replace a repeatedly failing strategy, and isolate a genuine tradeoff. Require progress on unrelated work. Evaluate a successor reflection policy against these same cases before reusing it.
 
-Use the existing subscription, Work, evidence and decision mechanisms for the first slice. A delivery receipt should stay immutable. The new durable fact is who is pursuing the unresolved objective and which observation will trigger the next decision.
+The [implementation plan](../plans/quiescence-and-reflection.md) describes the delivery order, interfaces and acceptance tests. It supersedes the earlier recommendation to put ongoing orchestration in Telos.
 
 ## Validation boundary
 
