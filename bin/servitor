@@ -21,6 +21,7 @@ Usage: servitor COMMAND [arguments...]
   run show | sessions | progress  Inspect a scheduled run, provider sessions or live progress
   queue                  Submit, find and claim work
   telos                  Manage specifications, interviews, work and evidence
+  project                Inspect project workflows and propose changes
   workflow               Define state machines and record transitions
   workspace              List or manage task workspaces
 

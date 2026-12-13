@@ -55,6 +55,8 @@ Usage: servitor COMMAND [options]
   project snapshot --ref snapshot:DIGEST
   project reflections
   project followups
+  project propose --file PATH
+  project proposals [--id OPERATION]
   workflow check SELECTION [--probe STAGE [--refs-file PATH]]
   workspace list
   decision list [--subject REV] [--work REF]
@@ -88,6 +90,7 @@ my %options = (
     'project brief' => [qw(file=s)],
     'project composer' => [qw(file=s json)],
     'project subscriptions' => [], 'project snapshot' => [qw(ref=s json)], 'project reflections' => [qw(json)],
+    'project propose' => [qw(file=s)], 'project proposals' => [qw(id=s json)],
     'project followups' => [qw(json)], 'workflow check' => [qw(probe=s refs-file=s)],
     'action reassign' => [qw(expected-launch=s provider=s executor=s)],
     'action show' => [qw(json)], 'action history' => [qw(json)], 'event list' => [qw(after=s json)],
@@ -1829,6 +1832,9 @@ if ($command eq 'workflow check') {
     exit($report->{ok} ? 0 : 1);
 } elsif ($command eq 'status') {
     line({paused => paused(), draining => drain_state() eq 'requested' ? 1 : 0, actions => [map { action_receipt($_) } @{actions("state NOT IN ('applied','superseded','recorded')")}]});
+} elsif ($command eq 'project proposals') {
+    require WorkflowProposal;
+    line($_) for WorkflowProposal::records($db,$opt{id});
 } elsif ($command eq 'project followups') {
     if (-f $db && @{rows("SELECT 1 FROM sqlite_master WHERE name='reflection_followups'")}) {
         line($_) for @{rows("SELECT action,proposal,operation,subject,state,reason,
@@ -1884,7 +1890,15 @@ if ($command eq 'workflow check') {
     my $where = $command eq 'action history' ? 'action=' . sql_text($arg) : "sequence>$cursor";
     line($_) for @{events($where)};
 } else {
-    StateDB::init($db,{7=>"$FindBin::Bin/lib/servitor.sql",8=>"$FindBin::Bin/lib/servitor-v8.sql",9=>"$FindBin::Bin/lib/servitor-v9.sql"},9,1);
+    StateDB::init($db,{7=>"$FindBin::Bin/lib/servitor.sql",8=>"$FindBin::Bin/lib/servitor-v8.sql",9=>"$FindBin::Bin/lib/servitor-v9.sql",
+        10=>"$FindBin::Bin/lib/servitor-v10.sql"},10,1);
+    if ($command eq 'project propose') {
+        require WorkflowProposal;
+        die "Supply --file PATH\n" unless defined $opt{file};
+        line(WorkflowProposal::submit($db,$FindBin::Bin,read_project_input($opt{file}),\&selected_policy,
+            sub { component('telos','resolve','--ref',$_[0])->[0] }));
+        exit;
+    }
     if ($command eq 'project composer') { line(submit_project_composer()); exit }
     make_path($directory);
     exit drain_controller() if $command eq 'drain';

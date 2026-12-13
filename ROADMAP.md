@@ -4,7 +4,7 @@
 
 **Goal** — From a brief through delivery and subsequent evaluation, Servitor owns the next useful action. It resolves operational obstacles, keeps unrelated work moving and asks for a preference only when the available context cannot settle a real conflict between operator objectives.
 
-**Current milestone** — M5. Next, bind a proposed workflow revision to ordinary Work and freeze the comparison inputs before any execution. M1–M4 are complete. This roadmap is the execution order for the alignment audit. Earlier plans describe individual mechanisms and retain their historical context.
+**Current milestone** — M5. Next, execute one pinned comparison in isolated disposable projects and retain its evidence across restart. M1–M4 are complete. This roadmap is the execution order for the alignment audit. Earlier plans describe individual mechanisms and retain their historical context.
 
 ## Where the implementation stands
 
@@ -108,10 +108,16 @@ The comparison uses the real adapter invocation and receipt matching code with s
 
 **Verification.** On Forge, 308 assertions passed across eight suites covering effect recovery, workflow replay, publication, scheduling, reflection strategy, workflow recovery, intent replay and recovery disposition.
 
+**Durable proposals · 13 December 2026.** [The CLI](docs/workflow-proposals.md) links a proposal to an ordinary Work revision and its source Spec. [Submission](lib/WorkflowProposal.pm) retains the motivation, expected benefit, named cases and declared grants. It uses [static workflow validation](lib/WorkflowCheck.pm) for the current selection, candidate and evaluator, including their children. A project-scoped operation ID identifies a single committed snapshot. Retrying an identical request reads the original receipt before resolving mutable sources. A conflicting request fails.
+
+[The interruption fixture](tests/workflow-proposal.t) kills the submitting process after commit and before the reply. A revised Work, edited live selection and removed candidate, evaluator and executor files leave the receipt unchanged. Concurrent identical requests converge. Recording the proposal does not activate the workflow or authorize execution. Executable digests identify content but do not preserve binaries or remote provider behavior.
+
+**Verification.** On Forge, 349 assertions passed across nine suites including proposal recovery, migration from controller schema 9 to 10, workflow checking, project selection, replay, Telos, strategy selection and recovery.
+
 **Remaining sequence**
 
-1. **Propose.** Start with a project-authorized proposal tied to an existing [Work revision](lib/telos.sql) and its source Spec. Record the observed failure pattern, expected benefit and evaluation cases. Pin current and proposed definitions, policies and children, evaluator, inputs and grants. Reuse [project workflow configuration](lib/ProjectWorkflows.pm) without installing a new default. First test an interrupted proposal followed by a configuration edit. Retrying the same request must recover the same proposal and original inputs. Conflicting reuse must fail. A proposal conveys no execution or adoption authority.
-2. **Execute and retain evidence.** Run the pinned workflows with equivalent permissions in separate disposable projects. Isolate adapters and destinations. Reject unavailable isolation before dispatch. Store captures and receipts durably, keyed by project and proposal. Demonstrate restart between capture and assessment without rerunning either policy. Keep historical evaluation separate from later reassessments.
+1. **Execute and retain evidence.** Start with two pinned local workflows whose executors attempt to write the same relative path. Show separate state, worktrees and destinations, no changes to the source project, and the same inputs and effective permissions. Test changed executor bytes, revoked authority and unavailable isolation before launching a visit. Keep external effects confined to explicitly supplied test adapters. A temporary directory alone does not constrain an arbitrary executable.
+2. **Recover a comparison.** Persist captures and receipts by project, proposal digest and case. Interrupt after capture, change the live selection and resume. Assess the original results without executing either policy again. Keep historical evaluation separate from later reassessments.
 3. **Evaluate.** Have a replaceable evaluation workflow assess the cases together against the original purpose. Include counterexamples, repeated failures, cost and operator interruptions. Demonstrate a measured gain that survives adverse cases. Let the evaluator explain remaining uncertainty and the scope where the recommendation applies. Keep recommendation and adoption authority separate.
 4. **Adopt and roll back.** Apply a selection only under current project authority and against the expected predecessor. Test stale selection, withdrawn grants, project isolation, restart and rollback across an in-flight visit. Preserve earlier receipts and instance policies. Plan the next horizon before closing M5.
 

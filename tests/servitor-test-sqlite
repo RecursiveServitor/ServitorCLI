@@ -11,6 +11,7 @@ if ($event && @ARGV && ($ARGV[-1] =~ m{/servitor\.sqlite3\z}
     local $/;
     my $sql = <STDIN> // '';
     if ($sql =~ /,'\Q$event\E',(?:NULL|'[^'\n]*'),unixepoch\(\)\);/
+        || ($event eq 'proposal_reply' && $sql =~ /SELECT operation_id,work_ref,digest,created_at,snapshot FROM workflow_proposals/)
         || ($event eq 'start_repair' && $sql =~ /INSERT INTO transitions/ && $sql =~ /e\.name='start_repair'/)
         || ($event eq 'subscription_started' && $sql =~ /UPDATE workflow_subscription_receipts\s+SET state='started'/)) {
         if (my $ready = $ENV{SERVITOR_TEST_CUT_READY}) {
@@ -21,7 +22,7 @@ if ($event && @ARGV && ($ARGV[-1] =~ m{/servitor\.sqlite3\z}
         open my $marker, '>', $ENV{SERVITOR_TEST_CUT_MARKER} or die $!;
         print {$marker} "$event\n";
         close $marker or die $!;
-        # StateDB forks and execs sqlite3 directly. Kill the controller before its receipt commits.
+        # StateDB forks and execs sqlite3 directly. Interrupt the matching query before SQLite runs it.
         kill 'KILL', getppid() or die "Controller disappeared before the cut: $!\n";
         exit;
     }

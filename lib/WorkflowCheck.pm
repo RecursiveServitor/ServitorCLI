@@ -16,17 +16,15 @@ use Runs ();
 
 my $json = JSON::PP->new->canonical->utf8;
 
-sub checked {
-    my ($root,$selection,$probe,$refs,$validate) = @_;
+# Validate in scratch and retain the resolved policy without installing it.
+sub prepare {
+    my ($root,$source,$selection,$validate,$scratch) = @_;
     my $project = Runs::project();
-    my $registry = ProjectWorkflows::registry();
-    my $source = $selection =~ /\Abuiltin:/ ? $selection : $registry->{workflows}{$selection};
-    die "Unknown workflow selection '$selection'\n" unless defined $source && !ref($source);
     my $artifact = ProjectWorkflows::artifact($source,$project);
     my %definitions;
     my $policy = ProjectWorkflows::configured_policy($artifact,$validate,\%definitions);
 
-    my $scratch = tempdir(CLEANUP=>1);
+    $scratch //= tempdir(CLEANUP=>1);
     {
         local $ENV{XDG_STATE_HOME} = "$scratch/validation";
         for my $id (sort keys %definitions) {
@@ -38,6 +36,19 @@ sub checked {
 
     my @stages;
     validate_stages($artifact,$policy,$selection,\@stages);
+    return ({source=>$source,artifact=>$artifact,policy=>$policy},\@stages);
+}
+
+sub checked {
+    my ($root,$selection,$probe,$refs,$validate) = @_;
+    my $project = Runs::project();
+    my $registry = ProjectWorkflows::registry();
+    my $source = $selection =~ /\Abuiltin:/ ? $selection : $registry->{workflows}{$selection};
+    die "Unknown workflow selection '$selection'\n" unless defined $source && !ref($source);
+    my $scratch = tempdir(CLEANUP=>1);
+    my ($prepared,$stages) = prepare($root,$source,$selection,$validate,$scratch);
+    my $policy = $prepared->{policy};
+    my @stages = @$stages;
     if (defined $probe) {
         my ($stage) = grep { $_->{workflow} eq $selection && $_->{stage} eq $probe } @stages;
         die "Unknown policy stage '$probe'\n" unless $stage;
