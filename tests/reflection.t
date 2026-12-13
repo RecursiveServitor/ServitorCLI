@@ -92,6 +92,9 @@ put('updated','Different purpose');
 call(qw(telos spec publish --id),$spec->{id},qw(--expected 1 --body-file updated));
 is_deeply(call(qw(project snapshot --ref),$record->{snapshot}),$snapshot,'new head leaves original snapshot intact');
 my $input=call(qw(action show),$record->{action})->{data};
+my ($original)=grep { $_->{fact}[0] eq 'spec' } values %{$input->{reflection}{facts}};
+is($original->{content}{intent}{status},'unavailable','direct publication does not invent an interview');
+is($original->{content}{body},'Provide usage.','record retains the earlier revision');
 sub interpret {
     my ($change,$extra)=@_;
     my $copy=decode_json(encode_json($a));

@@ -4,7 +4,7 @@
 
 **Goal** — From a brief through delivery and subsequent evaluation, Servitor owns the next useful action. It resolves operational obstacles, keeps unrelated work moving and asks for a preference only when the available context cannot settle a real conflict between operator objectives.
 
-**Current milestone** — M1. Start with the two failing scenarios below. All milestones are planned. This roadmap is the execution order for the alignment audit. Earlier plans describe individual mechanisms and retain their historical context.
+**Current milestone** — M2. Start with the paired cases below. M1 is complete. M3–M5 remain planned. This roadmap is the execution order for the alignment audit. Earlier plans describe individual mechanisms and retain their historical context.
 
 ## Where the implementation stands
 
@@ -24,7 +24,7 @@
 
 ### M1 · Preserve intent through evaluation
 
-Start in [intent-delivery.t](tests/intent-delivery.t) and [reflection.t](tests/reflection.t). Write both cases before changing the evaluator.
+**Completed 13 December 2026.** [Missed intent](tests/missed-intent.t), [approval history](tests/telos-intent.t) and [direct publication](tests/reflection.t) cover both cases. On Forge, 270 assertions passed across eight suites including interview, ordinary delivery, quiescence, follow-ups and strategy selection. The [qualitative review](docs/reviews/intent-reflection.md) records the judgment and its limits. Recognition rates for deployed providers remain unmeasured.
 
 1. An interview correction changes the required behavior. Every approved criterion passes, yet the delivered result misses the correction. Show that the evaluator can cite the correction and exact delivered commit, record a gap and propose a focused check without rewriting the delivery receipt.
 2. A later interview or revision changes the same requirement. Replay the first assessment and prove the later answer cannot leak into it. Include a spec with no interview and report the unavailable context without inventing intent.
@@ -34,6 +34,8 @@ Trace admission → approval → proposal → brief and answers. Resolve the rel
 **Exit** — Both cases pass. The assessment identifies the objective, evidence, uncertainty and next action. Repeated idle steps on identical facts do not duplicate that action. Scripted tests establish what evidence reaches the evaluator. Record a separate qualitative evaluation of whether a model recognizes the missed purpose, including any unavailable provider.
 
 ### M2 · Decide when to involve the operator
+
+**First cases.** In [verification decisions](tests/verification-decisions.t), simulate an unavailable test dependency with an authorized alternative. Expect investigation and no operator question. Pair it with a real choice between two requested outcomes where the interview gives no precedence. Expect one scoped question, even across restart. Add an earlier correction that settles the same choice and expect the workflow to proceed with a recorded inference instead.
 
 Use the M1 evidence in the interview, verification and reflection policies. Record the provisional choice, consequences and evidence that would change it. Route technical obstacles to investigation or recovery. Report missing authority with the operation it prevents. Preserve explicit approval and permission boundaries.
 

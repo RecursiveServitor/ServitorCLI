@@ -35,7 +35,7 @@ sub validate {
 sub targets {
     my ($context,$subject) = @_;
     my ($kind,$spec,$revision) = @{$context->{facts}{$subject}{fact}};
-    return $context->{targets} unless $kind =~ /\A(?:obligation|spec|delivery|assessment)\z/;
+    return $context->{targets} unless $kind =~ /\A(?:obligation|spec|delivery|assessment|intent)\z/;
     my %targets;
     for my $entry (values %{$context->{facts}}) {
         my ($type,$id,$rev,$target,undef,$state) = @{$entry->{fact}};

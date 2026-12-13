@@ -10,6 +10,7 @@ use Test::More;
 use Time::HiRes qw(time sleep);
 
 my $cli = abs_path("$FindBin::Bin/../bin/servitor");
+my $missed = $ENV{SERVITOR_MISSED_INTENT};
 my $verification = $ENV{SERVITOR_VERIFY_DECISIONS};
 my $renamed = $ENV{SERVITOR_RENAMED_DELIVERY};
 my $dir = tempdir(CLEANUP=>1);
@@ -55,7 +56,7 @@ git(qw(branch other));
 my $base = git(qw(rev-parse HEAD));
 put("$dir/brief","Give the command useful output.\n");
 put("$dir/answer","Produce alpha, beta, and something that consumes alpha.\n");
-put("$dir/changes","Make that criterion explicit about the combined result.\n");
+put("$dir/changes",$missed ? "Also include usage.txt documenting the outputs.\n" : "Make that criterion explicit about the combined result.\n");
 put("$dir/at",<<'AT');
 #!/bin/sh
 set -eu
@@ -86,14 +87,25 @@ if (my $context=$req->{reflection}) {
     my $facts=$context->{facts};
     my ($usage)=grep { $facts->{$_}{fact}[0] eq 'obligation' && $facts->{$_}{fact}[3] eq 'usage' } keys %$facts;
     my ($seen)=grep { $facts->{$_}{fact}[0] eq 'observation' } keys %$facts;
-    die "Missing obligation" unless $usage && $facts->{$usage}{content}{criterion} =~ /usage message/;
+    my @inputs;
+    if ($ENV{SERVITOR_MISSED_INTENT}) {
+        ($usage)=grep { $facts->{$_}{fact}[0] eq 'delivery' } keys %$facts;
+        my $intent=$facts->{$usage}{content}{intent};
+        die "Missing interview" unless $intent->{interview} eq 'intent' && $intent->{approval} eq 'approved';
+        my ($change)=grep { $facts->{$_}{content}{kind} eq 'changes' } @{$intent->{turns}};
+        die "Missing correction" unless $change && $facts->{$change}{content}{text} =~ /include usage\.txt/;
+        @inputs=($change);
+    } else {
+        die "Missing obligation" unless $usage && $facts->{$usage}{content}{criterion} =~ /usage message/;
+    }
     my $p=$seen ? {operation=>'repair',failure=>'Missing usage',change=>'Document outputs'}
                 : {operation=>'investigate',gap=>'Usage unverified',observation=>'Check usage.txt'};
-    @$p{qw(inputs key benefit)}=([$usage],'usage','Document outputs');
+    @$p{qw(inputs key benefit)}=([$usage,@inputs],'usage','Document outputs');
     $outcome='assessed';
     $result->{assessment}=encode_json({version=>1,basis=>$refs->{basis},dispositions=>[{
-        objective=>$usage,evidence=>$seen ? [$seen] : [],rationale=>'Usage requires evidence',
-        assumptions=>[],uncertainty=>[],reconsider=>'New delivery',proposals=>[$p]}]});
+        objective=>$usage,evidence=>[($seen ? ($seen) : ()),@inputs],
+        rationale=>$seen ? 'The delivery lacks usage.txt' : 'Usage requires evidence',
+        assumptions=>[],uncertainty=>$seen ? [] : ['Usage may be absent'],reconsider=>'New delivery',proposals=>[$p]}]});
 } elsif ($refs->{inquiry}) {
     my $tip=decode_json($refs->{inquiry})->{targets}{'refs/heads/delivery'};
     die "Missing target" unless $tip =~ /^[a-f0-9]{40}$/;
@@ -113,16 +125,16 @@ if (my $context=$req->{reflection}) {
             id=>'outputs',scope=>'repository',
             criterion=>$refs->{changes} ? 'The combined result contains alpha, beta, and a consumer of alpha.'
                 : 'The result contains alpha, beta, and a consumer of alpha.',
-        },{id=>'usage',scope=>'repository',criterion=>'The usage message documents the outputs.'}]});
+        },($ENV{SERVITOR_MISSED_INTENT} ? () : ({id=>'usage',scope=>'repository',criterion=>'The usage message documents the outputs.'}))]});
     }
 } elsif ($visit eq 'planning') {
     die "Planner lacks the prepublication boundary" unless $input =~ /criteria so they can be checked against a candidate before publication/;
     my $gaps=decode_json($refs->{gaps});
-    die "Approved gap missing" unless @$gaps == 2 && $gaps->[0]{obligation} eq 'outputs'
+    die "Approved gap missing" unless @$gaps == ($ENV{SERVITOR_MISSED_INTENT} ? 1 : 2) && $gaps->[0]{obligation} eq 'outputs'
         && $gaps->[0]{criterion} =~ /combined result/;
     $result->{plan}=encode_json({version=>1,dispositions=>[],items=>[map {
         {id=>$_,mode=>($ENV{SERVITOR_VERIFY_DECISIONS} && $_ eq 'alpha' ? 'verify' : 'implement'),instructions=>$_,criteria=>"Verify $_",priority=>1,
-         obligations=>['outputs','usage'],requires=>($_ eq 'gamma' ? ['alpha'] : []),resources=>[]}
+         obligations=>$ENV{SERVITOR_MISSED_INTENT} ? ['outputs'] : ['outputs','usage'],requires=>($_ eq 'gamma' ? ['alpha'] : []),resources=>[]}
     } qw(alpha beta gamma)]});
 } elsif ($visit eq 'implementing') {
     my $kind=$work->{instructions};
@@ -373,8 +385,12 @@ is(git(qw(rev-parse HEAD)),$base,'delivery leaves the checkout branch in place')
 for my $name (qw(alpha beta gamma)) { is(git('show',"$tip:$name.txt"),$name,"combined result contains $name") }
 my %assessed = map { $_->{obligation}=>$_ } rows(@obligation,$tip);
 is($assessed{outputs}{status},'satisfied','approved criteria verified at the integrated source');
-is($assessed{usage}{reason},'missing_evidence','passing aggregate and planned coverage cannot satisfy an omitted criterion');
-like($done->{reason},qr/remain open/,'delivery receipt flags incomplete coverage');
+if ($missed) {
+    is_deeply([keys %assessed],['outputs'],'all approved criteria passed');
+} else {
+    is($assessed{usage}{reason},'missing_evidence','passing aggregate and planned coverage cannot satisfy an omitted criterion');
+    like($done->{reason},qr/remain open/,'delivery receipt flags incomplete coverage');
+}
 my @parents=grep { ($_->{refs}{delivery_role}//'') eq 'batch' } rows(qw(workflow instance list));
 is(scalar @parents,1,'restart leaves exactly one batch');
 is(one(qw(project subscriptions))->{instance},$parents[0]{id},'default delivery starts through the publication subscription');
@@ -423,6 +439,24 @@ unless ($verification || $renamed) {
     is_deeply([@$fact[3,4]],[$tip,'Missing usage.txt'],'evidence cites exact delivered commit');
     is_deeply(one(qw(telos delivery list)),$done,'original receipt preserved');
     is(git(qw(rev-parse refs/heads/delivery)),$tip,'check leaves delivery alone');
+    if ($missed) {
+        my $facts=$data->{reflection}{facts};
+        my $delivery=$facts->{$d->{objective}};
+        is($delivery->{fact}[4],$tip,'objective pins the delivered commit');
+        my $intent=$delivery->{content}{intent};
+        my @assessments=rows(qw(project reflections));
+        my $first=$assessments[-1]{assessment}{dispositions}[0];
+        is_deeply($first->{uncertainty},['Usage may be absent'],'first assessment records uncertainty');
+        is($first->{proposals}[0]{operation},'investigate','missing evidence leads to a check');
+        is($first->{evidence}[0],$d->{evidence}[1],'correction retains its fact ID after investigation');
+        is($intent->{proposal},$review->{draft_revision},'approved digest');
+        is_deeply([map { $facts->{$_}{content}{kind} } @{$intent->{turns}}],
+            [qw(brief questions answer draft changes draft)],'interview order through approval');
+        is($facts->{$d->{evidence}[1]}{content}{author},'operator','operator correction cited alongside observation');
+        is(one('step')->{status},'idle','identical facts stay quiet');
+        is(scalar rows(qw(project followups)),1,'no duplicate check');
+        put("$dir/brief","Drop usage.txt for the next release.\n");
+    }
     unlink '.servitor/workflows.json' or die $!;
 }
 one(qw(telos spec publish --title Imported --body-file),"$dir/brief");
@@ -460,6 +494,16 @@ sub fixture_admission {
     return $receipt;
 }
 my $older=fixture_admission('earlier-revision',$published->{id},1);
+if ($missed) {
+    use lib "$FindBin::Bin/../lib";
+    require Reflection;
+    my $latest=one(qw(project reflections));
+    my $data=one(qw(action show),$latest->{action})->{data};
+    my $again=Reflection::context("$dir/state/servitor/servitor.sqlite3",TelosObligations::project(),$data->{refs});
+    is_deeply($again->{facts},$data->{reflection}{facts},'later interview and revision cannot alter earlier inputs or IDs');
+    done_testing();
+    exit;
+}
 my $independent=fixture_admission('other-brief');
 my $lane=one('step');
 is($lane->{event},'planning_requested','starts the earliest approved admission');

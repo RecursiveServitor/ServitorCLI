@@ -4,6 +4,7 @@ use warnings;
 use JSON::PP ();
 use TelosObligations ();
 use Quiescence ();
+use TelosIntent ();
 use StateDB ();
 use Digest::SHA qw(sha256_hex);
 
@@ -25,6 +26,42 @@ sub records {
     return @$records;
 }
 
+# A delivery owns the approval boundary. Link the matching spec revision
+# to that delivery and give individual turns stable, citable identities.
+sub bind_intent {
+    my ($project,$facts) = @_;
+    my (%deliveries,%by_revision);
+    for my $id (keys %$facts) {
+        my $f = $facts->{$id}{fact};
+        next unless $f->[0] eq 'delivery';
+        $deliveries{$id} = $f;
+        $by_revision{$f->[1]}{$f->[2]} = $id;
+    }
+    my $approved = TelosIntent::approved($project,\%deliveries);
+    for my $id (keys %deliveries) {
+        my $intent = $approved->{$id} // {status=>'unavailable',turns=>[]};
+        my @ids;
+        for my $turn (@{$intent->{turns}}) {
+            my $fact = ['intent',@{$deliveries{$id}}[1,2],$intent->{admission},$turn->{sequence},$turn->{kind}];
+            my $key = fact_id($fact);
+            die "Ambiguous intent fact\n" if exists $facts->{$key};
+            $facts->{$key} = {fact=>$fact,content=>$turn};
+            push @ids,$key;
+        }
+        $facts->{$id}{content}{intent} = {%$intent,turns=>\@ids};
+    }
+    for my $entry (values %$facts) {
+        my ($type,$spec,$rev) = @{$entry->{fact}};
+        next unless $type eq 'spec';
+        my $id = $by_revision{$spec}{$rev};
+        $entry->{content}{intent} = $id
+            ? {status=>$facts->{$id}{content}{intent}{status},delivery=>$id}
+            : {status=>'unavailable'};
+    }
+}
+
+sub fact_id { 'f'.substr(sha256_hex($json->encode($_[0])),0,24) }
+
 # The provider receives only pinned facts and exact immutable revisions.
 # Previous judgments are context, never evidence for a new judgment.
 sub context {
@@ -34,7 +71,7 @@ sub context {
     my (%facts,%lookup);
     for my $fact (@{$snapshot->{facts}}) {
         # A previous disposition may refer to a fact in a different position.
-        my $id = 'f'.substr(sha256_hex($json->encode($fact)),0,24);
+        my $id = fact_id($fact);
         die "Ambiguous snapshot fact\n" if exists $facts{$id};
         $facts{$id} = {fact=>$fact};
         $lookup{$id} = $fact if $fact->[0] =~ /\A(?:spec|work|obligation)\z/;
@@ -57,6 +94,7 @@ sub context {
         die "Missing pinned revision\n" unless @$rows == keys %lookup;
         $facts{$_->{key}}{content} = JSON::PP->new->decode($_->{content}) for @$rows;
     }
+    bind_intent($project,\%facts);
     my ($previous) = records($db,$project,1);
     return {facts=>\%facts,targets=>$snapshot->{targets},previous=>$previous};
 }

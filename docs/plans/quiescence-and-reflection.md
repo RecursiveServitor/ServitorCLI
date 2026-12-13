@@ -125,9 +125,19 @@ An offer and each subsequent start take separate steps. Recheck active visits, m
 
 Limits for the next increment include full projection reads on quiet polls and a possible change after the final observation. A continuously busy project may never trigger. A missing target or uncertain runner defers dispatch. Stage 3 provides advisory reflection. [The evaluator contract](../../lib/Reflection.pm) resolves exact spec and Work revisions in one query and binds them to stable fact IDs. The last applied assessment is context only. Each accepted disposition includes its objective, evidence references, rationale, uncertainty, assumptions, reconsideration condition and recommendations. An empty proposal list records rest. An invalid assessment fails its visit and remains available for diagnosis. No proposal runs or creates a decision in this increment.
 
+### Original intent in reflection
+
+[TelosIntent](../../lib/TelosIntent.pm) resolves the exact project, spec revision and target from each delivery fact. The admission identifies the interview, approval operation and approved proposal digest. The approval transition must bind that digest. Only earlier turns are eligible. The delivered commit stays at index 4 of the delivery tuple even if the current branch moves.
+
+- A spec fact links to the matching delivery through `content.intent.delivery`. A direct publication without an admission reports `status: unavailable`. Never infer what the operator said from an interpreter draft.
+- On a delivery, `content.intent.turns` lists fact IDs in order. Resolve each in `data.reflection.facts` to read `content.sequence`, `kind`, `author` and `text`. Sequence zero is the brief. The bundled conversation uses `questions`, `answer`, `draft` and `changes`. Project workflow replies use the recorded operator decision text. Arbitrary custom reference names are outside this mapping.
+- Cite a turn as evidence and the delivery as the objective when an approved criterion lost a requirement. Include only relevant turns in follow-up inputs. An investigation can establish the gap without editing the spec or revoking the delivery.
+
+These are resolved inputs to an assessment. They do not add a transcript to every quiescence poll or cause a new wake-up by themselves. Earlier actions retain their recorded inputs. See [M1 evaluation](../reviews/intent-reflection.md).
+
 ### Enable and inspect reflection
 
-Install an executable adapter named `reflection` under `.servitor/providers/` that honors `SERVITOR_READ_ONLY=1`. The provider receives project content, including pinned specifications and Work instructions. Choose a provider authorized for that content. Add the selection to the existing `workflows` map in `.servitor/workflows.json`. A minimal registry looks like this.
+Install an executable adapter named `reflection` under `.servitor/providers/` that honors `SERVITOR_READ_ONLY=1`. The provider receives project content, including pinned specifications, Work instructions and interview text from admitted deliveries. An authorized investigation can also receive interview turns cited in proposal inputs. Choose a provider authorized for that content. Add the selection to the existing `workflows` map in `.servitor/workflows.json`. A minimal registry looks like this.
 
 ```json
 {"version":1,"workflows":{"review":"builtin:reflection"}}
