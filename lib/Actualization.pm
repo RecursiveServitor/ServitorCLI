@@ -7,6 +7,7 @@ use File::Temp;
 use JSON::PP;
 use ProjectScope;
 use DeliveryAdmission ();
+use WorkflowStatus ();
 use ProjectWorkflows ();
 use ProviderAdapter ();
 use Runs;
@@ -345,10 +346,8 @@ sub manifest {
     return {items=>\@order,dispositions=>$plan->{dispositions}};
 }
 
-sub is_terminal {
-    my ($i) = @_;
-    return $i->{state} =~ /\A(?:done|observed|blocked|rejected|cancelled)\z/;
-}
+sub is_terminal { WorkflowStatus::terminal($_[0]) }
+sub integrated { is_terminal($_[0]) && $_[0]{state} eq 'done' }
 
 sub snapshot_gaps {
     my ($cfg,$spec,$source) = @_;
@@ -629,8 +628,10 @@ sub awaiting_verification_decision {
 
 sub active_children {
     my ($instances) = @_;
-    return grep { is_child($_) && $_->{state} ne 'awaiting_inputs'
+    my @eligible = grep { is_child($_) && $_->{state} ne 'awaiting_inputs'
         && !awaiting_verification_decision($_->{state}) && !is_terminal($_) } @$instances;
+    # A legacy blocked visit can resume, but released its execution resources.
+    return grep { $_->{state} ne 'blocked' } @eligible;
 }
 
 sub reconcile_spec {
@@ -645,7 +646,7 @@ sub reconcile_spec {
     my @work = open_work($cfg->{spec_id},$instances);
 
     for my $i (@parents) {
-        next unless $i->{state} eq 'done';
+        next unless integrated($i);
         my $r = all_refs($i);
         next unless ($r->{integrated_commit} // '') eq $target;
         my $receipt = assess_delivered($i,$r,$target);
@@ -709,7 +710,7 @@ sub reconcile_spec {
             if (grep { $_->{state} eq 'cancelled' } @pre) {
                 return transition($pending,'cancel',{reason=>'A required predecessor did not integrate'});
             }
-            next if grep { $_->{state} ne 'done' } @pre;
+            next if grep { !integrated($_) } @pre;
             next unless DeliveryAdmission::available($snapshot,$pending,$r->{parallel});
             # An operator response queues the same Work for fresh admission.
             # Only the incoming edge can authorize writes for a verify item.
@@ -732,7 +733,7 @@ sub reconcile_spec {
                 ? transition($pending,'verify_source',{base_commit=>$base,candidate=>$base})
                 : transition($pending,'start_work',{base_commit=>$base});
         }
-        next if grep { !is_terminal($_) || $_->{state} eq 'blocked' } @children;
+        next if grep { !is_terminal($_) } @children;
         if (my @failed = grep { $_->{state} ne 'done' } @children) {
             my $reason = 'At least one Work item did not integrate';
             $reason .= ': ' . join('; ',map {

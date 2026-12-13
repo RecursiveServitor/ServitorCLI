@@ -7,6 +7,7 @@ use Runs;
 use ProjectScope;
 use StateDB;
 use WorkflowRecovery ();
+use WorkflowStatus ();
 use TelosInterview;
 use TelosDelivery;
 use Actualization ();
@@ -83,7 +84,7 @@ for my $r (rows('workflow',"SELECT i.id,i.definition,i.revision,i.sequence,i.sta
     $state='blocked' if ($r->{definition} eq 'telos-planned-work' || ($r->{delivery_role}//'') eq 'work')
         && Actualization::awaiting_verification_decision($state);
     my $key=node("$kind:$id",$kind,$r->{title}//$r->{definition},$state,id=>$id,sequence=>$r->{sequence},
-        terminal=>$r->{terminal} ? JSON::PP::true : JSON::PP::false,
+        visit_state=>$r->{state},terminal=>$r->{terminal} ? JSON::PP::true : JSON::PP::false,
         definition=>$r->{definition},started_at=>$r->{started_at},stage_started_at=>$r->{stage_started_at},
         (defined $r->{candidate} ? (candidate=>$r->{candidate}) : ()),
         (defined $r->{delivery_role} ? (delivery_role=>$r->{delivery_role}) : ()));
@@ -280,7 +281,7 @@ for my $r (@actions) {
     if ($current && $r->{state} =~ /\A(?:failed|preparation_blocked|recovery_.+)\z/) {
         $instance_node->{recovery_state} = $r->{state};
     }
-    $instance_node->{retrying_prerequisite} = 1 if $previous && $instance_node && $instance_node->{state} !~ /\A(?:done|cancelled)\z/;
+    $instance_node->{retrying_prerequisite} = 1 if $previous && $current && !$instance_node->{terminal};
     for my $old (@{$previous ? decode_json($previous) : []}) {
         next unless $old->{run_id};
         my $run = "run:$old->{run_id}";
@@ -336,14 +337,18 @@ while (@runs) {
     }
 }
 delete @nodes{keys %recovery_runs};
+for my $key (values %instances) {
+    my $node = $nodes{$key};
+    $node->{workflow_status} = WorkflowStatus::project($node);
+    delete $node->{visit_state};
+}
 # Walk only through visits that are waiting for inputs. Keep each root once,
 # even when several recorded prerequisite paths lead to it.
 my (%dependents,%unfinished,%roots);
 for my $link (grep { $_->{relation} eq 'prerequisite' } @edges) {
     my ($from,$to) = @nodes{@$link{qw(from to)}};
     next unless $from && $to && $to->{state} eq 'waiting' && !$to->{terminal};
-    next if $from->{terminal} && !$from->{retrying_prerequisite}
-        && $from->{state} =~ /\A(?:done|accepted|completed|succeeded|delivered)\z/;
+    next if ($from->{workflow_status}{outcome} // '') eq 'succeeded';
     push @{$dependents{$from->{key}}},$to->{key};
     push @{$unfinished{$to->{key}}},$from->{key};
 }
@@ -352,9 +357,7 @@ sub node_links {
 }
 for my $key (sort keys %dependents) {
     my $from = $nodes{$key};
-    my $state = $from->{recovery_state} // $from->{state};
-    next unless $from->{retrying_prerequisite}
-        || $state =~ /\A(?:failed|blocked|cancelled|rejected|preparation_blocked|recovery_.+)\z/;
+    next unless WorkflowStatus::blocks_dependents($from->{workflow_status});
     my @queue = ($key);
     my %visited = ($key=>1);
     for my $visit (@queue) {
@@ -402,6 +405,12 @@ for my $key (keys %work_visits) {
     $nodes{$key}{wait} = $visits[0]{wait};
     $nodes{$key}{blocked_by} = $visits[0]{blocked_by} if $visits[0]{blocked_by};
 }
+for my $key (values %instances) {
+    my $node = $nodes{$key};
+    next unless $node->{wait};
+    my $kind = $node->{wait}{kind};
+    $node->{workflow_status}{obstruction} //= $kind eq 'blocked' ? 'blocked_prerequisite' : $kind;
+}
 delete @{$_}{qw(retrying_prerequisite dispatch_wait)} for values %nodes;
 
 if (defined $selected) {
@@ -442,6 +451,7 @@ if (defined $selected) {
     } elsif ($kind eq 'brief' || $kind eq 'draft' || $kind eq 'interview') {
         ($record)=TelosInterview::rows('telos','interview','show','--id',$id,'--history');
     }
+    $record->{workflow_status}=$n->{workflow_status} if $n->{workflow_status};
     $record->{operator_decision}=$operator_decisions{$selected} if $operator_decisions{$selected};
     $record->{retry}=$n->{retry} if $n->{retry};
     $record->{blocked_by}=$n->{blocked_by} if $n->{blocked_by};

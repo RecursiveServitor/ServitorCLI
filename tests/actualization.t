@@ -146,6 +146,10 @@ while (time<$deadline) {
                 is($gamma->{state},'awaiting_inputs','failure leaves the dependent eligible for a later retry');
                 is($node->{blocked_by}{title},'alpha','canvas projection identifies the failed prerequisite');
                 ok(!-f "$dir/started-gamma",'dependent has not entered an executor');
+                my $status = one(qw(telos graph --node),"workflow:$alpha->{id}")->{workflow_status};
+                is_deeply([@$status{qw(lifecycle state obstruction recovery outcome)}],
+                    ['active','implementing','recovery_blocked','blocked',undef],
+                    'recovery does not terminate the visit or decide its outcome');
                 my $checkpoint = $action->{data}{workspace_revision};
                 ok($checkpoint,'failed attempt retained a checkpoint');
                 is(git('show',"$checkpoint:alpha.txt"),'alpha','checkpoint includes unfinished work');
@@ -176,6 +180,11 @@ while (time<$deadline) {
                 $configuration->{providers} = {implementation=>'implementer'};
                 put('.servitor/actualization.json',encode_json($configuration));
                 my $legacy = one(qw(telos graph --node),"workflow:$alpha->{id}")->{retry};
+                my $parked = one(qw(telos graph --node),"workflow:$alpha->{id}")->{workflow_status};
+                is_deeply([@$parked{qw(lifecycle state obstruction recovery)}],
+                    ['active','blocked','blocked','available'],'blocked child remains recoverable');
+                is(one(qw(telos graph --node),"workflow:$parent->{id}")->{workflow_status}{lifecycle},
+                    'terminal','blocked parent follows its own pinned definition');
                 ok($legacy->{available},'the failed legacy node exposes Retry');
                 # A different batch acquired the released resource while alpha
                 # was blocked. Model its active visit without launching a provider.

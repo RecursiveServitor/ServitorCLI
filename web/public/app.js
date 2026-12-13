@@ -579,6 +579,7 @@ const activeRunStates = new Set(["provider", "job", "running"]);
 const completedStates = new Set(["accepted", "applied", "done", "finished", "observed",
   "published", "recorded", "satisfied", "succeeded", "delivered"]);
 function needsOperator(node) {
+  if (node.workflow_status) return node.workflow_status.obstruction === "decision";
   return node.decision || (node.kind === "interview" &&
     ["awaiting_answer", "awaiting_review"].includes(node.state));
 }
@@ -626,6 +627,16 @@ function executionActivity() {
 function nodeCategory(node, running, waiting) {
   const state = node.recovery_state ?? node.state;
   if (needsOperator(node)) return "decision";
+  if (node.workflow_status) {
+    const { lifecycle, outcome, obstruction, recovery } = node.workflow_status;
+    if (outcome === "cancelled") return "cancelled";
+    if (["blocked", "failed", "rejected"].includes(outcome)) return "blocked";
+    if (lifecycle === "terminal") return "completed";
+    if (["blocked", "blocked_prerequisite", "failed", "rejected", "preparation_blocked", "recovery_blocked"].includes(obstruction))
+      return "blocked";
+    if (running.has(node.key) || recovery === "running" || recovery === "checkpoint") return "running";
+    return "pending";
+  }
   if (node.blocked_by || ["blocked", "failed", "rejected", "recovery_blocked", "preparation_blocked"].includes(state))
     return "blocked";
   if (running.has(node.key) || state === "recovery_running" || state === "recovery_checkpoint") return "running";
@@ -815,11 +826,16 @@ function nodeStatus(n, running) {
   else if (n.change && n.state === "awaiting_review") status = "Awaiting review";
   else if (n.change && n.state === "publishing") status = "Publishing";
   if (n.kind === "draft") status = proposalDisposition(n);
-  const recoveryState = n.recovery_state ?? n.state;
+  const facts = n.workflow_status;
+  if (facts?.lifecycle === "active" && !running.has(n.key) && completedStates.has(facts.state))
+    status = "Pending · " + readable(facts.state);
+  const recoveryState = facts
+    ? (facts.recovery ? "recovery_" + facts.recovery : facts.obstruction)
+    : n.recovery_state ?? n.state;
   if (["recovery_queued", "recovery_running", "recovery_checkpoint"].includes(recoveryState)) status = "Investigating outcome";
   else if (recoveryState === "recovery_blocked") status = "Outcome unknown";
-  else if (recoveryState === "preparation_blocked") status = "Blocked preparing execution";
-  else if (recoveryState === "failed") status = "Failed";
+  else if ((facts?.obstruction ?? recoveryState) === "preparation_blocked") status = "Blocked preparing execution";
+  else if ((facts?.obstruction ?? recoveryState) === "failed") status = "Failed";
   if (n.blocked_by) {
     const extra = (n.wait?.blockers?.length ?? 1) - 1;
     status = "Blocked by " + n.blocked_by.title + (extra ? " +" + extra : "");

@@ -2,6 +2,8 @@
 use strict;
 use warnings;
 use FindBin;
+use lib "$FindBin::Bin/../lib";
+use Actualization ();
 use File::Temp qw(tempdir);
 use Cwd qw(getcwd);
 use JSON::PP;
@@ -86,6 +88,43 @@ row(qw(workflow transition apply --name finish --expected 1 --id beta --operatio
 $after = graph('--node','workflow:release')->{wait};
 is($after->{kind},'prerequisites','downstream work still waits for the intermediate visit');
 is_deeply([map { $_->{key} } @{$after->{prerequisites}}],['workflow:middle'],'completed prerequisites are omitted from the wait explanation');
+# The same names have different lifecycle meanings in the next revision.
+open $definition,'>','delivery' or die $!;
+print {$definition} encode_json({
+    initial=>'done', states=>[qw(done blocked closed)], terminal=>[qw(blocked closed)],
+    transitions=>[
+        {name=>'stop',from=>'done',to=>'blocked',requires=>[]},
+        {name=>'close',from=>'done',to=>'closed',requires=>[]},
+    ],
+});
+close $definition;
+row(qw(workflow definition publish --id projection --file delivery --expected 1));
+for my $id (qw(active-done final-blocked final-custom)) {
+    row(qw(workflow instance start --definition projection --revision 2 --id),$id);
+}
+row(qw(workflow transition apply --name stop --expected 0 --id final-blocked --operation-id terminal-block));
+row(qw(workflow transition apply --name close --expected 0 --id final-custom --operation-id terminal-close));
+my %current = map { $_->{key}=>$_ } @{graph()->{nodes}};
+for my $case (
+    ['active-done','active',undef,undef],
+    ['final-blocked','terminal','blocked',undef],
+    ['final-custom','terminal','unknown',undef],
+    ['terminal-failure','terminal','failed',undef],
+    ['alpha','terminal','succeeded',undef],
+    ['release','active',undef,'prerequisites'],
+) {
+    my ($id,$lifecycle,$outcome,$obstruction)=@$case;
+    my $visit=row(qw(workflow instance show --id),$id);
+    my $facts=$current{"workflow:$id"}{workflow_status};
+    is(!!Actualization::is_terminal($visit),!!($lifecycle eq 'terminal'),"$id uses pinned terminality in delivery");
+    is_deeply([@$facts{qw(lifecycle outcome obstruction state)}],
+        [$lifecycle,$outcome,$obstruction,$visit->{state}],"$id reports the visit independently of its outcome");
+    is_deeply(graph('--node',"workflow:$id")->{workflow_status},$facts,"$id detail agrees with graph");
+}
+is($release->{workflow_status}{state},'waiting','dependency blockage retains the actual visit state');
+is($release->{workflow_status}{obstruction},'blocked_prerequisite','failure differs from an ordinary prerequisite wait');
+is($visits{'workflow:alpha'}{workflow_status}{lifecycle},'active','v1 blocked is active');
+is($visits{'workflow:alpha'}{workflow_status}{obstruction},'blocked','v1 exposes the obstruction');
 chdir "$root/B" or die $!;
 my $other=graph();
 isnt($other->{project},$g->{project},'storage keys separate projects');

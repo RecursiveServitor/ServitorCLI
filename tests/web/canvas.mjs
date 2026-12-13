@@ -684,9 +684,19 @@ scenario("interview-drafts-replay-and-evidence", async ({ ctx, dir, env, start }
   await openCanvas(page);
   const pendingFilter = page.getByLabel("Pending", { exact: true });
   await pendingFilter.uncheck();
+  // Pending is a soft filter. The root Work keeps its evidence connected.
+  await page.locator(".node[data-kind=work]").waitFor();
+  await page.locator(".node[data-kind=evidence]").waitFor();
+  await pendingFilter.check();
+  call("telos", "work", "accept", "--id", work.id, "--expected", "1",
+    "--evidence", "test-report", "--rationale-file", "criteria");
+  await page.locator(".node[data-kind=work]").filter({ hasText: /accepted/i }).waitFor();
+  const completedFilter = page.getByLabel("Completed", { exact: true });
+  await completedFilter.uncheck();
+  await page.locator(".node[data-kind=work]").waitFor({ state: "hidden" });
   await page.locator(".node[data-kind=evidence]").waitFor({ state: "hidden" });
   await evidenceReference.waitFor();
-  await pendingFilter.check();
+  await completedFilter.check();
   await page.locator(".node[data-kind=evidence]").waitFor();
   await visibility.press("Escape");
   await page.getByRole("button", { name: "Close detail" }).click();
@@ -1934,4 +1944,32 @@ scenario("root-node-visibility", async ({ ctx, start }) => {
   edges = edges.filter(edge => edge.to !== "work:pending");
   await page.reload();
   await node("work:pending").waitFor();
+});
+
+scenario("pinned-workflow-lifecycle", async ({ ctx, dir, env, start }) => {
+  const wf = (...args) => execFileSync(cli, ["workflow", ...args], { cwd: dir, env });
+  const definition = join(dir, "lifecycle.json");
+  writeFileSync(definition, JSON.stringify({
+    initial: "done", states: ["done", "closed", "failed", "cancelled"],
+    terminal: ["closed", "failed", "cancelled"],
+    transitions: ["closed", "failed", "cancelled"].map(to => ({ name: to, from: "done", to, requires: [] })),
+  }));
+  wf("definition", "publish", "--id", "status", "--expected", "0", "--file", definition);
+  for (const id of ["active", "closed", "failed", "cancelled"]) {
+    wf("instance", "start", "--id", id, "--definition", "status", "--revision", "1", "--ref", "title=" + id);
+    if (id !== "active")
+      wf("transition", "apply", "--id", id, "--expected", "0", "--name", id, "--operation-id", "finish-" + id);
+  }
+  const page = await ctx.newPage();
+  await page.goto(await start());
+  const node = id => page.locator('.node[data-key="workflow:' + id + '"]');
+  await node("active").waitFor();
+  assert.match(await node("active").innerText(), /Pending · Done/i);
+  await openCanvas(page);
+  for (const [label, id] of [["Completed", "closed"], ["Blocked", "failed"], ["Cancelled", "cancelled"]]) {
+    await node(id).waitFor();
+    await page.getByLabel(label, { exact: true }).uncheck();
+    await node(id).waitFor({ state: "detached" });
+    await node("active").waitFor();
+  }
 });

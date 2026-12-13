@@ -18,4 +18,20 @@ A session can resume an attempt's context. A workspace belongs to the task. Its 
 
 Tidepost reached its terminal visit when the local delivery branch contained the approved revision. Work was still open and the project had no publication receipt. Night Relay added a publication visit and its project controller explicitly accepted Work with the test, review and release evidence. Each fact can therefore be reconstructed independently. These histories predate controller decision bindings and retain their original provenance.
 
+## Workflow status
+
+The `terminal` bit on a Workflow instance comes from the state in its pinned definition revision. A delivery batch can end in `blocked` while a child in `blocked` remains active and can resume. That child releases its worker slot and exclusive resources while it waits. Delivery requires a terminal `done` and an integration receipt before using a predecessor's commit.
+
+Graph summaries and node details expose `workflow_status` for workflow and interview instances. The top-level graph `state` retains its display meaning for existing clients.
+
+| Field | Meaning |
+| --- | --- |
+| `state` | Actual workflow state, even when the canvas displays a dependency blocker |
+| `lifecycle` | `active` or `terminal` from the pinned revision |
+| `outcome` | Terminal result by convention. Unrecognized terminal names yield `unknown`. Completion alone gives no evidence of success. |
+| `obstruction` | Current reason for waiting, such as `decision`, `queued`, `prerequisites`, `blocked_prerequisite`, or `recovery_blocked` |
+| `recovery` | Current recovery phase, retry availability, or retry in progress. The separate `retry` descriptor carries the operation identity and availability. |
+
+The canvas gives decisions their own category. Terminal failures and rejections use the Blocked filter, cancellations use Cancelled, and other terminal visits use Completed. A published spec remains a reference point even when Completed is hidden. Worker activity comes from linked executions and runs.
+
 See the [runtime contracts](servitor.md), [actualization walkthrough](actualization.md), and [architecture plan](plans/servitor-architecture.md).
