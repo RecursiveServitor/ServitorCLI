@@ -47,4 +47,35 @@ sub workspace {
     return ({%$config,source=>$source},$revision);
 }
 
+# The controller supplies earlier applied actions from this instance.
+# The scheduler still checks the adapter path before passing a handle.
+sub source_attempt {
+    my ($data,$prior) = @_;
+    my $candidate = $data->{refs}{candidate} // return;
+    my $best;
+    for my $old (@$prior) {
+        next if $best && $old->{sequence} <= $best->{sequence};
+        my $p = $old->{data};
+        next unless $p->{visit} eq $data->{visit} && $p->{attempt_id}
+            && ($p->{refs}{work} // '') eq ($data->{refs}{work} // '')
+            && ($p->{result}{refs}{candidate} // '') eq $candidate
+            && ($p->{actual_provider} // $p->{provider} // '') eq $data->{provider};
+        # A recovered result belongs to the verifier, not the failed session.
+        next if $p->{recovered_by};
+        if ($data->{role_binding} || $p->{role_binding}) {
+            next unless $data->{role_binding} && $p->{role_binding}
+                && $data->{role_binding}{digest} eq $p->{role_binding}{digest};
+        }
+        $best = $old;
+    }
+    return $best ? $best->{data}{attempt_id} : undef;
+}
+
+sub replace_provider {
+    my ($data,$provider) = @_;
+    return unless defined $provider && $provider ne $data->{provider};
+    $data->{provider} = $provider;
+    delete $data->{source_attempt};
+}
+
 1;

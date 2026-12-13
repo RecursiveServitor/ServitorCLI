@@ -12,6 +12,34 @@ sub valid_result {
                 || index($result->{refs}{$_}, "\0") >= 0 } keys %{$result->{refs} // {}});
 }
 
+# Preserve transition names in the prompt and outcome names in the provider
+# schema. Only a managed submission gets its candidate from the checkpoint.
+sub contracts {
+    my ($edges,$outcomes,$submission) = @_;
+    my %contracts = map { $_->{name} => $_->{requires} } @$edges;
+    if (defined $submission && exists $contracts{$submission}) {
+        $contracts{$submission} = [grep { $_ ne 'candidate' } @{$contracts{$submission}}];
+    }
+    my %required;
+    for my $outcome (sort keys %$outcomes) {
+        my $edge = $outcomes->{$outcome};
+        $required{$outcome} = defined($edge)
+            ? ($contracts{$edge} // die "Unknown transition $edge for $outcome\n") : [];
+    }
+    return (\%contracts,\%required);
+}
+
+sub matches_outcome {
+    my ($d,$result) = @_;
+    return unless valid_result($result);
+    my $outcome = $result->{outcome};
+    return unless $outcome ne 'executor_error' && exists $d->{outcomes}{$outcome};
+    # Local executors and older actions may have no provider schema.
+    return 1 unless defined $d->{result_contract};
+    my $required = $d->{result_contract}{$outcome} // return;
+    return !grep { !exists $result->{refs}{$_} } @$required;
+}
+
 sub read_json {
     my ($path) = @_;
     open my $fh, '<:raw', $path or die "Open result $path: $!\n";

@@ -175,7 +175,10 @@ while (time<$deadline) {
                 Actualization::transition($gamma,'cancel',{reason=>'A required predecessor did not integrate'});
                 Actualization::transition($parent,'block',{reason=>'At least one Work item did not integrate'});
                 StateDB::transaction("$dir/state/servitor/servitor.sqlite3",
-                    "UPDATE actions SET state='applied',blocker=NULL WHERE id=" . Runs::quote_sql($action->{id}) . ';');
+                    # Model a rework visit that had a continuation on its old provider.
+                    q{UPDATE actions SET state='applied',blocker=NULL,
+                        data=json_set(data,'$.source_attempt','cf782d10-70e0-4991-9815-e75efa72336e') WHERE id=}
+                    . Runs::quote_sql($action->{id}) . ';');
 
                 make_path('.servitor/providers');
                 put('.servitor/providers/implementer',"#!/bin/sh\nexec \"\$SERVITOR_BUILTIN_PROVIDERS/codex\" \"\$@\"\n");
@@ -226,6 +229,7 @@ while (time<$deadline) {
                 my $retry = one(qw(action show),$receipt->{attempt});
                 is($retry->{data}{required_workspace_revision},$checkpoint,'retry pins the original checkpoint');
                 is($retry->{data}{provider},'implementer','explicit retry adopts the configured implementation provider');
+                ok(!exists $retry->{data}{source_attempt},'replayed provider change clears the old session');
                 ok(!-f "$dir/started-gamma",'dependent still waits for integration');
                 my $wait = one('step');
                 is($wait->{status},'waiting','resource contention is a normal wait');

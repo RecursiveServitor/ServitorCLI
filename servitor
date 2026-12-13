@@ -511,33 +511,12 @@ sub prepare {
             $data->{history} = $history;
         }
         my $edges = component('workflow','transition','list','--id',$instance->{id});
-        $data->{contracts} = {map { $_->{name} => $_->{requires} } @$edges};
-        my $submission = $stage->{candidate_transition} // 'submit_candidate';
-        if ($work && $data->{contracts}{$submission}) {
-            $data->{contracts}{$submission} = [grep { $_ ne 'candidate' } @{$data->{contracts}{$submission}}];
-        }
-        my %required;
-        for my $outcome (keys %{$data->{outcomes}}) {
-            my $edge = $data->{outcomes}{$outcome};
-            $required{$outcome} = defined($edge)
-                ? ($data->{contracts}{$edge} // die "Unknown transition $edge for $outcome\n") : [];
-        }
-        $data->{result_contract} = \%required;
+        my $submission = $work ? ($stage->{candidate_transition} // 'submit_candidate') : undef;
+        @{$data}{qw(contracts result_contract)} = ExecutionResult::contracts($edges,$data->{outcomes},$submission);
         if (defined $refs{candidate}) {
             my $prior = actions('instance=' . sql_text($instance->{id}) . " AND state='applied' AND sequence < " . $instance->{sequence});
-            for my $old (sort { $b->{sequence} <=> $a->{sequence} } @$prior) {
-                my $p = $old->{data};
-                next unless $p->{visit} eq $data->{visit} && $p->{attempt_id}
-                    && ($p->{refs}{work} // '') eq ($refs{work} // '')
-                    && ($p->{result}{refs}{candidate} // '') eq $refs{candidate};
-                if ($data->{role_binding} || $p->{role_binding}) {
-                    next unless $data->{role_binding} && $p->{role_binding}
-                        && $data->{role_binding}{digest} eq $p->{role_binding}{digest}
-                        && ($p->{actual_provider} // $p->{provider}) eq $data->{provider};
-                }
-                $data->{source_attempt} = $p->{attempt_id};
-                last;
-            }
+            my $source = WorkflowDispatch::source_attempt($data,$prior);
+            $data->{source_attempt} = $source if defined $source;
         }
     }
     if ($stage->{effect}) {
@@ -847,10 +826,7 @@ sub transfer_dispatch {
     my $replacement = $d->{replacement};
     return unless TaskWorkspace::drain($run_dir);
     component('queue','reassign','--id',$d->{queue_id},'--token',$replacement->{from},'--new-token',$replacement->{to});
-    if ($replacement->{provider} && $replacement->{provider} ne $d->{provider}) {
-        $d->{provider} = $replacement->{provider};
-        delete $d->{source_attempt};
-    }
+    WorkflowDispatch::replace_provider($d,$replacement->{provider});
     if ($replacement->{executor}) {
         @{$d}{qw(executor executor_digest)} = @{$replacement}{qw(executor executor_digest)};
     }
@@ -859,13 +835,6 @@ sub transfer_dispatch {
     delete @{$d}{qw(replacement request spawned_at run_id result result_path actual_provider attempt_id)};
     push @{$d->{reassignments}}, $replacement;
     return record($action,'launch_requested','dispatch_reassigned',$d->{launch_id});
-}
-
-sub matches_outcome {
-    my ($d,$result) = @_;
-    return ExecutionResult::valid_result($result) && $result->{outcome} ne 'executor_error'
-        && exists $d->{outcomes}{$result->{outcome}}
-        && !grep { !exists $result->{refs}{$_} } @{$d->{result_contract}{$result->{outcome}} // []};
 }
 
 sub retire_attempt {
@@ -968,7 +937,7 @@ sub apply_delivery_retry {
     my $replacement = {%$action,data=>$copy};
     $copy->{failure} = {checkpoint=>$copy->{workspace_revision},reason=>'Resuming the retained delivery checkpoint'};
     restart_attempt($replacement,$new);
-    $copy->{provider} = $request->{plan}{provider} if $request->{plan}{provider};
+    WorkflowDispatch::replace_provider($copy,$request->{plan}{provider});
     $copy->{sequence} = $action->{sequence}+2;
     DeliveryRetry::apply($request->{plan});
     my ($aid,$iid) = map { sql_text($_) } ($new,$action->{instance});
@@ -1168,7 +1137,7 @@ sub reconcile_investigation {
             if ($kind eq 'completed') {
                 my $result = $verification->{result};
                 die "Recovered result violates the original outcome contract\n"
-                    unless matches_outcome($d,$result);
+                    unless ExecutionResult::matches_outcome($d,$result);
                 my $edge = $d->{outcomes}{$result->{outcome}};
                 if ($w && defined($edge) && $edge eq $d->{candidate_transition}) {
                     die "Recovered candidate does not match the recorded checkpoint\n"
@@ -1517,7 +1486,7 @@ sub advance {
             die "Scheduled run $launch finished without a structured result\n" unless $run->{result};
             $d->{attempt_id} = $run->{attempt_id};
             $d->{actual_provider} = $run->{provider};
-            unless (matches_outcome($d,$run->{result})) {
+            unless (ExecutionResult::matches_outcome($d,$run->{result})) {
                 return recovery_failure($action,'Provider returned an outcome outside the workflow contract',1);
             }
             $d->{result} = $run->{result};
@@ -1552,7 +1521,7 @@ sub advance {
         my $observation = ServitorRunner::observe($run_dir);
         if ($observation->{state} eq 'finished') {
             return if $d->{role_binding} && paused() && !$draining && $observation->{result}{outcome} eq 'executor_error';
-            unless (matches_outcome($d,$observation->{result})) {
+            unless (ExecutionResult::matches_outcome($d,$observation->{result})) {
                 my $failure = $observation->{result}{outcome} eq 'executor_error' ? $observation->{result} : undef;
                 return recovery_failure($action,'Executor failed or returned an invalid result',1,$failure);
             }

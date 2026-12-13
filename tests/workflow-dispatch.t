@@ -65,4 +65,38 @@ for my $missing (qw(source checkpoint)) {
 }
 eval { WorkflowDispatch::plan($child,$stage,[],sub { return [$history->[0]] }) };
 like($@,qr/Missing retry provider for implementation/,'incomplete retry binding cannot silently fall back');
+
+my $visit = {visit=>'build',provider=>'p',refs=>{work=>'w1',candidate=>'c1'}};
+sub prior {
+    my ($seq,%overrides) = @_;
+    return {sequence=>$seq,data=>{visit=>'build',provider=>'p',refs=>{work=>'w1'},
+        attempt_id=>"attempt-$seq",result=>{refs=>{candidate=>'c1'}},%overrides}};
+}
+my $role = {digest=>'worker'};
+my @history = (prior(3),prior(1),prior(4,actual_provider=>'fallback'),prior(2));
+is(WorkflowDispatch::source_attempt($visit,\@history),'attempt-3','latest compatible visit wins regardless of row order');
+is(WorkflowDispatch::source_attempt({%$visit,provider=>'fallback'},\@history),'attempt-4',
+    'actual provider determines session identity after fallback');
+for my $case (
+    ['different provider',provider=>'other'],
+    ['different visit',visit=>'review'],
+    ['different work',refs=>{work=>'w2'}],
+    ['different candidate',result=>{refs=>{candidate=>'c2'}}],
+    ['no attempt',attempt_id=>undef],
+    ['recovered result',recovered_by=>{attempt=>'investigation'}],
+    ['prior role only',role_binding=>$role],
+) {
+    my ($label,%change) = @$case;
+    ok(!WorkflowDispatch::source_attempt($visit,[prior(1,%change)]),"$label cannot supply the source");
+}
+my $bound = {%$visit,role_binding=>$role};
+ok(!WorkflowDispatch::source_attempt($bound,[prior(1)]),'new role cannot resume an unbound session');
+ok(!WorkflowDispatch::source_attempt($bound,[prior(1,role_binding=>{digest=>'other'})]),'role changes require fresh context');
+is(WorkflowDispatch::source_attempt($bound,[prior(1,role_binding=>$role)]),'attempt-1','same role can resume');
+my $retry = {%$bound,source_attempt=>'attempt-1'};
+WorkflowDispatch::replace_provider($retry,'p');
+is($retry->{source_attempt},'attempt-1','same provider keeps continuation');
+WorkflowDispatch::replace_provider($retry,'replacement');
+is($retry->{provider},'replacement','retry adopts the new provider');
+ok(!exists $retry->{source_attempt},'provider change drops stale continuation');
 done_testing();

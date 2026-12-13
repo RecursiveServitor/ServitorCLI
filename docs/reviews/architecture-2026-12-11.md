@@ -10,7 +10,7 @@ The findings below describe the original snapshot. Subsequent changes on Forge a
 
 | Finding | Change | Remaining boundary |
 | --- | --- | --- |
-| 1. Controller | `c02c25e` isolates scheduling and rechecks visits before preparation. [WorkflowResult](../../lib/WorkflowResult.pm) now interprets proposals and builds decision evidence. | The loop still builds executor contracts and selects prior attempts for session reuse. |
+| 1. Controller | `c02c25e` isolates scheduling and rechecks visits before preparation. [WorkflowResult](../../lib/WorkflowResult.pm) now interprets proposals and builds decision evidence. | The loop still builds effect requests and interprets publication preconditions. |
 | 2. Composition | `d471a29` extracts [workflow composition](../workflow-composition.md) and exercises a language-comprehension fixture. | A Perl adapter still supplies domain-specific operations. |
 | 3. State semantics | `d39f693` uses pinned terminality and separates outcome, obstruction and recovery. | Outcome conventions still depend on the workflow. |
 | 4. Subscriptions | `2bf3be0` preserves preparation dispositions and replay identity. | Historical receipts can only be repaired from surviving evidence. |
@@ -26,7 +26,9 @@ The findings below describe the original snapshot. Subsequent changes on Forge a
 
 [Dispatch tests](../../tests/workflow-dispatch.t) distinguish the planning snapshot used for publication, the current base used by delivery work, and the initial base used by standalone implementation. They also cover missing project checkpoints and provider overrides.
 
-Next, isolate executor result contracts and the rules for reusing a prior attempt. Preserve the Work, candidate, role and provider checks that determine whether a session can resume.
+[ExecutionResult](../../lib/ExecutionResult.pm) now derives the executor contract from the transition requirements and checks submitted and recovered results. [Contract tests](../../tests/executor-contract.t) distinguish the checkpoint-supplied candidate from references the executor must return. [Dispatch](../../lib/WorkflowDispatch.pm) selects the newest eligible session in one pass. Automatic continuation now checks the actual provider even without roles, skips verifier-supplied results and clears the previous attempt binding when a retry changes provider. Explicit scheduler continuation is unchanged.
+
+Next, separate effect request construction and publication preconditions from execution. Keep the reservation, observation and receipt writes in the controller.
 
 ## Assessment
 

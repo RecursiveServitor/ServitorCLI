@@ -74,10 +74,17 @@ queue item. A pending prerequisite delays the claim.
 Scheduled stages use their launch ID as the launch key. The first launch
 uses the action UUID. `run show RUN_ID`
 returns the run state and, on structured success, the result, producing attempt
-ID and actual provider. A repeated visit with the same pinned work and a
-candidate produced by an earlier execution of that stage requests continuation
-of that attempt. Both fresh and resumed sessions receive the full current
-request, including outcome mappings, required references, and review findings.
+ID and actual provider. For a repeated stage, Servitor looks for the newest
+earlier applied attempt in this instance with the same Work ref and matching
+output candidate. Its actual provider must match the requested provider,
+even when neither visit has roles. Both role bundles must match or both
+must be absent. A result supplied by a recovery verifier cannot establish
+that the failed session produced the candidate.
+
+Changing providers during reassignment or delivery retry clears the automatic
+continuation. Explicit `schedule --resume-attempt` still supports a provider
+override. Both fresh and resumed sessions receive the full current request,
+including outcome mappings, required references, and review findings.
 
 For a scheduled visit, Servitor passes the scheduler a provider-neutral result contract mapping each outcome to its required executor-supplied refs. Providers receive its file path in `SERVITOR_RESULT_CONTRACT`. The Codex adapter supplies an `--output-schema`, and the Copilot adapter supplies the same schema through the SDK's `responseSchema`. Each outcome has its own required refs and permits extra key/value references. Both adapters convert the accepted answer back to the standard outcome and refs object in `$SERVITOR_RESULT_FILE`. Other providers can continue returning that object directly. For `schedule --result-json` without a contract, Copilot extracts the final assistant answer from the CLI's JSONL stream and validates the generic result shape.
 
