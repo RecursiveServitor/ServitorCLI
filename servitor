@@ -57,6 +57,8 @@ Usage: servitor COMMAND [options]
   project followups
   project propose --file PATH
   project proposals [--id OPERATION]
+  project compare --id OPERATION --case NAME --grant PATH
+  project comparison --id OPERATION --case NAME
   workflow check SELECTION [--probe STAGE [--refs-file PATH]]
   workspace list
   decision list [--subject REV] [--work REF]
@@ -90,6 +92,7 @@ my %options = (
     'project brief' => [qw(file=s)],
     'project composer' => [qw(file=s json)],
     'project subscriptions' => [], 'project snapshot' => [qw(ref=s json)], 'project reflections' => [qw(json)],
+    'project compare' => [qw(id=s case=s grant=s)], 'project comparison' => [qw(id=s case=s json)],
     'project propose' => [qw(file=s)], 'project proposals' => [qw(id=s json)],
     'project followups' => [qw(json)], 'workflow check' => [qw(probe=s refs-file=s)],
     'action reassign' => [qw(expected-launch=s provider=s executor=s)],
@@ -466,10 +469,7 @@ sub prepare {
     my $config = policy($instance) or return;
     my $stage = $config->{states}{$instance->{state}} or return;
     my $history = component('workflow','transition','history','--id',$instance->{id});
-    my %refs = %{$instance->{refs}};
-    for my $edge (@$history) {
-        $refs{$_} = $edge->{refs}{$_} for keys %{$edge->{refs}};
-    }
+    my %refs = %{WorkflowDispatch::visit_refs($instance,$history)};
     if (defined $stage->{publish_ref_input}) {
         my $ref = $stage->{publish_ref_input};
         $stage = {%$stage,publish_ref=>$instance->{refs}{$ref} // die "Missing publication input '$ref'\n"};
@@ -1832,6 +1832,9 @@ if ($command eq 'workflow check') {
     exit($report->{ok} ? 0 : 1);
 } elsif ($command eq 'status') {
     line({paused => paused(), draining => drain_state() eq 'requested' ? 1 : 0, actions => [map { action_receipt($_) } @{actions("state NOT IN ('applied','superseded','recorded')")}]});
+} elsif ($command eq 'project comparison') {
+    require WorkflowComparison;
+    line(WorkflowComparison::lookup($db,@opt{qw(id case)}) // die "Unknown comparison\n");
 } elsif ($command eq 'project proposals') {
     require WorkflowProposal;
     line($_) for WorkflowProposal::records($db,$opt{id});
@@ -1891,7 +1894,15 @@ if ($command eq 'workflow check') {
     line($_) for @{events($where)};
 } else {
     StateDB::init($db,{7=>"$FindBin::Bin/lib/servitor.sql",8=>"$FindBin::Bin/lib/servitor-v8.sql",9=>"$FindBin::Bin/lib/servitor-v9.sql",
-        10=>"$FindBin::Bin/lib/servitor-v10.sql"},10,1);
+        10=>"$FindBin::Bin/lib/servitor-v10.sql",11=>"$FindBin::Bin/lib/servitor-v11.sql"},11,1);
+    if ($command eq 'project compare') {
+        require WorkflowComparison;
+        make_path($directory);
+        my $lock = project_lock('comparison');
+        die "Project comparison in progress\n" unless try_lock($lock);
+        line(WorkflowComparison::execute($db,$FindBin::Bin,@opt{qw(id case grant)}));
+        exit;
+    }
     if ($command eq 'project propose') {
         require WorkflowProposal;
         die "Supply --file PATH\n" unless defined $opt{file};

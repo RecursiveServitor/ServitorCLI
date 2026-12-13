@@ -4,6 +4,15 @@ use warnings;
 use Actualization ();
 use TelosDelivery ();
 
+sub visit_refs {
+    my ($instance,$history)=@_;
+    my %refs = %{$instance->{refs}};
+    for my $edge (@$history) {
+        $refs{$_} = $edge->{refs}{$_} for keys %{$edge->{refs}};
+    }
+    return \%refs;
+}
+
 # Resolve visit inputs before pinning the role or choosing a resume attempt.
 # Only a legacy child needs a second history, owned by its batch.
 sub plan {

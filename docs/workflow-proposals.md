@@ -42,8 +42,41 @@ Submission resolves the Work and its source Spec in the current project. Servito
 
 Retry with the same operation ID and request after a lost response. Servitor returns the committed snapshot even if files or the Work have since changed. Reusing the ID with a different request fails. Use a new ID to capture new file contents at the same paths.
 
-## Scope
+## Proposal scope
 
-This command records a proposal only. It does not run the cases, modify project configuration, accept Work or grant authority to adopt a change. Static validation cannot establish whether an evaluator makes good judgments. The snapshot contains executor and effect adapter digests where the controller pins them. It does not archive external binaries, provider implementations or files mentioned in case inputs. A future execution must independently verify its environment and current authority.
+This command records a proposal only. It does not run the cases, modify project configuration, accept Work or grant authority to adopt a change. Static validation cannot establish whether an evaluator makes good judgments. The snapshot contains executor and effect adapter digests where the controller pins them. It does not archive external binaries, provider implementations or files mentioned in case inputs. The comparison command checks the executors and grant separately.
 
 See the [roadmap](../ROADMAP.md) and [restart tests](../tests/workflow-proposal.t).
+
+## Run a local comparison
+
+The first runner supports a pair of local workflows. Each nonterminal stage uses `executor` and `outcomes`. Use a case with nonempty string values for its input refs and an empty grants object. Work handoffs, role bindings, child workflows, provider dispatch and external effect stages are outside this runner. The evaluator stays pinned for later assessment.
+
+On Linux, supply Bubblewrap (`bwrap` with unprivileged user namespaces and `--disable-userns`), `prlimit`, `timeout` and the normal Servitor dependencies on a trusted PATH. Both environments must pass a startup check before either executor runs.
+
+Choose a committed Git tree and create a grant file outside the checkout. Use the complete proposal digest returned by `project proposals --id review-1` and the full commit ID from `git rev-parse HEAD`. A grant identifies one case, proposal and commit. The operator authorizes execution by explicitly supplying the file. The file is local input, without a signature or separate identity check.
+
+```json
+{
+  "proposal_digest": "<proposal digest>",
+  "case": "broken",
+  "commit": "<commit ID>"
+}
+```
+
+```sh
+servitor project compare --id review-1 --case broken --grant "$HOME/review-1.json"
+servitor project comparison --id review-1 --case broken
+```
+
+Servitor copies each executor and verifies its digest before starting either workflow. It rereads the grant before each visit. Removing or changing the grant prevents subsequent launches. An already running visit may finish.
+
+Each side gets a private checkout of the committed files at `/project` without Git metadata, a private `/state` for HOME and XDG state, and a separate workflow database outside the executor environment. The two sides can write identical relative paths without sharing files. Each executor runs as `/executor` in a fresh Bubblewrap invocation with an empty starting environment, isolated network, temporary `/tmp` and read-only system runtime directories. Only the side's project and state directories persist across its visits. Treat committed content as visible to both executors.
+
+This runner allows up to 64 visits per side, 45 seconds per visit and 4 MiB per output file. These limits do not bound aggregate disk, process or memory use. Use trusted local executors. The runner records terminal states, transitions, returned refs and comparison inputs. It discards the temporary trees, so return evidence through workflow refs.
+
+## Recover a capture
+
+One completed comparison is retained per project, operation ID and case. Retrying that key returns the existing capture before checking execution authority or reading files. Use a new proposal ID for a fresh run or another commit. If interrupted before the combined capture commits, a retry needs the grant and runs both disposable workflows again. No evaluation, adoption or live publication occurs.
+
+See the [comparison and interruption test](../tests/workflow-comparison.t).

@@ -108,4 +108,8 @@ StateDB::init($db,$schemas,10,1) for 1..2;
 is(head('PRAGMA user_version')->{user_version},10,'proposal migration from 9 is repeatable');
 is(head('SELECT count(*) AS n FROM workflow_proposals')->{n},0,'no retroactive proposals');
 is(head("SELECT count(*) AS n FROM project_snapshots WHERE project='scope'")->{n},2,'proposal migration preserves snapshots');
+$schemas->{11}="$FindBin::Bin/../lib/servitor-v11.sql";
+StateDB::init($db,$schemas,11,1) for 1..2;
+is(head('PRAGMA user_version')->{user_version},11,'comparison migration is repeatable');
+is(head('SELECT count(*) AS n FROM workflow_comparisons')->{n},0,'no retroactive comparisons');
 done_testing();

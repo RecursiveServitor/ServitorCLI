@@ -4,7 +4,7 @@
 
 **Goal** — From a brief through delivery and subsequent evaluation, Servitor owns the next useful action. It resolves operational obstacles, keeps unrelated work moving and asks for a preference only when the available context cannot settle a real conflict between operator objectives.
 
-**Current milestone** — M5. Next, execute one pinned comparison in isolated disposable projects and retain its evidence across restart. M1–M4 are complete. This roadmap is the execution order for the alignment audit. Earlier plans describe individual mechanisms and retain their historical context.
+**Current milestone** — M5. Next, run the pinned evaluator on stored comparison evidence without re-executing the workflows. M1–M4 are complete. This roadmap is the execution order for the alignment audit. Earlier plans describe individual mechanisms and retain their historical context.
 
 ## Where the implementation stands
 
@@ -114,12 +114,17 @@ The comparison uses the real adapter invocation and receipt matching code with s
 
 **Verification.** On Forge, 349 assertions passed across nine suites including proposal recovery, migration from controller schema 9 to 10, workflow checking, project selection, replay, Telos, strategy selection and recovery.
 
+**Local execution and recovery · 13 December 2026.** [The comparison runner](lib/WorkflowComparison.pm) binds a case and a Git commit to the proposal digest with an explicit local grant. It verifies both sides before dispatch and rechecks the grant before each visit. Local executors receive private checkouts and state inside separate Bubblewrap environments. The runner uses the workflow CLI for transitions and shares [visit reference resolution](lib/WorkflowDispatch.pm) with the controller. It retains a combined replay capture under the project, proposal operation and case.
+
+[The integration test](tests/workflow-comparison.t) writes identical paths on each side and reads them in a second visit. It tests changed executor bytes, unavailable isolation, a missing grant, project separation and a lost reply after commit. A retry returns the saved evidence with the grant and executors removed and the active selection changed. Interruption before the combined commit can require repeating both isolated runs.
+
+**Verification.** On Forge, 465 assertions passed across 12 suites, including schema migration to 11. The integration run used a temporary Debian Bubblewrap package. [Execution requirements and limits](docs/workflow-proposals.md#run-a-local-comparison) include local executor stages only, no external effect adapters and no live Work handoffs. The runner records refs and transitions. It does not retain temporary trees or assess outcomes.
+
 **Remaining sequence**
 
-1. **Execute and retain evidence.** Start with two pinned local workflows whose executors attempt to write the same relative path. Show separate state, worktrees and destinations, no changes to the source project, and the same inputs and effective permissions. Test changed executor bytes, revoked authority and unavailable isolation before launching a visit. Keep external effects confined to explicitly supplied test adapters. A temporary directory alone does not constrain an arbitrary executable.
-2. **Recover a comparison.** Persist captures and receipts by project, proposal digest and case. Interrupt after capture, change the live selection and resume. Assess the original results without executing either policy again. Keep historical evaluation separate from later reassessments.
-3. **Evaluate.** Have a replaceable evaluation workflow assess the cases together against the original purpose. Include counterexamples, repeated failures, cost and operator interruptions. Demonstrate a measured gain that survives adverse cases. Let the evaluator explain remaining uncertainty and the scope where the recommendation applies. Keep recommendation and adoption authority separate.
-4. **Adopt and roll back.** Apply a selection only under current project authority and against the expected predecessor. Test stale selection, withdrawn grants, project isolation, restart and rollback across an in-flight visit. Preserve earlier receipts and instance policies. Plan the next horizon before closing M5.
+1. **Assess stored evidence.** Give the pinned evaluator an isolated visit with the original Work, Spec, comparison purpose and identified case captures. Verify assessment authority independently. Remove both compared executors and change the live selection before assessment. Recover from interruption after saving a judgment. A new assessment should cite the same inputs and preserve earlier judgments.
+2. **Evaluate across cases.** Have a replaceable evaluation workflow assess the cases together against the original purpose. Include counterexamples, repeated failures, cost and operator interruptions. Demonstrate a measured gain that survives adverse cases. Let the evaluator explain remaining uncertainty and the scope where the recommendation applies. Keep recommendation and adoption authority separate.
+3. **Adopt and roll back.** Apply a selection only under current project authority and against the expected predecessor. Test stale selection, withdrawn grants, project isolation, restart and rollback across an in-flight visit. Preserve earlier receipts and instance policies. Plan the next horizon before closing M5.
 
 **Exit** — Demonstrate that the evaluation workflow detects a missed defect and a sacrificed preference, can prefer a genuinely better method, and can itself be replaced. Prove adoption and rollback without changing existing visits or widening grants.
 
