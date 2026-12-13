@@ -98,7 +98,9 @@ if ($visit eq 'planning') {
     my @names=$req->{definition} eq 'telos-actualization' ? qw(alpha beta gamma) : ($work->{instructions});
     for my $name (@names) { system('git','cat-file','-e',"$candidate:$name.txt")==0 or die "Missing $name in candidate" }
     $result->{candidate}=$candidate;
-    if ($visit eq 'testing') { $result->{report}='Verified candidate' }
+    if ($visit eq 'testing') { $result->{report}=encode_json({version=>1,observations=>[
+        {obligations=>['example'],outcome=>'pass',detail=>'git cat-file verified the expected files'}
+    ]}) }
     else { die "Missing report" unless $refs->{report}; $result->{verdict}='Reviewed candidate' }
 } else { die "Unknown visit $visit" }
 open my $out,'>',$path or die $!;
@@ -232,7 +234,9 @@ is(git(qw(rev-parse HEAD)),$base,'operator checkout was not moved');
 for my $name (qw(alpha beta gamma)) { is(git('show',"$integrated:$name.txt"),$name,"combined source contains $name") }
 my $satisfaction=one(@ob,'list',@subject,'--source',$integrated);
 is($satisfaction->{status},'satisfied','Telos assesses exact integrated source');
-like($satisfaction->{evidence},qr/^workflow:actualization-/,'assessment points to delivery receipt');
+my $basis=decode_json($satisfaction->{evidence});
+is($basis->{instance},$parent->{id},'assessment points to delivery receipt');
+is($basis->{candidate},$integrated,'evidence identifies the exact integrated candidate');
 for (1..3) { one(qw(step)) }
 is(scalar(grep { $_->{definition} eq 'telos-actualization' } rows(qw(workflow instance list))),2,'repeat reconciliation preserves one original and one retry');
 my $graph=one(qw(telos graph));

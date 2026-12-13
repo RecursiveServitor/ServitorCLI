@@ -92,16 +92,16 @@ if ($visit eq 'assessing') {
             id=>'outputs',scope=>'repository',
             criterion=>$refs->{changes} ? 'The combined result contains alpha, beta, and a consumer of alpha.'
                 : 'The result contains alpha, beta, and a consumer of alpha.',
-        }]});
+        },{id=>'usage',scope=>'repository',criterion=>'The usage message documents the outputs.'}]});
     }
 } elsif ($visit eq 'planning') {
     die "Planner lacks the prepublication boundary" unless $input =~ /criteria so they can be checked against a candidate before publication/;
     my $gaps=decode_json($refs->{gaps});
-    die "Approved gap missing" unless @$gaps == 1 && $gaps->[0]{obligation} eq 'outputs'
+    die "Approved gap missing" unless @$gaps == 2 && $gaps->[0]{obligation} eq 'outputs'
         && $gaps->[0]{criterion} =~ /combined result/;
     $result->{plan}=encode_json({version=>1,dispositions=>[],items=>[map {
         {id=>$_,mode=>($ENV{SERVITOR_VERIFY_DECISIONS} && $_ eq 'alpha' ? 'verify' : 'implement'),instructions=>$_,criteria=>"Verify $_",priority=>1,
-         obligations=>['outputs'],requires=>($_ eq 'gamma' ? ['alpha'] : []),resources=>[]}
+         obligations=>['outputs','usage'],requires=>($_ eq 'gamma' ? ['alpha'] : []),resources=>[]}
     } qw(alpha beta gamma)]});
 } elsif ($visit eq 'implementing') {
     my $kind=$work->{instructions};
@@ -135,7 +135,9 @@ if ($visit eq 'assessing') {
     } else {
         for my $name (@names) { system('git','cat-file','-e',"$candidate:$name.txt")==0 or die "Missing $name in candidate" }
         $result->{candidate}=$candidate;
-        if ($visit eq 'testing') { $result->{report}='Verified candidate' }
+        if ($visit eq 'testing') { $result->{report}=encode_json({version=>1,observations=>[
+            {obligations=>['outputs'],outcome=>'pass',detail=>'Verified alpha, beta and gamma via git cat-file'}
+        ]}) }
         else { die "Missing report" unless $refs->{report}; $result->{verdict}='Reviewed candidate' }
     }
 } else { die "Unknown visit $visit" }
@@ -313,7 +315,10 @@ isnt($tip,$base,'approved intent advances the authorized branch');
 is($done->{source},$tip,'delivery receipt identifies the exact commit');
 is(git(qw(rev-parse HEAD)),$base,'delivery leaves the checkout branch in place');
 for my $name (qw(alpha beta gamma)) { is(git('show',"$tip:$name.txt"),$name,"combined result contains $name") }
-is(one(@obligation,$tip)->{status},'satisfied','approved criteria verified at the integrated source');
+my %assessed = map { $_->{obligation}=>$_ } rows(@obligation,$tip);
+is($assessed{outputs}{status},'satisfied','approved criteria verified at the integrated source');
+is($assessed{usage}{reason},'missing_evidence','passing aggregate and planned coverage cannot satisfy an omitted criterion');
+like($done->{reason},qr/remain open/,'delivery receipt flags incomplete coverage');
 my @parents=grep { ($_->{refs}{delivery_role}//'') eq 'batch' } rows(qw(workflow instance list));
 is(scalar @parents,1,'restart leaves exactly one batch');
 is(one(qw(project subscriptions))->{instance},$parents[0]{id},'default delivery starts through the publication subscription');

@@ -7,6 +7,7 @@ use File::Temp;
 use JSON::PP;
 use ProjectScope;
 use WorkflowComposition ();
+use ObligationEvidence ();
 use DeliveryAdmission ();
 use WorkflowStatus ();
 use ProjectWorkflows ();
@@ -281,7 +282,7 @@ sub policy {
     die "Invalid recorded delivery target\n" unless parse_ref($r->{target});
     delete $config->{states}{implementing};
     $config->{states}{integrating}{publish_ref}=$r->{target};
-    $config->{states}{testing}{prompt}.=' Validate the combined candidate against all criteria carried in this Work.';
+    $config->{states}{testing}{prompt}.=' Validate the combined candidate against all criteria carried in this Work. On success return refs.report as a JSON-encoded string with version 1 and an observations array. Each observation has obligations (one or more exact IDs assigned to items in refs.manifest from refs.gaps), outcome (pass, fail or inconclusive), and detail (the concrete check, commands and observed results). Cover every assigned criterion against refs.candidate. Omit unassigned dispositions. Use failed for any failure or inconclusive check.';
     my $prompt = <<'PROMPT';
 Inspect the tracked source at refs.base_commit and the admitted specification at refs.spec. Read refs.gaps as an array of obligation records and refs.active_work as existing Work.
 Return outcome ok and refs.plan as a JSON-encoded string. The decoded object must use this shape:
@@ -479,17 +480,23 @@ sub delivery_status {
 }
 
 sub assess_delivered {
-    my ($i,$r,$source) = @_;
-    my $m = read_json($r->{manifest});
+    my ($i,$history,$source) = @_;
+    my $r = $i->{refs};
+    my ($admission) = grep { $_->{source} eq 'admitting' && $_->{destination} eq 'materializing' } @$history;
+    return unless $admission;
+    my $m = read_json($admission->{refs}{manifest});
     my %implemented = map { $_=>1 } map { @{$_->{obligations}} } @{$m->{items}};
+    my $assessments = ObligationEvidence::assessments($history,$source,\%implemented);
+    return unless keys %$assessments;
     my %satisfied = map { $_->{obligation}=>1 } grep { $_->{status} eq 'satisfied' }
         @{TelosObligations::projection($r->{spec_id},$r->{spec_revision},$source)};
     for my $obligation (@{read_json($r->{gaps})}) {
         my $id = $obligation->{obligation};
-        next unless $implemented{$id} && !$satisfied{$id};
+        next if $satisfied{$id};
+        my $assessment = $assessments->{$id} or next;
         my $op = identifier($i->{id},$id,'assessment');
         next if TelosObligations::has_assessment($op);
-        TelosObligations::assess($obligation,$source,'satisfied',"workflow:$i->{id}:$i->{sequence}",$op);
+        TelosObligations::assess($obligation,$source,$assessment->{status},refs_json($assessment->{evidence}),$op);
         return {instance=>$i->{id},event=>'obligation_assessed',obligation=>$id};
     }
     return;
@@ -497,14 +504,15 @@ sub assess_delivered {
 
 sub terminal_admission {
     my ($i,$a) = @_;
-    my $r = all_refs($i);
+    my $history = [call('workflow','transition','history','--id',$i->{id})];
+    my $r = all_refs($i,$history);
     if ($i->{state} eq 'done') {
         my $commit = $r->{integrated_commit} // die "Missing durable integration receipt\n";
-        my $receipt = assess_delivered($i,$r,$commit);
+        my $receipt = assess_delivered($i,$history,$commit);
         return $receipt if $receipt;
         my $remains = grep { $_->{status} ne 'satisfied' }
             @{TelosObligations::projection($a->{spec_id},$a->{revision},$commit)};
-        my $note = $remains ? 'Some obligations remain open. See the plan dispositions.' : undef;
+        my $note = $remains ? 'Some obligations remain open. Check the plan dispositions and combined test observations.' : undef;
         return TelosObligations::settle_admission($a->{id},'delivered',$commit,$note);
     }
     my $reason = terminal_reason($i,$r);
@@ -694,9 +702,9 @@ sub reconcile_spec {
 
     for my $i (@parents) {
         next unless integrated($i);
-        my $r = all_refs($i);
-        next unless ($r->{integrated_commit} // '') eq $target;
-        my $receipt = assess_delivered($i,$r,$target);
+        my $history = [call('workflow','transition','history','--id',$i->{id})];
+        next unless ($history->[-1]{refs}{integrated_commit} // '') eq $target;
+        my $receipt = assess_delivered($i,$history,$target);
         return $receipt if $receipt;
     }
 
