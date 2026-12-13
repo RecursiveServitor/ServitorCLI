@@ -10,6 +10,18 @@ publication while existing outcomes can still be recorded and applied.
 
 Use `servitor run` without `--policy` for the bundled Telos workflows. The controller resumes eligible visits and reconciles unfinished actions from durable state. An open Telos Work record needs a workflow or dispatcher to execute it. For the bundled delivery loop, see [actualization setup and recovery](actualization.md).
 
+## Scheduling a step
+
+[ControllerSchedule](../lib/ControllerSchedule.pm) takes observations as data. It reads no clock, database, or provider. The controller holds the project lock and supplies one timestamp and action rows in insertion order. The schedule contains action IDs, so advancing an action can change its decoded payload without changing the observation.
+
+After drain and composer handling, the controller tries immediate actions in order. If none progresses, it checks delivery and subscriptions, then prepares uncovered active visits in workflow order. Due retries follow in deadline order with insertion order breaking ties. Workspace cleanup comes last. The first result ends the step. Future retries keep the project waiting even when nothing can advance.
+
+Workflow observation is lazy. When delivery needs the full instance list, preparation reuses it and checks pinned terminality. A receipt covers only its exact instance and sequence. Before persisting a preparation, decision policy, or preparation blocker, the controller checks that the visit is still current. Workflow and controller writes use separate databases, so another transition can still race the write. Existing sequence checks and supersession handle that case.
+
+During drain, the controller probes only the evidence needed for each action. A dispatched launch can progress even if its controller receipt is missing. A parked action with a live runner keeps the drain open without restarting work.
+
+Run `prove tests/controller-schedule.t tests/controller-stale-visit.t` for deterministic scheduling and cancellation during policy lookup.
+
 ## Drain and stop the controller
 
 Run `servitor drain` from the project checkout. It pauses new dispatches and publication, waits for jobs the controller already handed off, and reconciles their results before the controller exits. A job already queued with the scheduler counts as in flight. Jobs scheduled independently of this controller have their own lifecycle.

@@ -29,6 +29,7 @@ use RoleBinding ();
 use WorkflowRecovery ();
 use DeliveryRetry ();
 use DeliveryAdmission ();
+use ControllerSchedule ();
 use ExecutionResult ();
 
 my $help = <<'HELP';
@@ -128,14 +129,16 @@ sub component {
     return [map { decode_json($_) } split /\n/, $out];
 }
 
+sub decode_action {
+    my ($row) = @_;
+    return {%$row,data=>$json->decode($row->{data})};
+}
+
 sub actions {
     my ($where) = @_;
     my $rows = rows("SELECT id,instance,sequence,state,data,blocker,retry_at FROM actions
                       WHERE project=$project AND $where ORDER BY coalesce(retry_at,0),rowid;");
-    for my $action (@$rows) {
-        $action->{data} = $json->decode($action->{data});
-    }
-    return $rows;
+    return [map { decode_action($_) } @$rows];
 }
 
 sub action_receipt {
@@ -436,6 +439,12 @@ sub build_publication {
     return {ref => $ref, expected => $expected, candidate => $candidate, verification => $test->{refs}{report}, basis=>\@basis};
 }
 
+sub visit_current {
+    my ($visit) = @_;
+    my $current = component('workflow','instance','show','--id',$visit->{id})->[0];
+    return $current && !$current->{terminal} && $current->{sequence} == $visit->{sequence};
+}
+
 sub prepare {
     my ($instance,$existing) = @_;
     my $config = policy($instance) or return;
@@ -481,6 +490,7 @@ sub prepare {
             }
         }
         my $id = sql_text($instance->{id});
+        return unless visit_current($instance);
         save("INSERT INTO instance_policy VALUES($project,$id," . payload($config) . ") ON CONFLICT DO NOTHING;");
         my $file = TelosInterview::refs_file(\%request);
         my ($decision) = @{component('workflow','decision','request','--id',$instance->{id},
@@ -608,6 +618,7 @@ sub prepare {
     }
     my ($iid,$aid,$seq,$request,$pinned) = (sql_text($instance->{id}),sql_text($id),$instance->{sequence},
         payload($data),payload($config));
+    return unless visit_current($instance);
     save("$workspace_sql INSERT INTO instance_policy VALUES($project,$iid,$pinned) ON CONFLICT DO NOTHING;
           INSERT INTO actions(id,project,instance,sequence,state,data)
           VALUES($aid,$project,$iid,$seq,'prepared',$request) ON CONFLICT(id) DO UPDATE SET
@@ -1712,29 +1723,32 @@ sub advance_one {
     return $result;
 }
 
+sub drain_evidence {
+    my ($action) = @_;
+    my $probe = ControllerSchedule::drain_probe($action->{state});
+    my $d = $action->{data};
+    my $launch = $d->{launch_id} // $action->{id};
+    if ($probe eq 'launch') {
+        return {dispatched=>$d->{scheduled} ? scheduled_run_exists($launch)
+            : ServitorRunner::observe("$directory/launches/$launch")->{state} ne 'pending'};
+    }
+    # The scheduler can have a receipt before we recorded the launch.
+    return {dispatched=>1} if $probe eq 'recovery' && scheduled_run_exists($d->{recovery}{id});
+    return {} unless $probe eq 'runner' || $probe eq 'recovery';
+    my $live = grep { run_live(component('run','show',$_)->[0]) } action_run_ids($d,$launch);
+    return {live=>$live || ServitorRunner::observe("$directory/launches/$launch")->{state} eq 'running'};
+}
+
 sub drain_step {
     my ($lock) = @_;
     local $draining = 1;
     my @in_flight;
+    my $now = time;
     for my $action (@{actions("state NOT IN ('applied','recorded')")}) {
-        my ($state,$d) = @{$action}{qw(state data)};
-        my $launch = $d->{launch_id} // $action->{id};
-        # A scheduler receipt can exist before the controller recorded it.
-        my $recovery_dispatched = $state eq 'recovery_queued' && scheduled_run_exists($d->{recovery}{id});
-        if ($state eq 'launch_requested') {
-            next if $d->{scheduled} ? !scheduled_run_exists($launch)
-                : ServitorRunner::observe("$directory/launches/$launch")->{state} eq 'pending';
-        } elsif (!$recovery_dispatched &&
-            $state !~ /\A(?:running|recovery_running|recovery_checkpoint|failure_checkpoint|result_recorded|queue_resolved|execution_resolved|delivered|transition_requested|discarding)\z/) {
-            # An action may have been parked or superseded while a dispatched runner was still alive.
-            next unless $state =~ /\A(?:superseded|failed|recovery_queued|recovery_blocked|recovery_decision)\z/;
-            my $live = grep { run_live(component('run','show',$_)->[0]) } action_run_ids($d,$launch);
-            next unless $live || ServitorRunner::observe("$directory/launches/$launch")->{state} eq 'running';
-            push @in_flight, $action->{id};
-            next;
-        }
+        my $decision = ControllerSchedule::drain_decision($action,drain_evidence($action),$now);
+        next if $decision eq 'ignore';
         push @in_flight, $action->{id};
-        next if ($action->{retry_at} // 0) > time;
+        next if $decision eq 'wait';
         my $result = advance_one($action,$lock);
         return $result if $result;
     }
@@ -1754,27 +1768,41 @@ sub step {
     return {status=>'cancelled'} if $drain_only;
     my $composer = ProjectWorkflows::reconcile_composer();
     return $composer if $composer;
-    my $active = actions("state NOT IN ('applied','superseded','recorded') AND (retry_at IS NULL OR retry_at<=unixepoch())");
-    for my $action (grep { !defined $_->{retry_at} } @$active) {
-        my $result = advance_one($action,$lock);
+    # Keep the action snapshot small. Fetch history and workflow visits only
+    # when immediate reconciliation makes no progress.
+    my $now = time;
+    my $active = rows("SELECT id,instance,sequence,state,blocker,retry_at,
+        CASE WHEN retry_at IS NULL OR retry_at <= $now THEN data END AS data
+        FROM actions WHERE project=$project AND state NOT IN ('applied','superseded','recorded')
+        ORDER BY rowid");
+    my $plan = ControllerSchedule::decide({now=>$now,actions=>$active});
+    my %actions = map { $_->{id}=>$_ } @$active;
+    for my $id (@{$plan->{immediate}}) {
+        my $result = advance_one(decode_action($actions{$id}),$lock);
         return $result if $result;
     }
     my $all = delivery_actions();
+    my $instances;
     my $reconciled = eval {
         my $cfg = Actualization::configuration();
         my @pending = TelosObligations::admissions('queued','blocked');
-        ($cfg || @pending) ? Actualization::reconcile($cfg,component('workflow','instance','list'),\@pending,$all) : undef;
+        if ($cfg || @pending) {
+            $instances = component('workflow','instance','list');
+            Actualization::reconcile($cfg,$instances,\@pending,$all);
+        } else { undef }
     };
     my $planning_error = $@;
     return $reconciled if $reconciled;
     my $subscriptions = eval { ProjectWorkflows::reconcile(ProjectWorkflows::runtime_configuration(),\&selected_policy) };
     my $subscription_error = $@;
     return $subscriptions if $subscriptions;
-    my %exists = map { ($_->{instance} . "\0" . $_->{sequence}) => 1 } @$all;
-    for my $instance (@{component('workflow','instance','list','--active')}) {
-        next if $exists{$instance->{id} . "\0" . $instance->{sequence}};
+    $instances //= component('workflow','instance','list','--active');
+    my %by_id = map { $_->{id}=>$_ } @$instances;
+    for my $visit (@{ControllerSchedule::preparations($instances,$all)}) {
+        my $instance = $by_id{$visit->{instance}};
         my $result = eval { prepare($instance) };
         if (my $error = $@) {
+            next unless visit_current($instance);
             my $id = uuid();
             my ($aid,$iid,$detail) = map { sql_text($_) } ($id,$instance->{id},$error);
             save("INSERT INTO actions(id,project,instance,sequence,state,data,blocker,retry_at)
@@ -1785,8 +1813,8 @@ sub step {
         }
         return $result if $result;
     }
-    for my $action (grep { defined $_->{retry_at} } @$active) {
-        my $result = advance_one($action,$lock);
+    for my $id (@{$plan->{retries}}) {
+        my $result = advance_one(decode_action($actions{$id}),$lock);
         return $result if $result;
     }
     my $cleanup = cleanup_workspace();
@@ -1796,8 +1824,7 @@ sub step {
         chomp $planning_error;
         return {status=>'waiting',blocker=>$planning_error};
     }
-    return {status => (grep { $_->{state} !~ /\A(?:applied|recorded|superseded)\z/ } @$all)
-        ? 'waiting' : 'idle'};
+    return {status=>$plan->{fallback}};
 }
 
 sub drain_controller {
