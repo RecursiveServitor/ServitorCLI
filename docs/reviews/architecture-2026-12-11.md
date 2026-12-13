@@ -10,7 +10,7 @@ The findings below describe the original snapshot. Subsequent changes on Forge a
 
 | Finding | Change | Remaining boundary |
 | --- | --- | --- |
-| 1. Controller | `c02c25e` isolates scheduling and rechecks visits before preparation. [WorkflowResult](../../lib/WorkflowResult.pm) now interprets proposals and builds decision evidence. | The loop still handles Git observations, conditional updates and receipt persistence. |
+| 1. Controller | `c02c25e` isolates scheduling and rechecks visits before preparation. [WorkflowResult](../../lib/WorkflowResult.pm) now interprets proposals and builds decision evidence. | The loop still owns reservation and receipt persistence and coordinates recovery. |
 | 2. Composition | `d471a29` extracts [workflow composition](../workflow-composition.md) and exercises a language-comprehension fixture. | A Perl adapter still supplies domain-specific operations. |
 | 3. State semantics | `d39f693` uses pinned terminality and separates outcome, obstruction and recovery. | Outcome conventions still depend on the workflow. |
 | 4. Subscriptions | `2bf3be0` preserves preparation dispositions and replay identity. | Historical receipts can only be repaired from surviving evidence. |
@@ -30,7 +30,9 @@ The findings below describe the original snapshot. Subsequent changes on Forge a
 
 [WorkflowPublication](../../lib/WorkflowPublication.pm) builds effect requests, selects publication evidence and checks receipt requirements before reservation. [A local adapter regression](../../tests/effect-recovery.t) reproduced a destination write followed by an unsatisfiable transition. Preparation now blocks that configuration. An older pending action observes the destination before checking whether a new write is permitted. [Publication tests](../../tests/workflow-publication.t) cover candidate changes, Work revisions, planning snapshots and retry evidence.
 
-Next, unify Git observation and application decisions. Both paths currently check ancestry and construct integration receipts separately. Keep the final conditional ref update and treat failed observations as uncertainty.
+[GitPublication](../../lib/GitPublication.pm) shares observation, fast-forward eligibility and receipt construction between execution and recovery. The controller acts on explicit states instead of matching exception text. Previously a failed ancestry command could look like negative evidence and either release the reservation or authorize a retry. [Git publication tests](../../tests/git-publication.t) cover failed observations, concurrent movement and a lost acknowledgement after a successful conditional update.
+
+Next, isolate recovery disposition from the controller. Distinguish evidence supplied by an investigator from the independent observation or verifier that authorizes completion, retry or resume.
 
 ## Assessment
 

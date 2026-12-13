@@ -220,8 +220,13 @@ retry recognizes a candidate already contained in the target. A divergent
 target blocks the action so the project can prepare and review a new
 candidate. Before publication Servitor reserves the Workflow visit for the configured
 transition. Cancellation can win before the reservation. Once reserved, the
-publication and its receipt can finish across a controller restart. A failed
-Git precondition releases the reservation so an operator can retry or retest.
+publication and its receipt can finish across a controller restart. A confirmed
+conflict before the write releases the reservation so an operator can retry
+or retest. If Git cannot verify ancestry or inspect the target, Servitor
+keeps the reservation for recovery. After a failed update command, Servitor
+reads the branch again. If it contains the candidate, Servitor records the
+receipt without repeating the write. Otherwise recovery must establish the
+outcome before retry.
 An integration retry for the same candidate retains its original test and
 review evidence. The mapped transition can require `candidate`,
 `integrated_commit`, `target_revision` and `verification`. If the branch

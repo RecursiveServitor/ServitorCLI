@@ -29,6 +29,7 @@ use RoleBinding ();
 use WorkflowRecovery ();
 use WorkflowResult ();
 use WorkflowPublication ();
+use GitPublication ();
 use WorkflowDispatch ();
 use DeliveryRetry ();
 use DeliveryAdmission ();
@@ -552,17 +553,6 @@ sub reserve_publication {
         '--operation-id',$action->{id},defined($edge) ? ('--name',$edge) : ());
 }
 
-sub observe_publication {
-    my ($publication) = @_;
-    my ($ref,$expected,$candidate) = @{$publication}{qw(ref expected candidate)};
-    return {state=>'conflict'} if defined git_value('symbolic-ref','-q',$ref);
-    my $head = git_value('rev-parse','--verify',$ref) // return {state=>'unknown'};
-    my ($landed) = capture('git','merge-base','--is-ancestor',$candidate,$head);
-    return {state=>'present',result=>{outcome=>'integrated',refs=>{candidate=>$candidate,
-        integrated_commit=>$candidate,target_revision=>$head,verification=>$publication->{verification}}}} if $landed;
-    return {state=>$head eq $expected ? 'absent' : 'conflict'};
-}
-
 sub effect_config {
     my ($d) = @_;
     my $intent = $d->{effect};
@@ -574,26 +564,6 @@ sub effect_config {
 sub observe_effect {
     my ($d) = @_;
     return ProviderCommand::invoke(effect_config($d),'observe',$d->{effect},'Effect');
-}
-
-sub publish_git {
-    my ($publication) = @_;
-    my ($ref,$expected,$candidate) = @{$publication}{qw(ref expected candidate)};
-    die "Integration target must be a direct branch ref\n" if defined git_value('symbolic-ref','-q',$ref);
-    my $head = git_value('rev-parse','--verify',$ref) // die "Cannot read integration target\n";
-    my ($landed) = capture('git','merge-base','--is-ancestor',$candidate,$head);
-    unless ($landed) {
-        die "Integration target moved to $head\n" unless $head eq $expected;
-        my ($fast_forward) = capture('git','merge-base','--is-ancestor',$expected,$candidate);
-        die "Integration requires a fresh candidate based on $expected\n" unless $fast_forward;
-        my $trees = git_value('worktree','list','--porcelain') // die "Cannot read worktrees\n";
-        die "Integration target is checked out\n" if $trees =~ /^branch \Q$ref\E$/m;
-        my ($updated) = capture('git','update-ref','--no-deref',$ref,$candidate,$expected);
-        die "Unable to update integration target\n" unless $updated;
-    }
-    return {outcome => 'integrated', refs => {candidate => $candidate, integrated_commit => $candidate,
-        target_revision => $landed ? $head : $candidate,
-        verification => $publication->{verification}}};
 }
 
 sub record_effect {
@@ -1078,7 +1048,7 @@ sub reconcile_investigation {
         return record_effect($action,$actual,'effect_reconciled') if WorkflowPublication::effect_matches($d->{effect},$actual);
         return record($action,'failed','retry_verified',$refs->{report}) if ($actual->{state} // '') eq 'absent';
     } elsif ($d->{publication}) {
-        my $actual = observe_publication($d->{publication});
+        my $actual = GitPublication::observe($d->{publication},\&capture);
         if ($actual->{state} eq 'present') {
             $d->{result} = $actual->{result};
             return record($action,'result_recorded','publication_reconciled');
@@ -1331,24 +1301,19 @@ sub advance {
             $d->{reserved} = 1;
             return record($action,$state,'publication_reserved');
         }
-        $d->{result} = eval { publish_git($d->{publication}) };
-        if (my $error = $@) {
-            # No ref write is attempted for these deterministic precondition failures.
-            if ($error =~ /^(Integration target (?:moved|is checked out|must be)|Integration requires a fresh candidate)/) {
-                $d->{publication_conflict} = $error if $instance->{refs}{admission};
-                $d->{failure} = {reason=>$error,settled=>1};
-                return record($action,'release_publication','publication_conflict',$error);
-            }
-            my $observation = observe_publication($d->{publication});
-            if ($observation->{state} eq 'present') {
-                $d->{result} = $observation->{result};
-                return record($action,'result_recorded','publication_reconciled');
-            }
-            chomp $error;
-            $d->{failure} = {reason=>$error,settled=>1};
-            return start_recovery($action,$error);
+        my $publication = GitPublication::apply($d->{publication},\&capture);
+        if ($publication->{state} eq 'present') {
+            $d->{result} = $publication->{result};
+            return record($action,'result_recorded',
+                $publication->{reconciled} ? 'publication_reconciled' : 'publication_receipt');
         }
-        return record($action,'result_recorded','publication_receipt');
+        my $reason = $publication->{reason};
+        $d->{failure} = {reason=>$reason,settled=>1};
+        if ($publication->{state} eq 'conflict') {
+            $d->{publication_conflict} = $reason if $instance->{refs}{admission};
+            return record($action,'release_publication','publication_conflict',$reason);
+        }
+        return start_recovery($action,$reason);
     }
     if ($state eq 'release_publication') {
         component('workflow','transition','release','--id',$action->{instance},'--expected',$action->{sequence},'--operation-id',$id);
