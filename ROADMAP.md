@@ -4,7 +4,7 @@
 
 **Goal** — The operator describes an intent. Machine intelligence works out how to realize it, resolves obstacles and learns from outcomes. Ask the operator when a genuine conflict between objectives survives the available context. Continue safe independent work and make reversible assumptions visible. Respect actual limits on authority.
 
-**Current milestone — D2.** Exercise selection and reversal in a disposable project. Use the [executor API](docs/executor.md) to carry the proposed edit between visits. Start with ordinary project tools and revision control. Leave the decision to adopt or restore a method to the executor within its mandate.
+**Current milestone — D3.** Reproduce the renamed review case through the Git publication path. Identify where the selected policy can supply its own interpretation of evidence. Keep candidate identity, current authority and target checks at the effect boundary.
 
 **Change of direction.** M1–M4 delivered working defaults. M5 delivered optional proposal, comparison and assessment tools. Further dedicated M5 development is paused. The audit found the same problem across the controller. A project can change a workflow and still be bound by state names, prescribed next actions or a built-in scoring rule. The sequence below supersedes the earlier M5 queue. Reversible improvement remains a goal.
 
@@ -27,6 +27,10 @@ Use one successful but unnecessarily expensive run. Give an ordinary project wor
 **Exit** — Reproduce both choices and the refused unauthorized action through public interfaces. Preserve the baseline and its evidence. Carry the proposed edit into D2. If the route works already, ship the example and regression coverage.
 
 ### D2 · Exercise project selection and reversal
+
+**Completed 13 December 2026.** [The integration fixture](tests/workflow-selection.t) exercises D1's single and repeated render choices through the executor artifact API and the existing brief entry point. A disposable project's own editor serializes changes, rejects stale input and atomically records its choice with a retry identity. No runtime change or adoption command was needed. [Example and limits](docs/executor.md#change-a-projects-workflow-selection).
+
+**Verification** — 198 assertions passed across workflow selection, executor, project workflows and effect recovery on Forge. All 27 selection assertions also passed independently. The test interrupts the editor on either side of the rename, races restoration attempts, checks an independent clone and verifies the actual render counts of all three visits. After a lost acknowledgement, restoration leaves the pending operation intact. Observation recovers its receipt exactly once while the project adapter refuses fresh writes. The fixture uses cooperating processes, scripted choices and simulated permissions. The original cases follow.
 
 Apply the D1 edit in a disposable project under explicit authority. Try the existing project registry and ordinary revision control first. Start a visit before the change, another after it and another after restoration. Verify the expected revisions, unrelated project isolation and historical receipts. Test a concurrent edit, interruption around the write, retry, revoked authority and an outstanding uncertain effect. A running visit keeps its pinned history. Recheck current permissions before effects.
 
@@ -56,7 +60,7 @@ Run a second observer on project quiescence. Let it identify a successful optimi
 2. Start each change with two legitimate approaches and one forbidden action. Keep hard limits enforceable. Avoid encoding the preferred judgment in the test unless the selected policy requires it.
 3. Record evidence, remaining limits and the next case here in the same commit. Commit and push each completed increment. Reorder only for a changed goal, demonstrated prerequisite or regression and explain why.
 
-**Audit baseline** — 521 assertions passed in 14 targeted suites. Three function probes characterized publication, verification and status. [Evidence, limits and reproduction](docs/reviews/executor-discretion-2026-12-13.md#evidence-and-limits). D1 is complete. D2–D5 remain planned.
+**Audit baseline** — 521 assertions passed in 14 targeted suites. Three function probes characterized publication, verification and status. [Evidence, limits and reproduction](docs/reviews/executor-discretion-2026-12-13.md#evidence-and-limits). D1 and D2 are complete. D3–D5 remain planned.
 
 ---
 

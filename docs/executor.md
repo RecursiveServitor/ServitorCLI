@@ -42,6 +42,16 @@ The report can equally be a patch, archive, proposed workflow, new checker or un
 - Discover other runs with `servitor workflow instance list`. Inspect attempts and failures with `servitor action list --instance ID` and `servitor action history ACTION`. A trace excludes pending attempts, controller policy, and provider logs.
 - Use [existing commands](cli-reference.md) for Work, queue submissions, workflow definitions, instances, transitions and decisions. Return the normal visit result for controller-managed transitions. No separate registration of an analysis method or artifact type is required.
 
+## Change a project's workflow selection
+
+The [selection example](../tests/workflow-selection.t) runs with `prove tests/workflow-selection.t`. It builds two ordinary workflows in a temporary Git repository. The project keeps both definitions and their executables available. Its own editor reads a proposal with `executor get` and changes `entry_points.brief` in `.servitor/workflows.json`. A single render and a repeated render are equally valid choices to Servitor.
+
+The editor locks cooperating writers, checks the expected registry digest and current edit permission, and replaces the registry by renaming a file in the same directory. It includes a project-owned edit ID derived from the previous digest and proposal ref in that same write. If the editor dies before the rename, the previous selection remains. If it dies afterwards, retry recognizes the applied operation. Restoring the previous choice creates a new edit ID, so a delayed request based on the original registry is stale even after restoration. Git retains the baseline.
+
+A brief already admitted keeps its definition and policy. A new brief sees the current selection. The example changes only the entry point. Overwriting or removing the files an earlier visit still needs can prevent it from running. Restoring the selection also leaves publication history and permissions alone. After a lost acknowledgement the adapter can report the original receipt even when further writes have been disabled.
+
+The file lock coordinates only participants following this protocol. The example tests process interruption on a local filesystem. It makes no claim about power loss, arbitrary concurrent file edits or hostile code. The grant files simulate separate authorities. In a deployment, put permission checks where the actual writer can enforce them. Projects can use their own configuration management and decision criteria.
+
 ## Storage and trust
 
 Artifacts live in the project's local controller state under the active XDG state directory. A task checkout uses the dispatch's project scope. Identical bytes produce the same `sha256:` ref. Each project must store its own copy. A ref alone carries no permissions, author identity or verdict. The CLI checks the digest on retrieval. Publishing identical bytes is safe to retry. References in workflow history outlive temporary workspaces.
