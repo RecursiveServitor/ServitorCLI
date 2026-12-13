@@ -256,13 +256,23 @@ Restoring a previously blocked workflow visit is different. That visit released 
 
 ### When verification finds a problem
 
-In new bundled deliveries, a failed test or rejected review on a `verify` item opens a decision under **Needs you**. Inspect the report or findings for the candidate. A failed executor still follows execution recovery.
+For a `verify` item in the bundled delivery workflow, a failed test or rejected review starts a read-only `diagnosing` visit. A failed executor still follows execution recovery. The diagnostic provider receives the negative result, visit history and the [approved interview](plans/quiescence-and-reflection.md#original-intent-in-reflection) when available. Choose an adapter authorized to receive that material and enforce read-only execution. In the stage-provider configuration this uses the testing provider. In a project copy, configure the child’s `diagnosing` provider explicitly.
+
+| Outcome | What happens next |
+| --- | --- |
+| `investigate` | Testing uses an alternative check on the same candidate. The record identifies the basis, check and reconsideration condition. |
+| `infer` | Testing continues under a recorded assumption. The record explains its basis, consequence and what would change it. |
+| `tradeoff` | **Needs you** shows two options, their costs and why context did not settle precedence. A text response sets the preference and queues verification again. |
+| `limit` | The item stops with a reason, such as a missing grant to access a test service. Inspect the blocked admission with `servitor telos delivery list`. |
+| `permission` | A proposed edit exceeds verification authority. Review the proposed operation and its basis before choosing one of the actions below. |
+
+The workflow permits one automatic recheck via `investigate` or `infer` and one preference question per candidate in this Work item. A restart preserves those limits. Inspect `servitor workflow transition history --id INSTANCE` for the disposition. The provider judges whether the evidence is persuasive. The controller checks the candidate, fields and available outcomes.
 
 - **Authorize a fix** sends the same Work and its evidence to implementation under the pinned criteria. The resulting candidate must pass testing and review.
-- **Check again** starts testing on the same candidate. A further negative result requires a fresh decision.
+- **Check again** starts testing on the same candidate. A further negative result returns to diagnosis with the same automatic limits.
 - **Stop this item** records a required reason and cancels the item. Work that requires it is cancelled. Independent items can finish, but the batch cannot publish.
 
-While the decision is open, dependents stay blocked and independent items can use the worker slot and exclusive resources. Both ways to continue return through ordinary admission. A response is tied to the visit and candidate. It cannot certify satisfaction or publish a change. The CLI exposes the same requests through `servitor workflow decision list --open`. Existing batches retain their pinned definitions. Custom workflow copies need the updated child states, transitions, and policy to offer these choices.
+While the decision is open, dependents stay blocked and independent items can use the worker slot and exclusive resources. Responses that continue work return through ordinary admission. A preference response grants no edit permission. A response is tied to the visit and candidate. It cannot certify satisfaction or publish a change. The CLI exposes the same requests through `servitor workflow decision list --open`. Existing batches retain their pinned definitions. Custom workflow copies need the updated child states, transitions, and policy to offer these choices.
 
 ### Combined verification
 

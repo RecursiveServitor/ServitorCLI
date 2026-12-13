@@ -12,6 +12,7 @@ use Time::HiRes qw(time sleep);
 my $cli = abs_path("$FindBin::Bin/../bin/servitor");
 my $missed = $ENV{SERVITOR_MISSED_INTENT};
 my $verification = $ENV{SERVITOR_VERIFY_DECISIONS};
+my $diagnosis = $ENV{SERVITOR_DIAGNOSIS};
 my $renamed = $ENV{SERVITOR_RENAMED_DELIVERY};
 my $dir = tempdir(CLEANUP=>1);
 END { chdir '/' }
@@ -50,13 +51,14 @@ sub until_step {
 git(qw(init -q));
 git(qw(config user.name Fixture));
 git(qw(config user.email fixture@example.test));
+if ($diagnosis) { put('alpha.txt',"alpha\n"); git(qw(add alpha.txt)) }
 git(qw(commit -qm base --allow-empty));
 git(qw(branch delivery));
 git(qw(branch other));
 my $base = git(qw(rev-parse HEAD));
-put("$dir/brief","Give the command useful output.\n");
+put("$dir/brief",$diagnosis ? "Provide both concise output and detailed diagnostics.\n" : "Give the command useful output.\n");
 put("$dir/answer","Produce alpha, beta, and something that consumes alpha.\n");
-put("$dir/changes",$missed ? "Also include usage.txt documenting the outputs.\n" : "Make that criterion explicit about the combined result.\n");
+put("$dir/changes",($diagnosis//'') eq 'infer' ? "Prefer concise output when the two conflict.\n" : $missed ? "Also include usage.txt documenting the outputs.\n" : "Make that criterion explicit about the combined result.\n");
 put("$dir/at",<<'AT');
 #!/bin/sh
 set -eu
@@ -77,7 +79,7 @@ my ($line)=$input =~ /^({"contracts".*})$/m;
 my $req=decode_json($line);
 my ($path)=map { $ARGV[$_+1] } grep { $ARGV[$_] eq '--output-last-message' } 0..$#ARGV;
 my ($visit,$refs,$work)=@$req{qw(visit refs work)};
-my %adapter = (assessing=>'prioritizer',planning=>'prioritizer',implementing=>'implementer',
+my %adapter = (diagnosing=>'validator',assessing=>'prioritizer',planning=>'prioritizer',implementing=>'implementer',
     testing=>'validator',reviewing=>($ENV{SERVITOR_RENAMED_DELIVERY} ? 'copied-reviewer' : 'reviewer'));
 $adapter{$visit}='reflection' if $req->{reflection};
 $adapter{$visit}='validator' if $refs->{inquiry};
@@ -152,11 +154,40 @@ if (my $context=$req->{reflection}) {
     open my $file,'>',"$kind.txt" or die $!;
     print {$file} "$kind\n";
     close $file or die $!;
+} elsif ($visit eq 'diagnosing') {
+    die "Diagnosis must be read only" unless grep { $_ eq 'read-only' } @ARGV;
+    my $intent=$req->{verification}{intent};
+    die "Missing interview" unless $intent->{interview} eq 'intent';
+    $result->{candidate}=$refs->{candidate};
+    if (!$ENV{SERVITOR_DIAGNOSIS}) {
+        $outcome='permission';
+        $result->{operation}='Authorize implementation of the missing alpha output?';
+        $result->{basis}=$refs->{findings} // $refs->{report};
+    } elsif ($ENV{SERVITOR_DIAGNOSIS} eq 'limit') {
+        $outcome='limit';
+        $result->{reason}='No grant to read the test service. Supply an offline fixture.';
+    } elsif ($refs->{report} eq 'Missing test dependency') {
+        $outcome='investigate';
+        @$result{qw(basis check reconsider)}=('Missing tool','Inspect the Git tree','Tree missing alpha');
+    } elsif (grep { $_->{author} eq 'operator' && $_->{text} =~ /Prefer concise/ } @{$intent->{turns}}) {
+        $outcome='infer';
+        @$result{qw(basis assumption consequence reconsider)}=('Operator correction','Prefer concise','Less diagnostic detail','New preference');
+    } else {
+        $outcome='tradeoff';
+        @$result{qw(question precedence first second)}=('Which output takes priority?','Both requested equally',
+            'Concise sacrifices detail','Diagnostics sacrifice brevity');
+    }
 } elsif ($visit eq 'testing' || $visit eq 'reviewing') {
     die "Verifier lacks the prepublication boundary" unless $input =~ /delivery branch still points to its previous commit at this stage/;
     my $candidate=$refs->{candidate};
     my @names=($refs->{delivery_role}//'') eq 'batch' ? qw(alpha beta gamma) : ($work->{instructions});
-    if ($ENV{SERVITOR_VERIFY_DECISIONS} && $work->{instructions} eq 'alpha' && !-f 'alpha.txt') {
+    if ($ENV{SERVITOR_DIAGNOSIS} && $work->{instructions} eq 'alpha' && $visit eq 'testing'
+        && !$refs->{check} && !$refs->{assumption} && !$refs->{preference}) {
+        $outcome='failed';
+        $result={candidate=>$candidate,report=>$ENV{SERVITOR_DIAGNOSIS} eq 'investigate'
+            ? 'Missing test dependency' : $ENV{SERVITOR_DIAGNOSIS} eq 'limit'
+            ? 'Test service inaccessible' : 'Detailed diagnostics exceed the output limit'};
+    } elsif ($ENV{SERVITOR_VERIFY_DECISIONS} && $work->{instructions} eq 'alpha' && !-f 'alpha.txt') {
         $result->{candidate}=$candidate;
         if ($visit eq 'testing') {
             if (!-f "$ENV{INTENT_TEST}/recheck") { $outcome='failed' }
@@ -215,7 +246,7 @@ sub configure {
         $artifact->{policy}{states}{reviewing}{provider} = $overrides{reviewer} // 'copied-reviewer';
         my $work = $artifact->{children}{work}{policy}{states};
         $work->{implementing}{provider} = 'implementer';
-        $work->{testing}{provider} = 'validator';
+        $work->{diagnosing}{provider} = $work->{testing}{provider} = 'validator';
         $work->{reviewing}{provider} = $overrides{reviewer} // 'copied-reviewer';
         put('.servitor/copied-delivery.json',encode_json($artifact));
         put('.servitor/workflows.json',encode_json({version=>1,workflows=>{campaign=>'.servitor/copied-delivery.json'}}));
@@ -301,7 +332,32 @@ if ($renamed) {
 } else {
     configure('delivery',provider=>'prioritizer',providers=>{implementation=>'implementer',testing=>'validator',review=>'reviewer'});
 }
-if ($verification) {
+if (($diagnosis//'') eq 'limit') {
+    my $batch=until_step(sub {
+        die "Unexpected decision" if scalar rows(qw(workflow decision list --open));
+        my $a=one(qw(telos delivery list));
+        return $a if $a->{state} eq 'blocked';
+        return;
+    });
+    like($batch->{reason},qr/No grant to read the test service/,'missing operation recorded');
+    ok(-f "$dir/started-beta" && !-f "$dir/started-gamma",'independent work runs and dependent stays blocked');
+    is(git(qw(rev-parse refs/heads/delivery)),$base,'missing permission cannot publish');
+    done_testing();
+    exit;
+}
+if (($diagnosis//'') eq 'tradeoff') {
+    my $request=until_step(sub { one(qw(workflow decision list --open)) });
+    is($request->{request}{prompt},'Which output takes priority?','question names conflict');
+    like($request->{request}{preview},qr/sacrifices detail.*sacrifice brevity.*requested equally/s,'both costs and precedence');
+    until_step(sub { scalar grep { ($_->{refs}{title}//'') eq 'beta' && $_->{state} eq 'done' } rows(qw(workflow instance list)) });
+    my @open=rows(qw(workflow decision list --open));
+    is_deeply([map { $_->{id} } @open],[$request->{id}],'restart preserves one question while independent work completes');
+    ok(!-f "$dir/started-gamma",'only the dependent waits');
+    put("$dir/response",encode_json({expected=>$request->{visit},subject=>$base,choice=>'answer',
+        operation_id=>'resolve-output',text=>'Concise'}));
+    one(qw(workflow decision respond --id),$request->{id},'--file',"$dir/response");
+}
+if ($verification && !$diagnosis) {
     my $decide = sub {
         my ($preview,$choice)=@_;
         my $request = until_step(sub { one(qw(workflow decision list --open)) });
@@ -378,6 +434,16 @@ my $done=until_step(sub {
     die $d->{reason} if $d && $d->{state} eq 'blocked';
     return;
 });
+if ($diagnosis) {
+    my ($alpha)=grep { ($_->{refs}{title}//'') eq 'alpha' } rows(qw(workflow instance list));
+    my @edges=rows(qw(workflow transition history --id),$alpha->{id});
+    my @routes=grep { $_->{source} eq 'diagnosing' } @edges;
+    is_deeply([map { $_->{name} } @routes],[$diagnosis],'one disposition selected from evidence');
+    is($routes[0]{refs}{candidate},$base,'candidate pinned');
+    is($routes[0]{refs}{assumption},'Prefer concise','earlier correction decides precedence') if $diagnosis eq 'infer';
+    ok(!-f "$dir/started-alpha",'no implementation permission inferred');
+    is(scalar rows(qw(workflow decision list --open)),0,'no unresolved question');
+}
 my $tip=git(qw(rev-parse refs/heads/delivery));
 isnt($tip,$base,'approved intent advances the authorized branch');
 is($done->{source},$tip,'delivery receipt identifies the exact commit');

@@ -523,14 +523,14 @@ sub prepare {
         $data->{scheduled} = 1;
         $data->{trial_inputs} = 1 if $stage->{trial_inputs};
         $data->{followups} = $stage->{followups} if $stage->{followups};
+        if ($stage->{include_history}) {
+            $data->{initial_refs} = $instance->{refs};
+            $data->{history} = $history;
+        }
         WorkflowResult::bind_context($data,$db,$project,$instance->{refs});
         if ($data->{reflection}) {
             my $grants = $stage->{followups} // {};
             $data->{reflection}{permissions} = [sort grep { $grants->{$_} } keys %$grants];
-        }
-        if ($stage->{include_history}) {
-            $data->{initial_refs} = $instance->{refs};
-            $data->{history} = $history;
         }
         my $edges = component('workflow','transition','list','--id',$instance->{id});
         my $submission = $work ? ($stage->{candidate_transition} // 'submit_candidate') : undef;
@@ -683,7 +683,7 @@ sub finish_workspace_use {
     }
     if ($next eq 'result_recorded' && ($d->{verify_candidate_tree} || grep { ($d->{definition}//'') eq $_ }
             ($TelosDelivery::definition,$Actualization::parent,$Actualization::child))
-        && ($d->{visit} eq 'testing' || $d->{visit} eq 'reviewing')
+        && ($d->{visit} eq 'testing' || $d->{visit} eq 'reviewing' || $d->{verification})
         && $d->{result}{outcome} ne 'executor_error') {
         my $candidate_tree = git_value('rev-parse','--verify',$d->{refs}{candidate} . '^{tree}');
         my $actual_tree = git_value('rev-parse','--verify',$receipt->{revision} . '^{tree}');
@@ -1395,7 +1395,7 @@ sub advance {
             die "Queue claim was lost before launch\n" unless claim_is_current($action);
             make_path($run_dir);
             my $request = {map { $_ => $d->{$_} } qw(instance sequence visit definition revision refs work cwd launch_id queue_id tags prerequisites outcomes contracts task)};
-            $request->{$_} = $d->{$_} for grep { exists $d->{$_} } qw(initial_refs history reflection successor_plan);
+            $request->{$_} = $d->{$_} for grep { exists $d->{$_} } qw(initial_refs history reflection verification successor_plan);
             $request->{refs} = {cases=>$d->{refs}{cases}} if $d->{trial_inputs};
             my @roles;
             if (my $binding = $d->{role_binding}) {

@@ -56,11 +56,13 @@ The bundled workflow now [rechecks the same candidate](../../tests/resolved-deli
 
 ## 4 · High — Escalation follows workflow states rather than unresolved preferences
 
-The interview asks when ambiguity changes observable behavior and always offers draft review. Verification-only failures offer fix, recheck or stop ([delivery policy](../../workflows/telos-delivery.json), lines 117–160). A broken test environment and a genuine product conflict can therefore both consume operator attention. Approval may also grant real publication authority. Removing every approval would silently widen that authority.
+At the audited commit the interview asks when ambiguity changes observable behavior and always offers draft review. Verification-only failures offer fix, recheck or stop ([delivery policy](../../workflows/telos-delivery.json), lines 117–160). A broken test environment and a genuine product conflict can therefore both consume operator attention. Approval may also grant real publication authority. Removing every approval would silently widen that authority.
 
 The scheduler already isolates some waiting. [WorkflowComposition](../../lib/WorkflowComposition.pm) lines 70–100 dispatch ready siblings. The [verification fixture](../../tests/intent-delivery.t) lines 258–277 demonstrates beta starting while alpha waits and gamma stays dependent. [WorkflowStatus](../../lib/WorkflowStatus.pm) lines 24–55 project obstruction and recovery. No equivalent durable record describes an uncertain interpretation that permits work.
 
-**Change.** Record the uncertainty, supporting context, provisional choice, affected objectives and what would overturn it. Infer precedence from the broader intent first. Only request a preference when viable alternatives sacrifice different operator objectives and context cannot decide. Gate the smallest affected commitment. A permission request should name the unavailable authority. An operational limit should name what was tried and what could unblock it.
+**Implemented in M2.** [Verification diagnosis](../actualization.md#when-verification-finds-a-problem) now separates a technical check, a provisional inference, a preference conflict, an operational limit and a request for edit authority. The bundled interview and reflection prompts use the same distinction. The controller bounds repeated checks and questions. A model still has to judge whether a conflict is genuine. The fixtures exercise routing with scripted results.
+
+**Original recommendation.** Record the uncertainty, supporting context, provisional choice, affected objectives and what would overturn it. Infer precedence from the broader intent first. Only request a preference when viable alternatives sacrifice different operator objectives and context cannot decide. Gate the smallest affected commitment. A permission request should name the unavailable authority. An operational limit should name what was tried and what could unblock it.
 
 | Situation | Expected action |
 | --- | --- |

@@ -1,0 +1,117 @@
+{
+  "version": 1,
+  "id": "telos-planned-work",
+  "definition": {
+    "initial": "awaiting_inputs",
+    "states": ["awaiting_inputs", "test_decision", "review_decision", "implementing", "testing", "reviewing", "integrating", "blocked", "done", "cancelled"],
+    "terminal": ["done", "cancelled"],
+    "transitions": [
+      {"from": "implementing", "name": "submit_candidate", "to": "testing", "requires": ["candidate"]},
+      {"from": "testing", "name": "tests_passed", "to": "reviewing", "requires": ["candidate", "report"]},
+      {"from": "testing", "name": "tests_failed", "to": "implementing", "requires": ["candidate", "report"]},
+      {"from": "reviewing", "name": "approve", "to": "integrating", "requires": ["candidate", "verdict"]},
+      {"from": "reviewing", "name": "request_changes", "to": "implementing", "requires": ["candidate", "findings"]},
+      {"from": "integrating", "name": "record_integration", "to": "done", "requires": ["candidate", "integrated_commit", "verification"]},
+      {"from": "implementing", "name": "execution_failed", "to": "blocked", "requires": ["failure"]},
+      {"from": "testing", "name": "execution_failed", "to": "blocked", "requires": ["failure"]},
+      {"from": "reviewing", "name": "execution_failed", "to": "blocked", "requires": ["failure"]},
+      {"from": "blocked", "name": "cancel", "to": "cancelled", "requires": ["reason"]},
+      {"from": "awaiting_inputs", "name": "cancel", "to": "cancelled", "requires": ["reason"]},
+      {"from": "implementing", "name": "cancel", "to": "cancelled", "requires": ["reason"]},
+      {"from": "testing", "name": "cancel", "to": "cancelled", "requires": ["reason"]},
+      {"from": "reviewing", "name": "cancel", "to": "cancelled", "requires": ["reason"]},
+      {"from": "integrating", "name": "cancel", "to": "cancelled", "requires": ["reason"]},
+      {"from": "awaiting_inputs", "name": "start_work", "to": "implementing", "requires": ["base_commit"]},
+      {"from": "awaiting_inputs", "name": "verify_source", "to": "testing", "requires": ["base_commit", "candidate"]},
+      {"from": "testing", "name": "verification_failed", "to": "test_decision", "requires": ["candidate", "report"]},
+      {"from": "reviewing", "name": "verification_rejected", "to": "review_decision", "requires": ["candidate", "findings"]},
+      {"from": "test_decision", "name": "authorize_fix", "to": "awaiting_inputs", "requires": ["candidate"]},
+      {"from": "test_decision", "name": "recheck", "to": "awaiting_inputs", "requires": ["candidate"]},
+      {"from": "test_decision", "name": "stop_work", "to": "cancelled", "requires": ["reason"]},
+      {"from": "test_decision", "name": "cancel", "to": "cancelled", "requires": ["reason"]},
+      {"from": "review_decision", "name": "authorize_fix", "to": "awaiting_inputs", "requires": ["candidate"]},
+      {"from": "review_decision", "name": "recheck", "to": "awaiting_inputs", "requires": ["candidate"]},
+      {"from": "review_decision", "name": "stop_work", "to": "cancelled", "requires": ["reason"]},
+      {"from": "review_decision", "name": "cancel", "to": "cancelled", "requires": ["reason"]}
+    ]
+  },
+  "policy": {
+    "states": {
+      "test_decision": {
+        "decision": {
+          "prompt": "Verification did not pass. How should this item proceed?",
+          "subject_ref": "candidate",
+          "preview_ref": "report",
+          "text_label": "Reason for stopping",
+          "choices": [
+            {"id": "implement", "label": "Authorize a fix", "edge": "authorize_fix", "bind_subject": "candidate"},
+            {"id": "recheck", "label": "Check again", "edge": "recheck", "bind_subject": "candidate"},
+            {"id": "stop", "label": "Stop this item", "edge": "stop_work", "text": "required", "text_ref": "reason"}
+          ]
+        }
+      },
+      "review_decision": {
+        "decision": {
+          "prompt": "The reviewer rejected this candidate. How should this item proceed?",
+          "subject_ref": "candidate",
+          "preview_ref": "findings",
+          "text_label": "Reason for stopping",
+          "choices": [
+            {"id": "implement", "label": "Authorize a fix", "edge": "authorize_fix", "bind_subject": "candidate"},
+            {"id": "recheck", "label": "Check again", "edge": "recheck", "bind_subject": "candidate"},
+            {"id": "stop", "label": "Stop this item", "edge": "stop_work", "text": "required", "text_ref": "reason"}
+          ]
+        }
+      },
+      "implementing": {
+        "provider": "codex",
+        "tags": ["worker"],
+        "prompt": "Implement the pinned Work and spec in this task workspace. Apply prior test reports or review findings from refs. Add appropriate tests. Leave the changes in the workspace so Servitor can checkpoint the candidate. For verification-only Work, the operator has authorized a fix within the pinned criteria. The controller owns publication to the delivery branch.",
+        "outcomes": {
+          "ok": "submit_candidate",
+          "executor_error": "execution_failed"
+        }
+      },
+      "testing": {
+        "provider": "codex",
+        "tags": ["tester"],
+        "prompt": "Verify the exact candidate in refs.candidate against the pinned Work criteria and the repository test suite. Do not edit the candidate. Report the commands run and their results. Use failed when verification fails or cannot be completed. Evaluate the pinned candidate before publication. The delivery branch still points to its previous commit at this stage. For a criterion phrased about the delivered commit, verify the candidate itself. The controller checks and advances the destination ref after verification and review.",
+        "outcomes": {
+          "ok": "tests_passed",
+          "failed": "tests_failed",
+          "executor_error": "execution_failed"
+        },
+        "outcomes_by_input": {
+          "mode": {
+            "verify": {
+              "failed": "verification_failed"
+            }
+          }
+        }
+      },
+      "reviewing": {
+        "provider": "codex",
+        "tags": ["reviewer"],
+        "prompt": "Independently review the exact candidate in refs.candidate against the pinned Work and spec, using refs.report as test evidence. Do not edit the candidate. Approve only if the evidence supports the criteria and the changes are ready to integrate. Otherwise give actionable findings. Evaluate the pinned candidate before publication. The delivery branch still points to its previous commit at this stage. For a criterion phrased about the delivered commit, verify the candidate itself. The controller checks and advances the destination ref after verification and review.",
+        "outcomes": {
+          "ok": "approve",
+          "rejected": "request_changes",
+          "executor_error": "execution_failed"
+        },
+        "outcomes_by_input": {
+          "mode": {
+            "verify": {
+              "rejected": "verification_rejected"
+            }
+          }
+        }
+      },
+      "integrating": {
+        "publish_ref_input": "delivery_branch",
+        "outcomes": {
+          "integrated": "record_integration"
+        }
+      }
+    }
+  }
+}

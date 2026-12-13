@@ -4,11 +4,15 @@ use warnings;
 use Digest::SHA qw(sha256_hex);
 use Encode qw(encode_utf8);
 use TelosInterview ();
+use TelosObligations ();
 use Reflection ();
+use VerificationDisposition ();
 
 # Only trusted code supplies validators. Policies pin names, never executable
 # code. A validator sees the original visit inputs and this result alone.
 my %interpreters = (
+    'verification.v1' => {check=>\&VerificationDisposition::check,diagnostic=>'verification_error',
+        context=>\&VerificationDisposition::context,field=>'verification'},
     'reflection.observation.v1' => {check=>\&Reflection::check_observation,diagnostic=>'observation_error'},
     'reflection.v1' => {check=>\&Reflection::check,diagnostic=>'assessment_error',
         context=>\&Reflection::context,field=>'reflection'},
@@ -21,7 +25,7 @@ sub bind_context {
     for my $name (values %{$data->{result_interpreters} // {}}) {
         my $handler = $interpreters{$name};
         next unless $handler->{context};
-        $data->{$handler->{field}} //= $handler->{context}->(@inputs);
+        $data->{$handler->{field}} //= $handler->{context}->(@inputs,$data);
     }
 }
 
@@ -36,7 +40,17 @@ sub validate_stage {
             die "No policy for interpreted outcome $outcome\n" unless exists $stage->{outcomes}{$outcome};
             die "Unknown result interpreter for $outcome\n"
                 unless defined($name) && !ref($name) && exists $interpreters{$name};
+            die "Verification diagnosis requires a read-only scheduled provider and history\n"
+                if $name eq 'verification.v1' && !($stage->{provider} && $stage->{include_history}
+                    && $stage->{recovery}{read_only});
         }
+    }
+    if (ref($stage->{decision}) eq 'HASH' && exists $stage->{decision}{preview_refs}) {
+        my $decision = $stage->{decision};
+        my $names = $decision->{preview_refs};
+        die "Expected exclusive list of preview references\n" unless ref($names) eq 'ARRAY'
+            && @$names && !exists($decision->{preview}) && !exists($decision->{preview_ref})
+            && !grep { !TelosObligations::token($_) } @$names;
     }
     if (ref($stage->{decision}) eq 'HASH' && exists $stage->{decision}{delivery_review}) {
         TelosInterview::validate_review($stage->{decision}{delivery_review});
@@ -72,6 +86,12 @@ sub decision_request {
         next unless exists $request{"${field}_ref"};
         my $ref = delete $request{"${field}_ref"};
         $request{$field} = $refs->{$ref} // die "Missing decision $field reference '$ref'\n";
+    }
+    if (my $names = delete $request{preview_refs}) {
+        die "Expected preview reference names\n" unless ref($names) eq 'ARRAY' && @$names;
+        $request{preview} = join "\n\n", map {
+            $incoming->{$_} // die "Missing incoming preview reference '$_'\n"
+        } @$names;
     }
     if (exists $request{subject_digest_ref}) {
         my $ref = delete $request{subject_digest_ref};

@@ -4,7 +4,7 @@
 
 **Goal** — From a brief through delivery and subsequent evaluation, Servitor owns the next useful action. It resolves operational obstacles, keeps unrelated work moving and asks for a preference only when the available context cannot settle a real conflict between operator objectives.
 
-**Current milestone** — M2. Start with the paired cases below. M1 is complete. M3–M5 remain planned. This roadmap is the execution order for the alignment audit. Earlier plans describe individual mechanisms and retain their historical context.
+**Current milestone** — M3. Start with a reproducible failure in the assembled candidate. M1 and M2 are complete. M4 and M5 remain planned. This roadmap is the execution order for the alignment audit. Earlier plans describe individual mechanisms and retain their historical context.
 
 ## Where the implementation stands
 
@@ -35,7 +35,9 @@ Trace admission → approval → proposal → brief and answers. Resolve the rel
 
 ### M2 · Decide when to involve the operator
 
-**First cases.** In [verification decisions](tests/verification-decisions.t), simulate an unavailable test dependency with an authorized alternative. Expect investigation and no operator question. Pair it with a real choice between two requested outcomes where the interview gives no precedence. Expect one scoped question, even across restart. Add an earlier correction that settles the same choice and expect the workflow to proceed with a recorded inference instead.
+**Completed 13 December 2026.** On Forge, 559 assertions passed across 15 suites. Scripted providers exercised [investigation](tests/verification-investigate.t), [inference from a correction](tests/verification-infer.t), [a scoped question](tests/verification-tradeoff.t) and [unavailable authority](tests/verification-limit.t). [Verification diagnosis](docs/actualization.md#when-verification-finds-a-problem) retains one automatic check and one preference question per Work candidate across restarts. The tests establish routing and authority boundaries. Real-world classification still depends on provider judgment. Standalone revision-two definitions and existing pinned batches retain their policy.
+
+**Acceptance cases.** In [verification decisions](tests/verification-decisions.t), simulate an unavailable test dependency with an authorized alternative. Expect investigation and no operator question. Pair it with a real choice between two requested outcomes where the interview gives no precedence. Expect one scoped question, even across restart. Add an earlier correction that settles the same choice and expect the workflow to proceed with a recorded inference instead.
 
 Use the M1 evidence in the interview, verification and reflection policies. Record the provisional choice, consequences and evidence that would change it. Route technical obstacles to investigation or recovery. Report missing authority with the operation it prevents. Preserve explicit approval and permission boundaries.
 
@@ -43,7 +45,7 @@ Use the M1 evidence in the interview, verification and reflection policies. Reco
 
 ### M3 · Repair a confirmed defect
 
-First reproduce a wrong output with a real failing check against the assembled candidate. Keep the existing contradictory-report case separate. Conflicting testimony alone warrants investigation. A reproducible failure within the approved objective can justify implementation work.
+First extend [the delivery fixture](tests/intent-delivery.t) so each child passes its own check but the assembled consumer produces the wrong output. Run the consumer against the exact combined commit and preserve the failing command, expected result and observed result before introducing repair. Keep the existing contradictory-report case separate. Conflicting testimony alone warrants investigation. A reproducible failure within the approved objective can justify implementation work.
 
 1. Preserve the failed candidate, original report, counterexample, affected obligations, approval, target base and attempt lineage. Let a workflow with explicit implementation authority create one successor Work item. Reuse normal workspace and checkpoint handling.
 2. Require a distinct candidate, a passing regression check and fresh combined verification and review. Bind every receipt to its actual candidate. Check the current approval, target, permissions and reservation before publishing. Preserve the original failure history.

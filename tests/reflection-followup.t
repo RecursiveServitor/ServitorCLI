@@ -114,6 +114,9 @@ settle();
 my @questions=call(qw(workflow decision list --open));
 is(scalar @questions,1,'one unresolved question across repeated assessments');
 my $question=$questions[0];
+is_deeply([map { $_->{label} } @{$question->{request}{choices}}],
+    ['Short - Less detail','Long - More reading'],'operator sees the cost of each alternative');
+is($question->{request}{preview},'Explicit priorities conflict','request explains unresolved precedence');
 is($question->{request}{subject},$ops[0]{subject},'question scoped to objective');
 @ops=followups();
 is_deeply([map { $_->{state} } @ops],[qw(started started reused reused)],'new evidence wakes evaluator once and deduplicates both responses');
@@ -158,4 +161,6 @@ is($ops[-1]{reason},'authority withdrawn','withdrawal reason visible');
 settle();
 open my $again,'<','checks' or die $!;
 is(scalar(()=<$again>),1,'withdrawn provider never started');
+@questions=call(qw(workflow decision list --open));
+is(scalar @questions,0,'losing investigation authority never requests an operator preference');
 done_testing();

@@ -140,6 +140,7 @@ sub compatibility_workflow {
 sub set_legacy_providers {
     my ($states,$work,$providers) = @_;
     $states->{planning}{provider} = $providers->{planning};
+    $work->{diagnosing}{provider} = $providers->{testing} if $work->{diagnosing};
     $work->{implementing}{provider} = $providers->{implementation};
     $states->{testing}{provider} = $work->{testing}{provider} = $providers->{testing};
     $states->{reviewing}{provider} = $work->{reviewing}{provider} = $providers->{review};
@@ -279,7 +280,7 @@ sub policy {
     if ($definition eq $child) {
         if ($r->{mode} eq 'verify') {
             if ($i->{revision} == 2) {
-                my $states = ProjectWorkflows::artifact('builtin:telos-delivery')->{children}{work}{policy}{states};
+                my $states = ProjectWorkflows::artifact('builtin:telos-planned-work-v2')->{policy}{states};
                 $config->{states}{$_} = $states->{$_} for qw(test_decision review_decision);
                 $config->{states}{implementing}{prompt} = $states->{implementing}{prompt};
             }
@@ -659,7 +660,7 @@ sub reconcile {
 
 sub awaiting_verification_decision {
     my ($state) = @_;
-    return $state eq 'test_decision' || $state eq 'review_decision';
+    return $state =~ /\A(?:test_decision|review_decision|preference|fix_permission)\z/;
 }
 
 sub active_children {
@@ -828,7 +829,7 @@ sub reconcile_spec {
         TelosInterview::install_definition($definition,1,"$root/workflows/$definition-v1.json");
     }
     # Keep previously published v1 definitions and in-flight batches pinned.
-    my $work_definition = ProjectWorkflows::artifact('builtin:telos-delivery')->{children}{work}{definition};
+    my $work_definition = ProjectWorkflows::artifact('builtin:telos-planned-work-v2')->{definition};
     my $file = TelosInterview::refs_file($work_definition);
     TelosInterview::install_definition($child,2,$file->filename);
     start($id,$parent,{
