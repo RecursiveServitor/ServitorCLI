@@ -34,4 +34,4 @@ Graph summaries and node details expose `workflow_status` for workflow and inter
 
 The canvas gives decisions their own category. Terminal failures and rejections use the Blocked filter, cancellations use Cancelled, and other terminal visits use Completed. A published spec remains a reference point even when Completed is hidden. Worker activity comes from linked executions and runs.
 
-See the [runtime contracts](servitor.md), [actualization walkthrough](actualization.md), and [architecture plan](plans/servitor-architecture.md).
+See [workflow composition](workflow-composition.md), the [runtime contracts](servitor.md), [actualization walkthrough](actualization.md), and [architecture plan](plans/servitor-architecture.md).

@@ -2,6 +2,7 @@ package DeliveryAdmission;
 use strict;
 use warnings;
 use JSON::PP ();
+use WorkflowComposition ();
 
 # One visit can own resources without consuming a worker. Index actions by
 # visit so a failed predecessor never parks a later visit of the same child.
@@ -33,15 +34,7 @@ sub resources {
 
 sub available {
     my ($snapshot,$child,$parallel) = @_;
-    my $id = $child->{id};
-    my $workers = $snapshot->{workers};
-    # A reassignment transfers the existing slot and any exclusive claims.
-    return 0 if !$workers->{$id} && keys(%$workers) >= $parallel;
-    for my $resource (@{resources($child)}) {
-        my $owners = $snapshot->{owners}{$resource} // {};
-        return 0 if grep { $_ ne $id } keys %$owners;
-    }
-    return 1;
+    return WorkflowComposition::available($snapshot,$child->{id},resources($child),$parallel);
 }
 
 1;

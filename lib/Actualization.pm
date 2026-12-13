@@ -6,6 +6,7 @@ use Encode qw(encode_utf8);
 use File::Temp;
 use JSON::PP;
 use ProjectScope;
+use WorkflowComposition ();
 use DeliveryAdmission ();
 use WorkflowStatus ();
 use ProjectWorkflows ();
@@ -302,25 +303,19 @@ sub manifest {
         && $plan->{version} eq '1' && ref($plan->{items}) eq 'ARRAY'
         && ref($plan->{dispositions}) eq 'ARRAY' && @{$plan->{items}} <= 32;
     my %gap = map { $_->{obligation}=>$_ } @{read_json($r->{gaps})};
-    my (%items,%covered);
-    for my $p (@{$plan->{items}}) {
-        die "Invalid plan item ID or duplicate ID\n" unless ref($p) eq 'HASH'
-            && TelosObligations::token($p->{id}) && !$items{$p->{id}};
+    my $items = WorkflowComposition::plan($plan->{items},sub {
+        return 'implementation-' . identifier($i->{id},$_[0],'instance');
+    });
+    my %covered;
+    for my $p (@$items) {
         my $id = $p->{id};
         die "Invalid mode for plan item $id\n" unless ($p->{mode} // '') =~ /\A(?:implement|verify)\z/;
         die "Plan item $id requires instructions and criteria as text\n"
             unless TelosObligations::text($p->{instructions}) && TelosObligations::text($p->{criteria});
-        die "Invalid priority for plan item $id\n" unless defined($p->{priority}) && $p->{priority} =~ /\A-?[0-9]{1,6}\z/;
         die "Plan item $id must list exact obligation IDs from the gap snapshot\n"
             unless ref($p->{obligations}) eq 'ARRAY' && @{$p->{obligations}}
             && !grep { !TelosObligations::token($_) || !$gap{$_} } @{$p->{obligations}};
-        for my $field (qw(requires resources)) {
-            my %seen;
-            die "Invalid $field list\n" unless ref($p->{$field}) eq 'ARRAY'
-                && !grep { !TelosObligations::token($_) || $seen{$_}++ } @{$p->{$field}};
-        }
-        $items{$p->{id}} = {%$p, work_id=>identifier($i->{id},$p->{id},'work'),
-            instance=>'implementation-' . identifier($i->{id},$p->{id},'instance')};
+        $p->{work_id} = identifier($i->{id},$id,'work');
         $covered{$_}=1 for @{$p->{obligations}};
     }
     for my $d (@{$plan->{dispositions}}) {
@@ -335,15 +330,7 @@ sub manifest {
         $covered{$d->{obligation}}=1;
     }
     die "Planning result omitted an obligation\n" if grep { !$covered{$_} } keys %gap;
-    my (@order,%seen);
-    while (@order < keys %items) {
-        my @ready = sort { $b->{priority}<=>$a->{priority} || $a->{id} cmp $b->{id} }
-            grep { !$seen{$_->{id}} && !grep { !$seen{$_} } @{$_->{requires}} } values %items;
-        die "Unknown or cyclic dependency in plan\n" unless @ready;
-        push @order,@ready;
-        $seen{$_->{id}}=1 for @ready;
-    }
-    return {items=>\@order,dispositions=>$plan->{dispositions}};
+    return {items=>$items,dispositions=>$plan->{dispositions}};
 }
 
 sub is_terminal { WorkflowStatus::terminal($_[0]) }
@@ -634,6 +621,66 @@ sub active_children {
     return grep { $_->{state} ne 'blocked' } @eligible;
 }
 
+sub materialize_work {
+    my ($i,$r,$admission,$step) = @_;
+    my $p = $step->{item};
+    my $work_ref = work($r,$p->{work_id},$p->{instructions},$p->{criteria});
+    my $definition = $child;
+    my %binding;
+    if ($i->{refs}{delivery_role}) {
+        my $policy = ProjectWorkflows::pinned_policy($i->{id});
+        my $child_policy = $policy->{children}{$i->{refs}{delivery_child}} // die "Missing pinned child policy\n";
+        $definition = $child_policy->{definition};
+        ProjectWorkflows::pin_policy($p->{instance},$child_policy);
+        %binding = (delivery_role=>'work',
+            (defined $i->{refs}{delivery_selection} ? (delivery_selection=>$i->{refs}{delivery_selection})
+                : provider_refs(recorded_providers($i->{refs}))->%*));
+    } else {
+        %binding = %{provider_refs(recorded_providers($i->{refs}))};
+    }
+    start($p->{instance},$definition,{
+        title=>$p->{id}, parent=>$i->{id}, work=>$work_ref, spec=>$r->{spec},
+        spec_id=>$r->{spec_id},target=>$r->{target},
+        ($admission ? (admission=>$admission->{id},spec_revision=>$r->{spec_revision}) : ()),
+        %binding,
+        mode=>$p->{mode}, delivery_branch=>TelosDelivery::target($p->{instance}),
+        resources=>refs_json($p->{resources}), obligations=>refs_json($p->{obligations}),
+        dependencies=>refs_json($step->{dependencies}),
+    },$i->{refs}{delivery_role} ? 1 : ($i->{refs}{child_revision} // 1));
+    return {instance=>$p->{instance},event=>'work_materialized'};
+}
+
+sub dispatch_work {
+    my ($pending,$p,$r,$inputs) = @_;
+    # An operator response queues the same Work for fresh admission.
+    # Only the incoming edge can authorize writes for a verify item.
+    if ($p->{mode} eq 'verify' && $pending->{sequence}) {
+        my $last = [call('workflow','transition','history','--id',$pending->{id})]->[-1];
+        if ($last && awaiting_verification_decision($last->{source})) {
+            my $candidate = $last->{refs}{candidate} // die "Missing decision candidate\n";
+            return transition($pending,'start_work',{base_commit=>$candidate})
+                if $last->{name} eq 'authorize_fix';
+            return transition($pending,'verify_source',{base_commit=>$candidate,candidate=>$candidate})
+                if $last->{name} eq 'recheck';
+            die "Unknown verification decision\n";
+        }
+    }
+    my @tips = map { all_refs($_)->{integrated_commit} // die "Missing prerequisite integration receipt\n" } @$inputs;
+    my $branch = TelosDelivery::target($p->{instance});
+    my $base = eval { merge_into($branch,$r->{base_commit},@tips) };
+    return transition($pending,'cancel',{reason=>$@ || 'Cannot prepare prerequisite inputs'}) unless $base;
+    return $p->{mode} eq 'verify'
+        ? transition($pending,'verify_source',{base_commit=>$base,candidate=>$base})
+        : transition($pending,'start_work',{base_commit=>$base});
+}
+
+sub child_status {
+    my ($visit) = @_;
+    return 'succeeded' if integrated($visit);
+    return $visit->{state} eq 'cancelled' ? 'cancelled' : 'failed' if is_terminal($visit);
+    return $visit->{state} eq 'awaiting_inputs' ? 'pending' : 'active';
+}
+
 sub reconcile_spec {
     my ($cfg,$instances,$admission,$actions) = @_;
     my %instance = map { $_->{id} => $_ } @$instances;
@@ -666,81 +713,40 @@ sub reconcile_spec {
             return transition($i,'admit',{manifest=>refs_json($m)});
         }
         my $m = read_json($r->{manifest});
+        my $items = $m->{items};
+        my %observed;
+        for my $item (@$items) {
+            my $visit = $instance{$item->{instance}} or next;
+            die "Child instance belongs to a different batch\n"
+                unless is_child($visit) && ($visit->{refs}{parent} // '') eq $i->{id};
+            $observed{$visit->{id}} = child_status($visit);
+        }
         if ($state eq 'materializing') {
-            for my $p (@{$m->{items}}) {
-                next if $instance{$p->{instance}};
-                my $work_ref = work($r,$p->{work_id},$p->{instructions},$p->{criteria});
-                my $definition = $child;
-                my %binding;
-                if ($i->{refs}{delivery_role}) {
-                    my $policy = ProjectWorkflows::pinned_policy($i->{id});
-                    my $child_policy = $policy->{children}{$i->{refs}{delivery_child}} // die "Missing pinned child policy\n";
-                    $definition = $child_policy->{definition};
-                    ProjectWorkflows::pin_policy($p->{instance},$child_policy);
-                    %binding = (delivery_role=>'work',
-                        (defined $i->{refs}{delivery_selection} ? (delivery_selection=>$i->{refs}{delivery_selection})
-                            : provider_refs(recorded_providers($i->{refs}))->%*));
-                } else {
-                    %binding = %{provider_refs(recorded_providers($i->{refs}))};
-                }
-                start($p->{instance},$definition,{
-                    title=>$p->{id}, parent=>$i->{id}, work=>$work_ref, spec=>$r->{spec},
-                    spec_id=>$r->{spec_id},target=>$r->{target},
-                    ($admission ? (admission=>$admission->{id},spec_revision=>$r->{spec_revision}) : ()),
-                    %binding,
-                    mode=>$p->{mode}, delivery_branch=>TelosDelivery::target($p->{instance}),
-                    resources=>refs_json($p->{resources}), obligations=>refs_json($p->{obligations}),
-                    dependencies=>refs_json([map {
-                        my $id = $_;
-                        (grep { $_->{id} eq $id } @{$m->{items}})[0]{instance};
-                    } @{$p->{requires}}]),
-                },$i->{refs}{delivery_role} ? 1 : ($i->{refs}{child_revision} // 1));
-                return {instance=>$p->{instance},event=>'work_materialized'};
-            }
-            return transition($i,'activate',{});
+            my $step = WorkflowComposition::materialize($items,\%observed);
+            return transition($i,'activate',{}) if $step->{kind} eq 'activate';
+            return materialize_work($i,$r,$admission,$step);
         }
-        return transition($i,'observe',{}) unless @{$m->{items}};
-        my %by_id = map { $_->{id}=>$_ } @{$m->{items}};
-        my @children = map { $instance{$_->{instance}} // die "Missing materialized Work instance\n" } @{$m->{items}};
         my $snapshot = DeliveryAdmission::snapshot([active_children($instances)],$actions);
-        for my $p (sort { $b->{priority}<=>$a->{priority} || $a->{id} cmp $b->{id} } @{$m->{items}}) {
+        my $step = WorkflowComposition::decide($items,\%observed,$snapshot,$r->{parallel});
+        my $kind = $step->{kind};
+        next if $kind eq 'wait';
+        return transition($i,'observe',{}) if $kind eq 'empty';
+        if ($kind eq 'cancel' || $kind eq 'dispatch') {
+            my $p = $step->{item};
             my $pending = $instance{$p->{instance}};
-            next unless $pending->{state} eq 'awaiting_inputs';
-            my @pre = map { $instance{$by_id{$_}{instance}} } @{$p->{requires}};
-            if (grep { $_->{state} eq 'cancelled' } @pre) {
-                return transition($pending,'cancel',{reason=>'A required predecessor did not integrate'});
-            }
-            next if grep { !integrated($_) } @pre;
-            next unless DeliveryAdmission::available($snapshot,$pending,$r->{parallel});
-            # An operator response queues the same Work for fresh admission.
-            # Only the incoming edge can authorize writes for a verify item.
-            if ($p->{mode} eq 'verify' && $pending->{sequence}) {
-                my $last = [call('workflow','transition','history','--id',$pending->{id})]->[-1];
-                if ($last && awaiting_verification_decision($last->{source})) {
-                    my $candidate = $last->{refs}{candidate} // die "Missing decision candidate\n";
-                    return transition($pending,'start_work',{base_commit=>$candidate})
-                        if $last->{name} eq 'authorize_fix';
-                    return transition($pending,'verify_source',{base_commit=>$candidate,candidate=>$candidate})
-                        if $last->{name} eq 'recheck';
-                    die "Unknown verification decision\n";
-                }
-            }
-            my @tips = map { all_refs($_)->{integrated_commit} // die "Missing prerequisite integration receipt\n" } @pre;
-            my $branch = TelosDelivery::target($p->{instance});
-            my $base = eval { merge_into($branch,$r->{base_commit},@tips) };
-            return transition($pending,'cancel',{reason=>$@ || 'Cannot prepare prerequisite inputs'}) unless $base;
-            return $p->{mode} eq 'verify'
-                ? transition($pending,'verify_source',{base_commit=>$base,candidate=>$base})
-                : transition($pending,'start_work',{base_commit=>$base});
+            return transition($pending,'cancel',{reason=>'A required predecessor did not integrate'})
+                if $kind eq 'cancel';
+            return dispatch_work($pending,$p,$r,[@instance{@{$step->{inputs}}}]);
         }
-        next if grep { !is_terminal($_) } @children;
-        if (my @failed = grep { $_->{state} ne 'done' } @children) {
+        my @children = @instance{@{$step->{children}}};
+        if ($kind eq 'failed') {
             my $reason = 'At least one Work item did not integrate';
             $reason .= ': ' . join('; ',map {
                 "$_->{refs}{title}: " . (batch_reason(all_refs($_)) // $_->{state})
-            } @failed) if $admission;
+            } @children) if $admission;
             return transition($i,'block',{reason=>$reason});
         }
+        die "Unknown composition operation $kind\n" unless $kind eq 'join';
         return transition($i,'block',{reason=>'Delivery target moved during implementation'})
             if $target ne $r->{base_commit};
         my @tips = map { all_refs($_)->{integrated_commit} // die "Missing integration receipt\n" } @children;
