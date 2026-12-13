@@ -34,7 +34,9 @@ The findings below describe the original snapshot. Subsequent changes on Forge a
 
 [WorkflowRecovery](../../lib/WorkflowRecovery.pm) decides how to act on a finding and independent evidence. The controller performs the selected operation. Previously the investigator and verifier could agree on a newer workspace revision and resume it even when the failed attempt recorded a different checkpoint. Resume now requires the original revision on an open, unowned task workspace. [Recovery disposition tests](../../tests/recovery-disposition.t) cover stale revisions, unsettled attempts, verifier disagreements, destination observations and reserved decisions.
 
-Next, isolate the rules for retiring and replacing attempts. Keep queue claims, role bindings, workspace checkpoints and prior evidence consistent across retry, resume and reassignment.
+[WorkflowDispatch](../../lib/WorkflowDispatch.pm) plans retirement using the outgoing queue token and execution identity, then clears launch-specific state for retry, verified resume and reassignment. The previous workspace revision now belongs to attempt history. A verified checkpoint is carried separately as an opening requirement. Reassignment drops stale retry tokens while preserving the claim and execution. [Replacement tests](../../tests/attempt-replacement.t) cover those distinctions and effect identity. [Interrupted delivery retry](../../tests/actualization.t) checks that the original failure reason and checkpoint survive replay.
+
+Next, isolate launch eligibility checks. Trace which queue, workflow and workspace observations must still hold when an executor enters, including after a controller restart.
 
 ## Assessment
 

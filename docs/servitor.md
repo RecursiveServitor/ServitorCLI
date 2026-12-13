@@ -182,10 +182,18 @@ paused. The original activity and Work stay in place. The controller fences
 the outgoing launch, transfers the queue claim to the new launch, and
 supplies the same pinned role bundle. Repeating the request with the same
 expected launch and inputs returns the same replacement launch ID.
+Reassignment keeps the current Telos execution. The replacement launch owns
+the transferred claim and supersedes any previous retry token.
 
 ## Workflow Retry and recovery
 
 A failed controller action appears with **Retry** on its workflow node and in its details. Use `servitor workflow retry --id ACTION --expected VISIT --attempt ATTEMPT --operation-id UUID` to submit the same action from the CLI. Read the current action and attempt from `servitor telos graph`. Reuse the operation ID if acknowledgement is lost. An ordinary retry preserves the workflow visit, pinned inputs, and role instructions. Its new attempt links to the old one.
+
+Retry and verified resume start a new execution for managed Work. Inspect
+`data.previous_attempts` for the previous launch's failure and workspace
+revision. A verified checkpoint becomes `data.required_workspace_revision`
+when opening the workspace. The replacement records its own
+`data.workspace_revision` only after a checkpoint succeeds.
 
 Older delivery failures may already have advanced a workflow to a blocked visit. [DeliveryRetry](../lib/DeliveryRetry.pm) checks the original project authority, Work revision, specification, delivery target and manifest. It selects the failed child, any dependents cancelled by that failure, and the parent if dependency reconciliation blocked it.
 

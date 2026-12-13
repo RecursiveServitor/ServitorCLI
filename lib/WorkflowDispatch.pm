@@ -78,4 +78,53 @@ sub replace_provider {
     delete $data->{source_attempt};
 }
 
+# Retire the outgoing identities before replacing any of them. A lost
+# queue claim does not erase the obligation to close its Telos execution.
+sub retirement {
+    my ($action,$claimed) = @_;
+    my $d = $action->{data};
+    my %plan;
+    return \%plan unless $d->{queue_id};
+    $plan{queue} = ['fail','--id',$d->{queue_id},'--token',$d->{launch_id},
+        '--reason',$d->{failure}{reason} // 'Attempt failed'] if $claimed;
+    $plan{telos} = ['execution','update','--id',$d->{execution_id} // $action->{id},
+        '--queue-id',$d->{queue_id},'--run-id',$d->{run_id} // $d->{launch_id},
+        '--provider',$d->{actual_provider} // $d->{provider},'--status','failed'] if $d->{work};
+    return \%plan;
+}
+
+sub replace_launch {
+    my ($d,$new,$provider) = @_;
+    replace_provider($d,$provider);
+    delete @{$d}{qw(request spawned_at run_id attempt_id actual_provider result result_path
+        retry_token workspace_revision failure edge evidence decision proposal_error recovered_by transition)};
+    $d->{launch_id} = $new;
+}
+
+# Retry and verified resume start a new execution. A checkpoint is a
+# precondition for opening the workspace, never output of the next launch.
+sub restart {
+    my ($d,$new,$provider) = @_;
+    push @{$d->{previous_attempts}}, {map { $_=>$d->{$_} } grep { exists $d->{$_} }
+        qw(launch_id execution_id run_id attempt_id provider actual_provider queue_id workspace_revision
+           result result_path failure evidence decision recovered_by proposal_error)};
+    push @{$d->{investigations}}, delete $d->{recovery} if $d->{recovery};
+    $d->{required_workspace_revision} = $d->{failure}{checkpoint};
+    delete @{$d}{qw(queue_id submission_key workspace_gate control_project)};
+    replace_launch($d,$new,$provider);
+    $d->{execution_id} = $new if $d->{work};
+}
+
+# Reassignment transfers the existing claim and open workspace in place.
+sub reassign {
+    my ($d,$gate) = @_;
+    my $replacement = delete $d->{replacement};
+    if ($replacement->{executor}) {
+        @{$d}{qw(executor executor_digest)} = @{$replacement}{qw(executor executor_digest)};
+    }
+    replace_launch($d,$replacement->{to},$replacement->{provider});
+    $d->{workspace_gate} = $gate if $d->{task};
+    push @{$d->{reassignments}}, $replacement;
+}
+
 1;

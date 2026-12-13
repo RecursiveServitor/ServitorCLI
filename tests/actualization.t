@@ -228,6 +228,11 @@ while (time<$deadline) {
                 is(one(qw(workflow instance show --id),$gamma->{id})->{state},'awaiting_inputs','the original dependent is waiting again');
                 my $retry = one(qw(action show),$receipt->{attempt});
                 is($retry->{data}{required_workspace_revision},$checkpoint,'retry pins the original checkpoint');
+                ok(!exists $retry->{data}{workspace_revision},'replacement has not produced a checkpoint yet');
+                is($retry->{data}{previous_attempts}[-1]{workspace_revision},$checkpoint,
+                    'prior attempt retains its checkpoint evidence');
+                is($retry->{data}{previous_attempts}[-1]{failure}{reason},$action->{data}{failure}{reason},
+                    'replayed delivery retry preserves the original failure reason');
                 is($retry->{data}{provider},'implementer','explicit retry adopts the configured implementation provider');
                 ok(!exists $retry->{data}{source_attempt},'replayed provider change clears the old session');
                 ok(!-f "$dir/started-gamma",'dependent still waits for integration');

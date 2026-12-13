@@ -753,29 +753,8 @@ sub transfer_dispatch {
     my $replacement = $d->{replacement};
     return unless TaskWorkspace::drain($run_dir);
     component('queue','reassign','--id',$d->{queue_id},'--token',$replacement->{from},'--new-token',$replacement->{to});
-    WorkflowDispatch::replace_provider($d,$replacement->{provider});
-    if ($replacement->{executor}) {
-        @{$d}{qw(executor executor_digest)} = @{$replacement}{qw(executor executor_digest)};
-    }
-    $d->{launch_id} = $replacement->{to};
-    $d->{workspace_gate} = "$directory/launches/$d->{launch_id}" if $d->{task};
-    delete @{$d}{qw(replacement request spawned_at run_id result result_path actual_provider attempt_id)};
-    push @{$d->{reassignments}}, $replacement;
+    WorkflowDispatch::reassign($d,"$directory/launches/$replacement->{to}");
     return record($action,'launch_requested','dispatch_reassigned',$d->{launch_id});
-}
-
-sub retire_attempt {
-    my ($action) = @_;
-    my $d = $action->{data};
-    if ($d->{queue_id} && claim_is_current($action)) {
-        component('queue','fail','--id',$d->{queue_id},'--token',$d->{launch_id},
-            '--reason',$d->{failure}{reason} // 'Attempt failed');
-    }
-    if ($d->{work} && $d->{queue_id}) {
-        component('telos','execution','update','--id',$d->{execution_id} // $action->{id},
-            '--queue-id',$d->{queue_id},'--run-id',$d->{run_id} // $d->{launch_id},
-            '--provider',$d->{actual_provider} // $d->{provider},'--status','failed');
-    }
 }
 
 sub recovery_failure {
@@ -809,18 +788,12 @@ sub start_recovery {
 }
 
 sub restart_attempt {
-    my ($action,$new) = @_;
+    my ($action,$new,$provider) = @_;
     my $d = $action->{data};
-    $d->{required_workspace_revision} = $d->{failure}{checkpoint};
-    retire_attempt($action);
-    push @{$d->{previous_attempts}}, {map { $_=>$d->{$_} } grep { exists $d->{$_} }
-        qw(launch_id run_id attempt_id actual_provider queue_id workspace_revision result failure)};
-    push @{$d->{investigations}}, delete $d->{recovery} if $d->{recovery};
-    delete @{$d}{qw(run_id attempt_id actual_provider queue_id submission_key request spawned_at
-        workspace_gate control_project result result_path failure edge evidence decision proposal_error recovered_by)};
-    delete $d->{retry_token};
-    $d->{launch_id} = $new;
-    $d->{execution_id} = $new if $d->{work};
+    my $plan = WorkflowDispatch::retirement($action,$d->{queue_id} && claim_is_current($action));
+    component('queue',@{$plan->{queue}}) if $plan->{queue};
+    component('telos',@{$plan->{telos}}) if $plan->{telos};
+    WorkflowDispatch::restart($d,$new,$provider);
 }
 
 sub retained_checkpoint {
@@ -860,9 +833,9 @@ sub apply_delivery_retry {
     my $copy = $json->decode($json->encode($d));
     delete @{$copy}{qw(delivery_retry retry_receipts transition)};
     my $replacement = {%$action,data=>$copy};
-    $copy->{failure} = {checkpoint=>$copy->{workspace_revision},reason=>'Resuming the retained delivery checkpoint'};
-    restart_attempt($replacement,$new);
-    WorkflowDispatch::replace_provider($copy,$request->{plan}{provider});
+    $copy->{failure}{checkpoint} = $copy->{workspace_revision};
+    $copy->{failure}{reason} //= 'Resuming the retained delivery checkpoint';
+    restart_attempt($replacement,$new,$request->{plan}{provider});
     $copy->{sequence} = $action->{sequence}+2;
     DeliveryRetry::apply($request->{plan});
     my ($aid,$iid) = map { sql_text($_) } ($new,$action->{instance});
