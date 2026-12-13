@@ -4,7 +4,7 @@
 
 **Goal** — From a brief through delivery and subsequent evaluation, Servitor owns the next useful action. It resolves operational obstacles, keeps unrelated work moving and asks for a preference only when the available context cannot settle a real conflict between operator objectives.
 
-**Current milestone** — M5. Next, replay M4's lost acknowledgement against both temporary and persistent outages. M1–M4 are complete. This roadmap is the execution order for the alignment audit. Earlier plans describe individual mechanisms and retain their historical context.
+**Current milestone** — M5. Next, bind a proposed workflow revision to ordinary Work and freeze the comparison inputs before any execution. M1–M4 are complete. This roadmap is the execution order for the alignment audit. Earlier plans describe individual mechanisms and retain their historical context.
 
 ## Where the implementation stands
 
@@ -99,11 +99,21 @@ The scripted evaluator compares these decisions with observations from temporary
 
 **Verification.** On Forge, 292 assertions passed across eight suites. After adding direct verification, the three scenarios already running at the time (no grant, repeated failure and revocation) passed a separate rerun with 107 assertions.
 
+**Lost acknowledgement · 13 December 2026.** [The controller test](tests/effect-recovery.t) supplies the original effect intent. [The replay](tests/EffectReplay.pm) gives each strategy a temporary destination, loses the first acknowledgement and exposes one observation at a time. Both outages start with an unavailable read followed by stale absence. The third read either recovers the receipt or exhausts the observation budget. The evaluator receives the call and write logs after capture.
+
+- Bounded observation leaves one write and lets independent work proceed. Parking immediately misses an obtainable receipt when reads recover. Waiting globally delays independent work.
+- Repeating the operation after stale absence returns a matching receipt on both simulated destinations. One records two writes. The other suppresses a duplicate with the same operation ID. On the latter, the scripted evaluator prefers retry during persistent read failure only when given the fixture's deduplication guarantee. Reassessing the same evidence without that guarantee leaves the strategy unproven.
+
+The comparison uses the real adapter invocation and receipt matching code with scripted decisions and local files. The independent action is represented by a separate receipt in replay and a completed workflow in the controller test. The live controller still observes uncertain writes without repeating them. These fixtures finish M1–M4 scenario coverage for M5. Project evaluation and adoption remain open.
+
+**Verification.** On Forge, 308 assertions passed across eight suites covering effect recovery, workflow replay, publication, scheduling, reflection strategy, workflow recovery, intent replay and recovery disposition.
+
 **Remaining sequence**
 
-1. Replay [M4 acknowledgement loss](tests/effect-recovery.t). Compare observation, repeated application and parking under the same initial uncertainty. Give each strategy an isolated destination and expose only observations available at that point. Keep the write log for assessment. Include an unavailable destination, stale absence, restored observation and exhausted budget. Measure actual writes, unresolved effects and independent progress.
-2. Represent a proposed change as Work with its motivation and expected benefit. Run pinned project workflows in isolation with equivalent inputs and authority. Persist provenance and assessments. Let a replaceable evaluation workflow judge outcomes across cases, repeat failures, cost and interruptions. Keep evaluation and adoption authority separate.
-3. Demonstrate measurable benefit, project-scoped adoption and rollback across an in-flight visit. Preserve the original inputs and policy for every historical receipt. Plan the next horizon before closing M5.
+1. **Propose.** Start with a project-authorized proposal tied to an existing [Work revision](lib/telos.sql) and its source Spec. Record the observed failure pattern, expected benefit and evaluation cases. Pin current and proposed definitions, policies and children, evaluator, inputs and grants. Reuse [project workflow configuration](lib/ProjectWorkflows.pm) without installing a new default. First test an interrupted proposal followed by a configuration edit. Retrying the same request must recover the same proposal and original inputs. Conflicting reuse must fail. A proposal conveys no execution or adoption authority.
+2. **Execute and retain evidence.** Run the pinned workflows with equivalent permissions in separate disposable projects. Isolate adapters and destinations. Reject unavailable isolation before dispatch. Store captures and receipts durably, keyed by project and proposal. Demonstrate restart between capture and assessment without rerunning either policy. Keep historical evaluation separate from later reassessments.
+3. **Evaluate.** Have a replaceable evaluation workflow assess the cases together against the original purpose. Include counterexamples, repeated failures, cost and operator interruptions. Demonstrate a measured gain that survives adverse cases. Let the evaluator explain remaining uncertainty and the scope where the recommendation applies. Keep recommendation and adoption authority separate.
+4. **Adopt and roll back.** Apply a selection only under current project authority and against the expected predecessor. Test stale selection, withdrawn grants, project isolation, restart and rollback across an in-flight visit. Preserve earlier receipts and instance policies. Plan the next horizon before closing M5.
 
 **Exit** — Demonstrate that the evaluation workflow detects a missed defect and a sacrificed preference, can prefer a genuinely better method, and can itself be replaced. Prove adoption and rollback without changing existing visits or widening grants.
 

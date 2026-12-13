@@ -2,6 +2,8 @@
 use strict;
 use warnings;
 use FindBin;
+use lib "$FindBin::Bin/../lib", "$FindBin::Bin";
+use EffectReplay ();
 use File::Temp qw(tempdir);
 use JSON::PP;
 use Test::More;
@@ -25,15 +27,34 @@ if (-e 'lose_ack') {
     open my $log,'>>','calls' or die $!;
     print {$log} "$ARGV[0] $q->{operation_id}\n";
 }
+sub apply_write {
+    open my $f,'>','destination' or die $!;
+    print {$f} $q->{candidate};
+    close $f or die $!;
+    open my $log,'>>','writes' or die $!;
+    print {$log} "$q->{operation_id}\n";
+    close $log or die $!;
+    if (-e 'replay') {
+        open my $key,'>','accepted' or die $!;
+        print {$key} $q->{operation_id};
+        close $key or die $!;
+    }
+}
 if ($q->{candidate} eq 'other') { $state='present' }
+# Only replay enables an available write endpoint during a read outage.
+elsif ($ARGV[0] eq 'apply' && -e 'replay' && -e 'destination') {
+    open my $prior,'<','accepted' or die $!;
+    my $same=<$prior> eq $q->{operation_id};
+    apply_write() unless -e 'keyed' && $same;
+    $state='present';
+}
 elsif (-e 'stale') { $state='absent' }
 elsif(-e 'unobservable') { $state='unknown' }
 elsif(-e 'destination') {
     open my $f,'<','destination' or die $!;
     $state=<$f> eq $q->{candidate} ? 'present' : 'conflict';
 } elsif($ARGV[0] eq 'apply') {
-    open my $f,'>','destination' or die $!; print {$f} $q->{candidate}; close $f;
-    open my $log,'>>','writes' or die $!; print {$log} "$q->{operation_id}\n";
+    apply_write();
     if (-e 'lose_ack') {
         open my $flag,'>','unobservable' or die $!;
         exit 1;
@@ -127,6 +148,7 @@ for my $permanent (0,1) {
     my $lost=step();
     is($lost->{event},'effect_observation_pending','lost acknowledgement schedules observation');
     my $id=$lost->{action};
+    my $intent=call(qw(action list --instance lost))->{data}{effect};
     schedule_check(3600);
     call(qw(workflow instance start --id independent --definition release --revision 1 --ref candidate=other));
     step() for 1..8;
@@ -157,6 +179,7 @@ for my $permanent (0,1) {
         unlink 'unobservable';
         is(step()->{event},'effect_receipt','restored observation recovers receipt automatically');
     }
+    EffectReplay::check($intent,$permanent);
     step() for 1..4;
     is(call(qw(workflow instance show --id lost))->{state},'done','original visit advanced');
     open my $log,'<','calls' or die $!;
