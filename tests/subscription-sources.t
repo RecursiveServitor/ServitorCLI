@@ -45,6 +45,7 @@ StateDB::transaction($db,q{
     INSERT INTO workflow_composer_starts(project,operation,instance,definition,request,inputs,state)
         VALUES('scope','op','old','test','{}','{}','started');
 });
+is((ProjectWorkflows::receipts())[0]{state},'ignored','read-only history before upgrade');
 migrate($db);
 migrate($db);
 is(head('PRAGMA user_version')->{user_version},8,'upgrade from 7 is repeatable');

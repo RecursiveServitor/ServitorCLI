@@ -66,4 +66,22 @@ sub drain_decision {
     return ($action->{retry_at} // 0) > $now ? 'wait' : 'advance';
 }
 
+# Called only after every ordinary candidate has had its turn. A queued
+# dependency or a parked failure can remain even when nothing can advance.
+sub quiescence {
+    my ($o) = @_;
+    for my $reason (qw(paused draining changed ordinary writer live uncertain)) {
+        return {eligible=>0,reason=>$reason} if $o->{$reason};
+    }
+    for my $a (@{$o->{actions}}) {
+        my $state = $a->{state};
+        next if drain_probe($state) eq 'runner'; # independently probed
+        next if $state =~ /\A(?:linked|prepared|reassigning)\z/;
+        next if $state =~ /\A(?:preparation_blocked|recovery_queued|queued|claimed|workspace_requested|effect_requested|publish_requested)\z/
+            && ($a->{retry_at}//0) > $o->{now};
+        return {eligible=>0,reason=>"in_flight:$state"};
+    }
+    return {eligible=>1};
+}
+
 1;

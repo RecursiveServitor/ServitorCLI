@@ -430,6 +430,7 @@ sub activate {
         $sql .= $close->($previous);
     }
     StateDB::transaction($db,$sql);
+    return 1;
 }
 
 sub receipt_sql {
@@ -490,17 +491,21 @@ sub offer_quiescence {
 }
 
 sub reconcile {
-    my ($registry,$validate) = @_;
-    activate($registry,$validate);
+    my ($registry,$validate,$pass) = @_;
+    $pass->{changed} = activate($registry,$validate) ? 1 : 0;
     my $project = project();
     my $sources = StateDB::query($db,"SELECT * FROM workflow_subscriptions WHERE project=$project
-        AND (through_sequence IS NULL OR cursor<through_sequence) ORDER BY id;",1);
+        AND (through_sequence IS NULL OR cursor<through_sequence OR EXISTS (
+            SELECT 1 FROM quiescence_bindings b JOIN workflow_subscription_receipts r USING(subscription,sequence)
+            WHERE b.subscription=workflow_subscriptions.id AND r.state IN ('pending','blocked'))) ORDER BY id;",1);
     for my $source (@$sources) {
         my $body = JSON::PP->new->decode($source->{body});
         my $sub = $body->{subscription};
+        $pass->{quiet} = 1 if $sub->{event} eq 'project.quiescent';
         my $reader = SubscriptionSources::source($sub)->{read} or next;
         my $event = $reader->($db,$project,$source);
         next unless $event;
+        $pass->{changed} = 1;
         StateDB::transaction($db,receipt_sql($source,$body,$event));
     }
     my $pending = StateDB::query($db,"SELECT r.* FROM workflow_subscription_receipts r
@@ -574,12 +579,53 @@ sub dispatch_pending {
     return {event=>$operation ? $operation->{started} : 'subscription_started',instance=>$instance};
 }
 
+# Reconcile a committed Workflow start even if its subscription has since
+# been removed. Replaying the pinned start verifies its identity and inputs.
+sub quiet_pending {
+    my $project = project();
+    return StateDB::query($db,"SELECT r.*,b.digest,s.through_sequence FROM quiescence_bindings b
+        JOIN workflow_subscription_receipts r USING(subscription,sequence)
+        JOIN workflow_subscriptions s ON s.id=r.subscription
+        WHERE b.project=$project AND r.state IN ('pending','blocked')
+        ORDER BY b.sequence,r.subscription",1);
+}
+
+sub quiet_start {
+    my ($pending,$snapshot) = @_;
+    my $digest = sha256_hex($json->encode($snapshot));
+    for my $r (@$pending) {
+        next if !defined($r->{through_sequence}) && $r->{digest} eq $digest;
+        my $reason = defined($r->{through_sequence}) ? 'subscription retired' : 'snapshot superseded';
+        StateDB::transaction($db,"UPDATE workflow_subscription_receipts SET state='ignored',
+            error='$reason',retry_at=NULL,detail=NULL
+            WHERE subscription=$r->{subscription} AND sequence=$r->{sequence};");
+        return {event=>'subscription_ignored',instance=>$r->{instance},detail=>$reason};
+    }
+    if (my $event = offer_quiescence($snapshot)) {
+        return {event=>'quiescence_offered',%$event};
+    }
+    for my $r (@$pending) {
+        next if ($r->{retry_at}//0) > time;
+        return dispatch($r);
+    }
+    return;
+}
+
 sub receipts {
     my $project = project();
-    return () unless -f $db && @{StateDB::query($db,"SELECT name FROM sqlite_master WHERE name='workflow_subscription_receipts';",1)};
+    return () unless -f $db;
+    my %tables = map { $_->{name}=>1 } @{StateDB::query($db,
+        "SELECT name FROM sqlite_master WHERE name IN ('workflow_subscription_receipts','quiescence_bindings')",1)};
+    return () unless $tables{workflow_subscription_receipts};
+    # Read-only inspection must still work before the first schema 8 step.
+    my ($fields,$join) = $tables{quiescence_bindings}
+        ? (",b.digest,'snapshot:'||b.digest AS snapshot",
+           'LEFT JOIN quiescence_bindings b ON b.subscription=r.subscription AND b.sequence=r.sequence')
+        : ('','');
     return @{StateDB::query($db,"SELECT s.selection,s.subscription,r.sequence,r.instance,r.state,r.error,
-        json_extract(s.body,'\$.subscription.event') AS event
+        json_extract(s.body,'\$.subscription.event') AS event$fields
         FROM workflow_subscription_receipts r JOIN workflow_subscriptions s ON s.id=r.subscription
+        $join
         WHERE s.project=$project ORDER BY r.sequence,s.selection,s.subscription;",1)};
 }
 

@@ -16,6 +16,8 @@ use POSIX qw(WNOHANG);
 use Time::HiRes qw(clock_gettime CLOCK_MONOTONIC);
 use ProjectScope;
 use ProjectWorkflows ();
+use Quiescence ();
+use WorkflowStatus ();
 use Runs;
 use ServitorRunner;
 use StateDB;
@@ -1555,8 +1557,53 @@ sub drain_step {
     return {status=>'drained', paused=>1};
 }
 
+sub quiet_step {
+    my ($stop,$pass,$instances) = @_;
+    return if $$stop || paused() || drain_state() ne '';
+    my $pending = ProjectWorkflows::quiet_pending();
+    my $heads = WorkflowStore::visit_heads([map { $_->{instance} } @$pending]);
+    for my $receipt (@$pending) {
+        next unless $heads->{$receipt->{instance}} && ($receipt->{retry_at}//0) <= time;
+        return ProjectWorkflows::dispatch($receipt);
+    }
+    # A committed start under retry backoff is never an obsolete offer.
+    @$pending = grep { !$heads->{$_->{instance}} } @$pending;
+    return {event=>'subscription_progress'} if $pass->{changed};
+    my $actions = actions("state NOT IN ('applied','recorded')");
+    my $o = {actions=>$actions,now=>time};
+    return unless ControllerSchedule::quiescence($o)->{eligible};
+    my $before = Quiescence::observe($db,$project);
+    return unless ControllerSchedule::quiescence({%$o,%$before})->{eligible};
+    # A new or advanced visit since the preparation pass gets first turn.
+    my %checked = map { $_->{id}=>$_->{sequence} } grep { !WorkflowStatus::terminal($_) } @$instances;
+    return unless $utf8->encode(\%checked) eq $utf8->encode($before->{active});
+    return unless @$pending || @{$before->{snapshot}{facts}};
+    for my $a (@$actions) {
+        my $probe = ControllerSchedule::drain_probe($a->{state});
+        next unless $probe eq 'runner' || $probe eq 'recovery';
+        my $d = $a->{data};
+        my $launch = $d->{launch_id} // $a->{id};
+        for my $id (action_run_ids($d,$launch)) {
+            my $run = component('run','show',$id)->[0];
+            die "Uncertain runner $id\n" unless $run && !$run->{runner_lost};
+            return if run_live($run);
+        }
+        my $state = ServitorRunner::observe("$directory/launches/$launch")->{state};
+        die "Uncertain launch $launch\n" if $state eq 'unknown';
+        return if $state eq 'running';
+    }
+    my $after = Quiescence::observe($db,$project);
+    return if $$stop || paused() || drain_state() ne '';
+    return if grep { defined($_->{retry_at}) && $_->{retry_at} > $pass->{now}
+        && $_->{retry_at} <= time } @$actions;
+    return unless $utf8->encode($before) eq $utf8->encode($after);
+    return ProjectWorkflows::quiet_start($pending,$after->{snapshot});
+}
+
 sub step {
-    my ($drain_only) = @_;
+    my ($drain_only,$stop) = @_;
+    my $not_stopping = 0;
+    $stop //= \$not_stopping;
     while (waitpid(-1,WNOHANG) > 0) {}
     my $lock = project_lock('controller');
     return {status => 'busy'} unless try_lock($lock);
@@ -1594,7 +1641,8 @@ sub step {
     };
     my $planning_error = $@;
     return $reconciled if $reconciled;
-    my $subscriptions = eval { ProjectWorkflows::reconcile(ProjectWorkflows::runtime_configuration(),\&selected_policy) };
+    my $pass = {now=>$now};
+    my $subscriptions = eval { ProjectWorkflows::reconcile(ProjectWorkflows::runtime_configuration(),\&selected_policy,$pass) };
     my $subscription_error = $@;
     return $subscriptions if $subscriptions;
     $instances //= component('workflow','instance','list','--active');
@@ -1625,6 +1673,14 @@ sub step {
         $planning_error ||= $subscription_error;
         chomp $planning_error;
         return {status=>'waiting',blocker=>$planning_error};
+    }
+    if ($pass->{quiet}) {
+        my $result = eval { quiet_step($stop,$pass,$instances) };
+        if (my $error = $@) {
+            chomp $error;
+            return {status=>'waiting',blocker=>$error};
+        }
+        return $result if $result;
     }
     return {status=>$plan->{fallback}};
 }
@@ -1757,7 +1813,7 @@ if ($command eq 'workflow check') {
         my $stop = 0;
         local $SIG{TERM} = local $SIG{INT} = sub { $stop = 1 };
         while (!$stop) {
-            my $result = eval { step() };
+            my $result = eval { step(0,\$stop) };
             if (my $error = $@) {
                 warn $error;
                 sleep $interval unless $stop;

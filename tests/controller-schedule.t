@@ -94,4 +94,22 @@ for my $state (qw(launch_requested recovery_queued)) {
     is(ControllerSchedule::drain_decision({state=>$state},{dispatched=>0,live=>0},10),'ignore',"$state avoids fresh launch");
 }
 is(ControllerSchedule::drain_decision({state=>'prepared'},{},10),'ignore','no new dispatch while draining');
+sub quiet {
+    my ($state,$retry,%extra) = @_;
+    my $actions = $state ? [{state=>$state,retry_at=>$retry}] : [];
+    return ControllerSchedule::quiescence({actions=>$actions,now=>10,%extra})->{eligible};
+}
+ok(quiet(),'exhausted pass');
+for my $reason (qw(paused draining ordinary changed writer live uncertain)) {
+    ok(!quiet(undef,undef,$reason=>1),"$reason suppresses quiescence");
+}
+for my $state (qw(failed recovery_blocked recovery_decision linked)) {
+    ok(quiet($state),"parked $state");
+    ok(!quiet($state,undef,live=>1),"live runner overrides $state");
+}
+for my $state (qw(launch_requested running recovery_running effect_applying transition_requested discarding unknown)) {
+    ok(!quiet($state,20),"$state cannot be inferred quiet from backoff");
+}
+ok(quiet('preparation_blocked',11),'future retry');
+ok(!quiet('preparation_blocked',10),'due retry wins');
 done_testing();

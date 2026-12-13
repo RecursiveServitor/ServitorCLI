@@ -38,7 +38,7 @@ A known unresolved external outcome is useful input once no writer can still act
 
 ## 2. Make the event replayable without creating a loop
 
-Proposed artifact fragment, using the existing subscription shape. All names below are proposed interfaces.
+Use this subscription in a selected workflow artifact.
 
 ```json
 {
@@ -117,7 +117,13 @@ The contradictory-report publication check in [audit finding 2](../reviews/telos
 
 Stage 1 is complete. [SubscriptionSources](../../lib/SubscriptionSources.pm) defines fields, preparers and cursor semantics for each event version. [Controller schema 8](../../lib/servitor-v8.sql) adds snapshots, events and subscriber bindings. The internal `offer_quiescence` operation records them with receipts in one transaction. [Source tests](../../tests/subscription-sources.t) cover upgrades, source changes, late subscribers, project isolation and interrupted writes.
 
-Stage 2 still needs to connect this operation to the controller. No automatic events or reflection runs occur yet. Under the step lock, classify ordinary work, project material state and offer the snapshot. Recheck eligibility and freshness before starting a pending subscriber. Prove this with two no-op subscribers and restart tests before adding reflection.
+Stage 2 now runs in the controller. After ordinary work has had its turn, [the classifier](../../lib/ControllerSchedule.pm) distinguishes parked work from active execution. [Quiescence](../../lib/Quiescence.pm) reads the project’s controller, Workflow and Telos state and relevant delivery targets. Snapshot version 1 holds sorted tuples in `facts` and Git commit IDs in `targets`. A recursive query excludes subscriber workflows and their children from ordinary visit history. Their activity still participates in scheduling.
+
+An offer and each subsequent start take separate steps. Recheck active visits, material inputs and writer ownership before dispatch. Recover an already committed start using its pinned inputs even after the snapshot changes. Inspect `servitor project subscriptions` for the snapshot, digest and disposition. An obsolete unstarted offer is ignored with a reason.
+
+[Controller integration tests](../../tests/quiescence.t) exercise two terminal subscribers, a late subscriber, pause, retirement, publication priority, a pending decision, a workspace writer, interruption after start and failure after policy pinning. Run `SERVITOR_QUIET_POLLS=200 prove tests/quiescence.t` for the extended restart check.
+
+Limits for the next increment include full projection reads on quiet polls and a possible change after the final observation. A continuously busy project may never trigger. A missing target or uncertain runner defers dispatch. Stage 3 must give the evaluator immutable snapshot access, normalize strategy and evidence identities for derived checks, and validate current authority and inputs before applying proposals. No reflection policy ships in stage 2.
 
 ### Required tests
 
