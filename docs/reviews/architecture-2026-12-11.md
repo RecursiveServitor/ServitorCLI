@@ -4,6 +4,24 @@
 
 This review follows the [December 9 review](architecture-2026-12-09.md) and the [domain contract](../ownership.md). All line references describe the audited commit. The subscription defect was reproduced with the real dispatcher and intercepted database writes. The other findings come from source and transition analysis. No throughput benchmarks or full integration run formed part of the audit.
 
+## Implementation checkpoint · 13 December 2026
+
+The findings below describe the original snapshot. Subsequent changes on Forge address each area to the extent recorded here.
+
+| Finding | Change | Remaining boundary |
+| --- | --- | --- |
+| 1. Controller | `c02c25e` isolates scheduling and rechecks visits before preparation. | The loop still interprets interview results, delivery policy and workspace setup. |
+| 2. Composition | `d471a29` extracts [workflow composition](../workflow-composition.md) and exercises a language-comprehension fixture. | A Perl adapter still supplies domain-specific operations. |
+| 3. State semantics | `d39f693` uses pinned terminality and separates outcome, obstruction and recovery. | Outcome conventions still depend on the workflow. |
+| 4. Subscriptions | `2bf3be0` preserves preparation dispositions and replay identity. | Historical receipts can only be repaired from surviving evidence. |
+| 5. Negative verification | `604efc3` adds candidate-bound decisions for a fix, recheck or stop. | Existing definitions stay pinned. |
+| 6. Resource admission | `5356292` shares slot and resource checks. [State-machine tests](state-machines-2026-12-13.md) cover interleavings and exposed a separate queue token reuse bug. | The bounded model assumes serialized controller steps. |
+| 7. Satisfaction | `06b2dd9` requires explicit observations for new automatic assessments. | Prior assessments remain intact. |
+| 8. Compensation | `1453c50` moves atomic restoration and exact replay into Workflow. | Telos admission and controller receipts still commit separately. |
+| 9. Cost | `a109334` batches reads and records [benchmarks](reconciliation-2026-12-13.md). | Sustained throughput remains unmeasured. |
+
+The next architectural step is to move domain-specific result interpretation behind an explicit interface. Start with interview proposals. Preserve validation, retry behavior and the persisted decision evidence while removing the controller's need to recognize that workflow.
+
 ## Assessment
 
 Preserve the domain model. The main risk is that decisions about the same facts are spread across the controller, delivery implementation, recovery code, and graph projections. The December 9 review identified composition as the principal gap. Subscriptions, child materialization, dependencies, and combined verification now provide a working example from which to extract a reusable composition engine.
@@ -110,3 +128,5 @@ Record which observations justify each assessment, including the candidate and a
 A useful target is `decide(snapshot) -> proposed operations`. Each proposal names its authority, observed inputs, preconditions, completion evidence, and recovery identity. Revalidate preconditions before committing intent. Start with one coherent observation per step and keep serialization until measurements justify changing it.
 
 Test that exclusive resources never overlap, dependents require applicable predecessor results, replay preserves receipts, stale attempts cannot settle replacements, negative evidence cannot establish satisfaction, and cancellation cannot silently become success. These properties can be exercised independently of provider execution. A typed interpreter could eventually host decision functions without becoming a prerequisite for this refactoring.
+
+[State-machine checks and queue fix, 13 December 2026](state-machines-2026-12-13.md) cover competing claims, stale completions, recovery admission and cancellation.

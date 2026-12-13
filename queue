@@ -26,7 +26,7 @@ Filters combine with AND:
   --key KEY            Match a project-scoped submission key.
   --claim-token TOKEN  Match an item held by this token (list or first).
   withdraw --id ID --key KEY --reason TEXT  Withdraw a pending keyed submission.
-  claim --id ID --token TOKEN  Use a stable claim token and recover its existing claim.
+  claim --id ID --token TOKEN  Reuse a token only to recover its current claim.
   --provider NAME      Match the preferred provider.
   --tag TAG            Require the item to have this tag (repeatable).
   --allow-tag TAG      Require all item tags to be in this set (repeatable).
@@ -92,6 +92,28 @@ CREATE TABLE IF NOT EXISTS queue_submissions (
     project TEXT NOT NULL, key TEXT NOT NULL, item TEXT NOT NULL UNIQUE REFERENCES work_items(id),
     PRIMARY KEY (project, key)
 );
+-- The active token alone cannot distinguish a replay from a return to
+-- an earlier owner. Record each ownership interval in the same transaction.
+CREATE TABLE IF NOT EXISTS claim_history (
+    item TEXT NOT NULL REFERENCES work_items(id), token TEXT NOT NULL,
+    previous TEXT, legacy INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY(item,token)
+);
+INSERT OR IGNORE INTO claim_history(item,token,legacy)
+    SELECT id,token,1 FROM work_items WHERE token IS NOT NULL;
+CREATE TRIGGER IF NOT EXISTS record_claim AFTER UPDATE OF token ON work_items
+WHEN NEW.token IS NOT NULL AND NEW.token IS NOT OLD.token
+BEGIN
+    SELECT RAISE(ABORT,'Claim token already retired for this item')
+        WHERE EXISTS (SELECT 1 FROM claim_history WHERE item=NEW.id AND token=NEW.token);
+    INSERT INTO claim_history(item,token,previous) VALUES(NEW.id,NEW.token,OLD.token);
+END;
+-- Terminal items can never be claimed again. Discard their tokens.
+CREATE TRIGGER IF NOT EXISTS forget_claims AFTER UPDATE OF state ON work_items
+WHEN NEW.state IN ('completed','failed')
+BEGIN
+    DELETE FROM claim_history WHERE item=NEW.id;
+END;
 CREATE VIEW IF NOT EXISTS work_status AS SELECT w.*,
     (state='pending' AND NOT EXISTS (
         SELECT 1 FROM work_dependencies d JOIN work_items p ON p.id=d.prerequisite
@@ -100,7 +122,9 @@ CREATE VIEW IF NOT EXISTS work_status AS SELECT w.*,
 SQL
 # Initialize on first use, leaving subsequent readers on read transactions.
 my $initialized = -f $db && @{StateDB::query($db,
-    "SELECT 1 FROM sqlite_master WHERE type='table' AND name='queue_submissions'", 1)};
+    "SELECT 1 WHERE (SELECT count(*) FROM sqlite_master
+        WHERE (type='table' AND name IN ('queue_submissions','claim_history'))
+           OR (type='trigger' AND name IN ('record_claim','forget_claims')))=4", 1)};
 StateDB::transaction($db, $schema) unless $initialized;
 
 sub selection {
@@ -210,7 +234,9 @@ if ($action eq 'list' || $action eq 'first') {
     my ($id,$old,$new) = map { required($_) } qw(id token new-token);
     my $claim = "w.project=$project AND w.id=$id AND w.state='claimed'";
     $sql = "UPDATE work_items SET token=$new WHERE project=$project AND id=$id AND state='claimed' AND token=$old;"
-        . items("$claim AND w.token=$new", '', 1);
+        . items("$claim AND w.token=$new AND EXISTS (
+            SELECT 1 FROM claim_history h WHERE h.item=w.id AND h.token=w.token
+              AND (h.previous=$old OR h.legacy=1))", '', 1);
 } else {
     my $id = required('id');
     die "Supply either --token or --override\n" unless (defined($opt{token}) != !!$opt{override});

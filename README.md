@@ -184,6 +184,8 @@ List and first are read-only and use submission order. A claim takes the first m
 
 Release a claim with `queue release --id "$item_id" --token "$token"` to restore its original place in line. Use `queue fail --id "$item_id" --token "$token" --reason TEXT` for terminal failure. A failed prerequisite leaves its dependents blocked. Claims persist until explicitly resolved. For recovery, substitute `--override` for `--token "$token"` on release, complete or fail. This acts on the claim current at that instant and immediately invalidates its token.
 
+If you supply a token with `queue claim --id ID --token TOKEN`, repeat it only to recover the current claim. Use a fresh token for each new claim or reassignment. Releasing or transferring ownership retires the old token for that item, including after an operator override. An exact replay of `queue reassign --id ID --token OLD --new-token NEW` succeeds while that transfer is current. See the [claim and recovery tests](docs/reviews/state-machines-2026-12-13.md) for upgrade behavior.
+
 ## Telos
 
 `servitor telos` stores published specs, derived work, executions,
