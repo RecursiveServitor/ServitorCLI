@@ -79,7 +79,7 @@ Expose source, digest, snapshot, subscriber, receipt, launch and suppression rea
 
 ## 4. Ship reflection as project policy
 
-Propose `workflows/reflection.json`, selectable as `builtin:reflection` or copied under another name. Enable it explicitly through project configuration for the initial rollout. Resolve the evaluator through the project's provider configuration. Use the existing workflow definition, role, result contract, decision, recovery and effect mechanisms. A renamed copy must work without checks against the built-in name.
+[Reflection](../../workflows/reflection.json) is selectable as `builtin:reflection` or copied under another name. Enable it explicitly through project configuration for the initial rollout. Resolve the evaluator through the project's provider configuration. Use the existing workflow definition, role, result contract, decision, recovery and effect mechanisms. A renamed copy must work without checks against the built-in name.
 
 **Assess.** A read-only activity receives the basis and evidence references. Resolve the original brief, relevant corrections and priorities, spec and Work revisions, candidate and delivery receipts, observations and omissions, unresolved decisions, failed approaches and previous dispositions. Distinguish an operator statement from an inference. Ask what the operator can now do, which purpose remains unmet even if every criterion passed, what can be inferred and what would actually require a preference.
 
@@ -123,7 +123,26 @@ An offer and each subsequent start take separate steps. Recheck active visits, m
 
 [Controller integration tests](../../tests/quiescence.t) exercise two terminal subscribers, a late subscriber, pause, retirement, publication priority, a pending decision, a workspace writer, interruption after start and failure after policy pinning. Run `SERVITOR_QUIET_POLLS=200 prove tests/quiescence.t` for the extended restart check.
 
-Limits for the next increment include full projection reads on quiet polls and a possible change after the final observation. A continuously busy project may never trigger. A missing target or uncertain runner defers dispatch. Stage 3 must give the evaluator immutable snapshot access, normalize strategy and evidence identities for derived checks, and validate current authority and inputs before applying proposals. No reflection policy ships in stage 2.
+Limits for the next increment include full projection reads on quiet polls and a possible change after the final observation. A continuously busy project may never trigger. A missing target or uncertain runner defers dispatch. Stage 3 provides advisory reflection. [The evaluator contract](../../lib/Reflection.pm) resolves exact spec and Work revisions in one query and binds them to stable fact IDs. The last applied assessment is context only. Each accepted disposition includes its objective, evidence references, rationale, uncertainty, assumptions, reconsideration condition and recommendations. An empty proposal list records rest. An invalid assessment fails its visit and remains available for diagnosis. No proposal runs or creates a decision in this increment.
+
+### Enable and inspect reflection
+
+Install an executable adapter named `reflection` under `.servitor/providers/` that honors `SERVITOR_READ_ONLY=1`. The provider receives project content, including pinned specifications and Work instructions. Choose a provider authorized for that content. Add the selection to the existing `workflows` map in `.servitor/workflows.json`. A minimal registry looks like this.
+
+```json
+{"version":1,"workflows":{"review":"builtin:reflection"}}
+```
+
+Run `servitor workflow check review` to validate the selection. Use the ordinary controller. To choose another provider directly, copy the artifact into the project, edit the assessing stage's provider and select the relative path. The interpreter is selected by `reflection.v1`, independent of the workflow name.
+
+| Command | What it shows |
+| --- | --- |
+| `servitor project reflections` | Applied assessments with action, instance and snapshot references |
+| `servitor project snapshot --ref snapshot:DIGEST` | Original project-scoped snapshot after digest verification |
+| `servitor action show ACTION` | The provider's pinned fact map under `data.reflection.facts` and any validation failure |
+| `servitor project subscriptions` | Offers, starts and stale receipts |
+
+[The deterministic test](../../tests/reflection.t) uses a project adapter and a simulated evaluator. It checks the read-only request, advisory investigation, a renamed copy reaching rest, reference validation, snapshot integrity and project boundaries. It does not evaluate model judgment. Stage 4 needs a trusted mapping from recommendations to authorized operations, normalized evidence and strategy identities, and fresh input and authority checks before any operation. Keys supplied by a provider are advisory.
 
 ### Required tests
 

@@ -17,6 +17,7 @@ use Time::HiRes qw(clock_gettime CLOCK_MONOTONIC);
 use ProjectScope;
 use ProjectWorkflows ();
 use Quiescence ();
+use Reflection ();
 use WorkflowStatus ();
 use Runs;
 use ServitorRunner;
@@ -50,6 +51,8 @@ Usage: servitor COMMAND [options]
   project brief --file PATH
   project composer [--file PATH]
   project subscriptions
+  project snapshot --ref snapshot:DIGEST
+  project reflections
   workflow check SELECTION [--probe STAGE [--refs-file PATH]]
   workspace list
   decision list [--subject REV] [--work REF]
@@ -82,7 +85,7 @@ my %options = (
     'actualization retry' => [qw(instance=s)],
     'project brief' => [qw(file=s)],
     'project composer' => [qw(file=s json)],
-    'project subscriptions' => [], 'workflow check' => [qw(probe=s refs-file=s)],
+    'project subscriptions' => [], 'project snapshot' => [qw(ref=s json)], 'project reflections' => [qw(json)], 'workflow check' => [qw(probe=s refs-file=s)],
     'action reassign' => [qw(expected-launch=s provider=s executor=s)],
     'action show' => [qw(json)], 'action history' => [qw(json)], 'event list' => [qw(after=s json)],
 );
@@ -497,6 +500,7 @@ sub prepare {
     $data->{prompt} = $stage->{prompt} if defined($stage->{prompt}) && ($scheduled || $data->{role_binding});
     if ($scheduled) {
         $data->{scheduled} = 1;
+        WorkflowResult::bind_context($data,$db,$project,$instance->{refs});
         if ($stage->{include_history}) {
             $data->{initial_refs} = $instance->{refs};
             $data->{history} = $history;
@@ -1329,7 +1333,7 @@ sub advance {
             die "Queue claim was lost before launch\n" unless claim_is_current($action);
             make_path($run_dir);
             my $request = {map { $_ => $d->{$_} } qw(instance sequence visit definition revision refs work cwd launch_id queue_id tags prerequisites outcomes contracts task)};
-            $request->{$_} = $d->{$_} for grep { exists $d->{$_} } qw(initial_refs history);
+            $request->{$_} = $d->{$_} for grep { exists $d->{$_} } qw(initial_refs history reflection);
             my @roles;
             if (my $binding = $d->{role_binding}) {
                 RoleBinding::verified_files($binding);
@@ -1734,6 +1738,10 @@ if ($command eq 'workflow check') {
     exit($report->{ok} ? 0 : 1);
 } elsif ($command eq 'status') {
     line({paused => paused(), draining => drain_state() eq 'requested' ? 1 : 0, actions => [map { action_receipt($_) } @{actions("state NOT IN ('applied','superseded','recorded')")}]});
+} elsif ($command eq 'project reflections') {
+    line($_) for Reflection::records($db,$project);
+} elsif ($command eq 'project snapshot') {
+    line(Quiescence::snapshot($db,$project,$opt{ref}));
 } elsif ($command eq 'project subscriptions') {
     line($_) for ProjectWorkflows::receipts();
 } elsif ($command eq 'project composer' && !defined $opt{file}) {

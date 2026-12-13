@@ -4,12 +4,25 @@ use warnings;
 use Digest::SHA qw(sha256_hex);
 use Encode qw(encode_utf8);
 use TelosInterview ();
+use Reflection ();
 
 # Only trusted code supplies validators. Policies pin names, never executable
 # code. A validator sees the original visit inputs and this result alone.
 my %interpreters = (
+    'reflection.v1' => {check=>\&Reflection::check,diagnostic=>'assessment_error',
+        context=>\&Reflection::context,field=>'reflection'},
     'telos.proposal.v1' => {check=>\&TelosInterview::check_proposal,diagnostic=>'proposal_error'},
 );
+
+# Resolve immutable inputs once, before the launch or any retry.
+sub bind_context {
+    my ($data,@inputs) = @_;
+    for my $name (values %{$data->{result_interpreters} // {}}) {
+        my $handler = $interpreters{$name};
+        next unless $handler->{context};
+        $data->{$handler->{field}} //= $handler->{context}->(@inputs);
+    }
+}
 
 sub validate_stage {
     my ($stage) = @_;
@@ -41,7 +54,7 @@ sub interpret {
         && TelosInterview::is_interview($instance) && $instance->{revision} == $TelosInterview::delivery_revision;
     if (defined $name) {
         my $handler = $interpreters{$name} or die "Unknown pinned result interpreter $name\n";
-        unless (eval { $handler->{check}->($instance,$data->{result}{refs}); 1 }) {
+        unless (eval { $handler->{check}->($instance,$data->{result}{refs},$data); 1 }) {
             my $reason = $@;
             chomp $reason;
             return {failure=>{reason=>$reason,settled=>1},$handler->{diagnostic}=>$reason};

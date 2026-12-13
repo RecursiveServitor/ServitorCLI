@@ -3,6 +3,8 @@ use strict;
 use warnings;
 use JSON::PP ();
 use StateDB ();
+use Digest::SHA qw(sha256_hex);
+use Encode qw(encode_utf8);
 use WorkflowStore ();
 use TelosObligations ();
 
@@ -88,6 +90,17 @@ sub observe {
     }
     $result->{snapshot}{targets} = \%targets;
     return $result;
+}
+
+sub snapshot {
+    my ($db,$project,$ref) = @_;
+    my ($digest) = ($ref // '') =~ /\Asnapshot:([0-9a-f]{64})\z/ or die "Invalid snapshot reference\n";
+    my $body = StateDB::query($db,"SELECT body FROM project_snapshots
+        WHERE project=$project AND digest='$digest'",1)->[0]{body};
+    die "Snapshot missing or damaged\n" unless defined($body) && sha256_hex(encode_utf8($body)) eq $digest;
+    my $snapshot = JSON::PP->new->decode($body);
+    die "Unknown snapshot format\n" unless $snapshot->{version} == 1;
+    return $snapshot;
 }
 
 1;
