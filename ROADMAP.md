@@ -1,10 +1,62 @@
 # ServitorCLI architecture roadmap
 
-13 December 2026 · Baseline `63141eb` · [Operator intent](docs/telos.md) · [Alignment audit](docs/reviews/telos-alignment-2026-12-13.md)
+13 December 2026 · Reviewed at `370df77` · [Operator intent](docs/telos.md) · [Executor discretion audit](docs/reviews/executor-discretion-2026-12-13.md) · [Earlier alignment audit](docs/reviews/telos-alignment-2026-12-13.md)
 
-**Goal** — From a brief through delivery and subsequent evaluation, Servitor owns the next useful action. It resolves operational obstacles, keeps unrelated work moving and asks for a preference only when the available context cannot settle a real conflict between operator objectives.
+**Goal** — The operator describes an intent. Machine intelligence works out how to realize it, resolves obstacles and learns from outcomes. Ask the operator when a genuine conflict between objectives survives the available context. Continue safe independent work and make reversible assumptions visible. Respect actual limits on authority.
 
-**Current milestone** — M5. Next, test whether repeated failures and operator interruptions change the evaluator's recommendation across cases. M1–M4 are complete. This roadmap is the execution order for the alignment audit. Earlier plans describe individual mechanisms and retain their historical context.
+**Current milestone — D1.** Demonstrate an improvement to a successful workflow using ordinary project facilities. Start with a disposable project and a scripted executor. Record the first obstacle before designing any new mechanism.
+
+**Change of direction.** M1–M4 delivered working defaults. M5 delivered optional proposal, comparison and assessment tools. Further dedicated M5 development is paused. The audit found the same problem across the controller. A project can change a workflow and still be bound by state names, prescribed next actions or a built-in scoring rule. The sequence below supersedes the earlier M5 queue. Reversible improvement remains a goal.
+
+## Active execution order
+
+### D1 · Prove executor discretion on a successful run
+
+Use one successful but unnecessarily expensive run. Give an ordinary project workflow access to the relevant history and a bounded mandate. Have its executor identify redundant work and propose a concrete change from that trace. Use existing Work, workflow, provider and project-file operations first. No fabricated failure, special reflection eligibility or mandatory paired trial. Reuse M5 tools where useful.
+
+- Run a second executor on equivalent evidence. It may keep the existing method or request a comparison. Preserve both rationales and leave the live selection alone.
+- Hold the apparent savings constant. In one fixture the shortcut omits an expressly required observation. In another it demonstrates the same behavior more directly under a contract allowing substitution. Verify the first cannot authorize release and the second can be considered on its merits. Let the project supply the obligation.
+- Record what the executor could observe, propose and actually change, including the OS permissions available to it. Trace any missing capability to its owner. Add a general mechanism only for a demonstrated gap.
+
+**Exit** — Reproduce both choices and the refused unauthorized action through public interfaces. Preserve the baseline and its evidence. Carry the proposed edit into D2. If the route works already, ship the example and regression coverage.
+
+### D2 · Exercise project selection and reversal
+
+Apply the D1 edit in a disposable project under explicit authority. Try the existing project registry and ordinary revision control first. Start a visit before the change, another after it and another after restoration. Verify the expected revisions, unrelated project isolation and historical receipts. Test a concurrent edit, interruption around the write, retry, revoked authority and an outstanding uncertain effect. A running visit keeps its pinned history. Recheck current permissions before effects.
+
+**Exit** — A stale change cannot overwrite a newer choice. Retrying cannot duplicate an effect. Restoring a previous selection governs future starts without reviving grants or erasing history. Document the trust boundary and any needed generic write protection. The executor decides when the evidence warrants reversal. A dedicated adoption command needs a separate demonstrated use case.
+
+### D3 · Separate delivery evidence from workflow vocabulary
+
+Reproduce the audit's renamed review case end to end under the same release policy. Exercise an alternative authorized evidence path and a disputed result. Keep original tests for stale Work, wrong candidate, moved target, revoked permission, missing required evidence and fresh independent review. Identify where trusted policy establishes the meaning of evidence and where the adapter verifies its binding.
+
+**Exit** — Renaming stages preserves release eligibility. Copying names without valid evidence fails. The bundled repair path still produces one successor under its existing grant. A different authorized process can choose another remedy without changing controller dispatch.
+
+### D4 · Let executors revise a diagnosis
+
+Exercise investigation followed by inference on unchanged code, two distinct investigations of the same subject and a repeated request after interruption. Contrast a resolvable ambiguity, an unresolved preference conflict and missing authority. Include a failed read and an uncertain write. Use existing budgets and preserve pause, drain and independent progress.
+
+**Exit** — New evidence can change the next action. Replaying a request cannot spend twice or repeat an uncertain write. The operator sees a question only for the unresolved preference in the alignment cases. An unavailable grant cannot be inferred. Retain the bounded verification and recovery presets.
+
+### D5 · Make reflection and status useful to other workflows
+
+Run a second observer on project quiescence. Let it identify a successful optimization opportunity without requiring a failed visit. Compare two judgments about repeated failures, cost and operator interruptions using the same evidence. Keep exact-answer trials available. Exercise a custom terminal state with and without a declared disposition in CLI and web views.
+
+**Exit** — Observers can disagree without a controller change, duplicate follow-up or idle loop. New relevant facts reopen consideration. Unknown outcomes stay visible. A terminal label alone cannot authorize action. Review remaining special cases against observed usage and plan the next horizon.
+
+## How to continue
+
+1. Resume the first unmet case above. Read the corresponding audit finding and trace the public path at the current revision. Preserve earlier grants, historical data and in-flight behavior during migration.
+2. Start each change with two legitimate approaches and one forbidden action. Keep hard limits enforceable. Avoid encoding the preferred judgment in the test unless the selected policy requires it.
+3. Record evidence, remaining limits and the next case here in the same commit. Commit and push each completed increment. Reorder only for a changed goal, demonstrated prerequisite or regression and explain why.
+
+**Audit baseline** — 521 assertions passed in 14 targeted suites. Three function probes characterized publication, verification and status. [Evidence, limits and reproduction](docs/reviews/executor-discretion-2026-12-13.md#evidence-and-limits). D1–D5 are planned work.
+
+---
+
+## Historical record of M1–M5
+
+The following sections preserve the earlier plan and verification reports. Their instructions and exit criteria describe the individual presets and experiments. The active sequence above governs new work. Finding numbers below refer to the earlier alignment audit.
 
 ## Where the implementation stands
 
@@ -12,7 +64,7 @@
 - [Quiescence and reflection](docs/plans/quiescence-and-reflection.md) stages 1–5 provide subscriptions, assessments, authorized investigations and questions, bounded recovery of selected read-only visits and provider trials. The built-in reflection policy is advisory. Its repair grant retries a read-only visit. It conveys no permission to edit a candidate.
 - A delivery receipt proves what landed. Passing the written criteria alone cannot establish that the operator's purpose was met. This matters before giving any successor workflow authority to change code.
 
-## Execution order
+## Historical execution order
 
 | Order | Outcome | Depends on | Audit findings |
 | --- | --- | --- | --- |
@@ -127,21 +179,3 @@ The comparison uses the real adapter invocation and receipt matching code with s
 The test removes both compared executors, revises the Work and changes the live selection before assessment. It then kills the CLI after commit and removes the evaluator and grant. Retrying recovers the original judgment. Fresh assessment requires new authority and cites identical evidence. No assessment activates a policy.
 
 **Verification.** On Forge, 471 assertions passed across 12 suites, including the upgrade to schema 12, with a temporary Debian Bubblewrap package for the isolation tests.
-
-**Remaining sequence**
-
-1. **Broaden the evaluation.** Pair a recurring technical failure with an unresolved operator tradeoff and a correction that establishes precedence. Keep the candidate's apparent savings constant. Compare observed outcomes, repeated failures, cost and interruptions. Have the evaluator cite the cases that limit its recommendation. Show a replacement evaluator can reach a different conclusion from equivalent evidence without changing the engine. Keep the original assessment accessible.
-2. **Adopt and roll back.** Apply a selection only under current project authority and against the expected predecessor. Test stale selection, withdrawn grants, project isolation, restart and rollback across an in-flight visit. Preserve earlier receipts and instance policies. Plan the next horizon before closing M5.
-
-**Exit** — Demonstrate that the evaluation workflow detects a missed defect and a sacrificed preference, can prefer a genuinely better method, and can itself be replaced. Prove adoption and rollback without changing existing visits or widening grants.
-
-## How to continue
-
-1. Read the current milestone, linked audit findings and relevant implementation plan. Compare them with the branch and recent commits. Resume the first unmet acceptance case. A new operator instruction takes precedence.
-2. Keep the current milestone, next case and verification evidence here in the same commit as the work. On completion, advance the pointer and record remaining limits. Commit and push each completed increment.
-3. Fix a newly discovered prerequisite or regression in scope and explain the dependency. Queue unrelated findings below with evidence, impact and a proposed milestone. Change the order only when the goal, dependencies or evidence change. Record why.
-4. At each milestone boundary, review the remaining sequence against the operator's intent. Before M5 closes, use the results to plan the next horizon. If no useful action remains, record why and what would reopen it.
-
-## Deferred findings
-
-No additional findings queued at this baseline. The open audit findings are mapped above.
