@@ -4,7 +4,7 @@
 
 **Goal** — The operator describes an intent. Machine intelligence works out how to realize it, resolves obstacles and learns from outcomes. Ask the operator when a genuine conflict between objectives survives the available context. Continue safe independent work and make reversible assumptions visible. Respect actual limits on authority.
 
-**Current milestone — D4.** Start with investigation followed by inference on unchanged code. Show which choices are excluded by the current verification preset and which restrictions follow from the actual authority or budget. Keep uncertain external writes separate from diagnosis.
+**Current milestone — D5.** Start a second observer on the existing quiescence trigger. Use a successful but expensive workflow as the subject and show how the observer obtains its evidence. Try ordinary executor tools first. Keep outcome interpretation separate from terminality and authorization.
 
 **Change of direction.** M1–M4 delivered working defaults. M5 delivered optional proposal, comparison and assessment tools. Further dedicated M5 development is paused. The audit found the same problem across the controller. A project can change a workflow and still be bound by state names, prescribed next actions or a built-in scoring rule. The sequence below supersedes the earlier M5 queue. Reversible improvement remains a goal.
 
@@ -50,6 +50,12 @@ Reproduce the audit's renamed review case end to end under the same release poli
 
 ### D4 · Let executors revise a diagnosis
 
+**Completed 14 December 2026.** The bundled `verification.v1` interpreter combined access to the approved interview with a one-recheck limit. A project can now [reuse the candidate and interview checks](docs/actualization.md#letting-a-project-choose-its-own-diagnosis) while supplying its own transitions and stopping rules. The bundled preset retains its existing limits. The new binding imposes no retry count. Hard limits belong in the selected process or the tool that spends the grant.
+
+[The scripted project](tests/verification-revise.t) recovers from a failed cache read, reads tracked output and measures its length. It then uses an approved correction to infer precedence on the same commit. Interrupting the controller between the first investigation transition and its receipt leaves each check executed once. The existing tradeoff and missing-permission cases exercise asking and stopping separately. Write recovery remains independent of diagnosis.
+
+**Verification** — On Forge, 748 assertions passed across 18 suites, including 51 in the new delivery case, 119 focused checks and 578 regressions covering the bounded preset, independent progress, drain, reflection and uncertain effects. Providers were scripted. The original acceptance cases follow.
+
 Exercise investigation followed by inference on unchanged code, two distinct investigations of the same subject and a repeated request after interruption. Contrast a resolvable ambiguity, an unresolved preference conflict and missing authority. Include a failed read and an uncertain write. Use existing budgets and preserve pause, drain and independent progress.
 
 **Exit** — New evidence can change the next action. Replaying a request cannot spend twice or repeat an uncertain write. The operator sees a question only for the unresolved preference in the alignment cases. An unavailable grant cannot be inferred. Retain the bounded verification and recovery presets.
@@ -66,7 +72,7 @@ Run a second observer on project quiescence. Let it identify a successful optimi
 2. Start each change with two legitimate approaches and one forbidden action. Keep hard limits enforceable. Avoid encoding the preferred judgment in the test unless the selected policy requires it.
 3. Record evidence, remaining limits and the next case here in the same commit. Commit and push each completed increment. Reorder only for a changed goal, demonstrated prerequisite or regression and explain why.
 
-**Audit baseline** — 521 assertions passed in 14 targeted suites. Three function probes characterized publication, verification and status. [Evidence, limits and reproduction](docs/reviews/executor-discretion-2026-12-13.md#evidence-and-limits). D1–D3 are complete. D4 and D5 remain planned.
+**Audit baseline** — 521 assertions passed in 14 targeted suites. Three function probes characterized publication, verification and status. [Evidence, limits and reproduction](docs/reviews/executor-discretion-2026-12-13.md#evidence-and-limits). D1–D4 are complete. D5 remains planned.
 
 ---
 

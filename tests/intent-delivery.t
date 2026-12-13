@@ -15,6 +15,7 @@ my $repair = $ENV{SERVITOR_REPAIR_TEST};
 my $missed = $ENV{SERVITOR_MISSED_INTENT};
 my $verification = $ENV{SERVITOR_VERIFY_DECISIONS};
 my $diagnosis = $ENV{SERVITOR_DIAGNOSIS};
+my $revise = ($diagnosis//'') eq 'revise';
 my $renamed = $ENV{SERVITOR_RENAMED_DELIVERY};
 my $dir = tempdir(CLEANUP=>1);
 END { chdir '/' }
@@ -38,7 +39,7 @@ sub reject { system($cli,@_) != 0 }
 sub interview { one(qw(telos interview show --id intent)) }
 sub until_step {
     my ($check) = @_;
-    my $deadline = time + ($repair ? 185 : 95);
+    my $deadline = time + ($repair || $revise ? 185 : 95);
     while (time < $deadline) {
         my $receipt = one('step');
         die $receipt->{blocker} if $receipt->{blocker};
@@ -60,7 +61,7 @@ git(qw(branch other));
 my $base = git(qw(rev-parse HEAD));
 put("$dir/brief",$diagnosis ? "Provide both concise output and detailed diagnostics.\n" : "Give the command useful output.\n");
 put("$dir/answer","Produce alpha, beta, and something that consumes alpha.\n");
-put("$dir/changes",($diagnosis//'') eq 'infer' ? "Prefer concise output when the two conflict.\n" : $missed ? "Also include usage.txt documenting the outputs.\n" : "Make that criterion explicit about the combined result.\n");
+put("$dir/changes",$revise || ($diagnosis//'') eq 'infer' ? "Prefer concise output when the two conflict.\n" : $missed ? "Also include usage.txt documenting the outputs.\n" : "Make that criterion explicit about the combined result.\n");
 put("$dir/at",<<'AT');
 #!/bin/sh
 set -eu
@@ -188,10 +189,20 @@ if (my $context=$req->{reflection}) {
     } elsif ($ENV{SERVITOR_DIAGNOSIS} eq 'limit') {
         $outcome='limit';
         $result->{reason}='No grant to read the test service. Supply an offline fixture.';
+    } elsif ($ENV{SERVITOR_DIAGNOSIS} eq 'revise' && $refs->{report} eq 'Read failed') {
+        $outcome='investigate';
+        @$result{qw(basis check reconsider)}=('Missing cache','Read tracked output','Missing file');
+    } elsif ($ENV{SERVITOR_DIAGNOSIS} eq 'revise' && $refs->{report} eq 'Tracked output: alpha') {
+        $outcome='investigate';
+        @$result{qw(basis check reconsider)}=('Output exists','Measure bytes','Unknown output size');
     } elsif ($refs->{report} eq 'Missing test dependency') {
         $outcome='investigate';
         @$result{qw(basis check reconsider)}=('Missing tool','Inspect the Git tree','Tree missing alpha');
     } elsif (grep { $_->{author} eq 'operator' && $_->{text} =~ /Prefer concise/ } @{$intent->{turns}}) {
+        if ($ENV{SERVITOR_DIAGNOSIS} eq 'revise') {
+            die "No size evidence" unless $refs->{report} eq '6 bytes, no detailed diagnostics';
+            die "Missing investigations" unless 2 == grep { $_->{name} eq 'investigate' } @{$req->{history}};
+        }
         $outcome='infer';
         @$result{qw(basis assumption consequence reconsider)}=('Operator correction','Prefer concise','Less diagnostic detail','New preference');
     } else {
@@ -203,7 +214,30 @@ if (my $context=$req->{reflection}) {
     die "Verifier lacks the prepublication boundary" unless $input =~ /delivery branch still points to its previous commit at this stage/;
     my $candidate=$refs->{candidate};
     my @names=($refs->{delivery_role}//'') eq 'batch' ? qw(alpha beta gamma) : ($work->{instructions});
-    if ($ENV{SERVITOR_DIAGNOSIS} && $work->{instructions} eq 'alpha' && $visit eq 'testing'
+    if (($ENV{SERVITOR_DIAGNOSIS}//'') eq 'revise' && $work->{instructions} eq 'alpha'
+        && $visit eq 'testing' && !$refs->{assumption}) {
+        my $method = $refs->{check} // 'Read cache';
+        open my $log,'>>',"$ENV{INTENT_TEST}/reads" or die $!;
+        print {$log} "$method\n";
+        close $log or die $!;
+        my $report;
+        if ($method eq 'Read cache') {
+            open(my $cache,'<','missing-cache') and die "Unexpected cache";
+            die "Unexpected read error" unless $!{ENOENT};
+            $report='Read failed';
+        } elsif ($method eq 'Read tracked output') {
+            open my $read,'-|','git','show',"$candidate:alpha.txt" or die $!;
+            $report="Tracked output: " . <$read>;
+            close $read or die $!;
+            $report =~ s/\n\z//;
+        } elsif ($method eq 'Measure bytes') {
+            open my $read,'-|','git','cat-file','-s',"$candidate:alpha.txt" or die $!;
+            $report=(0+<$read>) . ' bytes, no detailed diagnostics';
+            close $read or die $!;
+        } else { die "Unexpected method" }
+        $outcome='failed';
+        $result={candidate=>$candidate,report=>$report};
+    } elsif ($ENV{SERVITOR_DIAGNOSIS} && $work->{instructions} eq 'alpha' && $visit eq 'testing'
         && !$refs->{check} && !$refs->{assumption} && !$refs->{preference}) {
         $outcome='failed';
         $result={candidate=>$candidate,report=>$ENV{SERVITOR_DIAGNOSIS} eq 'investigate'
@@ -292,6 +326,11 @@ sub configure {
         $artifact->{policy}{states}{testing}{provider} = 'validator';
         $artifact->{policy}{states}{reviewing}{provider} = $overrides{reviewer} // 'copied-reviewer';
         my $work = $artifact->{children}{work}{policy}{states};
+        if ($revise) {
+            my $bindings = $work->{diagnosing}{result_interpreters};
+            $bindings->{$_} = 'verification.candidate.v1' for keys %$bindings;
+            $work->{diagnosing}{prompt} .= ' Use up to two distinct checks before inferring from the approved correction.';
+        }
         $work->{implementing}{provider} = 'implementer';
         $work->{diagnosing}{provider} = $work->{testing}{provider} = 'validator';
         $work->{reviewing}{provider} = $overrides{reviewer} // 'copied-reviewer';
@@ -391,6 +430,19 @@ if (($diagnosis//'') eq 'limit') {
     is(git(qw(rev-parse refs/heads/delivery)),$base,'missing permission cannot publish');
     done_testing();
     exit;
+}
+if ($revise) {
+    # Lose the controller receipt after the first investigation commits.
+    until_step(sub {
+        return 0 unless ($_[0]{event}//'') eq 'transition_intent';
+        my $a=one(qw(action show),$_[0]{action});
+        return ($a->{data}{edge}//'') eq 'investigate';
+    });
+    local $ENV{PATH}="$dir/cut:$ENV{PATH}";
+    local @ENV{qw(SERVITOR_TEST_SQLITE SERVITOR_TEST_CUT SERVITOR_TEST_CUT_MARKER)} =
+        ($sqlite,'transition_receipt',"$dir/diagnosis-cut");
+    system($cli,'step');
+    ok(-f "$dir/diagnosis-cut",'interrupted after committing the request for another check');
 }
 my $before_answer;
 sub replay_diagnosis {
@@ -586,7 +638,16 @@ if ($diagnosis) {
     my ($alpha)=grep { ($_->{refs}{title}//'') eq 'alpha' } rows(qw(workflow instance list));
     my @edges=rows(qw(workflow transition history --id),$alpha->{id});
     my @routes=grep { $_->{source} eq 'diagnosing' } @edges;
-    is_deeply([map { $_->{name} } @routes],[$diagnosis],'one disposition selected from evidence');
+    if ($revise) {
+        is_deeply([map { $_->{name} } @routes],[qw(investigate investigate infer)],'evidence changes diagnosis');
+        is_deeply([map { $_->{refs}{candidate} } @routes],[($base) x 3],'same immutable subject throughout');
+        is_deeply([run('cat',"$dir/reads")],["Read cache\n","Read tracked output\n","Measure bytes\n"],
+            'restart consumes each distinct check once');
+        is($routes[-1]{refs}{assumption},'Prefer concise','approved correction settles ambiguity');
+        ok(!grep($_->{source} eq 'preference',@edges),'no question was necessary');
+    } else {
+        is_deeply([map { $_->{name} } @routes],[$diagnosis],'one disposition selected from evidence');
+    }
     is($routes[0]{refs}{candidate},$base,'candidate pinned');
     is($routes[0]{refs}{assumption},'Prefer concise','earlier correction decides precedence') if $diagnosis eq 'infer';
     if ($diagnosis eq 'tradeoff' || $diagnosis eq 'infer') {

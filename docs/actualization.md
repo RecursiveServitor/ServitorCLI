@@ -266,13 +266,38 @@ For a `verify` item in the bundled delivery workflow, a failed test or rejected 
 | `limit` | The item stops with a reason, such as a missing grant to access a test service. Inspect the blocked admission with `servitor telos delivery list`. |
 | `permission` | A proposed edit exceeds verification authority. Review the proposed operation and its basis before choosing one of the actions below. |
 
-The workflow permits one automatic recheck via `investigate` or `infer` and one preference question per candidate in this Work item. A restart preserves those limits. Inspect `servitor workflow transition history --id INSTANCE` for the disposition. The provider judges whether the evidence is persuasive. The controller checks the candidate, fields and available outcomes.
+The bundled `verification.v1` interpreter permits one automatic recheck via `investigate` or `infer` and one preference question per candidate in this Work item. A restart preserves those limits. Inspect `servitor workflow transition history --id INSTANCE` for the disposition. The provider judges whether the evidence is persuasive. The controller checks the candidate, fields and available outcomes.
 
 - **Authorize a fix** sends the same Work and its evidence to implementation under the pinned criteria. The resulting candidate must pass testing and review.
 - **Check again** starts testing on the same candidate. A further negative result returns to diagnosis with the same automatic limits.
 - **Stop this item** records a required reason and cancels the item. Work that requires it is cancelled. Independent items can finish, but the batch cannot publish.
 
 While the decision is open, dependents stay blocked and independent items can use the worker slot and exclusive resources. Responses that continue work return through ordinary admission. A preference response grants no edit permission. A response is tied to the visit and candidate. It cannot certify satisfaction or publish a change. The CLI exposes the same requests through `servitor workflow decision list --open`. Existing batches retain their pinned definitions. Custom workflow copies need the updated child states, transitions, and policy to offer these choices.
+
+### Letting a project choose its own diagnosis
+
+A project can keep the approved interview and candidate binding while choosing its own responses to new evidence. In a copy of the delivery workflow, change the child diagnosis stage's `result_interpreters` values from `verification.v1` to `verification.candidate.v1`. Leave `include_history` and `recovery.read_only` enabled. All verification bindings on one stage share a single context because the provider needs its inputs before it chooses an outcome.
+
+For example, a project can define the following stage with its own vocabulary.
+
+```json
+{
+  "provider": "validator",
+  "include_history": true,
+  "recovery": {"read_only": true},
+  "outcomes": {"sample": "measure", "infer": "proceed"},
+  "result_interpreters": {
+    "sample": "verification.candidate.v1",
+    "infer": "verification.candidate.v1"
+  }
+}
+```
+
+Declare the corresponding transitions in the workflow. Require `candidate` on each interpreted transition along with whatever references the project needs. For example, `measure` might require an `observation`. Bind each outcome that needs this check. The interpreter checks the declared fields and candidate, and supplies the same `verification.intent` as the bundled preset. An unavailable interview stays unavailable.
+
+This option leaves the outcome list intact. The project owns the method, stopping criteria and any limits on repeated checks or questions. A project that needs a hard limit can encode it in the available transitions or enforce it in its own tool. A prompt alone cannot enforce a budget. Keep permission checks at the operation that needs the grant. An inference conveys no new authority, and an uncertain write still follows receipt recovery.
+
+The [scripted delivery example](../tests/verification-revise.t) reads the tracked output after a cache miss, measures it, then uses an approved preference to resolve the ambiguity. The candidate stays fixed. The controller is interrupted after the first investigation request commits. On restart each check runs once. The original preset remains available for projects that want its single recheck and question limits.
 
 ### Combined verification
 

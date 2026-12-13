@@ -6,7 +6,7 @@ use TelosObligations ();
 
 # Only an admission can identify the interview. Never take that identity
 # from accumulated executor refs or search for the latest conversation.
-sub context {
+sub candidate_context {
     my (undef,$project,$initial,$data) = @_;
     my $intent = {status=>'unavailable',turns=>[]};
     if ($initial->{admission}) {
@@ -15,6 +15,11 @@ sub context {
         $intent = $entry if $entry && $entry->{admission} eq $initial->{admission};
     }
 
+    return {intent=>$intent};
+}
+
+sub context {
+    my $data = $_[3];
     # Bound automatic attempts and questions by the immutable candidate.
     # A permission response can explicitly request another check.
     my %outcomes = %{$data->{outcomes}};
@@ -25,17 +30,24 @@ sub context {
         delete $outcomes{tradeoff} if $edge->{name} eq 'tradeoff';
     }
     $data->{outcomes} = \%outcomes;
-    return {intent=>$intent};
+    return candidate_context(@_);
 }
 
-sub check {
+sub check_candidate {
     my ($instance,$refs,$data) = @_;
     my $outcome = $data->{result}{outcome};
     my $required = $data->{result_contract}{$outcome} or die "Unavailable verification outcome\n";
     my %allowed = map { $_=>1 } (@$required,'workspace_revision');
     die "Unexpected verification reference\n" if grep { !$allowed{$_} } keys %$refs;
     die "Incomplete verification disposition\n" if grep { !TelosObligations::text($refs->{$_}) } @$required;
-    die "Verification disposition changed candidate\n" unless $refs->{candidate} eq $data->{refs}{candidate};
+    die "Verification disposition changed candidate\n" unless defined($refs->{candidate})
+        && defined($data->{refs}{candidate}) && $refs->{candidate} eq $data->{refs}{candidate};
+}
+
+sub check {
+    check_candidate(@_);
+    my (undef,$refs,$data) = @_;
+    my $outcome = $data->{result}{outcome};
     die "Tradeoff requires distinct options\n" if $outcome eq 'tradeoff' && $refs->{first} eq $refs->{second};
 }
 

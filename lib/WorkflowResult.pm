@@ -11,6 +11,8 @@ use VerificationDisposition ();
 # Only trusted code supplies validators. Policies pin names, never executable
 # code. A validator sees the original visit inputs and this result alone.
 my %interpreters = (
+    'verification.candidate.v1' => {check=>\&VerificationDisposition::check_candidate,diagnostic=>'verification_error',
+        context=>\&VerificationDisposition::candidate_context,field=>'verification'},
     'verification.v1' => {check=>\&VerificationDisposition::check,diagnostic=>'verification_error',
         context=>\&VerificationDisposition::context,field=>'verification'},
     'reflection.observation.v1' => {check=>\&Reflection::check_observation,diagnostic=>'observation_error'},
@@ -35,14 +37,19 @@ sub validate_stage {
         my $bindings = $stage->{result_interpreters};
         die "Expected result interpreters keyed by outcome\n"
             unless ref($bindings) eq 'HASH' && ref($stage->{outcomes}) eq 'HASH' && !exists $stage->{decision};
+        my $verification;
         for my $outcome (sort keys %$bindings) {
             my $name = $bindings->{$outcome};
             die "No policy for interpreted outcome $outcome\n" unless exists $stage->{outcomes}{$outcome};
             die "Unknown result interpreter for $outcome\n"
                 unless defined($name) && !ref($name) && exists $interpreters{$name};
+            next unless ($interpreters{$name}{field} // '') eq 'verification';
+            # Context is bound once per visit, before the outcome is known.
+            die "Conflicting verification contexts on one stage\n"
+                if defined $verification && $verification ne $name;
+            $verification = $name;
             die "Verification diagnosis requires a read-only scheduled provider and history\n"
-                if $name eq 'verification.v1' && !($stage->{provider} && $stage->{include_history}
-                    && $stage->{recovery}{read_only});
+                unless $stage->{provider} && $stage->{include_history} && $stage->{recovery}{read_only};
         }
     }
     if (ref($stage->{decision}) eq 'HASH' && exists $stage->{decision}{preview_refs}) {
