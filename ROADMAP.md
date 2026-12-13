@@ -4,7 +4,7 @@
 
 **Goal** — The operator describes an intent. Machine intelligence works out how to realize it, resolves obstacles and learns from outcomes. Ask the operator when a genuine conflict between objectives survives the available context. Continue safe independent work and make reversible assumptions visible. Respect actual limits on authority.
 
-**Current milestone — D3.** Reproduce the renamed review case through the Git publication path. Identify where the selected policy can supply its own interpretation of evidence. Keep candidate identity, current authority and target checks at the effect boundary.
+**Current milestone — D4.** Start with investigation followed by inference on unchanged code. Show which choices are excluded by the current verification preset and which restrictions follow from the actual authority or budget. Keep uncertain external writes separate from diagnosis.
 
 **Change of direction.** M1–M4 delivered working defaults. M5 delivered optional proposal, comparison and assessment tools. Further dedicated M5 development is paused. The audit found the same problem across the controller. A project can change a workflow and still be bound by state names, prescribed next actions or a built-in scoring rule. The sequence below supersedes the earlier M5 queue. Reversible improvement remains a goal.
 
@@ -38,6 +38,12 @@ Apply the D1 edit in a disposable project under explicit authority. Try the exis
 
 ### D3 · Separate delivery evidence from workflow vocabulary
 
+**Completed 14 December 2026.** [The renamed admission test](tests/renamed-admission.t) reproduced the real Git blocker at `0cb037a` with `audit` and `ship`. The default path now follows the two recorded transitions and same-candidate retries. Projects can also [select an incoming verification ref](docs/servitor.md#choosing-evidence-for-git-publication) under their pinned policy. Servitor binds it to the producing operation and candidate. [A project executor](tests/project-publication.t) disputes a summary, checks the commit directly and authorizes publication with its own observation. Copying that observation onto an external transition fails.
+
+The project chooses what constitutes adequate evidence. Selecting a single result carries no implicit independent review. Bundled delivery retains the report and verdict path, fresh dispute sessions and existing repair limits. This change addresses Git publication. Other delivery-specific roles and state names remain in the bundled implementation.
+
+**Verification** — On Forge, 358 assertions passed in 11 regression suites covering Git, admission, controller recovery, repair and disputes. The final focused run passed 165 assertions across seven suites, three overlapping. Tests used local Git repositories and scripted executors. The original acceptance cases follow.
+
 Reproduce the audit's renamed review case end to end under the same release policy. Exercise an alternative authorized evidence path and a disputed result. Keep original tests for stale Work, wrong candidate, moved target, revoked permission, missing required evidence and fresh independent review. Identify where trusted policy establishes the meaning of evidence and where the adapter verifies its binding.
 
 **Exit** — Renaming stages preserves release eligibility. Copying names without valid evidence fails. The bundled repair path still produces one successor under its existing grant. A different authorized process can choose another remedy without changing controller dispatch.
@@ -60,7 +66,7 @@ Run a second observer on project quiescence. Let it identify a successful optimi
 2. Start each change with two legitimate approaches and one forbidden action. Keep hard limits enforceable. Avoid encoding the preferred judgment in the test unless the selected policy requires it.
 3. Record evidence, remaining limits and the next case here in the same commit. Commit and push each completed increment. Reorder only for a changed goal, demonstrated prerequisite or regression and explain why.
 
-**Audit baseline** — 521 assertions passed in 14 targeted suites. Three function probes characterized publication, verification and status. [Evidence, limits and reproduction](docs/reviews/executor-discretion-2026-12-13.md#evidence-and-limits). D1 and D2 are complete. D3–D5 remain planned.
+**Audit baseline** — 521 assertions passed in 14 targeted suites. Three function probes characterized publication, verification and status. [Evidence, limits and reproduction](docs/reviews/executor-discretion-2026-12-13.md#evidence-and-limits). D1–D3 are complete. D4 and D5 remain planned.
 
 ---
 

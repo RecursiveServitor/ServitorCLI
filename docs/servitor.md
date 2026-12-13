@@ -221,9 +221,48 @@ A verifier returns `{"verified":"completed","result":{"outcome":"ok","refs":{}}}
 
 ## Integration and recovery
 
+### Choosing evidence for Git publication
+
+By default, the two transitions into publication supply a `report` followed by a
+`verdict`, each with the same `candidate`. The stage names are arbitrary.
+Retries that stay in the publication state with that candidate retain the pair.
+The workflow decides which outcomes may advance. Work-bound evidence must
+apply to the same Work revision.
+
+A project can instead designate one result from its own executor. For example,
+the following stage accepts an `observation` from the transition into `ship`.
+
+```json
+{
+  "ship": {
+    "publish_ref": "refs/heads/preview",
+    "verification_ref": "observation",
+    "outcomes": {"integrated": "finish"}
+  }
+}
+```
+
+With `verification_ref`, the incoming transition must carry both the candidate
+and the selected ref from a recorded result under the pinned policy. The
+publication cites that operation and returns the selected value as
+`verification`. Accumulated refs, a copied transition without its producing
+action, and a result for a different candidate or Work cannot supply it.
+A new visit needs its own incoming result. Recovery of a write on the same
+visit uses its recorded intent.
+
+The project controls which paths reach this stage. Route a disputed outcome
+to whatever follow-up the project needs. Servitor passes the selected value
+through without scoring it or interpreting its contents. This option delegates
+the evidence decision to the project. It does not establish independent
+review on its own. The bundled delivery workflow retains its existing checks.
+See the [real Git example](../tests/project-publication.t) for a project that
+reproduces a disputed observation before authorizing a preview.
+
+### Writing and recovering a branch
+
 The built-in publication stage fast-forwards an existing local branch with
-no checkout. It requires test and review evidence for the candidate, records
-the expected target commit, and uses Git's compare-and-swap ref update. A
+no checkout. It records the expected target commit and uses Git's
+compare-and-swap ref update. A
 retry recognizes a candidate already contained in the target. A divergent
 target blocks the action so the project can prepare and review a new
 candidate. Before publication Servitor reserves the Workflow visit for the configured
@@ -235,8 +274,8 @@ keeps the reservation for recovery. After a failed update command, Servitor
 reads the branch again. If it contains the candidate, Servitor records the
 receipt without repeating the write. Otherwise recovery must establish the
 outcome before retry.
-An integration retry for the same candidate retains its original test and
-review evidence. The mapped transition can require `candidate`,
+
+The mapped transition can require `candidate`,
 `integrated_commit`, `target_revision` and `verification`. If the branch
 already contains the candidate, `target_revision` reports the observed
 branch tip and `integrated_commit` identifies the approved candidate.

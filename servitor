@@ -278,6 +278,11 @@ sub policy {
     for my $stage (values %{$config->{states}}) {
         ReflectionFollowup::validate($stage) if ref($stage) eq 'HASH' && exists $stage->{followups};
         WorkflowResult::validate_stage($stage) if ref($stage) eq 'HASH';
+        if (ref($stage) eq 'HASH' && exists $stage->{verification_ref}) {
+            die "Expected a verification reference on a Git publication stage\n"
+                unless TelosObligations::token($stage->{verification_ref})
+                    && (defined $stage->{publish_ref} || defined $stage->{publish_ref_input});
+        }
         if (ref($stage) eq 'HASH' && exists $stage->{recovery}) {
             my $r = $stage->{recovery};
             my %fields = map { $_=>1 } qw(read_only instructions verify decision resume reflect);
@@ -427,19 +432,20 @@ sub git_value {
 }
 
 sub build_publication {
-    my ($ref,$history,$data,$dispatch) = @_;
+    my ($stage,$history,$data,$dispatch) = @_;
+    my $ref = $stage->{publish_ref};
     die "Publication requires a branch ref\n" unless $ref =~ m{\Arefs/heads/} && defined git_value('check-ref-format',$ref);
     my $candidate = $data->{refs}{candidate} // '';
     die "Publication requires a full candidate commit ID\n" unless $candidate =~ /\A(?:[a-f0-9]{40}|[a-f0-9]{64})\z/
         && (git_value('rev-parse','--verify',"$candidate^{commit}") // '') eq $candidate;
-    my $edges = WorkflowPublication::evidence($history,$candidate);
+    my $basis = WorkflowPublication::evidence($history,$candidate,$stage->{verification_ref});
     my %records;
-    for my $edge (@$edges) {
+    for my $edge (@{$basis->{edges}}) {
         my $action = actions('id=' . sql_text($edge->{operation_id}) . ' AND instance=' . sql_text($edge->{instance}))->[0];
         $records{$edge->{operation_id}} = $action->{data} if $action;
     }
     my $head = git_value('rev-parse','--verify',$ref);
-    return WorkflowPublication::git_intent($ref,$data,$dispatch,$edges,\%records,$head);
+    return WorkflowPublication::git_intent($ref,$data,$dispatch,$basis,\%records,$head);
 }
 
 sub publication_requirements {
@@ -553,7 +559,7 @@ sub prepare {
     }
     if (defined $stage->{publish_ref}) {
         publication_requirements($data,'integrated');
-        $data->{publication} = build_publication($stage->{publish_ref},$history,$data,$dispatch);
+        $data->{publication} = build_publication($stage,$history,$data,$dispatch);
     }
     my $workspace_sql = '';
     if ($work && !$data->{publication} && !$data->{effect}) {

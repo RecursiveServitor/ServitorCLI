@@ -40,16 +40,17 @@ my $field=$r->{visit} eq 'testing' ? 'report' : 'verdict';
 print encode_json({outcome=>'pass',refs=>{candidate=>$candidate,$field=>"Observed rule: $rule"}});
 ADAPTER
 chmod 0700,'adapter';
-put('def',encode_json({initial=>'testing',states=>[qw(testing reviewing integrating done)],terminal=>['done'],transitions=>[
-    {from=>'testing',name=>'tests_passed',to=>'reviewing',requires=>[qw(candidate report)]},
-    {from=>'reviewing',name=>'approve',to=>'integrating',requires=>[qw(candidate verdict)]},
-    {from=>'integrating',name=>'retry_integration',to=>'integrating',requires=>['candidate']},
-    {from=>'integrating',name=>'retest',to=>'testing',requires=>['candidate']},
-    {from=>'integrating',name=>'finish',to=>'done',requires=>['integrated_commit']}]}));
+my ($review,$publish) = $ENV{SERVITOR_RENAME_ADMISSION} ? qw(audit ship) : qw(reviewing integrating);
+put('def',encode_json({initial=>'testing',states=>['testing',$review,$publish,'done'],terminal=>['done'],transitions=>[
+    {from=>'testing',name=>'tests_passed',to=>$review,requires=>[qw(candidate report)]},
+    {from=>$review,name=>'approve',to=>$publish,requires=>[qw(candidate verdict)]},
+    {from=>$publish,name=>'retry_integration',to=>$publish,requires=>['candidate']},
+    {from=>$publish,name=>'retest',to=>'testing',requires=>['candidate']},
+    {from=>$publish,name=>'finish',to=>'done',requires=>['integrated_commit']}]}));
 put('policy',encode_json({definition=>'delivery',states=>{
     testing=>{executor=>'./adapter',outcomes=>{pass=>'tests_passed'}},
-    reviewing=>{executor=>'./adapter',outcomes=>{pass=>'approve'}},
-    integrating=>{publish_ref=>'refs/heads/delivered',outcomes=>{integrated=>'finish'}}}}));
+    $review=>{executor=>'./adapter',outcomes=>{pass=>'approve'}},
+    $publish=>{publish_ref=>'refs/heads/delivered',outcomes=>{integrated=>'finish'}}}}));
 one(qw(workflow definition publish --id delivery --expected 0 --file def));
 sub start {one(qw(workflow instance start --id),$_[0],qw(--definition delivery --revision 1 --ref),"candidate=$_[1]",'--ref',"work=$w->{ref}")}
 sub until_event {

@@ -43,27 +43,46 @@ sub effect {
     return $intent;
 }
 
+# A project can delegate the meaning of verification to the producer on
+# the incoming edge. Never take its answer from accumulated visit refs.
 sub evidence {
-    my ($history,$candidate) = @_;
+    my ($history,$candidate,$field) = @_;
+    if (defined $field) {
+        my $edge = $history->[-1];
+        die "Publication requires '$field' on the incoming transition for this candidate\n"
+            unless $edge && ($edge->{refs}{candidate} // '') eq $candidate
+                && length($edge->{refs}{$field} // '');
+        return {edges=>[$edge],verification=>$edge->{refs}{$field},field=>$field};
+    }
+
+    # The original policy expects a report followed by a verdict. Retries
+    # stay at the publication visit and retain the same candidate.
     my @earlier = reverse @$history;
-    # A retry of the same candidate preserves the original review and test evidence.
-    shift @earlier while @earlier && $earlier[0]{source} eq 'integrating'
-        && $earlier[0]{destination} eq 'integrating' && ($earlier[0]{refs}{candidate} // '') eq $candidate;
-    my $review = shift @earlier;
-    my ($test) = grep { $_->{destination} eq 'reviewing' } @earlier;
+    shift @earlier while @earlier && $earlier[0]{source} eq $earlier[0]{destination}
+        && ($earlier[0]{refs}{candidate} // '') eq $candidate;
+    my ($review,$test) = @earlier;
     die "Publication requires test and review evidence for this candidate\n"
-        unless $review && $review->{source} eq 'reviewing' && $review->{destination} eq 'integrating' && ($review->{refs}{candidate} // '') eq $candidate
-            && $review->{refs}{verdict} && $test && ($test->{refs}{candidate} // '') eq $candidate && $test->{refs}{report};
-    return [$test,$review];
+        unless $review && $test && $test->{destination} eq $review->{source}
+            && ($review->{refs}{candidate} // '') eq $candidate && $review->{refs}{verdict}
+            && ($test->{refs}{candidate} // '') eq $candidate && $test->{refs}{report};
+    return {edges=>[$test,$review],verification=>$test->{refs}{report}};
 }
 
 sub git_intent {
-    my ($ref,$data,$dispatch,$edges,$records,$head) = @_;
+    my ($ref,$data,$dispatch,$basis,$records,$head) = @_;
+    my $edges = $basis->{edges};
     my ($refs,$work) = @$data{qw(refs work)};
     my $candidate = $refs->{candidate};
     for my $edge (@$edges) {
         my $old = $records->{$edge->{operation_id}} // {};
         my $binding = $old->{decision};
+        if (defined(my $field = $basis->{field})) {
+            die "Publication requires a recorded result from the pinned workflow\n"
+                unless $binding && ($binding->{policy} // '') eq $data->{policy_digest}
+                    && defined($old->{sequence}) && $old->{sequence} == $edge->{expected}
+                    && ($old->{edge} // '') eq $edge->{name}
+                    && ($old->{result}{refs}{$field} // '') eq $basis->{verification};
+        }
         if ($binding) {
             die "Evidence belongs to a different subject or work revision\n"
                 unless $binding->{subject} eq $candidate && ($binding->{work} // '') eq ($refs->{work} // '');
@@ -77,7 +96,7 @@ sub git_intent {
     die "Cannot read integration target $ref\n" unless defined $head;
     die "Actualization target advanced since the planning snapshot\n"
         if exists $dispatch->{publication_base} && $head ne $dispatch->{publication_base};
-    return {ref=>$ref,expected=>$head,candidate=>$candidate,verification=>$edges->[0]{refs}{report},
+    return {ref=>$ref,expected=>$head,candidate=>$candidate,verification=>$basis->{verification},
         basis=>[map { $_->{operation_id} } @$edges]};
 }
 
