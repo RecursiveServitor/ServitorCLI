@@ -64,6 +64,17 @@ sub observe {
                 json_extract(data,'\$.failure.checkpoint'),json_extract(data,'\$.policy_digest'))
               FROM actions WHERE project=$project AND instance NOT IN observers
               AND state NOT IN ('recorded','applied','superseded')
+            UNION SELECT json_array('recoverable',instance,sequence,json_extract(data,'\$.provider'),
+                coalesce(json_extract(data,'\$.reflection_round'),0),json_extract(data,'\$.policy_digest'),
+                json_extract(data,'\$.visit'))
+              FROM actions WHERE project=$project AND instance NOT IN observers AND state='failed'
+                AND json_extract(data,'\$.failure.settled')=1 AND json_extract(data,'\$.scheduled')=1
+                AND json_extract(data,'\$.recovery_policy.reflect')=1
+                AND json_extract(data,'\$.recovery_policy.read_only')=1
+                AND json_extract(data,'\$.work') IS NULL AND json_extract(data,'\$.source_attempt') IS NULL
+                AND coalesce(json_extract(data,'\$.reflection_round'),0)<2
+            UNION SELECT json_array('trial',subject,identity,reason) FROM reflection_followups
+              WHERE project=$project AND operation='improve' AND state='started' AND reason IS NOT NULL
             UNION SELECT json_array('composer',operation,instance) FROM workflow_composer_starts
               WHERE project=$project AND state='blocked'
             UNION SELECT json_array('subscription',selection,s.subscription,r.sequence,r.state)

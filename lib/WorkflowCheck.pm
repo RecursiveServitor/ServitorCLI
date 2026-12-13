@@ -83,6 +83,12 @@ sub validate_stages {
                 die "$label/$visit: investigation provider '$provider' is unavailable\n"
                     unless ProviderAdapter::available($provider);
             }
+            my $grants = $stage->{followups} // {};
+            for my $provider ($grants->{replan},($grants->{improve} // {})->{candidate}) {
+                next unless defined $provider;
+                die "$label/$visit: strategy provider '$provider' is unavailable\n"
+                    unless ProviderAdapter::available($provider);
+            }
             my @outcomes = ($stage->{outcomes});
             push @outcomes, values %$_ for values %{$stage->{outcomes_by_input} // {}};
             for my $mapping (@outcomes) {

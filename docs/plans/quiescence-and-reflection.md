@@ -159,9 +159,49 @@ Install the named provider and run `servitor workflow check` with the selection 
 
 - **Investigate.** The checker receives the subject, scoped inputs, requested observation and pinned targets. It returns `observed` with `source`, `report` and a verdict of `pass`, `fail` or `inconclusive`. A target-bound report must cite a pinned commit. The resulting observation informs the next assessment. Formal acceptance and the original delivery receipt stay unchanged.
 - **Ask.** The evaluator identifies a conflict, explains why precedence cannot be inferred and supplies distinct choices with consequences. Each question uses the normal Workflow decision protocol. Its answer wakes reflection. Uncertainty alone creates no question. Whether the stated conflict is genuine still depends on evaluator judgment.
-- **Reuse.** The controller compares objective, operation, provider or grant, sorted ordinary input IDs and relevant investigation targets. Restating a proposal under a new key does not repeat it. Checks with the same scope and provider share one start, even if the requested method changes. New strategy selection belongs to stage 5.
+- **Reuse.** The controller compares objective, operation, provider or grant, sorted ordinary input IDs and relevant investigation targets. Restating a proposal under a new key does not repeat it. Checks with the same scope and provider share one start, even if the requested method changes. Stage 5 adds strategy selection for opted-in failed visits.
 
-[Follow-up tests](../../tests/reflection-followup.t) cover a lost start receipt, an open question alongside a running check, repeated proposals, response replay and withdrawal after a queue claim. [Intent delivery](../../tests/intent-delivery.t) checks the omitted usage criterion against the delivered tree and links negative evidence to a repair recommendation. These fixtures exercise provider contracts with deterministic responses. Repair, replanning and policy changes remain recommendations.
+[Follow-up tests](../../tests/reflection-followup.t) cover a lost start receipt, an open question alongside a running check, repeated proposals, response replay and withdrawal after a queue claim. [Intent delivery](../../tests/intent-delivery.t) checks the omitted usage criterion against the delivered tree and links negative evidence to a repair recommendation. These fixtures exercise provider contracts with deterministic responses. Without further grants, repair, replanning and policy changes remain recommendations.
+
+### Stage 5 — recovery and provider selection
+
+[Strategy selection](../../lib/ReflectionStrategy.pm) is enabled at two levels. In the **original workflow**, opt a scheduled provider stage into recovery by setting its `recovery` field to the following object.
+
+```json
+{"read_only": true, "reflect": true}
+```
+
+In a **copy of reflection**, add the desired grants to `policy.states.assessing.followups`. Use adapter names available in the project and evaluation cases that measure the task. This classification example assumes both providers can answer exactly with `positive` or `negative`.
+
+```json
+{
+  "repair": true,
+  "replan": "fallback",
+  "improve": {
+    "candidate": "challenger",
+    "cases": [
+      {"input": "Classify the sentiment of 'loved it'.", "expected": "positive"},
+      {"input": "Classify the sentiment of 'hated it'.", "expected": "negative"}
+    ]
+  }
+}
+```
+
+Each grant is independent. Run `servitor workflow check` with each selected workflow name before enabling the controller. An unconditional fallback must differ from the trial candidate. The evaluator sees the available operations and a `recoverable` fact with the instance, visit, current provider, round, pinned policy digest and stage. It cannot supply an adapter, an answer key or a replacement transition contract.
+
+| Recommendation | Controller behavior |
+| --- | --- |
+| Repair | Retry the same provider once after a settled failure with no earlier attempt. |
+| Replan | Send the failure, proposed change and expected benefit as `successor_plan` to the configured fallback on the original visit. |
+| Improve | Run the original provider and challenger on the same inputs in separate read-only workflow visits. Select the challenger only if it answers every case correctly and strictly outscores the original. |
+
+The budget is one same-provider retry and one provider change per visit. A change consumes the remaining budget even when selected first. The controller commits the replacement launch ID, retry history, budget and proposal receipt together. It checks the current visit, policy, selected subscription and material state again before launch. The original outcome and evidence requirements remain in effect. Workspace writers, unsettled effects, publication and resumed sessions are excluded. Existing manual recovery remains available.
+
+Inspect `servitor project followups` for the target instance, trial instance and selection reason. Use `servitor action list --instance ID` to inspect prior attempts. Ties, malformed answers, failed trials and partial improvements retain the original strategy. The trial disposition participates in the next assessment while duplicate proposals reuse the previous trial.
+
+[Deterministic tests](../../tests/reflection-strategy.t) cover transient recovery, repeated failure, fallback, strict improvement, a tie and withdrawal after a queue claim. Trial requests omit the production references, expected answers and baseline output. The adapter still owns filesystem isolation. Project files can contain the answer key, so these checks measure behavior with trusted adapters. They do not prove a provider cannot access the fixtures.
+
+**Scope.** This implementation changes the strategy for one visit. It never rewrites project policy, changes acceptance criteria or grants future visits a new default. General successor workflow generation, evaluated edits to roles or definitions, and promotion across visits remain future work.
 
 ### Required tests
 

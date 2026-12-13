@@ -271,11 +271,13 @@ sub policy {
         WorkflowResult::validate_stage($stage) if ref($stage) eq 'HASH';
         if (ref($stage) eq 'HASH' && exists $stage->{recovery}) {
             my $r = $stage->{recovery};
-            my %fields = map { $_=>1 } qw(read_only instructions verify decision resume);
+            my %fields = map { $_=>1 } qw(read_only instructions verify decision resume reflect);
             die "Invalid stage recovery policy\n" unless ref($r) eq 'HASH'
                 && !grep { !$fields{$_} } keys %$r;
             die "Invalid recovery observation policy\n"
-                if grep { exists $r->{$_} && !JSON::PP::is_bool($r->{$_}) } qw(read_only resume);
+                if grep { exists $r->{$_} && !JSON::PP::is_bool($r->{$_}) } qw(read_only resume reflect);
+            die "Reflection recovery requires a read-only scheduled provider\n" if $r->{reflect}
+                && (!$r->{read_only} || !$stage->{provider} || $stage->{executor} || $stage->{effect} || $stage->{publish_ref});
             die "Invalid recovery instructions\n" if exists $r->{instructions} && !TelosObligations::text($r->{instructions});
             die "Invalid recovery decision choices\n" if exists $r->{decision}
                 && (ref($r->{decision}) ne 'HASH' || ref($r->{decision}{choices}) ne 'ARRAY');
@@ -519,8 +521,13 @@ sub prepare {
     $data->{prompt} = $stage->{prompt} if defined($stage->{prompt}) && ($scheduled || $data->{role_binding});
     if ($scheduled) {
         $data->{scheduled} = 1;
+        $data->{trial_inputs} = 1 if $stage->{trial_inputs};
         $data->{followups} = $stage->{followups} if $stage->{followups};
         WorkflowResult::bind_context($data,$db,$project,$instance->{refs});
+        if ($data->{reflection}) {
+            my $grants = $stage->{followups} // {};
+            $data->{reflection}{permissions} = [sort grep { $grants->{$_} } keys %$grants];
+        }
         if ($stage->{include_history}) {
             $data->{initial_refs} = $instance->{refs};
             $data->{history} = $history;
@@ -870,6 +877,19 @@ sub apply_delivery_retry {
     return record($action,'applied','delivery_retry_resumed',$new,undef,
         "INSERT INTO actions(id,project,instance,sequence,state,data)
          VALUES($aid,$project,$iid,$seq,'prepared',$data);");
+}
+
+# Reuse attempt retirement and replacement. Commit admission, budget and
+# new launch identity together so a lost response cannot retry twice.
+sub reflection_retry {
+    my ($action,$provider,$row,$sql,$proposal) = @_;
+    my $d = $action->{data};
+    my $launch = uuid();
+    restart_attempt($action,$launch,$provider);
+    $d->{successor_plan} = {map { $_=>$proposal->{$_} } qw(failure change benefit)} if $row->{operation} eq 'replan';
+    $d->{reflection_round} = $provider ? 2 : 1;
+    $d->{reflection_launch} = {launch=>$launch,action=>$row->{action},proposal=>$row->{proposal}};
+    return record($action,'prepared','reflection_retry',$row->{operation},undef,$sql);
 }
 
 sub retry_action {
@@ -1345,17 +1365,29 @@ sub advance {
     }
     if ($d->{scheduled} && ($state eq 'launch_requested' || $state eq 'running')) {
         if ($state eq 'launch_requested') {
-            if (($draining || $instance->{id} =~ /^followup-/) && scheduled_run_exists($launch)) {
+            if (($draining || $d->{reflection_launch} || $instance->{id} =~ /^followup-/) && scheduled_run_exists($launch)) {
                 $d->{run_id} = $launch;
                 return record($action,'running','launch_receipt_reconciled');
             }
             return if paused();
             my $withdrawn = withdraw_followup($instance);
             return $withdrawn if $withdrawn;
+            if (my $reason = ReflectionFollowup::strategy_guard($db,$project,$action)) {
+                component('queue','fail','--id',$d->{queue_id},'--token',$launch,'--reason',$reason)
+                    if claim_is_current($action);
+                $d->{failure} = {reason=>$reason,settled=>1};
+                $d->{reflection_round} = 2;
+                my $origin = $d->{reflection_launch};
+                my $sql = "UPDATE reflection_followups SET state='obsolete',reason=".sql_text($reason).
+                    " WHERE project=$project AND action=".sql_text($origin->{action}).
+                    " AND proposal=".sql_text($origin->{proposal}).";";
+                return record($action,'failed','strategy_withdrawn',$reason,undef,$sql);
+            }
             die "Queue claim was lost before launch\n" unless claim_is_current($action);
             make_path($run_dir);
             my $request = {map { $_ => $d->{$_} } qw(instance sequence visit definition revision refs work cwd launch_id queue_id tags prerequisites outcomes contracts task)};
-            $request->{$_} = $d->{$_} for grep { exists $d->{$_} } qw(initial_refs history reflection);
+            $request->{$_} = $d->{$_} for grep { exists $d->{$_} } qw(initial_refs history reflection successor_plan);
+            $request->{refs} = {cases=>$d->{refs}{cases}} if $d->{trial_inputs};
             my @roles;
             if (my $binding = $d->{role_binding}) {
                 RoleBinding::verified_files($binding);
@@ -1623,7 +1655,7 @@ sub quiet_step {
     return if grep { defined($_->{retry_at}) && $_->{retry_at} > $pass->{now}
         && $_->{retry_at} <= time } @$actions;
     return unless $utf8->encode($before) eq $utf8->encode($after);
-    my $followup = ReflectionFollowup::reconcile($db,$project,$after->{snapshot},\&selected_policy);
+    my $followup = ReflectionFollowup::reconcile($db,$project,$after->{snapshot},\&selected_policy,\&reflection_retry);
     return $followup if $followup;
     return ProjectWorkflows::quiet_start($pending,$after->{snapshot});
 }
@@ -1702,7 +1734,8 @@ sub step {
         chomp $planning_error;
         return {status=>'waiting',blocker=>$planning_error};
     }
-    if ($pass->{quiet} || @{rows("SELECT 1 FROM reflection_followups WHERE project=$project AND state IN ('pending','blocked') LIMIT 1")}) {
+    if ($pass->{quiet} || @{rows("SELECT 1 FROM reflection_followups WHERE project=$project
+        AND (state IN ('pending','blocked') OR (state='started' AND operation='improve' AND reason IS NULL)) LIMIT 1")}) {
         my $result = eval { quiet_step($stop,$pass,$instances) };
         if (my $error = $@) {
             chomp $error;
@@ -1764,8 +1797,12 @@ if ($command eq 'workflow check') {
     line({paused => paused(), draining => drain_state() eq 'requested' ? 1 : 0, actions => [map { action_receipt($_) } @{actions("state NOT IN ('applied','superseded','recorded')")}]});
 } elsif ($command eq 'project followups') {
     if (-f $db && @{rows("SELECT 1 FROM sqlite_master WHERE name='reflection_followups'")}) {
-        line($_) for @{rows("SELECT action,proposal,operation,subject,instance,state,reason FROM reflection_followups
-            WHERE project=$project ORDER BY rowid")};
+        line($_) for @{rows("SELECT action,proposal,operation,subject,state,reason,
+            CASE WHEN operation IN ('repair','replan') THEN json_extract(request,'\$.inputs.'||subject||'.fact[1]')
+                 ELSE instance END AS instance,
+            CASE WHEN operation IN ('repair','replan','improve') THEN json_extract(request,'\$.inputs.'||subject||'.fact[1]')
+                 END AS target_instance
+            FROM reflection_followups WHERE project=$project ORDER BY rowid")};
     }
 } elsif ($command eq 'project reflections') {
     line($_) for Reflection::records($db,$project);
