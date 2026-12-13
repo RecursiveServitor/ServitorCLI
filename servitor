@@ -18,6 +18,7 @@ use ProjectScope;
 use ProjectWorkflows ();
 use Quiescence ();
 use Reflection ();
+use ReflectionFollowup ();
 use WorkflowStatus ();
 use Runs;
 use ServitorRunner;
@@ -53,6 +54,7 @@ Usage: servitor COMMAND [options]
   project subscriptions
   project snapshot --ref snapshot:DIGEST
   project reflections
+  project followups
   workflow check SELECTION [--probe STAGE [--refs-file PATH]]
   workspace list
   decision list [--subject REV] [--work REF]
@@ -85,7 +87,8 @@ my %options = (
     'actualization retry' => [qw(instance=s)],
     'project brief' => [qw(file=s)],
     'project composer' => [qw(file=s json)],
-    'project subscriptions' => [], 'project snapshot' => [qw(ref=s json)], 'project reflections' => [qw(json)], 'workflow check' => [qw(probe=s refs-file=s)],
+    'project subscriptions' => [], 'project snapshot' => [qw(ref=s json)], 'project reflections' => [qw(json)],
+    'project followups' => [qw(json)], 'workflow check' => [qw(probe=s refs-file=s)],
     'action reassign' => [qw(expected-launch=s provider=s executor=s)],
     'action show' => [qw(json)], 'action history' => [qw(json)], 'event list' => [qw(after=s json)],
 );
@@ -237,6 +240,7 @@ sub record {
             $extra_sql .= "INSERT INTO decision_basis VALUES($id," . sql_text($op) . ");";
         }
     }
+    $extra_sql .= ReflectionFollowup::enqueue_sql($project,$action) if $new eq 'applied' && $action->{data}{followups};
     save("$extra_sql UPDATE actions SET state=$state,data=$data,blocker=$blocker,retry_at=$retry
           WHERE project=$project AND id=$id;
           INSERT INTO events(project,action,previous,state,event,detail,at)
@@ -263,6 +267,7 @@ sub policy {
         $config->{role_root} = abs_path(Runs::project());
     }
     for my $stage (values %{$config->{states}}) {
+        ReflectionFollowup::validate($stage) if ref($stage) eq 'HASH' && exists $stage->{followups};
         WorkflowResult::validate_stage($stage) if ref($stage) eq 'HASH';
         if (ref($stage) eq 'HASH' && exists $stage->{recovery}) {
             my $r = $stage->{recovery};
@@ -439,8 +444,20 @@ sub visit_current {
     return $current && !$current->{terminal} && $current->{sequence} == $visit->{sequence};
 }
 
+sub withdraw_followup {
+    my ($instance) = @_;
+    my $reason = ReflectionFollowup::guard($db,$project,$instance->{id}) or return;
+    component('workflow','transition','apply','--id',$instance->{id},'--expected',$instance->{sequence},
+        '--operation-id','withdraw-'.$instance->{id},'--name','withdraw');
+    save("UPDATE reflection_followups SET state='obsolete',reason=".sql_text($reason).
+        " WHERE project=$project AND instance=".sql_text($instance->{id})." AND state='started';");
+    return {event=>'followup_withdrawn',instance=>$instance->{id},detail=>$reason};
+}
+
 sub prepare {
     my ($instance,$existing) = @_;
+    my $replayed = ReflectionFollowup::recover_start($db,$project,$instance->{id},\&selected_policy);
+    return $replayed if $replayed;
     my $config = policy($instance) or return;
     my $stage = $config->{states}{$instance->{state}} or return;
     my $history = component('workflow','transition','history','--id',$instance->{id});
@@ -464,6 +481,8 @@ sub prepare {
     if ($stage->{decision}) {
         my $requests = component('workflow','decision','list','--id',$instance->{id},'--open');
         return if @$requests;
+        my $withdrawn = withdraw_followup($instance);
+        return $withdrawn if $withdrawn;
         my $request = WorkflowResult::decision_request($stage->{decision},\%refs,$instance->{refs},
             @$history ? $history->[-1]{refs} : $instance->{refs});
         my $id = sql_text($instance->{id});
@@ -500,6 +519,7 @@ sub prepare {
     $data->{prompt} = $stage->{prompt} if defined($stage->{prompt}) && ($scheduled || $data->{role_binding});
     if ($scheduled) {
         $data->{scheduled} = 1;
+        $data->{followups} = $stage->{followups} if $stage->{followups};
         WorkflowResult::bind_context($data,$db,$project,$instance->{refs});
         if ($stage->{include_history}) {
             $data->{initial_refs} = $instance->{refs};
@@ -1325,11 +1345,13 @@ sub advance {
     }
     if ($d->{scheduled} && ($state eq 'launch_requested' || $state eq 'running')) {
         if ($state eq 'launch_requested') {
-            if ($draining && scheduled_run_exists($launch)) {
+            if (($draining || $instance->{id} =~ /^followup-/) && scheduled_run_exists($launch)) {
                 $d->{run_id} = $launch;
                 return record($action,'running','launch_receipt_reconciled');
             }
             return if paused();
+            my $withdrawn = withdraw_followup($instance);
+            return $withdrawn if $withdrawn;
             die "Queue claim was lost before launch\n" unless claim_is_current($action);
             make_path($run_dir);
             my $request = {map { $_ => $d->{$_} } qw(instance sequence visit definition revision refs work cwd launch_id queue_id tags prerequisites outcomes contracts task)};
@@ -1601,6 +1623,8 @@ sub quiet_step {
     return if grep { defined($_->{retry_at}) && $_->{retry_at} > $pass->{now}
         && $_->{retry_at} <= time } @$actions;
     return unless $utf8->encode($before) eq $utf8->encode($after);
+    my $followup = ReflectionFollowup::reconcile($db,$project,$after->{snapshot},\&selected_policy);
+    return $followup if $followup;
     return ProjectWorkflows::quiet_start($pending,$after->{snapshot});
 }
 
@@ -1678,7 +1702,7 @@ sub step {
         chomp $planning_error;
         return {status=>'waiting',blocker=>$planning_error};
     }
-    if ($pass->{quiet}) {
+    if ($pass->{quiet} || @{rows("SELECT 1 FROM reflection_followups WHERE project=$project AND state IN ('pending','blocked') LIMIT 1")}) {
         my $result = eval { quiet_step($stop,$pass,$instances) };
         if (my $error = $@) {
             chomp $error;
@@ -1738,6 +1762,11 @@ if ($command eq 'workflow check') {
     exit($report->{ok} ? 0 : 1);
 } elsif ($command eq 'status') {
     line({paused => paused(), draining => drain_state() eq 'requested' ? 1 : 0, actions => [map { action_receipt($_) } @{actions("state NOT IN ('applied','superseded','recorded')")}]});
+} elsif ($command eq 'project followups') {
+    if (-f $db && @{rows("SELECT 1 FROM sqlite_master WHERE name='reflection_followups'")}) {
+        line($_) for @{rows("SELECT action,proposal,operation,subject,instance,state,reason FROM reflection_followups
+            WHERE project=$project ORDER BY rowid")};
+    }
 } elsif ($command eq 'project reflections') {
     line($_) for Reflection::records($db,$project);
 } elsif ($command eq 'project snapshot') {
@@ -1784,7 +1813,7 @@ if ($command eq 'workflow check') {
     my $where = $command eq 'action history' ? 'action=' . sql_text($arg) : "sequence>$cursor";
     line($_) for @{events($where)};
 } else {
-    StateDB::init($db,{7=>"$FindBin::Bin/lib/servitor.sql",8=>"$FindBin::Bin/lib/servitor-v8.sql"},8,1);
+    StateDB::init($db,{7=>"$FindBin::Bin/lib/servitor.sql",8=>"$FindBin::Bin/lib/servitor-v8.sql",9=>"$FindBin::Bin/lib/servitor-v9.sql"},9,1);
     if ($command eq 'project composer') { line(submit_project_composer()); exit }
     make_path($directory);
     exit drain_controller() if $command eq 'drain';

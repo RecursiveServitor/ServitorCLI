@@ -37,19 +37,23 @@ sub context {
         my $id = 'f'.substr(sha256_hex($json->encode($fact)),0,24);
         die "Ambiguous snapshot fact\n" if exists $facts{$id};
         $facts{$id} = {fact=>$fact};
-        $lookup{$id} = [@$fact[0..2]] if $fact->[0] eq 'spec' || $fact->[0] eq 'work';
+        $lookup{$id} = $fact if $fact->[0] =~ /\A(?:spec|work|obligation)\z/;
     }
     if (keys %lookup) {
         my $keys = TelosObligations::quote($json->encode(\%lookup));
         my $rows = TelosObligations::read_rows("WITH pinned AS (
-            SELECT key,json_extract(value,'\$[0]') AS kind,json_extract(value,'\$[1]') AS id,
+            SELECT key,value,json_extract(value,'\$[0]') AS kind,json_extract(value,'\$[1]') AS id,
                 json_extract(value,'\$[2]') AS rev FROM json_each($keys))
             SELECT p.key,json_object('body',r.body) AS content FROM pinned p
             JOIN spec_revisions r ON r.spec_id=p.id AND r.revision=p.rev
             JOIN specs s ON s.id=p.id WHERE p.kind='spec' AND s.project=$project
             UNION ALL SELECT p.key,json_object('instructions',w.instructions,'criteria',w.criteria)
             FROM pinned p JOIN telos_work w ON w.id=p.id AND w.revision=p.rev
-            WHERE p.kind='work' AND w.project=$project");
+            WHERE p.kind='work' AND w.project=$project
+            UNION ALL SELECT p.key,json_object('criterion',o.criterion,'scope',o.scope)
+            FROM pinned p JOIN obligations o ON o.spec=p.id AND o.revision=p.rev
+                AND o.obligation=json_extract(p.value,'\$[3]') AND o.fingerprint=json_extract(p.value,'\$[4]')
+            WHERE p.kind='obligation' AND o.project=$project");
         die "Missing pinned revision\n" unless @$rows == keys %lookup;
         $facts{$_->{key}}{content} = JSON::PP->new->decode($_->{content}) for @$rows;
     }
@@ -92,6 +96,17 @@ my %details = (
     improve=>[qw(change evaluation)],
     ask=>[qw(conflict precedence options)],
 );
+
+sub check_observation {
+    my ($instance,$refs) = @_;
+    fields($refs,qw(source report verdict));
+    string($refs->{report});
+    die "Invalid observation verdict\n" unless string($refs->{verdict}) =~ /\A(?:pass|fail|inconclusive)\z/;
+    my $request = JSON::PP->new->decode($instance->{refs}{inquiry});
+    my $source = string($refs->{source});
+    my @targets = values %{$request->{targets}};
+    die "Observation cites a different target\n" if @targets && !grep { $_ eq $source } @targets;
+}
 
 sub check {
     my ($instance,$refs,$data) = @_;

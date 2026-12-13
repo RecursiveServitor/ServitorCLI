@@ -78,9 +78,30 @@ my ($path)=map { $ARGV[$_+1] } grep { $ARGV[$_] eq '--output-last-message' } 0..
 my ($visit,$refs,$work)=@$req{qw(visit refs work)};
 my %adapter = (assessing=>'prioritizer',planning=>'prioritizer',implementing=>'implementer',
     testing=>'validator',reviewing=>($ENV{SERVITOR_RENAMED_DELIVERY} ? 'copied-reviewer' : 'reviewer'));
+$adapter{$visit}='reflection' if $req->{reflection};
+$adapter{$visit}='validator' if $refs->{inquiry};
 die "Wrong adapter for $visit: $ENV{SERVITOR_WORKER}" unless $ENV{SERVITOR_WORKER} =~ m{/\Q$adapter{$visit}\E\z};
 my ($outcome,$result)=('ok',{});
-if ($visit eq 'assessing') {
+if (my $context=$req->{reflection}) {
+    my $facts=$context->{facts};
+    my ($usage)=grep { $facts->{$_}{fact}[0] eq 'obligation' && $facts->{$_}{fact}[3] eq 'usage' } keys %$facts;
+    my ($seen)=grep { $facts->{$_}{fact}[0] eq 'observation' } keys %$facts;
+    die "Missing obligation" unless $usage && $facts->{$usage}{content}{criterion} =~ /usage message/;
+    my $p=$seen ? {operation=>'repair',failure=>'Missing usage',change=>'Document outputs'}
+                : {operation=>'investigate',gap=>'Usage unverified',observation=>'Check usage.txt'};
+    @$p{qw(inputs key benefit)}=([$usage],'usage','Document outputs');
+    $outcome='assessed';
+    $result->{assessment}=encode_json({version=>1,basis=>$refs->{basis},dispositions=>[{
+        objective=>$usage,evidence=>$seen ? [$seen] : [],rationale=>'Usage requires evidence',
+        assumptions=>[],uncertainty=>[],reconsider=>'New delivery',proposals=>[$p]}]});
+} elsif ($refs->{inquiry}) {
+    my $tip=decode_json($refs->{inquiry})->{targets}{'refs/heads/delivery'};
+    die "Missing target" unless $tip =~ /^[a-f0-9]{40}$/;
+    system('git','cat-file','-e',"$tip:alpha.txt")==0 or die "Wrong tree";
+    system('git','cat-file','-e',"$tip:usage.txt")!=0 or die "Unexpected usage";
+    $outcome='observed';
+    $result={source=>$tip,verdict=>'fail',report=>'Missing usage.txt'};
+} elsif ($visit eq 'assessing') {
     die "Interview conflates criteria with publication" unless $input =~ /Leave target advancement and delivery receipts to the controller/;
     if (!$req->{sequence}) {
         $outcome='ask';
@@ -148,7 +169,7 @@ MOCK
 chmod(0700,"$dir/at","$dir/codex")==2 or die $!;
 make_path('.servitor/providers');
 my %providers = (planning=>'prioritizer',implementation=>'implementer',testing=>'validator',review=>'reviewer');
-for my $provider (values %providers,'copied-reviewer') {
+for my $provider (values %providers,'copied-reviewer','reflection') {
     put(".servitor/providers/$provider", <<'ALIAS');
 #!/bin/sh
 exec "$SERVITOR_BUILTIN_PROVIDERS/codex" "$@"
@@ -338,6 +359,25 @@ is(scalar rows(qw(telos delivery list)),1,'restart leaves exactly one admission'
 ok(reject(qw(telos obligation define --spec-id),$published->{id},qw(--revision 1 --id unreviewed --scope test --criterion extra)),
     'an approved set cannot gain an unreviewed criterion');
 is(interview()->{delivery}{source},$tip,'interview links to the delivered commit');
+unless ($verification || $renamed) {
+    open my $source,'<:raw',"$FindBin::Bin/../workflows/reflection.json" or die $!;
+    my $audit=decode_json(do { local $/; <$source> });
+    $audit->{policy}{states}{assessing}{followups}={investigate=>'validator'};
+    put('.servitor/audit.json',encode_json($audit));
+    put('.servitor/workflows.json',encode_json({version=>1,workflows=>{audit=>'.servitor/audit.json'}}));
+    until_step(sub { ($_[0]{status}//'') eq 'idle' });
+    my @checks=rows(qw(project followups));
+    is(scalar @checks,1,'usage gap causes one investigation');
+    my $latest=one(qw(project reflections));
+    my $d=$latest->{assessment}{dispositions}[0];
+    is($d->{proposals}[0]{operation},'repair','negative observation leads to advisory repair');
+    my $data=one(qw(action show),$latest->{action})->{data};
+    my $fact=$data->{reflection}{facts}{$d->{evidence}[0]}{fact};
+    is_deeply([@$fact[3,4]],[$tip,'Missing usage.txt'],'evidence cites exact delivered commit');
+    is_deeply(one(qw(telos delivery list)),$done,'original receipt preserved');
+    is(git(qw(rev-parse refs/heads/delivery)),$tip,'check leaves delivery alone');
+    unlink '.servitor/workflows.json' or die $!;
+}
 one(qw(telos spec publish --title Imported --body-file),"$dir/brief");
 is(scalar rows(qw(telos delivery list)),1,'ordinary spec publication does not create an admission');
 if ($renamed) {

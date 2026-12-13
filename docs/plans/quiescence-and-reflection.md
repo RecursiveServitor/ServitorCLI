@@ -137,12 +137,31 @@ Run `servitor workflow check review` to validate the selection. Use the ordinary
 
 | Command | What it shows |
 | --- | --- |
+| `servitor project followups` | Proposal, originating action, subject, workflow instance, start disposition and reason |
 | `servitor project reflections` | Applied assessments with action, instance and snapshot references |
 | `servitor project snapshot --ref snapshot:DIGEST` | Original project-scoped snapshot after digest verification |
 | `servitor action show ACTION` | The provider's pinned fact map under `data.reflection.facts` and any validation failure |
 | `servitor project subscriptions` | Offers, starts and stale receipts |
 
-[The deterministic test](../../tests/reflection.t) uses a project adapter and a simulated evaluator. It checks the read-only request, advisory investigation, a renamed copy reaching rest, reference validation, snapshot integrity and project boundaries. It does not evaluate model judgment. Stage 4 needs a trusted mapping from recommendations to authorized operations, normalized evidence and strategy identities, and fresh input and authority checks before any operation. Keys supplied by a provider are advisory.
+[The deterministic test](../../tests/reflection.t) uses a project adapter and a simulated evaluator. It checks the read-only request, advisory investigation, a renamed copy reaching rest, reference validation, snapshot integrity and project boundaries. It does not evaluate model judgment.
+
+### Stage 4 — authorized follow-ups
+
+The built-in selection stays advisory. To authorize work, copy [reflection.json](../../workflows/reflection.json) and select the copy. Add this field inside `policy.states.assessing`. Omit either permission to keep that operation advisory.
+
+```json
+"followups": {"investigate":"checker","ask":true}
+```
+
+Install the named provider and run `servitor workflow check` with the selection name. The provider must enforce read-only execution and be authorized to receive the supplied project data. The scheduler signals read-only execution. An arbitrary adapter can ignore the signal.
+
+[Follow-up dispatch](../../lib/ReflectionFollowup.pm) writes proposal receipts with the assessment transition in [controller schema 9](../../lib/servitor-v9.sql). Earlier advisory assessments are never replayed as grants. The controller checks the current subscription digest and material state before starting an independent workflow and again before requesting a decision or dispatching a check. A committed workflow start survives a lost receipt. Removing a grant prevents a fresh launch. Work already dispatched and questions already shown retain their history.
+
+- **Investigate.** The checker receives the subject, scoped inputs, requested observation and pinned targets. It returns `observed` with `source`, `report` and a verdict of `pass`, `fail` or `inconclusive`. A target-bound report must cite a pinned commit. The resulting observation informs the next assessment. Formal acceptance and the original delivery receipt stay unchanged.
+- **Ask.** The evaluator identifies a conflict, explains why precedence cannot be inferred and supplies distinct choices with consequences. Each question uses the normal Workflow decision protocol. Its answer wakes reflection. Uncertainty alone creates no question. Whether the stated conflict is genuine still depends on evaluator judgment.
+- **Reuse.** The controller compares objective, operation, provider or grant, sorted ordinary input IDs and relevant investigation targets. Restating a proposal under a new key does not repeat it. Checks with the same scope and provider share one start, even if the requested method changes. New strategy selection belongs to stage 5.
+
+[Follow-up tests](../../tests/reflection-followup.t) cover a lost start receipt, an open question alongside a running check, repeated proposals, response replay and withdrawal after a queue claim. [Intent delivery](../../tests/intent-delivery.t) checks the omitted usage criterion against the delivered tree and links negative evidence to a repair recommendation. These fixtures exercise provider contracts with deterministic responses. Repair, replanning and policy changes remain recommendations.
 
 ### Required tests
 

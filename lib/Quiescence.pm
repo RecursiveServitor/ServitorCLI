@@ -36,6 +36,7 @@ sub observe {
         WITH RECURSIVE observers(id) AS (
             SELECT r.instance FROM quiescence_bindings b JOIN workflow_subscription_receipts r
               USING(subscription,sequence) WHERE b.project=$project AND r.instance IS NOT NULL
+            UNION SELECT instance FROM reflection_followups WHERE project=$project
             UNION SELECT c.child FROM wf.child_requests c JOIN observers o ON c.parent=o.id
               WHERE c.project=$project
         ), facts(value) AS (
@@ -45,8 +46,18 @@ sub observe {
               WHERE project=$project AND instance NOT IN observers
             UNION SELECT json_array('result',instance,sequence,name,ref) FROM wf.transition_refs
               WHERE project=$project AND instance NOT IN observers
+            UNION SELECT json_array('observation',f.subject,f.identity,
+                json_extract(a.data,'\$.result.refs.source'),json_extract(a.data,'\$.result.refs.report'),
+                json_extract(f.request,'\$.targets'),json_extract(a.data,'\$.result.refs.verdict'))
+              FROM reflection_followups f JOIN actions a ON a.project=f.project AND a.instance=f.instance
+              WHERE f.project=$project AND f.state='started' AND f.operation='investigate'
+                AND a.state='applied' AND json_extract(a.data,'\$.result.outcome')='observed'
+            UNION SELECT json_array('alignment',f.subject,d.request,d.response)
+              FROM reflection_followups f JOIN wf.operator_decisions d ON d.project=f.project AND d.instance=f.instance
+              WHERE f.project=$project AND f.state='started' AND f.operation='ask' AND d.response IS NOT NULL
             UNION SELECT json_array('decision',instance,visit,response) FROM wf.operator_decisions
               WHERE project=$project AND (instance NOT IN observers OR response IS NOT NULL)
+                AND instance NOT IN (SELECT instance FROM reflection_followups WHERE project=$project)
             UNION SELECT json_array('recovery',instance,visit,response) FROM wf.workflow_recovery_decisions
               WHERE project=$project AND (instance NOT IN observers OR response IS NOT NULL)
             UNION SELECT json_array('action',instance,sequence,state,json_extract(data,'\$.failure.settled'),

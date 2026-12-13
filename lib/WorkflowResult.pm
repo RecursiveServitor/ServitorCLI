@@ -9,6 +9,7 @@ use Reflection ();
 # Only trusted code supplies validators. Policies pin names, never executable
 # code. A validator sees the original visit inputs and this result alone.
 my %interpreters = (
+    'reflection.observation.v1' => {check=>\&Reflection::check_observation,diagnostic=>'observation_error'},
     'reflection.v1' => {check=>\&Reflection::check,diagnostic=>'assessment_error',
         context=>\&Reflection::context,field=>'reflection'},
     'telos.proposal.v1' => {check=>\&TelosInterview::check_proposal,diagnostic=>'proposal_error'},

@@ -98,4 +98,9 @@ is(head("SELECT count(*) AS n FROM project_snapshots WHERE project='scope'")->{n
 StateDB::transaction($db,'DROP TRIGGER interrupt;');
 is(ProjectWorkflows::offer_quiescence({purpose=>'changed'})->{sequence},3,'event and receipt replay together');
 is_deeply(rows('PRAGMA foreign_key_check'),[],'bindings reference valid receipts');
+$schemas->{9}="$FindBin::Bin/../lib/servitor-v9.sql";
+StateDB::init($db,$schemas,9,1) for 1..2;
+is(head('PRAGMA user_version')->{user_version},9,'upgrade from 8 is repeatable');
+is(head('SELECT count(*) AS n FROM reflection_followups')->{n},0,'no retroactive followups');
+is(head("SELECT count(*) AS n FROM project_snapshots WHERE project='scope'")->{n},2,'snapshots survive upgrade');
 done_testing();
