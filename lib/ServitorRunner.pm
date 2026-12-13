@@ -2,9 +2,8 @@ package ServitorRunner;
 
 use strict;
 use warnings;
-use Encode qw(encode_utf8);
+use LaunchEligibility ();
 use Fcntl qw(:flock);
-use File::Basename qw(dirname);
 use ExecutionResult;
 use File::Path qw(make_path);
 use File::Temp qw(tempfile);
@@ -54,27 +53,6 @@ sub observe {
     return $result ? {state => 'finished', result => $result} : {state => 'unknown'};
 }
 
-sub component_row {
-    my ($tool,@args) = @_;
-    @args = map { utf8::is_utf8($_) ? encode_utf8($_) : $_ } @args;
-    open my $fh, '-|', dirname(__FILE__) . "/../$tool", @args or die "Inspect $tool: $!\n";
-    local $/;
-    my $out = <$fh>;
-    close $fh or die "Inspect $tool failed\n";
-    return defined $out ? decode_json($out) : undef;
-}
-
-sub dispatch_is_current {
-    my ($request) = @_;
-    my $visit = component_row('workflow','instance','show','--id',$request->{instance});
-    my $claim = component_row('queue','first','--id',$request->{queue_id},
-        '--claim-token',$request->{launch_id});
-    if ($request->{task}) {
-        return 0 unless component_row('telos','work','show','--id',$request->{task})->{state} eq 'open';
-    }
-    return $visit->{sequence} == $request->{sequence} && $claim;
-}
-
 sub run_once {
     my ($dir, $request) = @_;
     my $writer;
@@ -86,7 +64,7 @@ sub run_once {
         return if -f "$dir/closed.json";
     }
     chdir $request->{cwd} or die "Executor directory: $!\n";
-    unless (dispatch_is_current($request)) {
+    unless (LaunchEligibility::current($request,$dir)) {
         publish($dir, 'result.json', {outcome => 'dispatch_superseded', refs => {}});
         return;
     }

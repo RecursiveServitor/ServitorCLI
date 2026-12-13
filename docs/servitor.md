@@ -250,6 +250,18 @@ override and Workflow operations for operator recovery of abandoned work.
 The runner is a detached local process. Deploy a service with executor
 lifetime in mind when configuring how its process group is stopped.
 
+### Executor entry
+
+The local runner and scheduled provider guard check the workflow visit,
+queue claim and current controller launch before entry. A managed task also
+requires open Work and an open workspace owned by that action, with the
+workspace gate pointing to the current launch directory. An outgoing launch
+loses eligibility when reassignment starts, even before the queue token changes.
+
+Recovery runs use the active investigation ID and original visit. They do
+not need the failed executor's queue claim. These checks happen before
+entry and do not stop an executor that has already started.
+
 ## Inspection
 
 ```sh

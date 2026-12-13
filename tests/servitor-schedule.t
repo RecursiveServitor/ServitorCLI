@@ -129,7 +129,41 @@ for (1..12) {
     ($action) = rows(qw(action list --instance c-cancel));
     last if $action && $action->{state} eq 'launch_requested';
 }
+# Freeze a real dispatch before scheduling. Probe it in fresh processes while
+# the visit and queue token stay valid but controller ownership changes.
+my $data = $action->{data};
+my $gate = $data->{workspace_gate};
+mkdir $gate or die $!;
+my $request = {map { $_=>$data->{$_} } qw(instance sequence visit task queue_id launch_id cwd work)};
+put("$gate/request.json",encode_json($request));
+my $guard = "$FindBin::Bin/../lib/servitor-launch-guard";
+sub allowed {
+    my $status = system($guard,$data->{launch_id});
+    die "Unexpected launch guard status $status" unless $status == 0 || $status == (1 << 8);
+    return $status == 0;
+}
+sub change {
+    system('sqlite3',"$tmp/state/servitor/servitor.sqlite3",$_[0]) == 0 or die;
+}
+ok(allowed(),'current dispatch eligible before scheduler receipt');
+change("UPDATE task_workspaces SET owner='other' WHERE task='$data->{task}'");
+ok(!allowed(),'live queue token cannot authorize a different workspace owner');
+change("UPDATE task_workspaces SET owner='$action->{id}' WHERE task='$data->{task}'");
+change("UPDATE task_workspaces SET state='removing' WHERE task='$data->{task}'");
+ok(!allowed(),'removing workspace refuses entry');
+change("UPDATE task_workspaces SET state='open' WHERE task='$data->{task}'");
+put("$gate/request.json",encode_json({%$request,queue_id=>'missing'}));
+ok(!allowed(),'missing queue claim declines cleanly');
+put("$gate/request.json",encode_json({%$request,launch_id=>'different'}));
+ok(!allowed(),'request identity must match the launch directory');
+put("$gate/request.json",encode_json($request));
+change("UPDATE actions SET state='reassigning' WHERE id='$action->{id}'");
+ok(!allowed(),'outgoing dispatch fenced before claim transfer');
+change("UPDATE actions SET state='running' WHERE id='$action->{id}'");
+ok(allowed(),'scheduled run remains eligible after launch receipt');
+change("UPDATE actions SET state='launch_requested' WHERE id='$action->{id}'");
 one(qw(workflow transition apply --id c-cancel --expected 0 --operation-id external --name finish));
+ok(!allowed(),'superseded workflow visit declines entry');
 for (1..5) { step() }
 my ($closed) = grep { $_->{id} eq $action->{id} } rows(qw(telos execution list --work-id),$work->{id});
 is($closed->{status},'cancelled','superseded launch closes its Telos execution');

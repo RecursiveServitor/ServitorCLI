@@ -36,7 +36,9 @@ The findings below describe the original snapshot. Subsequent changes on Forge a
 
 [WorkflowDispatch](../../lib/WorkflowDispatch.pm) plans retirement using the outgoing queue token and execution identity, then clears launch-specific state for retry, verified resume and reassignment. The previous workspace revision now belongs to attempt history. A verified checkpoint is carried separately as an opening requirement. Reassignment drops stale retry tokens while preserving the claim and execution. [Replacement tests](../../tests/attempt-replacement.t) cover those distinctions and effect identity. [Interrupted delivery retry](../../tests/actualization.t) checks that the original failure reason and checkpoint survive replay.
 
-Next, isolate launch eligibility checks. Trace which queue, workflow and workspace observations must still hold when an executor enters, including after a controller restart.
+[LaunchEligibility](../../lib/LaunchEligibility.pm) checks ordinary local and scheduled launches against the current visit, claim and controller action. The action and task workspace share a single SQLite read. Recovery runs check their own investigation identity. [Delayed launch tests](../../tests/servitor-schedule.t) reproduced two cases where a valid queue token outlived permission to enter. The old guard accepted the launch after the workspace owner changed and while the controller was reassigning the action.
+
+These reads span independent stores. They catch changes visible at entry and cannot revoke a running process. Next, trace the interval between the last check and process start, including how cancellation and workspace draining interact with the writer lock.
 
 ## Assessment
 
