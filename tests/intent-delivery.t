@@ -484,6 +484,11 @@ if ($ENV{SERVITOR_CONTRADICTORY_DELIVERY}) {
     done_testing();
     exit;
 }
+my $repair_start;
+if ($repair) {
+    require RepairReplay;
+    $repair_start=RepairReplay::boundary();
+}
 if (($repair//'') eq 'ungranted') {
     my $blocked=until_step(sub {
         my $a=one(qw(telos delivery list));
@@ -495,6 +500,7 @@ if (($repair//'') eq 'ungranted') {
     is($history[-1]{name},'tests_failed','failed test without repair authority blocks');
     is_deeply(decode_json($history[-1]{refs}{report})->{observations}[0]{regression},
         {command=>'perl consumer.pl',expected=>'alpha',actual=>'wrong'},'combined commit reproduces the defect');
+    RepairReplay::check(\@history,$repair_start,RepairReplay::boundary(),$blocked,$repair);
     is(git(qw(rev-parse refs/heads/delivery)),$base,'failed candidate never published');
     done_testing();
     exit;
@@ -518,18 +524,20 @@ if ($repair) {
         is(one(qw(workflow instance show --id),$id)->{state},'repair_pending','Work creation precedes transition');
     }
     my $expected_branch=$base;
+    my $boundary;
     if ($repair ne 'repeat') {
         until_step(sub {
             my $r=shift;
             die "Missed publication boundary" if ($r->{status}//'') eq 'idle';
             return ($r->{event}//'') eq 'publish_intent';
         });
-        $cut->('publication_receipt') if $repair eq 'success';
         configure('delivery',revoke=>1) if $repair eq 'revoke';
         if ($repair eq 'moved') {
             $expected_branch=git('commit-tree',"$base^{tree}",'-p',$base,'-m','External change');
             git(qw(update-ref refs/heads/delivery),$expected_branch,$base);
         }
+        $boundary=RepairReplay::boundary();
+        $cut->('publication_receipt') if $repair eq 'success';
     }
     my $done=until_step(sub {
         my $a=one(qw(telos delivery list));
@@ -537,6 +545,7 @@ if ($repair) {
         return;
     });
     my @history=rows(qw(workflow transition history --id),$id);
+    RepairReplay::check(\@history,$repair_start,$boundary // RepairReplay::boundary(),$done,$repair);
     my @repairs=grep { $_->{name} eq 'start_repair' } @history;
     is(scalar @repairs,1,'one repair transition');
     is(scalar(grep { $_->{instructions} =~ /Repair the combined candidate/ } rows(qw(telos work list))),1,'one successor Work');

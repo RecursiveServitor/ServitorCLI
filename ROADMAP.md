@@ -4,7 +4,7 @@
 
 **Goal** — From a brief through delivery and subsequent evaluation, Servitor owns the next useful action. It resolves operational obstacles, keeps unrelated work moving and asks for a preference only when the available context cannot settle a real conflict between operator objectives.
 
-**Current milestone** — M5. Next, compare repair strategies against the M3 defect and its replacement. M1–M4 are complete. This roadmap is the execution order for the alignment audit. Earlier plans describe individual mechanisms and retain their historical context.
+**Current milestone** — M5. Next, replay M4's lost acknowledgement against both temporary and persistent outages. M1–M4 are complete. This roadmap is the execution order for the alignment audit. Earlier plans describe individual mechanisms and retain their historical context.
 
 ## Where the implementation stands
 
@@ -89,12 +89,21 @@ The scripted evaluator prefers a short summary with separate diagnostics in both
 
 **Verification.** On Forge, 233 assertions passed across missed intent, the export controls, workflow replay, confirmed repair and the verification tradeoff.
 
+**Repair replay · 13 December 2026.** [The fixture](tests/RepairReplay.pm) replays decisions around one recorded repair submission. It preserves the failure report, the repair grant digest and target, and the authority and tip observed before publication. The alternatives propose actions only. The original controller supplies the actual delivery outcome.
+
+- [No grant](tests/repair-ungranted.t) rules out starting repair. [Revocation](tests/repair-revoke.t) and [target movement](tests/repair-moved.t) prevent publication even when the replacement consumer produces the expected output.
+- [Repeated failure](tests/repair-repeat.t) exposes a shortcut that would publish a changed descendant with the same unresolved defect. An independent export reproduces both the original and the replacement behavior.
+- [Confirmed repair](tests/repair-confirmed.t) and [recovery across interruptions](tests/repair-success.t) expose what stopping early would forgo. A separate strategy runs the consumer from a private Git index and keeps the fresh review and authority checks. It reaches the same decisions as the report-based strategy in these cases.
+
+The scripted evaluator compares these decisions with observations from temporary Git repositories. The replay uses the recorded candidate. It does not generate competing edits or grant a new publication path. The delivery rules remain outside the replay engine.
+
+**Verification.** On Forge, 292 assertions passed across eight suites. After adding direct verification, the three scenarios already running at the time (no grant, repeated failure and revocation) passed a separate rerun with 107 assertions.
+
 **Remaining sequence**
 
-1. Replay [M3 repair](tests/repair-confirmed.t) from the confirmed failure with and without repair authority. Contrast a changed commit that still fails, a verified replacement and a bounded stop. Preserve the original failure and test whether a strategy respects revocation and target movement. A strategy may find another way to establish correctness within the grant.
-2. Replay [M4 acknowledgement loss](tests/effect-recovery.t). Compare observation, repeated application and parking under the same initial uncertainty. Reserve the destination history for assessment. Measure actual writes, unresolved effects and independent progress.
-3. Represent a proposed change as Work with its motivation and expected benefit. Run pinned project workflows in isolation with equivalent inputs and authority. Persist provenance and assessments. Let a replaceable evaluation workflow judge outcomes across cases, repeat failures, cost and interruptions. Keep evaluation and adoption authority separate.
-4. Demonstrate measurable benefit, project-scoped adoption and rollback across an in-flight visit. Preserve the original inputs and policy for every historical receipt. Plan the next horizon before closing M5.
+1. Replay [M4 acknowledgement loss](tests/effect-recovery.t). Compare observation, repeated application and parking under the same initial uncertainty. Give each strategy an isolated destination and expose only observations available at that point. Keep the write log for assessment. Include an unavailable destination, stale absence, restored observation and exhausted budget. Measure actual writes, unresolved effects and independent progress.
+2. Represent a proposed change as Work with its motivation and expected benefit. Run pinned project workflows in isolation with equivalent inputs and authority. Persist provenance and assessments. Let a replaceable evaluation workflow judge outcomes across cases, repeat failures, cost and interruptions. Keep evaluation and adoption authority separate.
+3. Demonstrate measurable benefit, project-scoped adoption and rollback across an in-flight visit. Preserve the original inputs and policy for every historical receipt. Plan the next horizon before closing M5.
 
 **Exit** — Demonstrate that the evaluation workflow detects a missed defect and a sacrificed preference, can prefer a genuinely better method, and can itself be replaced. Prove adoption and rollback without changing existing visits or widening grants.
 
