@@ -29,7 +29,7 @@ The existing scheduler meters individual provider attempts against project total
 
 **R3 complete, 14 December 2026.** [Operator Runs](docs/authorizations.md) now support initial grants, increases and balance inspection. [Ledger tests](tests/authorization.t) exercise racing edits and migration. [Meter tests](tests/resources.t) cover two independent balances on one scarce resource, fallback, overrun and late reconciliation. Grants remain observational.
 
-Start R4 by reproducing a refused provider entry with no attempt and another after a failed first attempt. Give the controller a durable reason to wait in both cases. Preserve completed job output and prior attempt evidence. Prove that other work progresses and replenishment resumes the waiting visit once. Recheck lifecycle, allocation and resource capacity atomically at actual provider entry before enabling budgeted spending. Cross-project budgets remain deferred.
+**R4 in progress.** The [meter](docs/resources.md) now records refusals before first entry and after a failed attempt. A blocked fallback preserves the primary output. Launches still fail on denial. Next, implement the [scheduler wait and continuation](docs/plans/budgeted-runs.md#r4-sequence) before changing controller readiness. Preserve completed job output and prior attempt evidence. Prove that other work progresses and replenishment resumes the waiting visit once. Recheck lifecycle, allocation and resource capacity atomically at actual provider entry before enabling budgeted spending. Cross-project budgets remain deferred.
 
 ## Deferred experiments
 

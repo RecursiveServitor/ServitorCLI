@@ -67,4 +67,11 @@ Proposed defaults for the trial are authorization before interview, multiple lin
 | R5 · Operator experience | Provide start, inspect, pause, resume, increase and close on the canvas and through the CLI. | A first-time operator completes the experiment, sees uncertainty and overrun, and can reconnect without duplicating authority. No Run-level worker count. |
 | R6 · Self-development | Use a stable controller and a separate ServitorCLI development checkout. Verify real usage reporting with a small authorized call before the experiment. | Trace a bounded attempt to develop the workflow creator from operator intent through evidence and remaining budget. Report shortcomings even if the objective is unfinished. |
 
+### R4 sequence
+
+1. **Complete** — Persist structured resource refusals at the meter. Cover denial before first entry and after a failed primary. Preserve the previous output and distinguish the refused candidate from chargeable attempts.
+2. **Next** — Add a resumable scheduler wait for opted-in launches. Persist the exact next provider, retry and resume state, resolved input and completed job evidence. Validate ownership on re-entry. Test interruption on both sides of the refusal receipt and prevent duplicate continuations.
+3. Teach the controller to release claims, recheck readiness on changes, and project waiting through quiescence, drain and status. Exercise unrelated work and a single wake after replenishment.
+4. Serialize lifecycle and allocation checks with admission. Cover missing routes, unknown counters, pause, close, fallback and configuration changes before enabling spending.
+
 R1–R3 are preparatory. Keep spending disabled for new budgeted Runs until R4 can distinguish a wait from a failure. Preserve the legacy path for existing executions. Commit each increment with its tests and update the roadmap from the evidence. The [audit](../reviews/budgeted-runs-2026-12-14.md) identifies the migration seams and outstanding risks.

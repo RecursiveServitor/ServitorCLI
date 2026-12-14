@@ -87,7 +87,12 @@ sql("CREATE TABLE IF NOT EXISTS resource_usage(
     run TEXT NOT NULL, provider TEXT NOT NULL, started INTEGER NOT NULL,
     state TEXT NOT NULL, metrics TEXT NOT NULL, pid INTEGER, identity TEXT);
     CREATE INDEX IF NOT EXISTS resource_project ON resource_usage(project,resource);
-    CREATE INDEX IF NOT EXISTS resource_by_launch ON resource_usage(run);");
+    CREATE INDEX IF NOT EXISTS resource_by_launch ON resource_usage(run);
+    CREATE TABLE IF NOT EXISTS resource_refusals(
+        entry TEXT PRIMARY KEY, project TEXT NOT NULL, resource TEXT NOT NULL,
+        run TEXT NOT NULL, provider TEXT NOT NULL, refused INTEGER NOT NULL,
+        previous_attempt TEXT, reasons TEXT NOT NULL);
+    CREATE INDEX IF NOT EXISTS refusal_by_launch ON resource_refusals(project,run);");
 
 sub totals {
     my ($where) = @_;
@@ -108,22 +113,31 @@ sub summary {
     my $pending = sql("SELECT pid,identity FROM resource_usage WHERE $where AND state='pending'");
     $t->{interrupted} = scalar grep { !length($_->{identity}) || Runs::identity($_->{pid}) ne $_->{identity} } @$pending;
     my @blocked;
-    push @blocked,'unresolved attempt' if $t->{interrupted} && keys %{$r->{limits}//{}};
-    push @blocked,'paused' if $r->{paused};
-    push @blocked,'max_parallel' if defined $r->{max_parallel} && $t->{pending} >= $r->{max_parallel};
-    push @blocked,'max_attempts' if defined $r->{max_attempts} && $t->{attempts} >= $r->{max_attempts};
+    push @blocked,{code=>'interrupted'} if $t->{interrupted} && keys %{$r->{limits}//{}};
+    push @blocked,{code=>'paused'} if $r->{paused};
+    push @blocked,{code=>'max_parallel'} if defined $r->{max_parallel} && $t->{pending} >= $r->{max_parallel};
+    push @blocked,{code=>'max_attempts'} if defined $r->{max_attempts} && $t->{attempts} >= $r->{max_attempts};
     for my $key (sort keys %{$r->{limits}//{}}) {
-        push @blocked,"unknown $key" if ($t->{reports}{$key}//0) < $t->{attempts} - $t->{pending};
-        push @blocked,"limit $key" if ($t->{used}{$key}//0) >= $r->{limits}{$key};
+        push @blocked,{code=>'unknown',unit=>$key} if ($t->{reports}{$key}//0) < $t->{attempts} - $t->{pending};
+        push @blocked,{code=>'limit',unit=>$key} if ($t->{used}{$key}//0) >= $r->{limits}{$key};
     }
-    return {resource=>$id,controls=>$r,%$t,blocked=>\@blocked};
+    my @labels = map {
+        $_->{code} eq 'interrupted' ? 'unresolved attempt' : join(' ',$_->{code}, $_->{unit} // ())
+    } @blocked;
+    return {resource=>$id,controls=>$r,%$t,blocked=>\@labels,reasons=>\@blocked};
 }
 
 if ($op eq '_begin') {
-    my ($provider,$run,$attempt,$pid) = @ARGV;
-    my $reasons = summary($resource)->{blocked};
-    die "Resource $resource blocked: @$reasons\n" if @$reasons;
+    my ($provider,$run,$attempt,$pid,$previous) = @ARGV;
+    my $decision = summary($resource);
     my $values = join ',',map { quote($_) } ($attempt,$root,$resource,$run,$provider);
+    if (@{$decision->{reasons}}) {
+        # The candidate ID identifies this decision. No attempt or slot exists.
+        my $prior = length($previous // '') ? quote($previous) : 'NULL';
+        my $reasons = quote($json->encode($decision->{reasons}));
+        sql("INSERT INTO resource_refusals VALUES($values,unixepoch(),$prior,$reasons)");
+        die "Resource $resource blocked: @{$decision->{blocked}}\n";
+    }
     my $identity = Runs::identity($pid) or die "Cannot identify usage reservation owner\n";
     my $runner = quote($pid).','.quote($identity);
     sql("INSERT INTO resource_usage VALUES($values,unixepoch(),'pending','{}',$runner)");
@@ -143,14 +157,17 @@ if ($op eq '_begin') {
     my $rows = sql("SELECT attempt,resource,run,provider,started,state,metrics
         FROM resource_usage WHERE $where ORDER BY rowid");
     $_->{metrics} = decode_json($_->{metrics}) for @$rows;
-    print $json->encode({entries=>$rows}),"\n" unless @ARGV;
+    my $refusals = sql("SELECT entry,resource,run,provider,refused,previous_attempt,reasons
+        FROM resource_refusals WHERE $where ORDER BY rowid");
+    $_->{reasons} = decode_json($_->{reasons}) for @$refusals;
+    print $json->encode({entries=>$rows,refusals=>$refusals}),"\n" unless @ARGV;
     if (@ARGV) {
         my %by_resource;
         for my $row (@$rows) {
             my $id = $row->{resource};
             $by_resource{$id} //= totals("$where AND resource=".quote($id));
         }
-        print $json->encode({run=>$ARGV[1],entries=>$rows,resources=>\%by_resource}),"\n";
+        print $json->encode({run=>$ARGV[1],entries=>$rows,refusals=>$refusals,resources=>\%by_resource}),"\n";
     }
 } elsif ($op eq 'reconcile' && @ARGV==3 && $ARGV[1] eq '--file') {
     my $where = "project=$project AND attempt=".quote($ARGV[0]);

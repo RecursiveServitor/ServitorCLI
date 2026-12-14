@@ -543,6 +543,7 @@ fallback=$SERVITOR_FALLBACK
 input=$SERVITOR_RUN_DIR/input
 output=$SERVITOR_RUN_DIR/output
 retry_delay=5
+previous_attempt=
 source_attempt=
 source_provider=
 source_handle=
@@ -561,7 +562,6 @@ SOURCE
 fi
 while :; do
   cat -- "$SERVITOR_CALLER_PROMPT" "$SERVITOR_RUN_DIR/footer" > "$input"
-  : > "$output"
   if [ -f "$SERVITOR_RUN_DIR/guard" ]; then
     guard=$(cat "$SERVITOR_RUN_DIR/guard")
     if ! "$guard" "$SERVITOR_RUN_ID"; then
@@ -575,7 +575,7 @@ while :; do
   resource=
   config="$SERVITOR_USAGE_PROJECT/.servitor/resources.json"
   if [ -e "$config" ] || [ -L "$config" ]; then
-    if ! resource=$(perl "$meter" _begin "$SERVITOR_USAGE_PROJECT" "${worker##*/}" "$SERVITOR_RUN_ID" "$attempt" "$$" 2>&1); then
+    if ! resource=$(perl "$meter" _begin "$SERVITOR_USAGE_PROJECT" "${worker##*/}" "$SERVITOR_RUN_ID" "$attempt" "$$" "$previous_attempt" 2>&1); then
       printf '%s\n' "$resource" >&2
       record failed "$resource"
       exit 1
@@ -585,6 +585,8 @@ while :; do
   if [ -n "$resource" ]; then
     export SERVITOR_USAGE_FILE="$usage_file" SERVITOR_RESOURCE_ID="$resource"
   fi
+  # Keep the prior failure output intact if retry or fallback cannot enter.
+  : > "$output"
   record provider "${worker##*/}" "$output" 0 "$$" "$attempt" "$worker"
   status=0
   result_file=
@@ -619,6 +621,7 @@ while :; do
       printf 'Usage pending for attempt %s\n' "$attempt" >&2
   fi
   record attempt_exit "$attempt" "$status"
+  previous_attempt=$attempt
   if [ "$status" -eq 0 ]; then
     if [ -n "$result_file" ]; then
       if ! perl -I"${SERVITOR_RECORDER%/*}" -MExecutionResult -e 'ExecutionResult::read_result($ARGV[0])' "$result_file"; then

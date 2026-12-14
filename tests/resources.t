@@ -58,7 +58,10 @@ case "$MODE" in
 esac
 echo '{"credits":3}' > "$SERVITOR_USAGE_FILE"
 case "$MODE:$SERVITOR_WORKER" in
-  fallback:*/alpha) exit 42 ;;
+  fallback:*/alpha)
+    echo 'primary failure'
+    ln -f "$(dirname "$SERVITOR_USAGE_FILE")/output" primary-output
+    exit 42 ;;
   retry:*) if ! test -e retried; then touch retried; exit 75; fi ;;
 esac
 exit 0
@@ -92,6 +95,21 @@ ok(!schedule('alpha','retry'),'retry checks attempt cap');
 is(query('list')->{attempts},1,'retry refused before launch');
 configure('stopped',paused=>JSON::PP::true);
 ok(!schedule('beta','ok'),'paused');
+my $first = query('usage')->{refusals}[-1];
+is_deeply([@$first{qw(provider resource previous_attempt reasons)}],
+    ['beta','stopped',undef,[{code=>'paused'}]],'first refusal has no previous attempt');
+is_deeply(query('usage','--run',$first->{run})->{entries},[],'refusal creates no attempt');
+configure('last-credit',limits=>{credits=>3});
+ok(!schedule('alpha','fallback'),'primary fails and exhausts the shared pool before fallback');
+my ($denied_run,$primary) = split ' ',(split /\n/,read_file('calls'))[-1];
+my $denied = query('usage','--run',$denied_run);
+is(scalar @{$denied->{entries}},1,'only the primary entered');
+is(scalar @{$denied->{refusals}},1,'one denied fallback');
+my $fallback = $denied->{refusals}[0];
+is_deeply([@$fallback{qw(provider resource previous_attempt reasons)}],
+    ['beta','last-credit',$primary,[{code=>'limit',unit=>'credits'}]],'fallback points to failed primary');
+isnt($fallback->{entry},$primary,'distinct decision identity');
+is(read_file('primary-output'),"primary failure\n",'denied fallback did not truncate failure evidence');
 configure('codex-plan',limits=>{input_tokens=>14});
 ok(schedule('codex','ok'),'codex events');
 is_deeply(query('list')->{used},{input_tokens=>13,cached_input_tokens=>4,output_tokens=>4},'token categories summed separately');
@@ -204,4 +222,5 @@ mkdir '.servitor';
 configure('shared',max_parallel=>1);
 is(query('list')->{attempts},0,'separate projects can reuse names');
 is_deeply(query('usage','--run',$run)->{entries},[],'cannot query another project by run id');
+is_deeply(query('usage','--run',$denied_run)->{refusals},[],'refusals scoped to project');
 done_testing;
