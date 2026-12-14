@@ -4,19 +4,41 @@
 
 **Goal** — The operator describes an intent. Machine intelligence works out how to realize it, resolves obstacles and learns from outcomes. Ask the operator when a genuine conflict between objectives survives the available context. Continue safe independent work and make reversible assumptions visible. Respect actual limits on authority.
 
-**Current milestone — F3.** Give a provider-backed executor a measured workload in a disposable project. Start with a baseline, a withheld input and a way to restore the starting state. Leave the improvement method open.
+**Current milestone — G1.** Recover completed provider work when the workflow response is lost. Start from the activity experiment's first failed visit. Determine whether an ordinary project can recover a completed candidate and its explanation without another inference request.
 
 **Change of direction.** M1–M4 delivered working defaults. M5 delivered optional proposal, comparison and assessment tools. Further dedicated M5 development is paused. The audit found the same problem across the controller. A project can change a workflow and still be bound by state names, prescribed next actions or a built-in scoring rule. The sequence below supersedes the earlier M5 queue. Reversible improvement remains a goal.
 
 ## Active execution order
 
-### F3 · Let an executor construct its own improvement
+### G1 · Recover a finished provider result
 
-E1–E3 supply every alternative in advance. Give a provider-backed executor a useful workload, observed costs and an isolated writable project. Leave the method and additional tools to the executor. Include an independent check of the actual outcome, a withheld input and a reversible trial. Record which decisions came from the prompt, the project, the executor and the host. Keep external writes outside the trial.
+The first live F3 run produced working code and an explanation, but the adapter mixed provider prose with its JSON. The controller had no valid response. Reproduce this cheaply with the noisy provider fixture. Compare recovery from complete artifacts with a missing explanation, changed request and interrupted workspace write. Inspect existing session, receipt and retry facilities before designing anything new.
 
-**Exit** — Show what an executor can discover, build and reuse under its mandate, including a reasoned decision to retain the original. Separate observations from scripted regression coverage. Review the next priorities from the resulting evidence.
+**Exit** — Demonstrate recovery without another model call when the original result can be established. Preserve ambiguous evidence and let the project choose how to proceed. A file left in a directory cannot by itself prove a completed visit. Keep routine regression runs offline.
+
+### G2 · Evaluate a provider artifact in a separate workspace
+
+F3 relied on an inspected copy and an independent replay outside the workflow. Have a separate project executor retrieve a candidate by ref, check it under host-enforced limits and return evidence. Include an invalid candidate, a valid faster one and a case where the baseline itself is wrong. Specify the host's read, write and network boundaries. Keep the evaluator, workload and interpretation of results project-defined.
+
+**Exit** — Show a proposal cannot change the withheld inputs or confer permission to run itself. A later executor can inspect failures and revise its approach without overwriting the first attempt. Record actual isolation limits.
+
+### G3 · Follow an improvement into later use
+
+Use the G2 evidence for two callers with different priorities. Let a provider-backed project choose where a change is worth adopting, observe later work and keep or reverse the selection under a scoped grant. Include a changed assumption and preserve the original implementation. Use the resulting evidence to plan the next horizon.
+
+**Exit** — Trace a real improvement from proposal through independent evaluation to subsequent use. Identify who selected it, what authority enabled it and how to undo it. Separate model observations from repeatable regression evidence.
 
 ## Completed executor discretion milestones
+
+### F3 · Let an executor construct its own improvement
+
+14 December 2026 · [Live trial, limitations and replay](docs/workflow-examples/activity/README.md) · [Recorded response](docs/workflow-examples/activity/receipt.json) · [Independent test](tests/activity.t)
+
+A Servitor local executor invoked Codex in a disposable writable directory. The project supplied a rolling distinct-user workload, contract and measurement. The executor chose a per-second algorithm, recommended it for daily batches and retained the simpler approach for tiny reports subject to a parser caveat. The project supplied no alternative or scoring function. No runtime change or live deployment was made.
+
+The first visit's stdout mixed provider prose with workflow JSON. A fresh visit after an adapter fix completed successfully. Its exact submitted program matched every prefix of a withheld 8,000-row batch. Median time fell from 746 ms to 7.1 ms in five local runs per implementation. The offline replay also restored the original and exposed its handling of embedded tabs. The experiment used a reviewed copy, separate verification and simulated rollback outside the live workflow. G1–G3 follow those boundaries.
+
+Verification passed 293 top-level tests across activity, activity-adapter, executor, executor-contract, project-workflows, quiescence, route-tool-change and route-search. The live model requests were separate from regression coverage.
 
 ### F2 · Reconsider evidence when a project tool changes
 
@@ -136,7 +158,7 @@ Run a second observer on project quiescence. Let it identify a successful optimi
 2. Start each change with two legitimate approaches and one forbidden action. Keep hard limits enforceable. Avoid encoding the preferred judgment in the test unless the selected policy requires it.
 3. Record evidence, remaining limits and the next case here in the same commit. Commit and push each completed increment. Reorder only for a changed goal, demonstrated prerequisite or regression and explain why.
 
-**Audit baseline** — 521 assertions passed in 14 targeted suites. Three function probes characterized publication, verification and status. [Evidence, limits and reproduction](docs/reviews/executor-discretion-2026-12-13.md#evidence-and-limits). D1–D5 are complete. E1–E3 are complete. The F sequence above now governs new work.
+**Audit baseline** — 521 assertions passed in 14 targeted suites. Three function probes characterized publication, verification and status. [Evidence, limits and reproduction](docs/reviews/executor-discretion-2026-12-13.md#evidence-and-limits). D1–D5 are complete. E1–E3 are complete. F1–F3 are complete. The G sequence above now governs new work.
 
 ---
 

@@ -1,0 +1,49 @@
+# A live executor improves a rolling activity report
+
+On 14 December 2026 a Servitor project on Forge gave Codex CLI 0.173.0 (`gpt-6.2-sol`, low reasoning effort) the [original Perl program](activity), a generated sample and the [brief](prompt). The project appended its own startup-inclusive timing of 0.230996 seconds for the 4,000 rows. The model chose how to investigate and edit the program. No alternative implementations or algorithm suggestions were supplied.
+
+## What happened
+
+The original rescanned every prior event after each row. The [submitted candidate](candidate) groups sightings by second, counting a user once within each second. It tracks how many live seconds contain each user. When an old second expires, a user seen in a newer second remains active. The program prints a count after every input row. Memory depends on distinct user and second pairs inside the window. A dense burst may still use substantial memory.
+
+The executor recommended adopting the batch program and keeping the simple ten-row implementation where IDs exclude tabs. It saw little speed benefit on ten rows and considered the deployment cost. It also flagged the original parser's treatment of tabs. These were recommendations in a disposable project. Nothing was deployed.
+
+The executor caught a bug in one of its own checks. With four new users per second it initially expected 240 active users at every row after warmup. At row 241 four sightings expire and only one new sighting has arrived. It corrected the check to expect 237 through 240 as the second fills. That check was the executor's own experiment.
+
+## Independent replay
+
+The [offline test](../../../tests/activity.t) runs a reviewed copy in fresh processes. It computes expected results by tracking each user's last timestamp and recounting eligible users after each prefix. The 8,000-row input was generated outside the model workspace. It mixes bursts, long gaps, repeated IDs and times just below, at and above expiry. Additional cases cover empty input, near-maximum timestamps and renewals. The test restores the original bytes and reruns the withheld batch. Only the disposable project changes.
+
+| Rows | Original | Candidate |
+| --- | ---: | ---: |
+| 10 | 2.568 ms | 2.345 ms |
+| 4,000 sample | 234.510 ms | 4.736 ms |
+| 8,000 withheld | 745.985 ms | 7.101 ms |
+
+These are medians of five alternating runs per implementation on Forge including process startup and output redirection. They exclude inference, setup and verification. Every prefix in these three workloads matched the independent calculation. The tiny difference provides little evidence of a benefit on ten rows. No timing threshold is enforced.
+
+One separate case illustrates why comparing only with the baseline can mislead. The test interprets every byte after the first tab up to the newline as the opaque ID. The original merges `team<TAB>a` and `team<TAB>b`. The candidate distinguishes them. Retaining the unmodified original requires an input domain that excludes embedded tabs. Restoring it also restores this limitation.
+
+## Run it
+
+```sh
+prove -v tests/activity.t tests/activity-adapter.t
+ACTIVITY_BENCH=1 prove -v tests/activity.t
+```
+
+The [adapter test](../../../tests/activity-adapter.t) uses a local stand-in that prints prose and keeps the program unchanged. Only the following command issues a new model request and consumes provider quota. It requires an authenticated Codex CLI with the configured model available.
+
+```sh
+perl docs/workflow-examples/activity/live --live
+```
+
+The [driver](live) prints the retained temporary directory, baseline cost and transition refs. From that directory, inspect `servitor executor trace experiment` and `servitor executor get REF` with `XDG_STATE_HOME` set to the directory's `state` subdirectory. Review any fresh output before running it.
+
+## Boundaries and failure evidence
+
+- The prompt specified the counting contract, batch priority, small-report tradeoff and standalone Perl interface. The model chose algorithms, diagnostics, extra tools and recommendation.
+- The project generated the sample, timed the baseline, and dispatched a [local executor](propose) through a normal brief and controller steps. The adapter invoked Codex directly. This did not exercise the scheduled provider path. The terminal transition records the before, program and explanation refs. It supplies no deployment permission.
+- The host gave the model a temporary writable work directory with no repository, used workspace-write with extra temporary roots excluded, disabled approvals and requested an ephemeral session. The provider needs model service access. The sandbox limits writes and does not guarantee read secrecy. The withheld workload was absent from the model's project. The independent replay ran separately after inspection. There was no publication or installation in a live project.
+- An earlier attempt generated code but failed to commit a workflow transition. Provider prose shared stdout with the adapter JSON. The adapter now redirects the child process's stdout separately. A fresh visit used a clarified timestamp range and tiny-report deployment tradeoff. The earlier visit remains unrecovered. The measurements above refer only to the recorded candidate.
+
+The [recorded transition and provider response](receipt.json) include the original temporary paths as historical evidence. The offline test verifies the exact program, baseline and UTF-8 response against all three recorded SHA-256 refs.

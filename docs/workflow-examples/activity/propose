@@ -1,0 +1,33 @@
+#!/usr/bin/env perl
+use strict;
+use warnings;
+use FindBin;
+use lib $FindBin::Bin;
+use Project;
+use JSON::PP;
+use Cwd qw(getcwd);
+
+my $request = decode_json(<STDIN>);
+my $root = getcwd();
+my $prompt = $request->{refs}{brief};
+my $before = store_bytes(read_bytes('work/activity'));
+chdir 'work' or die $!;
+{
+    local %ENV = map { $_=>$ENV{$_} } grep { defined $ENV{$_} } qw(HOME USER PATH CODEX_HOME LANG);
+    my $pid = open my $in,'|-';
+    die $! unless defined $pid;
+    unless ($pid) {
+        open STDOUT,'>',"$root/provider.log" or die $!;
+        exec 'timeout','300','codex','-a','never','exec','--ignore-user-config',
+            '--ephemeral','--sandbox','workspace-write','--skip-git-repo-check',
+            '-c','sandbox_workspace_write.exclude_slash_tmp=true',
+            '-c','sandbox_workspace_write.exclude_tmpdir_env_var=true',
+            '-m','gpt-6.2-sol','-c','model_reasoning_effort="low"',
+            '-o',"$root/answer",'-' or die $!;
+    }
+    print {$in} $prompt or die $!;
+    close $in or die "provider failed: $?";
+}
+chdir $root or die $!;
+emit('proposed',{before=>$before,program=>store_bytes(read_bytes('work/activity')),
+    explanation=>store_bytes(read_bytes('answer'))});

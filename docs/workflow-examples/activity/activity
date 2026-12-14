@@ -1,0 +1,14 @@
+#!/usr/bin/env perl
+use strict;
+use warnings;
+my @events;
+while (<STDIN>) {
+    chomp;
+    my ($time,$user) = split /\t/;
+    push @events,[$time,$user];
+    my %active;
+    for my $event (@events) {
+        $active{$event->[1]} = 1 if $event->[0] > $time - 60;
+    }
+    print scalar(keys %active),"\n";
+}

@@ -67,3 +67,7 @@ Run the [formatter example](improvement/README.md) to compare real checker invoc
 ## 4. Compare search methods on a route network
 
 The [route example](routes/README.md) runs in a directory without Git. Its observer waits for coverage of distinct origins and compares actual search traces against a separate minimum-cost calculation. A later brief can reuse the recommendation.
+
+## 5. Let a live executor choose an improvement
+
+The [activity report experiment](activity/README.md) includes a real provider response, the reviewed program and an independent offline replay. Run the tests without model access or explicitly start a fresh disposable trial.

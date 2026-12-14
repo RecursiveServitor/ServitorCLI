@@ -1,0 +1,20 @@
+{
+  "provider": "Codex CLI 0.173.0",
+  "model": "gpt-6.2-sol",
+  "transition": {
+    "instance": "experiment",
+    "operation_id": "0337db7b-367b-47df-8c57-a987e82bbdbd",
+    "sequence": 1,
+    "source": "investigate",
+    "expected": 0,
+    "refs": {
+      "explanation": "sha256:fad1a0b8ea42981e4427e00af8a4d094c4b66f11a3e92445f0b70efb2d267dea",
+      "before": "sha256:aebe5f676e26ca66ba30b35a973f8d4b50e262146b186ea449582128137ee20a",
+      "program": "sha256:08ddb4a6fed09d0c2cc4b1d55e8f27110b50a55af096222d61dae90b1b52d3b3"
+    },
+    "destination": "recorded",
+    "applied_at": 1797216091,
+    "name": "file"
+  },
+  "answer": "Use the updated [activity](/tmp/activity-yMWGqP0B/work/activity) for the daily batch. Run it with `perl activity < sample.tsv`. The sample is unchanged, and the [original script](/tmp/activity-yMWGqP0B/work/activity.original) is available for comparison.\n\n| Input | Original | Updated |\n|---|---:|---:|\n| 10 sample rows | 2.24 ms | 2.21 ms |\n| 4,000-row sample | 231 ms | 4.76 ms |\n| 16,000 distinct IDs, four per second | 3.28 s | 11.28 ms |\n| 16,000 distinct IDs in one second | 13.54 s | 11.11 ms |\n\nTimes are medians of five local runs, including Perl startup, with output discarded. The update was about **49× faster on the sample**. It tracks distinct IDs by second and expires buckets at age 60, replacing quadratic rescanning with expected linear work. It retains at most 60 buckets, but a dense window can still hold many distinct IDs.\n\nThe updated output matched the original on the sample and passed 13 boundary cases, 700 randomized rows checked against a brute-force reference, and both synthetic workloads.\n\n**For the rare ten-row report, keep the deployed script.** Both versions took about 2 ms, so the speed gain doesn’t justify a deployment. If that report can receive IDs containing tabs, fix the original parser to split only at the first tab. The updated batch script already does that."
+}

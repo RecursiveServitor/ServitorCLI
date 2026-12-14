@@ -1,0 +1,31 @@
+#!/usr/bin/env perl
+use strict;
+use warnings;
+
+# Each bucket holds the distinct users seen in one second.
+my @seconds;
+my %active;
+
+while (<STDIN>) {
+    chomp;
+    my ($time, $user) = split /\t/, $_, 2;
+    $time = 0 + $time;
+
+    while (@seconds && $seconds[0][0] <= $time - 60) {
+        my (undef, $users) = @{shift @seconds};
+        for my $expired (keys %$users) {
+            delete $active{$expired} unless --$active{$expired};
+        }
+    }
+
+    if (!@seconds || $seconds[-1][0] != $time) {
+        push @seconds, [$time, {}];
+    }
+    my $users = $seconds[-1][1];
+    unless (exists $users->{$user}) {
+        $users->{$user} = 1;
+        ++$active{$user};
+    }
+
+    print scalar(keys %active), "\n";
+}
