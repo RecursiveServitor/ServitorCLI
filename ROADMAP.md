@@ -4,15 +4,28 @@
 
 **Goal** — The operator describes an intent. Machine intelligence works out how to realize it, resolves obstacles and learns from outcomes. Ask the operator when a genuine conflict between objectives survives the available context. Continue safe independent work and make reversible assumptions visible. Respect actual limits on authority.
 
-**Current priority — R6, preparing the self-development trial.** An operator authorizes expenditure toward an objective. Resources control simultaneous use where capacity is scarce. The [budgeted Runs plan](docs/plans/budgeted-runs.md) and [architecture audit](docs/reviews/budgeted-runs-2026-12-14.md) supersede the earlier trial sequence. I1–I3 remain paused.
+**Current priority — basic autonomous Servitor usage.** The [14 December interview](docs/basic-usage.md) supersedes R6 as the immediate objective. Start with **U01** in the [implementation plan](docs/plans/basic-usage.md). R1–R5 remain the foundation for authorization and accounting. I1–I3 remain paused.
 
 **Change of direction.** M1–M4 delivered working defaults. M5 delivered optional proposal, comparison and assessment tools. Further dedicated M5 development is paused. The audit found the same problem across the controller. A project can change a workflow and still be bound by state names, prescribed next actions or a built-in scoring rule. The sequence below supersedes the earlier M5 queue. Reversible improvement remains a goal.
+
+## Basic autonomous usage
+
+The operator starts a fresh or existing project with `servitor init`, `servitor start` and `servitor web`. The default path goes from a brief through clarification as needed to an approved Spec. Setup selects or creates workflows for each approved revision. Improvement can change a failing strategy. These are replaceable project workflows. The runtime supplies general primitives.
+
+| Tasks | Outcome |
+| --- | --- |
+| [U01–U06](docs/plans/basic-usage.md#a-resolve-capabilities-and-authority) | Named executors, ordered provider fallback, shared quota observations, Run defaults and availability events |
+| [U07–U11](docs/plans/basic-usage.md#b-establish-intent-and-approval) | Project commands, durable handoffs, separate Telos and Spec workflows, and review on the canvas |
+| [U12–U16](docs/plans/basic-usage.md#c-establish-and-improve-execution) | Installation, Setup, delivery against the actual Spec and independent Improvement |
+| [U17–U18](docs/plans/basic-usage.md#d-make-the-ordinary-path-the-acceptance-test) | Editable defaults, ordinary first use, autonomous recovery and a second objective in the same project |
+
+**Milestone evidence.** Demonstrate the [duplicate-file case](docs/basic-usage.md#acceptance-case) from initialization through verified deliverables. Distinguish scripted orchestration from observed judgment. The operator should not have to repair a problem an executor can solve within its authority.
 
 ## Budgeted Runs before self-development
 
 14 December 2026 · [Current metering contract](docs/resources.md) · [Baseline tests](tests/resources.t)
 
-The existing scheduler meters individual provider attempts against project totals. Two probes confirmed that unrelated launches share the same threshold and a refusal can fail a workflow without provider entry. The current CLI's scheduled run ID remains a launch identifier. Operator Runs can span multiple launches. No Run has a concurrency setting.
+At the [audit baseline](docs/reviews/budgeted-runs-2026-12-14.md), unrelated launches shared a project threshold and a refusal could fail a workflow before provider entry. The [budgeted Runs plan](docs/plans/budgeted-runs.md) records how R1–R5 addressed these limitations. The current CLI's scheduled run ID remains a launch identifier. Operator Runs can span multiple launches. No Run has a concurrency setting.
 
 | Order | Deliverable | First evidence |
 | --- | --- | --- |
@@ -21,7 +34,7 @@ The existing scheduler meters individual provider attempts against project total
 | R3 (complete) | Per-Run allocations and accounting in shadow mode | Two Runs share a resource slot while retaining independent balances. |
 | R4 (complete) | Admission, suspension and replenishment | A denied entry creates no Work failure. Resume without repeating completed work. |
 | R5 (complete) | Operator controls and usage on the canvas | Bound an experiment before the interview, inspect consumption and add funds in place. |
-| R6 | Servitor develops Servitor | Verify the chosen provider's real reports and identify direct calls outside the meter before authorizing a workflow creator trial. |
+| R6 (deferred) | Servitor develops Servitor | Reassess the trial objective after Setup can create workflows. Verify real reports and identify calls outside the meter before any authorized trial. |
 
 **R1 complete, 14 December 2026.** The [authorization CLI](docs/authorizations.md) records independent Run lifecycles in the scheduler database. A replay returns its original receipt, including after a later transition. [Lifecycle tests](tests/authorization.t) cover racing requests, Spec revisions, worktrees, project isolation and both initialization orders with legacy scheduling. On Forge, 354 checks passed across 12 suites. No dispatch or spending was enabled.
 
@@ -39,7 +52,7 @@ The existing scheduler meters individual provider attempts against project total
 
 **R5 complete, 14 December 2026.** [Runs](docs/authorizations.md#manage-a-run-on-the-canvas) connects each objective to its usage, lifecycle, waits, launches and related work. The [scripted trial](tests/web/canvas.mjs) exhausted an interview's allowance, lost a top-up receipt and recovered it after reload. The same launch resumed once with the original answer. A late report showed an overrun after permanent closure. Separate Runs shared a resource without sharing grants.
 
-**Next, prepare R6 without spending.** Follow the [trial sequence](docs/plans/budgeted-runs.md#r6-sequence). Pin a stable controller, check provider reporting and identify calls outside the meter before requesting a real allocation. Cross-project budgets remain deferred.
+**R6 deferred by the 14 December interview.** The [earlier trial sequence](docs/plans/budgeted-runs.md#r6-sequence) is historical planning. Cross-project budgets remain deferred.
 
 ## Deferred experiments
 
@@ -233,7 +246,7 @@ Run a second observer on project quiescence. Let it identify a successful optimi
 2. Start each change with two legitimate approaches and one forbidden action. Keep hard limits enforceable. Avoid encoding the preferred judgment in the test unless the selected policy requires it.
 3. Record evidence, remaining limits and the next case here in the same commit. Commit and push each completed increment. Reorder only for a changed goal, demonstrated prerequisite or regression and explain why.
 
-**Audit baseline** — 521 assertions passed in 14 targeted suites. Three function probes characterized publication, verification and status. [Evidence, limits and reproduction](docs/reviews/executor-discretion-2026-12-13.md#evidence-and-limits). D1–D5 are complete. E1–E3 are complete. F1–F3 are complete. G1–G3 are complete. H1–H3 are complete. The I sequence is deferred in favor of budgeted Runs and self-development.
+**Audit baseline** — 521 assertions passed in 14 targeted suites. Three function probes characterized publication, verification and status. [Evidence, limits and reproduction](docs/reviews/executor-discretion-2026-12-13.md#evidence-and-limits). D1–D5 are complete. E1–E3 are complete. F1–F3 are complete. G1–G3 are complete. H1–H3 are complete. The I sequence remains deferred while basic autonomous usage takes priority.
 
 ---
 

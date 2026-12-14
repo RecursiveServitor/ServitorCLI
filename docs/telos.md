@@ -6,6 +6,8 @@ Operator interview · 13 December 2026
 
 This is the design thesis for ServitorCLI. It describes the behavior we want. The [alignment audit](reviews/telos-alignment-2026-12-13.md) evaluates the implementation separately.
 
+**14 December 2026 · [Basic autonomous usage](basic-usage.md).** The immediate application of this purpose is an ordinary project. The default Spec workflow asks the operator to approve the intended outcome and deliverables. Setup and Improvement own the strategy within the authority granted. [Implementation tasks](plans/basic-usage.md) track that milestone.
+
 ## Who decides?
 
 The operator supplies purpose. Servitor owns the work of understanding and pursuing it, including decomposition, execution, verification, diagnosis and recovery.

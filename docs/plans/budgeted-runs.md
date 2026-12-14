@@ -2,6 +2,8 @@
 
 14 December 2026 · [Operator guide](../authorizations.md) · [Architecture audit](../reviews/budgeted-runs-2026-12-14.md) · [Roadmap](../../ROADMAP.md) · [Existing resource controls](../resources.md)
 
+**Status after the 14 December interview.** R1–R5 are complete. [Basic autonomous usage](basic-usage.md) takes priority over R6. The next milestone extends these contracts with project defaults, subscription quota awareness and per-Run overrides. The examples below describe the R1–R5 implementation.
+
 ## The operator's first experiment
 
 An operator wants to find out how far Servitor can get with 500,000 output tokens. They enter a brief, select a resource and authorize a Run. The interview, planning, implementation, review and any provider-backed recovery all draw against the same allocation. The operator can see what has been accomplished, what remains available and which work is waiting. They can add funds to the same Run without repeating the interview or losing progress.
@@ -66,7 +68,7 @@ The trial will use authorization before interview, multiple linked Specs when de
 | R3 · Allocations (complete) | Add grants and usage by Run, resource and unit. Replay past and scripted attempts in shadow mode. | Spending by A leaves B's balance intact. Resource capacity is shared. Duplicates, late reports, missing data and simultaneous edits reconcile correctly. |
 | R4 · Suspension (complete) | Enable enforcement with durable waiting and resumption. | A refused attempt starts no provider and causes no Work failure. Replenishment resumes exactly once. Other eligible work progresses. Exercise pause, closure, reconfiguration, crash and denial after an earlier failed attempt. |
 | R5 · Operator experience (complete) | Provide start, inspect, pause, resume, increase and close on the canvas and through the CLI. | A first-time operator completes the experiment, sees uncertainty and overrun, and can reconnect without duplicating authority. No Run-level worker count. |
-| R6 · Self-development | Use a stable controller and a separate ServitorCLI development checkout. Verify real usage reporting with a small authorized call before the experiment. | Trace a bounded attempt to develop the workflow creator from operator intent through evidence and remaining budget. Report shortcomings even if the objective is unfinished. |
+| R6 · Self-development (deferred) | Use a stable controller and a separate ServitorCLI development checkout. Verify real usage reporting with a small authorized call before the experiment. | Trace a bounded attempt to develop the workflow creator from operator intent through evidence and remaining budget. Report shortcomings even if the objective is unfinished. |
 
 ### R4 sequence
 
@@ -84,7 +86,9 @@ The trial will use authorization before interview, multiple linked Specs when de
 
 ### R6 sequence
 
-1. **Next · Prepare without spending.** Pin the controller revision and identify a separate development checkout. Trace the proposed workflow creator's interview, implementation, review, recovery and fallback routes to provider executables and reported units. Identify calls outside scheduled attempts and check report parsing with recorded or synthetic fixtures.
+**Deferred.** This is the original experiment proposal. Reassess the objective once the default Setup workflow can create workflows itself.
+
+1. **Prepare without spending.** Pin the controller revision and identify a separate development checkout. Trace the proposed workflow creator's interview, implementation, review, recovery and fallback routes to provider executables and reported units. Identify calls outside scheduled attempts and check report parsing with recorded or synthetic fixtures.
 2. **Verify metering with operator approval.** Agree on the provider, resource, counter and amount for a small measured call. Compare its original report with the ledger. Resolve gaps before starting the development trial.
 3. **Run the authorized experiment.** Record the objective, grants and provider configuration. Follow the workflow creator through publication and execution. Report work completed, evidence, waits, unmetered activity, overrun and remaining allocation even if the trial stops early.
 
