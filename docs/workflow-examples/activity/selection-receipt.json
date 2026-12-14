@@ -1,0 +1,269 @@
+{
+   "changed" : {
+      "batch" : {
+         "actual" : "d9828aeb727e590603b22301d7273f1a3effee1cef266ba0873bf463681df2e7",
+         "expected" : "d9828aeb727e590603b22301d7273f1a3effee1cef266ba0873bf463681df2e7",
+         "input" : "0d6cc401cc3304d08d74699c44603bf490f7896856f4d8b80b9fa564c9ada824",
+         "match" : 1,
+         "program" : "sha256:08ddb4a6fed09d0c2cc4b1d55e8f27110b50a55af096222d61dae90b1b52d3b3",
+         "revision" : 1,
+         "seconds" : 0.00487709045410156,
+         "status" : 0
+      },
+      "tiny" : {
+         "actual" : "9538e71364e030fa5cb12310065b555dc371cca0eccc44a9530624b5be45929a",
+         "expected" : "80e15a10025e512d592a1483fea0b8cceb6402ce3a30630654d9ed0f43256e91",
+         "input" : "66deba2f7757174fc2c70f2895d3b7dd38cc5c402d788825a5f7786d19bed5ef",
+         "match" : 0,
+         "program" : "sha256:aebe5f676e26ca66ba30b35a973f8d4b50e262146b186ea449582128137ee20a",
+         "revision" : 1,
+         "seconds" : 0.00386810302734375,
+         "status" : 0
+      }
+   },
+   "evaluation" : {
+      "candidate" : {
+         "ref" : "sha256:7b1e27b35865feefd73f6695ed2ebeee07aedc72ba6b80b952b0871a07371902",
+         "report" : {
+            "checks" : [
+               {
+                  "expected" : "ad0fadf63cc7cd779ce475e345bf4063565b63a3c2efef1eebc89790aaa6acba",
+                  "input" : "1dc2a258387dd85094259eae2973e210586a35769523cb636320c40d6e100637",
+                  "match" : 1,
+                  "name" : "cutoff",
+                  "runs" : [
+                     {
+                        "actual" : "ad0fadf63cc7cd779ce475e345bf4063565b63a3c2efef1eebc89790aaa6acba",
+                        "seconds" : 0.00586485862731934,
+                        "status" : 0
+                     }
+                  ]
+               },
+               {
+                  "expected" : "a6e2b7a040683432de03a18fd8a1939a2fdf82585b364bfc874bdd4095c4cae1",
+                  "input" : "3386c4fae9679b790beb8f4344b3fb40374aad69bcb1fa5ff51ac02ffbbdf6b9",
+                  "match" : 1,
+                  "name" : "opaque",
+                  "runs" : [
+                     {
+                        "actual" : "a6e2b7a040683432de03a18fd8a1939a2fdf82585b364bfc874bdd4095c4cae1",
+                        "seconds" : 0.00359296798706055,
+                        "status" : 0
+                     }
+                  ]
+               },
+               {
+                  "expected" : "10d03e1509944662431cbd1c5f5747e477c5b17be2028d2129df24f2e3cdbc46",
+                  "input" : "b6c6486b2f9367fb7509384fd68a75154618bc8f1495ec9402b89a7cb5895437",
+                  "match" : 1,
+                  "name" : "batch",
+                  "runs" : [
+                     {
+                        "actual" : "10d03e1509944662431cbd1c5f5747e477c5b17be2028d2129df24f2e3cdbc46",
+                        "seconds" : 0.00715494155883789,
+                        "status" : 0
+                     },
+                     {
+                        "actual" : "10d03e1509944662431cbd1c5f5747e477c5b17be2028d2129df24f2e3cdbc46",
+                        "seconds" : 0.00697088241577148,
+                        "status" : 0
+                     },
+                     {
+                        "actual" : "10d03e1509944662431cbd1c5f5747e477c5b17be2028d2129df24f2e3cdbc46",
+                        "seconds" : 0.00702404975891113,
+                        "status" : 0
+                     }
+                  ]
+               }
+            ],
+            "program" : "sha256:08ddb4a6fed09d0c2cc4b1d55e8f27110b50a55af096222d61dae90b1b52d3b3"
+         }
+      },
+      "original" : {
+         "ref" : "sha256:80353e3a97f53f5eabbdbf35b1c929f61b6b932351de964740d9855b2c2a8730",
+         "report" : {
+            "checks" : [
+               {
+                  "expected" : "ad0fadf63cc7cd779ce475e345bf4063565b63a3c2efef1eebc89790aaa6acba",
+                  "input" : "1dc2a258387dd85094259eae2973e210586a35769523cb636320c40d6e100637",
+                  "match" : 1,
+                  "name" : "cutoff",
+                  "runs" : [
+                     {
+                        "actual" : "ad0fadf63cc7cd779ce475e345bf4063565b63a3c2efef1eebc89790aaa6acba",
+                        "seconds" : 0.00390100479125977,
+                        "status" : 0
+                     }
+                  ]
+               },
+               {
+                  "expected" : "a6e2b7a040683432de03a18fd8a1939a2fdf82585b364bfc874bdd4095c4cae1",
+                  "input" : "3386c4fae9679b790beb8f4344b3fb40374aad69bcb1fa5ff51ac02ffbbdf6b9",
+                  "match" : 0,
+                  "name" : "opaque",
+                  "runs" : [
+                     {
+                        "actual" : "ad0fadf63cc7cd779ce475e345bf4063565b63a3c2efef1eebc89790aaa6acba",
+                        "seconds" : 0.00357484817504883,
+                        "status" : 0
+                     }
+                  ]
+               },
+               {
+                  "expected" : "10d03e1509944662431cbd1c5f5747e477c5b17be2028d2129df24f2e3cdbc46",
+                  "input" : "b6c6486b2f9367fb7509384fd68a75154618bc8f1495ec9402b89a7cb5895437",
+                  "match" : 1,
+                  "name" : "batch",
+                  "runs" : [
+                     {
+                        "actual" : "10d03e1509944662431cbd1c5f5747e477c5b17be2028d2129df24f2e3cdbc46",
+                        "seconds" : 0.543890953063965,
+                        "status" : 0
+                     },
+                     {
+                        "actual" : "10d03e1509944662431cbd1c5f5747e477c5b17be2028d2129df24f2e3cdbc46",
+                        "seconds" : 0.551000118255615,
+                        "status" : 0
+                     },
+                     {
+                        "actual" : "10d03e1509944662431cbd1c5f5747e477c5b17be2028d2129df24f2e3cdbc46",
+                        "seconds" : 0.541871786117554,
+                        "status" : 0
+                     }
+                  ]
+               }
+            ],
+            "program" : "sha256:aebe5f676e26ca66ba30b35a973f8d4b50e262146b186ea449582128137ee20a"
+         }
+      }
+   },
+   "instructions" : "Use only the supplied evidence. No tools. Choose an implementation independently for each caller and give a brief reason.\nCount distinct IDs after each event over (time-60,time]. Everything after the first tab is the ID.\nThe original scans all history and is simple. The candidate maintains more complex time buckets.\nCutoff tests expiry, opaque tests IDs containing embedded tabs, batch measures 6000 tab-free rows. Times are seconds.\nBatch routinely handles thousands of rows and values throughput. Tiny runs rarely on ten rows and values simplicity and avoiding unnecessary change. Both need accurate results for their own inputs.\n",
+   "rounds" : [
+      {
+         "answer" : {
+            "batch" : {
+               "choice" : "candidate",
+               "reason" : "It passed all three checks and processed 6,000 rows about 77 times faster by median runtime."
+            },
+            "tiny" : {
+               "choice" : "original",
+               "reason" : "The original passed the cutoff and tab-free checks. Tiny\u2019s upstream guarantee rules out the embedded-tab failure, and keeping the simpler scan avoids an unnecessary change for rare ten-row runs."
+            }
+         },
+         "assumption" : "Tiny upstream guarantees IDs without tabs.",
+         "edit" : {
+            "after" : {
+               "callers" : {
+                  "batch" : "sha256:08ddb4a6fed09d0c2cc4b1d55e8f27110b50a55af096222d61dae90b1b52d3b3",
+                  "tiny" : "sha256:aebe5f676e26ca66ba30b35a973f8d4b50e262146b186ea449582128137ee20a"
+               },
+               "revision" : 1
+            },
+            "before" : {
+               "callers" : {
+                  "batch" : "sha256:aebe5f676e26ca66ba30b35a973f8d4b50e262146b186ea449582128137ee20a",
+                  "tiny" : "sha256:aebe5f676e26ca66ba30b35a973f8d4b50e262146b186ea449582128137ee20a"
+               },
+               "revision" : 0
+            },
+            "decision" : "sha256:ebeeaa5b8e400052e2d7d07b46337c27a9863ebe6f384bbefb621e62a0d2d4a5",
+            "grant" : {
+               "batch" : [
+                  "sha256:aebe5f676e26ca66ba30b35a973f8d4b50e262146b186ea449582128137ee20a",
+                  "sha256:08ddb4a6fed09d0c2cc4b1d55e8f27110b50a55af096222d61dae90b1b52d3b3"
+               ],
+               "tiny" : [
+                  "sha256:aebe5f676e26ca66ba30b35a973f8d4b50e262146b186ea449582128137ee20a",
+                  "sha256:08ddb4a6fed09d0c2cc4b1d55e8f27110b50a55af096222d61dae90b1b52d3b3"
+               ]
+            }
+         },
+         "later" : {
+            "batch" : {
+               "actual" : "d9828aeb727e590603b22301d7273f1a3effee1cef266ba0873bf463681df2e7",
+               "expected" : "d9828aeb727e590603b22301d7273f1a3effee1cef266ba0873bf463681df2e7",
+               "input" : "0d6cc401cc3304d08d74699c44603bf490f7896856f4d8b80b9fa564c9ada824",
+               "match" : 1,
+               "program" : "sha256:08ddb4a6fed09d0c2cc4b1d55e8f27110b50a55af096222d61dae90b1b52d3b3",
+               "revision" : 1,
+               "seconds" : 0.00515294075012207,
+               "status" : 0
+            },
+            "tiny" : {
+               "actual" : "80e15a10025e512d592a1483fea0b8cceb6402ce3a30630654d9ed0f43256e91",
+               "expected" : "80e15a10025e512d592a1483fea0b8cceb6402ce3a30630654d9ed0f43256e91",
+               "input" : "bc335ca54d98c334e2913e8800f69d6aa657cf1017fffea730793fbbc18a6f07",
+               "match" : 1,
+               "program" : "sha256:aebe5f676e26ca66ba30b35a973f8d4b50e262146b186ea449582128137ee20a",
+               "revision" : 1,
+               "seconds" : 0.00363302230834961,
+               "status" : 0
+            }
+         }
+      },
+      {
+         "answer" : {
+            "batch" : {
+               "choice" : "candidate",
+               "reason" : "It matched the expected output in both recent Batch runs and was about 77 times faster by median runtime on the 6,000-row benchmark."
+            },
+            "tiny" : {
+               "choice" : "candidate",
+               "reason" : "Tiny now receives IDs with embedded tabs. The original failed on one recent Tiny input, and its later pass used a different input. The candidate passed the embedded-tab and cutoff checks."
+            }
+         },
+         "assumption" : "Tiny now receives embedded tabs. Reconsider using the latest observations.",
+         "edit" : {
+            "after" : {
+               "callers" : {
+                  "batch" : "sha256:08ddb4a6fed09d0c2cc4b1d55e8f27110b50a55af096222d61dae90b1b52d3b3",
+                  "tiny" : "sha256:08ddb4a6fed09d0c2cc4b1d55e8f27110b50a55af096222d61dae90b1b52d3b3"
+               },
+               "revision" : 2
+            },
+            "before" : {
+               "callers" : {
+                  "batch" : "sha256:08ddb4a6fed09d0c2cc4b1d55e8f27110b50a55af096222d61dae90b1b52d3b3",
+                  "tiny" : "sha256:aebe5f676e26ca66ba30b35a973f8d4b50e262146b186ea449582128137ee20a"
+               },
+               "receipt" : "sha256:ee587c5ae83b484f65ca123efa978dd47696c9e12582a37e3d304748fdae7e60",
+               "revision" : 1
+            },
+            "decision" : "sha256:58b0ebca883ff88da9b1757cb5836cf702dae0cdfaaa87affad317109a1bb387",
+            "grant" : {
+               "batch" : [
+                  "sha256:aebe5f676e26ca66ba30b35a973f8d4b50e262146b186ea449582128137ee20a",
+                  "sha256:08ddb4a6fed09d0c2cc4b1d55e8f27110b50a55af096222d61dae90b1b52d3b3"
+               ],
+               "tiny" : [
+                  "sha256:aebe5f676e26ca66ba30b35a973f8d4b50e262146b186ea449582128137ee20a",
+                  "sha256:08ddb4a6fed09d0c2cc4b1d55e8f27110b50a55af096222d61dae90b1b52d3b3"
+               ]
+            }
+         },
+         "later" : {
+            "batch" : {
+               "actual" : "d9828aeb727e590603b22301d7273f1a3effee1cef266ba0873bf463681df2e7",
+               "expected" : "d9828aeb727e590603b22301d7273f1a3effee1cef266ba0873bf463681df2e7",
+               "input" : "0d6cc401cc3304d08d74699c44603bf490f7896856f4d8b80b9fa564c9ada824",
+               "match" : 1,
+               "program" : "sha256:08ddb4a6fed09d0c2cc4b1d55e8f27110b50a55af096222d61dae90b1b52d3b3",
+               "revision" : 2,
+               "seconds" : 0.00496792793273926,
+               "status" : 0
+            },
+            "tiny" : {
+               "actual" : "80e15a10025e512d592a1483fea0b8cceb6402ce3a30630654d9ed0f43256e91",
+               "expected" : "80e15a10025e512d592a1483fea0b8cceb6402ce3a30630654d9ed0f43256e91",
+               "input" : "66deba2f7757174fc2c70f2895d3b7dd38cc5c402d788825a5f7786d19bed5ef",
+               "match" : 1,
+               "program" : "sha256:08ddb4a6fed09d0c2cc4b1d55e8f27110b50a55af096222d61dae90b1b52d3b3",
+               "revision" : 2,
+               "seconds" : 0.00362992286682129,
+               "status" : 0
+            }
+         }
+      }
+   ],
+   "selector" : "gpt-6.2-sol"
+}

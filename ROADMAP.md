@@ -4,19 +4,37 @@
 
 **Goal** — The operator describes an intent. Machine intelligence works out how to realize it, resolves obstacles and learns from outcomes. Ask the operator when a genuine conflict between objectives survives the available context. Continue safe independent work and make reversible assumptions visible. Respect actual limits on authority.
 
-**Current milestone — G3.** Follow the evaluated activity program into subsequent use. Start with the batch and tiny-report callers, their different priorities and a selection grant separate from the evaluation grant. Change an assumption after adoption and observe what the project does.
+**Current milestone — H1.** Make the order of observations clear to a project executor. Start with the two Tiny runs that the G3 selector described in reverse order.
 
 **Change of direction.** M1–M4 delivered working defaults. M5 delivered optional proposal, comparison and assessment tools. Further dedicated M5 development is paused. The audit found the same problem across the controller. A project can change a workflow and still be bound by state names, prescribed next actions or a built-in scoring rule. The sequence below supersedes the earlier M5 queue. Reversible improvement remains a goal.
 
 ## Active execution order
 
-### G3 · Follow an improvement into later use
+### H1 · Give the executor an ordered account of later use
 
-Use the G2 evidence for two callers with different priorities. Let a provider-backed project choose where a change is worth adopting, observe later work and keep or reverse the selection under a scoped grant. Include a changed assumption and preserve the original implementation. Use the resulting evidence to plan the next horizon.
+G3's second answer reversed two observations made under one selection revision. Build a project tool that presents the same evidence in occurrence order, with stable references to the caller, assumption, input, program and result. Keep the underlying observations available. Avoid interpreting whether an outcome justifies changing the selection.
 
-**Exit** — Trace a real improvement from proposal through independent evaluation to subsequent use. Identify who selected it, what authority enabled it and how to undo it. Separate model observations from repeatable regression evidence.
+**Exit** — Reconstruct the G3 timeline from records presented out of order. Distinguish repeated uses of one revision. Compare a fresh provider explanation with the observed sequence and report any remaining errors separately from deterministic tests.
+
+### H2 · Resume a selection across interruption
+
+Move the two-round driver into a project workflow using existing executor and effect interfaces. Interrupt after a decision and after a pointer change. Exercise concurrent selection and revocation between decision and application.
+
+**Exit** — Recover a recorded answer without another model call and a committed edit without another write. Return conflicting observations to the project executor. Show what remains uncertain when a receipt is missing.
+
+### H3 · Let the project decide when to reconsider
+
+G3 supplied the changed assumption and requested a second decision directly. Use ordinary later work and an existing project trigger to expose new observations to an executor. Include unchanged inputs and a change affecting only one caller. Leave reconsideration, retention and rollback criteria in the project.
+
+**Exit** — Trace what prompted attention, what the executor chose, what ran next and whether unrelated work continued. Measure unnecessary calls and repetitive wakeups. Use the evidence to plan the next horizon.
 
 ## Completed executor discretion milestones
+
+### G3 · Follow an improvement into later use
+
+14 December 2026 · [Selection and later use](docs/workflow-examples/activity/README.md#selection-and-later-use) · [Live record](docs/workflow-examples/activity/selection-receipt.json) · [Regression test](tests/activity-selection.t)
+
+Two live model calls used fresh G2 measurements of the F3 artifacts. Batch adopted the faster candidate. Tiny kept the original until an upstream change exposed its parsing defect. The candidate then matched on the same input. A separate caller grant scoped the local edit. Offline tests replay the choices and exercise rollback. The model misstated the order of two runs. A trusted driver still schedules both decisions and owns the temporary project.
 
 ### G2 · Evaluate a provider artifact in a separate workspace
 
@@ -164,7 +182,7 @@ Run a second observer on project quiescence. Let it identify a successful optimi
 2. Start each change with two legitimate approaches and one forbidden action. Keep hard limits enforceable. Avoid encoding the preferred judgment in the test unless the selected policy requires it.
 3. Record evidence, remaining limits and the next case here in the same commit. Commit and push each completed increment. Reorder only for a changed goal, demonstrated prerequisite or regression and explain why.
 
-**Audit baseline** — 521 assertions passed in 14 targeted suites. Three function probes characterized publication, verification and status. [Evidence, limits and reproduction](docs/reviews/executor-discretion-2026-12-13.md#evidence-and-limits). D1–D5 are complete. E1–E3 are complete. F1–F3 are complete. The G sequence above now governs new work.
+**Audit baseline** — 521 assertions passed in 14 targeted suites. Three function probes characterized publication, verification and status. [Evidence, limits and reproduction](docs/reviews/executor-discretion-2026-12-13.md#evidence-and-limits). D1–D5 are complete. E1–E3 are complete. F1–F3 are complete. G1–G3 are complete. The H sequence above now governs new work.
 
 ---
 

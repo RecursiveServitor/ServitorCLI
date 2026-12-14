@@ -93,3 +93,27 @@ The [launcher](Isolated.pm) targets the Linux tools available on Forge. It needs
 - A new network namespace has no external interfaces or configured loopback route. A UDP route check to loopback must fail with `ENETUNREACH`. The program can still create sockets.
 - The process uses new user, PID and IPC namespaces, an empty capability bounding set and no new privileges. Limits include one process, three CPU seconds, five seconds before timeout termination with a one-second kill grace, 128 MiB of address space, 32 descriptors and 1 MiB per output file. The probe checks that a fork fails, the held file cannot be opened, and neither a new file nor a write to the program is permitted.
 - The evaluator, its grant file, the host runtime and the local revision script are trusted. These executors run as the project user. Only the submitted program runs inside the restricted root. The test demonstrates the stated checks on one host. It shares the host kernel, offers no side-channel protection and does not establish safety for arbitrary hostile native programs.
+
+## Selection and later use
+
+On 14 December 2026 the [project driver](selection) imported the two programs by the digests in [the proposal](receipt.json). It ran two fresh evaluation workflows on Forge. Median times for 6,000 rows were 543.9 ms and 7.0 ms across three launches each. The driver supplied the reports, priorities and current selections to two successive read-only Codex invocations (0.173.0, `gpt-6.2-sol`, low effort). The [record](selection-receipt.json) includes the instructions, answers, grants, before and after states, and observations.
+
+| Stage | Batch, 2,100 rows | Tiny, ten rows |
+| --- | --- | --- |
+| First decision and use | Candidate matched | Original matched |
+| IDs with embedded tabs now reach Tiny | Candidate matched | Original exited zero with wrong counts |
+| Second decision and repeat on identical input | Candidate matched | Candidate matched |
+
+The model valued throughput for Batch and simplicity for Tiny while the upstream guarantee held. Its second explanation called the successful Tiny run a “later pass”. That pass **preceded** the failure. Both observations came from revision 1. The input to the model labeled them by context (`previous.later` and `changed`) without an explicit sequence. The record establishes the order independently of the explanation. This is one provider observation with synthetic workloads.
+
+### Authority and undo
+
+The trusted driver stages the evaluation grant, issues a separate per-caller selection grant for the two pinned digests, and runs the selected bytes under the same isolation as evaluation. The model supplies choices and reasons. [Selection.pm](Selection.pm) checks the expected revision and current grant under a cooperative lock, stores the receipt and atomically replaces a local pointer. All writers including a concurrent grant issuer would have to honor the lock. The driver initializes grants before any edits. Trusted Perl code shares the project user's permissions. No production configuration changes.
+
+To undo a selection, read the receipt referenced by the current pointer with `executor get`. Submit the desired caller's digest from `before.callers` to `Selection::apply` with the current revision and a new decision ref. The grant must still allow that destination. The [test](../../../tests/activity-selection.t) exercises a one-caller reversal, stale revisions, partial authorization and revocation. Neither live decision requested rollback.
+
+### Reproduce
+
+From the repository root on a host meeting the evaluation requirements, run `prove tests/activity-selection.t`. Alternatively run `perl docs/workflow-examples/activity/selection --replay` for JSON. Replay takes only the recorded answers and reruns the programs. The test reconstructs the report and decision digests and checks the recorded behavior. Timings can vary.
+
+Use `perl docs/workflow-examples/activity/selection --live` for two fresh authenticated Codex calls. Capture stdout for a new record. The temporary project and artifact store are removed on exit. The driver coordinates the two rounds explicitly. It has no durable resume path for an interrupted selection.

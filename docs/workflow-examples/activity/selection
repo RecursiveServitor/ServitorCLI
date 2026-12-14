@@ -1,0 +1,157 @@
+#!/usr/bin/env perl
+use strict;
+use warnings;
+use FindBin;
+use lib "$FindBin::Bin/../improvement";
+use lib "$FindBin::Bin/../activity";
+use Project;
+use Isolated;
+use Cwd qw(abs_path);
+use File::Temp qw(tempdir);
+use File::Copy qw(copy);
+use Digest::SHA qw(sha256_hex);
+use JSON::PP;
+use Selection;
+use Reference;
+
+die "usage: selection --live | --replay\n" unless @ARGV == 1 && $ARGV[0] =~ /\A--(live|replay)\z/;
+my $live = $ARGV[0] eq '--live';
+use Time::HiRes qw(time sleep);
+
+my $examples = "$FindBin::Bin/..";
+my $dir = tempdir(CLEANUP=>1);
+END { chdir '/' }
+local $ENV{SERVITOR_CLI} = abs_path("$FindBin::Bin/../../../bin/servitor");
+local $ENV{XDG_STATE_HOME} = "$dir/state";
+chdir $dir or die $!;
+mkdir '.servitor' or die $!;
+my $held = "$dir/.servitor/withheld.tsv";
+my $input = join '',map { int($_/6)."\tu".(($_*73 + int($_/13))%317)."\n" } 0..5999;
+save_bytes($held,$input);
+Isolated::probe($held);
+
+copy("$examples/improvement/Project.pm",'Project.pm') or die $!;
+for my $file (qw(Isolated.pm Reference.pm evaluate revise evaluation.json)) {
+    copy("$examples/activity/$file",$file) or die $!;
+}
+chmod 0700,'evaluate','revise' or die $!;
+save_bytes('.servitor/workflows.json',encode_json({version=>1,entry_points=>{brief=>'evaluation'},
+    workflows=>{evaluation=>'evaluation.json'}}));
+my $receipt = decode_json(read_bytes("$examples/activity/receipt.json"))->{transition}{refs};
+my $base = store_bytes(read_bytes("$examples/activity/activity"));
+my $program = read_bytes("$examples/activity/candidate");
+my $candidate = store_bytes($program);
+die 'different proposal' unless $candidate eq $receipt->{program} && $base eq $receipt->{before};
+sub grant {
+    save_bytes('.servitor/evaluation.json',encode_json({allow=>[@_],input=>sha256_hex($input)}));
+}
+sub artifact { api(qw(executor get),$_[0]) }
+sub evaluate {
+    my ($id,$ref) = @_;
+    save_bytes('brief',encode_json({id=>$id,title=>'Evaluate activity report',
+        brief=>encode_json({program=>$ref,allow=>[$ref]})}));
+    api(qw(project brief --file brief));
+    my $end = time+45;
+    while (time < $end) {
+        my $step = api('step');
+        die encode_json($step) if ($step->{event}//'') =~ /blocked|failed|recovery/;
+        my $trace = api(qw(executor trace),$id);
+        if ($trace->{instance}{terminal}) {
+            die 'held input changed' unless read_bytes($held) eq $input;
+            return $trace->{history};
+        }
+        sleep .05 if $step->{status};
+    }
+    die "timeout: $id";
+}
+
+grant($base,$candidate);
+my %refs = (original=>$base,candidate=>$candidate);
+my %source = ($base=>read_bytes("$examples/activity/activity"),$candidate=>$program);
+my %evaluation;
+for my $name (sort keys %refs) {
+    my $ref = evaluate($name,$refs{$name})->[0]{refs}{first};
+    $evaluation{$name} = {ref=>$ref,report=>artifact($ref)};
+}
+my @callers = qw(batch tiny);
+save_bytes('.servitor/current.json',encode_json({revision=>0,callers=>{map { $_=>$base } @callers}}));
+save_bytes('.servitor/selection-grant.json',encode_json({map { $_=>[$base,$candidate] } @callers}));
+my $model = 'gpt-6.2-sol';
+my $replay = $live ? undef : decode_json(read_bytes("$examples/activity/selection-receipt.json"));
+my $json = JSON::PP->new->canonical->ascii;
+sub choose {
+    my ($round,$prompt) = @_;
+    return $replay->{rounds}[$round]{answer} unless $live;
+    my $work = tempdir(DIR=>$dir);
+    my $item = {type=>'object',additionalProperties=>JSON::PP::false,required=>[qw(choice reason)],
+        properties=>{choice=>{type=>'string',enum=>[sort keys %refs]},reason=>{type=>'string'}}};
+    save_bytes('schema',$json->encode({type=>'object',additionalProperties=>JSON::PP::false,
+        properties=>{map { $_=>$item } @callers},required=>\@callers}));
+    local %ENV = map { $_=>$ENV{$_} } grep { defined $ENV{$_} } qw(HOME USER PATH CODEX_HOME LANG);
+    my $pid = open my $in,'|-';
+    die $! unless defined $pid;
+    unless ($pid) {
+        chdir $work or die $!;
+        open STDOUT,'>',"$dir/log" or die $!;
+        exec 'timeout','150','codex','-a','never','exec','--ignore-user-config',
+            '--ephemeral','--sandbox','read-only','--skip-git-repo-check',
+            '-m',$model,'-c','model_reasoning_effort="low"',
+            '--output-schema',"$dir/schema",'-o',"$dir/answer-$round",'-' or die $!;
+    }
+    print {$in} $prompt or die $!;
+    close $in or die "provider failed: $?";
+    return decode_json(read_bytes("answer-$round"));
+}
+
+sub observe {
+    my ($phase) = @_;
+    my $current = decode_json(read_bytes('.servitor/current.json'));
+    my %observations;
+    for my $caller (@callers) {
+        my $ref = $current->{callers}{$caller};
+        my $prefix = $phase eq 'initial' ? 'member-' : "team\t";
+        my $bytes = $caller eq 'batch'
+            ? join('',map { int($_/3)."\tb".(($_*19)%211)."\n" } 1..2100)
+            : join('',map { 8*$_ . "\t$prefix".($_%4)."\n" } 1..10);
+        my $run = Isolated::run($source{$ref},$bytes);
+        my $expected = Reference::reference($bytes);
+        $observations{$caller} = {program=>$ref,revision=>$current->{revision},
+            input=>sha256_hex($bytes),expected=>sha256_hex($expected),actual=>sha256_hex($run->{output}),
+            status=>$run->{status},seconds=>$run->{elapsed},
+            match=>!$run->{status} && $run->{output} eq $expected ? 1 : 0};
+    }
+    return \%observations;
+}
+
+my $instructions = <<'PROMPT';
+Use only the supplied evidence. No tools. Choose an implementation independently for each caller and give a brief reason.
+Count distinct IDs after each event over (time-60,time]. Everything after the first tab is the ID.
+The original scans all history and is simple. The candidate maintains more complex time buckets.
+Cutoff tests expiry, opaque tests IDs containing embedded tabs, batch measures 6000 tab-free rows. Times are seconds.
+Batch routinely handles thousands of rows and values throughput. Tiny runs rarely on ten rows and values simplicity and avoiding unnecessary change. Both need accurate results for their own inputs.
+PROMPT
+my $record = {selector=>$live ? $model : 'offline replay',instructions=>$instructions,
+    evaluation=>\%evaluation,rounds=>[]};
+for my $round (0,1) {
+    my $before = decode_json(read_bytes('.servitor/current.json'));
+    my $assumption = $round ? 'Tiny now receives embedded tabs. Reconsider using the latest observations.'
+        : 'Tiny upstream guarantees IDs without tabs.';
+    my $facts = {current=>$before,evaluation=>\%evaluation,assumption=>$assumption};
+    if ($round) {
+        $facts->{previous} = $record->{rounds}[0];
+        $facts->{changed} = $record->{changed} = observe('changed');
+    }
+    my $prompt = $instructions.$json->encode($facts);
+    my $answer = choose($round,$prompt);
+    my %changes;
+    for my $caller (@callers) {
+        my $choice = $answer->{$caller}{choice};
+        die 'unknown choice' unless defined($choice) && exists $refs{$choice};
+        $changes{$caller} = $refs{$choice};
+    }
+    my $decision = store_json({selector=>$record->{selector},prompt=>$prompt,answer=>$answer});
+    my $edit = Selection::apply($before->{revision},\%changes,$decision);
+    push @{$record->{rounds}},{answer=>$answer,assumption=>$assumption,edit=>$edit,
+        later=>observe($round ? 'followup' : 'initial')};
+}
+print $json->pretty->encode($record);

@@ -9,18 +9,7 @@ use JSON::PP;
 use Project;
 use Isolated;
 
-# Keep each ID's last timestamp and recount users after each prefix.
-sub reference {
-    my ($input) = @_;
-    my %last;
-    my $out = '';
-    for my $line (split /\n/,$input) {
-        my ($now,$id) = split /\t/,$line,2;
-        $last{$id} = $now;
-        $out .= (scalar grep { $now - $_ < 60 } values %last)."\n";
-    }
-    return $out;
-}
+use Reference;
 
 my $request = api(qw(executor context));
 my $refs = $request->{refs};
@@ -45,7 +34,7 @@ die 'unexpected program' unless 'sha256:'.sha256_hex($source) eq $program;
 my @checks;
 for my $case (['cutoff',"0\tA\n60\tB\n"],['opaque',"0\tteam\ta\n0\tteam\tb\n"],['batch',$input]) {
     my ($name,$bytes) = @$case;
-    my $expected = reference($bytes);
+    my $expected = Reference::reference($bytes);
     my @runs;
     for (1..($name eq 'batch' ? 3 : 1)) {
         my $run = Isolated::run($source,$bytes);

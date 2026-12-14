@@ -28,7 +28,7 @@ ok(Isolated::probe($held),'host read, write, network and fork restrictions verif
 is(read_bytes($held),$input,'host input survived probe');
 
 copy("$examples/improvement/Project.pm",'Project.pm') or die $!;
-for my $file (qw(Isolated.pm evaluate revise evaluation.json)) {
+for my $file (qw(Isolated.pm Reference.pm evaluate revise evaluation.json)) {
     copy("$examples/activity/$file",$file) or die $!;
 }
 chmod 0700,'evaluate','revise' or die $!;
