@@ -5,6 +5,7 @@ use FindBin;
 use lib $FindBin::Bin;
 use Runs;
 use ResourceConfig ();
+use ProviderQuota ();
 use AdmissionWait ();
 use RunAccounting ();
 use ProviderAdapter;
@@ -13,7 +14,7 @@ use JSON::PP;
 my $json = JSON::PP->new->canonical->ascii;
 sub sql { Runs::query(0,$_[0]) }
 sub quote { Runs::quote_sql($_[0]) }
-my $help = "Usage: servitor resource catalog | list | usage [--run ID] | reconcile ATTEMPT --file FILE | resume ENTRY\n";
+my $help = "Usage: servitor resource catalog | list | quota | observe PROVIDER < FILE | usage [--run ID] | reconcile ATTEMPT --file FILE | resume ENTRY\n";
 my $op = shift // '';
 if ($op eq '--help') { print $help; exit }
 if ($op eq '_prepare') { AdmissionWait::prepare(@ARGV); exit }
@@ -21,6 +22,28 @@ if ($op eq 'resume' && @ARGV==1) { AdmissionWait::resume(ProviderAdapter::projec
 my $internal = $op eq '_begin' || $op eq '_finish';
 my $root = $internal ? shift : ProviderAdapter::project_root();
 my $project = quote($root);
+if ($op eq 'quota' && !@ARGV) {
+    my $cfg = ResourceConfig::config("$root/.servitor/resources.json");
+    my $snapshot = ProviderQuota::snapshot($root,time,keys %{$cfg->{resources}});
+    for my $id (sort keys %{$cfg->{resources}}) {
+        print $json->encode({resource=>$id,%{$snapshot->{$id} // ProviderQuota::view()}}),"\n";
+    }
+    exit;
+}
+if ($op eq 'observe' && @ARGV==1) {
+    # Never hold the usage lock while waiting for an external observer.
+    my $cfg = ResourceConfig::config("$root/.servitor/resources.json");
+    my $provider = shift;
+    my $resource = $cfg->{providers}{$provider} // die "Unmapped quota provider\n";
+    my $length = read STDIN,my $bytes,65537;
+    die "Invalid quota input\n" unless defined($length) && $length <= 65536;
+    my $input = eval { decode_json($bytes) };
+    die "Malformed quota JSON\n" if $@;
+    umask 0077;
+    my $lock = RunAccounting::usage_lock();
+    print $json->encode(ProviderQuota::observe($root,$provider,$resource,$input,time)),"\n";
+    exit;
+}
 # Discovery reads only the configured routes. Opening the composer should
 # neither initialize the accounting database nor contend with settlement.
 if ($op eq 'catalog' && !@ARGV) {
@@ -57,7 +80,7 @@ if ($op eq '_begin') {
     # a non-null resource even on a refusal.
     $resource //= '';
 }
-sql("CREATE TABLE IF NOT EXISTS resource_usage(
+sql(ProviderQuota::schema()."CREATE TABLE IF NOT EXISTS resource_usage(
     attempt TEXT PRIMARY KEY, project TEXT NOT NULL, resource TEXT NOT NULL,
     run TEXT NOT NULL, provider TEXT NOT NULL, started INTEGER NOT NULL,
     state TEXT NOT NULL, metrics TEXT NOT NULL, pid INTEGER, identity TEXT);
@@ -154,22 +177,28 @@ if ($op eq '_begin') {
     else { sql($insert) }
     print $resource;
 } elsif ($op eq '_finish') {
-    my ($attempt,$path) = @ARGV;
+    my ($attempt,$path,$quota_path,$exit) = @ARGV;
     my $metrics = -f $path ? eval { ResourceConfig::counters(ResourceConfig::read_object($path)) } : undef;
     my $state = !-f $path ? 'missing' : $metrics && keys %$metrics ? 'reported' : 'invalid';
     my $data = quote($json->encode($metrics // {}));
-    sql("UPDATE resource_usage SET state='$state',metrics=$data
-        WHERE project=$project AND attempt=".quote($attempt)." AND state='pending'");
+    my $report = ProviderQuota::invocation($quota_path,$exit,time);
+    my $key = quote($attempt);
+    sql("BEGIN IMMEDIATE; UPDATE resource_usage SET state='$state',metrics=$data
+        WHERE project=$project AND attempt=$key AND state='pending';".
+        ProviderQuota::settlement_sql($project,$key,$report)."COMMIT;");
 } elsif ($op eq 'list' && !@ARGV) {
     print $json->encode(summary($_)),"\n" for sort keys %{$cfg->{resources}};
 } elsif ($op eq 'usage' && (!@ARGV || (@ARGV==2 && $ARGV[0] eq '--run'))) {
     my $where = "project=$project";
     $where .= ' AND run='.quote($ARGV[1]) if @ARGV;
     my $rows = sql("SELECT u.attempt,resource,run,provider,started,state,metrics,
+            (SELECT report FROM quota_reports q WHERE q.attempt=u.attempt) AS quota,
             m.authorization_id,m.revision AS authorization_revision,m.units
         FROM resource_usage u LEFT JOIN measured_entries m ON m.attempt=u.attempt WHERE $where ORDER BY u.rowid");
     for my $row (@$rows) {
         $row->{metrics} = decode_json($row->{metrics});
+        if (defined $row->{quota}) { $row->{quota} = decode_json($row->{quota}) }
+        else { delete $row->{quota} }
         if (defined $row->{units}) { $row->{units} = decode_json($row->{units}) }
         else { delete @$row{qw(authorization_id authorization_revision units)} }
     }

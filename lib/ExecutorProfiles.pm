@@ -97,7 +97,7 @@ sub catalog {
     die "Missing .servitor/executors.json\n" unless -f $path;
     my $profiles = parse(ResourceConfig::read_object($path));
     my $config = ResourceConfig::config("$root/.servitor/resources.json");
-    return {profiles=>$profiles,config=>$config,installed=>{}};
+    return {root=>$root,profiles=>$profiles,config=>$config,installed=>{}};
 }
 
 sub inspect {

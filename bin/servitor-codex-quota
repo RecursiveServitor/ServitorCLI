@@ -1,0 +1,108 @@
+#!/usr/bin/env node
+// Optional observer. Read account limits without starting a thread or turn.
+// Only emit the portable observation, never raw account data or diagnostics.
+const { spawn } = require("node:child_process");
+const bucket = process.argv[2] ?? "codex";
+if (process.argv.length > 3 || !/^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/.test(bucket)) {
+  console.error("Usage: servitor-codex-quota [LIMIT_ID]");
+  process.exit(2);
+}
+
+const unknown = reason => ({ state: "unknown", reason });
+const malformed = unknown("malformed");
+const temporary = unknown("temporary_error");
+const object = value => value !== null && typeof value === "object" && !Array.isArray(value);
+
+function observation(result) {
+  if (!object(result)) return malformed;
+  const byId = result.rateLimitsByLimitId;
+  let limits;
+  if (byId != null) {
+    if (!object(byId)) return malformed;
+    if (!Object.hasOwn(byId, bucket)) return unknown("unsupported");
+    limits = byId[bucket];
+  } else {
+    limits = result.rateLimits;
+    if (limits == null) return unknown("unsupported");
+    if ((limits.limitId ?? "codex") !== bucket) return unknown("unsupported");
+  }
+  if (!object(limits) || (limits.limitId != null && limits.limitId !== bucket)) return malformed;
+  const windows = [limits.primary, limits.secondary].filter(w => w != null);
+  const reached = limits.rateLimitReachedType;
+  if (limits.spendControlReached != null && typeof limits.spendControlReached !== "boolean") return malformed;
+  if (limits.spendControlReached === true) return unknown("spend_control");
+  if (reached != null && reached !== "rate_limit_reached") {
+    if (typeof reached === "string" && /^workspace_(owner|member)_(credits_depleted|usage_limit_reached)$/.test(reached))
+      return unknown("spend_control");
+    return unknown("unsupported");
+  }
+  for (const w of windows) {
+    if (!object(w) || !Number.isFinite(w.usedPercent) || w.usedPercent < 0 || w.usedPercent > 100)
+      return malformed;
+    if (w.resetsAt != null && (!Number.isSafeInteger(w.resetsAt) || w.resetsAt <= 0 || w.resetsAt > 999999999999))
+      return malformed;
+  }
+  const full = windows.filter(w => w.usedPercent === 100);
+  if (!windows.length && !reached) return unknown("unsupported");
+  const report = { state: reached || full.length ? "exhausted" : "available" };
+  const relevant = full.length ? full : windows;
+  // A full secondary window can outlast a primary reset. If a reset is
+  // unknown or the server gives no specific window, avoid guessing it.
+  if ((!reached || full.length) && relevant.every(w => w.resetsAt != null)) {
+    const times = relevant.map(w => w.resetsAt);
+    report.reset_at = full.length ? Math.max(...times) : Math.min(...times);
+  }
+  return report;
+}
+
+const child = spawn("codex", ["app-server", "--listen", "stdio://"], {
+  stdio: ["pipe", "pipe", "ignore"],
+});
+let buffer = "", expected = 1, done = false;
+const timer = setTimeout(() => finish(temporary), 15000);
+function finish(report) {
+  if (done) return;
+  done = true;
+  clearTimeout(timer);
+  child.stdin.destroy();
+  child.stdout.destroy();
+  child.kill();
+  const force = setTimeout(() => child.kill("SIGKILL"), 1000);
+  force.unref();
+  child.once("close", () => clearTimeout(force));
+  console.log(JSON.stringify({ version: 1, observed_at: Math.floor(Date.now() / 1000), ...report }));
+}
+function send(request) {
+  child.stdin.write(JSON.stringify(request) + "\n");
+}
+child.on("error", () => finish(temporary));
+child.on("close", () => finish(buffer.trim() ? malformed : temporary));
+child.stdin.on("error", () => finish(temporary));
+child.stdout.on("error", () => finish(temporary));
+child.stdout.setEncoding("utf8");
+child.stdout.on("data", chunk => {
+  buffer += chunk;
+  if (buffer.length > 1048576) return finish(malformed);
+  while (!done && buffer.includes("\n")) {
+    const end = buffer.indexOf("\n");
+    let reply;
+    try { reply = JSON.parse(buffer.slice(0, end)); }
+    catch { return finish(malformed); }
+    buffer = buffer.slice(end + 1);
+    if (!object(reply)) return finish(malformed);
+    if (reply.method != null || reply.id !== expected) continue;
+    if (reply.error) {
+      const { code, message } = reply.error;
+      const auth = code === 401 || /^(?:not authenticated|unauthorized|authentication required|login required)\b/i.test(message);
+      return finish(auth ? unknown("authentication_failed") : temporary);
+    }
+    if (!object(reply.result)) return finish(malformed);
+    if (expected === 2) return finish(observation(reply.result));
+    expected = 2;
+    send({ method: "initialized", params: {} });
+    send({ method: "account/rateLimits/read", id: 2 });
+  }
+});
+send({ method: "initialize", id: 1, params: {
+  clientInfo: { name: "servitor", title: "Servitor", version: "1" },
+} });

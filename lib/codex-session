@@ -86,6 +86,24 @@ if ($resume) {
 STDOUT->autoflush(1);
 
 my ($recorded, $saw_output, $resumed);
+# Only a terminal provider error can classify a failed invocation. Never
+# search model text, tool output, stderr or retry progress for quota hints.
+sub failure_outcome {
+    my ($error) = @_;
+    return unless ref($error) eq 'HASH';
+    my $code = $error->{code} // '';
+    my $message = $error->{message} // '';
+    return if ref $message || ref $code;
+    return 'quota_exhausted' if $code eq 'usage_limit_reached'
+        || $message =~ /\AYou've hit your usage limit(?:\.| for [^\n]+\.)(?:\s|\z)/;
+    return 'authentication_failed' if $code =~ /\A(?:invalid_api_key|token_expired|unauthorized)\z/
+        || $message =~ /\A(?:Incorrect API key provided|Your access token has expired|unexpected status 401\b)/i;
+    return 'temporary_error' if $code =~ /\A(?:rate_limit_exceeded|server_error|temporarily_unavailable)\z/
+        || $message =~ /\A(?:unexpected status (?:429|5\d\d)\b|stream disconnected before completion)/i;
+    return;
+}
+
+my $outcome;
 my (%usage,$bad_usage);
 while (my $line = <$events>) {
     $saw_output = 1;
@@ -95,6 +113,11 @@ while (my $line = <$events>) {
         next;
     }
     my $type = $event->{type};
+    if ($type eq 'turn.failed' || $type eq 'error') {
+        $outcome = failure_outcome($type eq 'error' ? $event : $event->{error});
+    } elsif ($type eq 'turn.started' || $type eq 'turn.completed') {
+        undef $outcome;
+    }
     if ($type eq 'turn.completed' && $ENV{SERVITOR_USAGE_FILE}) {
         my $counts = $event->{usage};
         if (ref($counts) ne 'HASH' || !keys %$counts) {
@@ -146,15 +169,19 @@ while (my $line = <$events>) {
 }
 my $closed = close $events;
 my $status = $?;
-if ($ENV{SERVITOR_USAGE_FILE} && keys(%usage) && !$bad_usage) {
-    my $path = $ENV{SERVITOR_USAGE_FILE};
+sub report_attempt {
+    my ($path,$kind,$data) = @_;
     eval {
         open my $report,'>:raw',"$path.tmp" or die $!;
-        print {$report} JSON::PP::encode_json(\%usage) or die $!;
+        print {$report} JSON::PP::encode_json($data) or die $!;
         close $report or die $!;
         rename "$path.tmp",$path or die $!;
-    } or warn "Cannot report Codex usage: $@";
+    } or warn "Cannot report Codex $kind: $@";
 }
+report_attempt($ENV{SERVITOR_QUOTA_FILE},'quota outcome',{version=>1,outcome=>$outcome})
+    if !$closed && $outcome && $ENV{SERVITOR_QUOTA_FILE};
+report_attempt($ENV{SERVITOR_USAGE_FILE},'usage',\%usage)
+    if $ENV{SERVITOR_USAGE_FILE} && keys(%usage) && !$bad_usage;
 if ($resume) {
     seek($errors, 0, 0) or die "Codex stderr: $!\n";
     my @diagnostics = <$errors>;

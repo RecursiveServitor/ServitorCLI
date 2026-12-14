@@ -5,6 +5,7 @@ A workflow executor can invoke the CLI from any language. Servitor sets `SERVITO
 | Command | Input | Successful stdout |
 | --- | --- | --- |
 | `servitor executor resolve NAME` | Project profile and resource configuration | A read-only [route preview](#preview-an-executor-profile) with `selected` and `excluded` |
+| `servitor executor quota NAME` | Project profile, resource mappings and recorded observations | All routes with their [quota evidence](resources.md#observe-provider-quota) |
 | `servitor executor context` | Current dispatch environment | The same JSON request supplied to the visit |
 | `servitor executor trace INSTANCE` | Workflow instance ID | One JSON object with `instance`, `definition` and `history` |
 | `servitor executor put` | Bytes on stdin | One JSON object with `ref` and `bytes` |
@@ -65,7 +66,7 @@ Use [`servitor workflow check SELECTION`](servitor.md#check-a-workflow-before-su
 
 ## Dispatch an executor profile
 
-When preparing a visit, the controller selects the first installed provider whose resource is unpaused and pins the profile, provider and settings. If none qualifies, preparation fails with the exclusion reasons. Editing the profile affects future visits. Retries, controller restarts and admission waits preserve the prepared route. The scheduler still checks live resource admission at provider entry. Profile launches ignore legacy provider fallback environment variables. Quota detection and switching routes after exhaustion are pending.
+When preparing a visit, the controller selects the first installed provider whose resource is unpaused and pins the profile, provider and settings. If none qualifies, preparation fails with the exclusion reasons. Editing the profile affects future visits. Retries, controller restarts and admission waits preserve the prepared route. The scheduler still checks live resource admission at provider entry. Profile launches ignore legacy provider fallback environment variables. Use `servitor executor quota NAME` to inspect recorded provider availability. Automatic switching after quota exhaustion is pending.
 
 The bundled `codex` adapter accepts a route such as `{"provider":"codex","model":"gpt-6.2-sol","effort":"medium"}`. Choose values supported by your installation. The adapter passes the model and reasoning effort to Codex and rejects conflicts with fixed presets.
 

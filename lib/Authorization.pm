@@ -212,10 +212,11 @@ sub launches {
     mode($id);
     return [] unless has_launches();
     my %tables = map { $_->{name}=>1 } @{StateDB::query($Runs::db,
-        "SELECT name FROM sqlite_master WHERE name IN ('resource_usage','resource_refusals','admission_checkpoints','run_executor_routes')",1)};
+        "SELECT name FROM sqlite_master WHERE name IN ('resource_usage','resource_refusals','admission_checkpoints','run_executor_routes','quota_reports')",1)};
     my $metered = $tables{resource_usage};
     my $fields = $metered ? ',u.resource,u.state AS usage_state,u.metrics' : '';
     my $join = $metered ? 'LEFT JOIN resource_usage u ON u.attempt=a.attempt_id AND u.run=l.run_id' : '';
+    $fields .= ',(SELECT report FROM quota_reports WHERE attempt=a.attempt_id) AS quota' if $tables{quota_reports};
     if ($tables{run_executor_routes}) {
         $join .= ' LEFT JOIN run_executor_routes er ON er.run_id=l.run_id';
         $fields .= ',er.route AS executor_route';
@@ -238,6 +239,8 @@ sub launches {
     project_bindings($rows);
     for my $row (@$rows) {
         $row->{metrics} = decode_json($row->{metrics}) if defined $row->{metrics};
+        if (defined $row->{quota}) { $row->{quota} = decode_json($row->{quota}) }
+        else { delete $row->{quota} }
         if (defined $row->{executor_route}) { $row->{executor_route} = decode_json($row->{executor_route}) }
         else { delete $row->{executor_route} }
         if (defined $row->{wait}) { $row->{wait} = decode_json($row->{wait}) }

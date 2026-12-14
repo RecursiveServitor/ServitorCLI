@@ -8,7 +8,7 @@ case ${1:-} in
     cat <<'HELP'
 Usage: servitor COMMAND [arguments...]
 
-  executor               Preview profiles, read visit context and traces, manage artifacts
+  executor               Inspect profiles and quota, read visit context and traces, manage artifacts
   web                    Open the Telos project canvas server
   run                    Run the project controller
   step | status          Advance or inspect the controller
@@ -19,7 +19,7 @@ Usage: servitor COMMAND [arguments...]
   decision | effect      Inspect decisions or resolve publication effects
   schedule | job         Schedule executors and command continuations
   authorization          Manage operator Runs, allocations and reported usage
-  resource               Inspect project budgets and reported provider usage
+  resource               Inspect budgets, record quota observations and read reported usage
   monitor | stop         Inspect or stop runs
   run show | sessions | progress  Inspect a scheduled run, provider sessions or live progress
   queue                  Submit, find and claim work

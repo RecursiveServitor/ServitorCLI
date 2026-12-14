@@ -16,6 +16,7 @@ use StateDB ();
 my $help = <<'HELP';
 Usage: servitor executor COMMAND
   resolve NAME    Preview ordered routes from installed adapters and resource pauses
+  quota NAME      Show cached quota evidence for each route without invoking providers
   context         Print this dispatch's request as JSON
   trace INSTANCE  Print the instance, its pinned definition and transition history as JSON
   put             Store bytes from stdin in this project and print {ref,bytes} as JSON
@@ -23,6 +24,21 @@ Usage: servitor executor COMMAND
 HELP
 my $cmd = shift // '';
 if ($cmd eq '--help' || $cmd eq '-h') { print $help; exit }
+if ($cmd eq 'quota' && @ARGV == 1) {
+    require ExecutorProfiles;
+    require ProviderQuota;
+    my $catalog = ExecutorProfiles::catalog();
+    my ($routes) = ExecutorProfiles::inspect($catalog,$ARGV[0]);
+    my $snapshot = ProviderQuota::snapshot($catalog->{root},time,
+        map { $_->{resource} } grep { defined $_->{resource} } @$routes);
+    for my $route (@$routes) {
+        $route->{quota} = defined $route->{resource}
+            ? $snapshot->{$route->{resource}} // ProviderQuota::view()
+            : {state=>'unknown',reason=>'unmapped'};
+    }
+    print encode_json({executor_profile=>$ARGV[0],routes=>$routes}),"\n";
+    exit;
+}
 if ($cmd eq 'resolve' && @ARGV == 1) {
     require ExecutorProfiles;
     my ($routes,$blocked) = ExecutorProfiles::inspect(ExecutorProfiles::catalog(),$ARGV[0]);

@@ -42,7 +42,7 @@ For launches without a measured Run or a wait policy, a denied entry records a f
 
 **Reported usage sets a threshold for the next invocation.** A running invocation can exceed the remaining allowance. Concurrent attempts can each consume it. Use `max_parallel` to bound overlap. A strict spending cap requires a provider that can enforce a bound during execution.
 
-Totals are cumulative per project root and resource ID in the local Servitor state directory. Task workspaces inherit the provider project's identity. Raising a limit preserves history. A new ID starts a separate accounting period. There is no automatic reset, subscription balance lookup or cross-project coordination. These controls cover Servitor's scheduled providers. Local workflow executors, direct subprocesses and external account activity are outside this meter. Project files and provider reports are trusted.
+Totals are cumulative per project root and resource ID in the local Servitor state directory. Task workspaces inherit the provider project's identity. Raising a limit preserves history. A new ID starts a separate accounting period. There is no automatic reset or cross-project coordination. These controls cover Servitor's scheduled providers. Local workflow executors, direct subprocesses and external account activity are outside this meter. Project files and provider reports are trusted.
 
 ## Wait for a resource
 
@@ -81,6 +81,57 @@ servitor resource usage --run "$RUN_ID"
 `catalog` reads the current configuration without initializing the meter. Each JSON line contains `resource`, `controls` and a `providers` array. Each provider has a `provider` name and its declared `reports` array. An empty array indicates no declaration. Two providers on the same resource may support different units. An unconfigured project produces no rows. The web server returns these rows as an array at `GET /api/resources`.
 
 `list` emits one JSON line per configured resource with its controls, attempts, pending reservations, reported totals, report counts by metric and reasons for blocking. `unknown` counts missing or invalid reports. Compare each metric's report count with completed attempts to detect partial coverage. `usage` shows admitted attempts in `entries` and denied entries in `refusals`. Each refusal records the candidate `entry` ID, launch (`run`), provider, resource, time (`refused`), and `previous_attempt` within this launch (null before first entry). For project controls, the `reasons` array uses the same codes as `list` — `paused`, `max_parallel`, `max_attempts`, `interrupted`, `unknown` or `limit`. The last two include `unit`. Refusals consume no slots or attempts and survive configuration changes. Configuration errors produce no refusal receipt. With `--wait-resource`, a missing route gives `unmapped` with a null resource. Measured entries include the `authorization_id`, the `authorization_revision` in effect at admission and the `units` checked then. Filtering by run also returns totals grouped by resource, so unrelated units stay separate. Use the attempt IDs to correlate entries with `servitor run sessions`.
+
+## Observe provider quota
+
+A quota observation describes the availability of one shared resource in this project. A usage report accounts for one attempt. A Run grant records permission. Each has its own evidence. An exhausted subscription says nothing about tokens consumed by the failed call, and a successful call gives no assurance that another will fit.
+
+```sh
+servitor resource quota
+servitor executor quota developer
+```
+
+The first command prints a JSON line per configured resource. The second shows each route of the named executor with its resource and quota view. Both read local state without calling providers. Profiles mapped to the same resource see the same evidence. Use separate resources for independent accounts or quota buckets. An unmapped route has no quota scope.
+
+- `state` is `available`, `exhausted` or `unknown`. Missing or expired evidence yields `unknown`, with reason `missing` or `stale`.
+- `latest` holds the most recent report, its provider, resource, source (`observer` or `invocation`) and, for an invocation, the attempt ID. Timestamps are Unix seconds. Observation time determines order, with receipt order breaking ties.
+- A newer inconclusive report leaves the last definitive observation in force until expiry. In that case `observation` identifies the evidence behind the displayed state. A later positive observation can clear an earlier refusal.
+- `valid_until` defaults to five minutes after observation. A supplied deadline replaces that default. An earlier `reset_at` hint shortens the window. A reset prompts a new check and never implies an automatic refill.
+
+These commands report evidence only. Automatic quota-based route changes and suspension are pending. A quota failure by itself cannot establish whether a provider already performed work.
+
+### Supply an independent observation
+
+Pipe one JSON object of at most 64 KiB to `servitor resource observe PROVIDER`. The provider must have a resource mapping. The following example illustrates how an observer would publish a confirmed result. Use it only with actual evidence.
+
+```sh
+printf '{"version":1,"state":"available","observed_at":%s}\n' "$(date +%s)" |
+  servitor resource observe alpha
+```
+
+Supply `version` 1, `state` and `observed_at`. Optional fields are `reset_at`, `valid_until` and, for an unknown state, `reason` (`authentication_failed`, `temporary_error`, `spend_control`, `unsupported` or `malformed`). Invalid reports and future timestamps fail without altering existing observations. Keep credentials and raw diagnostics out of reports.
+
+The optional [Codex observer](../bin/servitor-codex-quota) uses Node.js and the signed-in Codex CLI. Run it from the configured provider project with Servitor's `bin` on your path.
+
+```sh
+servitor-codex-quota | servitor resource observe codex
+```
+
+This explicitly requests [account rate limits](https://developers.openai.com/codex/app-server/) without starting a model turn. It reads the `codex` bucket by default. Pass a limit ID as the first argument for another bucket and pipe the result to the corresponding provider. Either a full primary or secondary window can exhaust the subscription. Workspace spending controls and unavailable account data produce an unknown observation. The observer never forwards raw account data.
+
+### Report quota from an invocation
+
+Mapped providers can write a single JSON object to `SERVITOR_QUOTA_FILE`. The observation format is the same, with `observed_at` defaulting to settlement time. A provider that discovers exhaustion only when it tries to run can write the following before exiting nonzero.
+
+```sh
+printf '%s\n' '{"version":1,"outcome":"quota_exhausted"}' > "$SERVITOR_QUOTA_FILE"
+```
+
+A typed failure supplies its own state. `quota_exhausted` implies `exhausted`. `authentication_failed` and `temporary_error` imply `unknown`. A successful call that used the last allowance can report `state` as `exhausted` without declaring a failed outcome. Omit the file if there is no evidence. Continue reporting actual usage through `SERVITOR_USAGE_FILE` when known.
+
+The bundled Codex adapter classifies recognized terminal errors from failed executions. Generic HTTP 429 responses alone do not establish exhaustion. Model output, tool output and token counts never establish quota state.
+
+Inspect the optional `quota` field on an attempt in `servitor run sessions RUN_ID`, `servitor resource usage --run RUN_ID` or `servitor authorization launches --id UUID`. A malformed invocation report produces an unknown diagnostic and leaves usage settlement and the provider result intact. Servitor attributes quota to the resource reserved at entry even if the mapping changes during execution.
 
 ## Report usage from an executable
 

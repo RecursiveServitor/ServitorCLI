@@ -34,9 +34,10 @@ while :; do
   fi
   if [ "$resource" = ':waiting' ]; then exit 0; fi
   trap 'rm -rf -- "$SERVITOR_RUN_DIR"' EXIT
-  unset SERVITOR_USAGE_FILE SERVITOR_RESOURCE_ID
+  unset SERVITOR_USAGE_FILE SERVITOR_RESOURCE_ID SERVITOR_QUOTA_FILE
   if [ -n "$resource" ]; then
     export SERVITOR_USAGE_FILE="$usage_file" SERVITOR_RESOURCE_ID="$resource"
+    export SERVITOR_QUOTA_FILE="$SERVITOR_RUN_DIR/quota-$attempt.json"
   fi
   # Keep the prior failure output intact if retry or fallback cannot enter.
   : > "$output"
@@ -70,7 +71,7 @@ while :; do
     invoke_provider > "$output" 2>&1 || status=$?
   fi
   if [ -n "$resource" ]; then
-    perl "$meter" _finish "$SERVITOR_USAGE_PROJECT" "$attempt" "$usage_file" ||
+    perl "$meter" _finish "$SERVITOR_USAGE_PROJECT" "$attempt" "$usage_file" "$SERVITOR_QUOTA_FILE" "$status" ||
       printf 'Usage pending for attempt %s\n' "$attempt" >&2
   fi
   record attempt_exit "$attempt" "$status"
