@@ -2,6 +2,7 @@ package WorkflowDispatch;
 use strict;
 use warnings;
 use Actualization ();
+use ExecutorProfiles ();
 use TelosDelivery ();
 
 sub visit_refs {
@@ -22,7 +23,11 @@ sub plan {
     $provider = $initial->{$stage->{provider_ref}} // $provider if exists $stage->{provider_ref};
     my $scheduled = !defined($stage->{executor}) && !defined($stage->{publish_ref}) && !defined($stage->{effect});
     my $legacy = $instance->{definition} eq $Actualization::parent || $instance->{definition} eq $Actualization::child;
-    if ($scheduled && $legacy && !$initial->{admission}) {
+    my $route;
+    if (exists $stage->{executor_profile}) {
+        $route = ExecutorProfiles::bind($stage->{executor_profile});
+        $provider = $route->{provider};
+    } elsif ($scheduled && $legacy && !$initial->{admission}) {
         if (my $key = Actualization::provider_key($instance->{state})) {
             my $batch = $initial->{parent} ? $history_for->($initial->{parent}) : $history;
             if (my $providers = Actualization::providers_from_history($batch)) {
@@ -36,6 +41,7 @@ sub plan {
     my $fresh = $parent && $instance->{state} =~ /\A(?:testing|reviewing)\z/
         && grep { $_->{name} eq 'recheck_dispute' } @$history;
     return {
+        ($route ? (executor_route=>$route) : ()),
         fresh_session=>$fresh, provider=>$provider, scheduled=>$scheduled, verify_candidate_tree=>$delivery,
         workspace_source=>$delivery ? 'visit' : $instance->{definition} eq $TelosDelivery::definition ? 'initial' : 'project',
         ($parent ? (publication_base=>$initial->{base_commit}) : ()),
@@ -74,6 +80,7 @@ sub source_attempt {
             && ($p->{actual_provider} // $p->{provider} // '') eq $data->{provider};
         # A recovered result belongs to the verifier, not the failed session.
         next if $p->{recovered_by};
+        next unless ExecutorProfiles::same_route($data->{executor_route},$p->{executor_route});
         if ($data->{role_binding} || $p->{role_binding}) {
             next unless $data->{role_binding} && $p->{role_binding}
                 && $data->{role_binding}{digest} eq $p->{role_binding}{digest};
@@ -87,7 +94,7 @@ sub replace_provider {
     my ($data,$provider) = @_;
     return unless defined $provider && $provider ne $data->{provider};
     $data->{provider} = $provider;
-    delete $data->{source_attempt};
+    delete @{$data}{qw(source_attempt executor_route)};
 }
 
 # Retire the outgoing identities before replacing any of them. A lost
@@ -118,7 +125,7 @@ sub replace_launch {
 sub restart {
     my ($d,$new,$provider) = @_;
     push @{$d->{previous_attempts}}, {map { $_=>$d->{$_} } grep { exists $d->{$_} }
-        qw(launch_id execution_id run_id attempt_id provider actual_provider queue_id workspace_revision
+        qw(launch_id execution_id run_id attempt_id provider actual_provider executor_route queue_id workspace_revision
            result result_path failure evidence decision recovered_by proposal_error)};
     push @{$d->{investigations}}, delete $d->{recovery} if $d->{recovery};
     $d->{required_workspace_revision} = $d->{failure}{checkpoint};
@@ -134,6 +141,7 @@ sub reassign {
     if ($replacement->{executor}) {
         @{$d}{qw(executor executor_digest)} = @{$replacement}{qw(executor executor_digest)};
     }
+    $replacement->{previous_route} = $d->{executor_route} if $d->{executor_route};
     replace_launch($d,$replacement->{to},$replacement->{provider});
     $d->{workspace_gate} = $gate if $d->{task};
     push @{$d->{reassignments}}, $replacement;

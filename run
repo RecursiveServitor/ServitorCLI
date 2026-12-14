@@ -27,7 +27,7 @@ unless (-f $Runs::db) {
     exit 44;
 }
 my %tables = map { $_->{name} => 1 } @{Runs::query(1,
-    "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('runs','provider_attempts','run_continuations','provider_resume_modes','run_results','launch_attribution','admission_checkpoints')")};
+    "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('runs','provider_attempts','run_continuations','provider_resume_modes','run_results','launch_attribution','admission_checkpoints','run_executor_routes')")};
 if ($progress) {
     unless ($tables{runs}) { print STDERR $unknown; exit 44 }
     my ($attempt, $cursor) = @ARGV[2,3];
@@ -73,6 +73,10 @@ my $binding = $tables{launch_attribution} ? Runs::query(1,
 if ($binding) {
     $binding->{shadow_authorization_id} = delete $binding->{authorization_id};
     Authorization::project_bindings([$binding]);
+}
+if ($tables{run_executor_routes}) {
+    my $route = Runs::query(1,"SELECT route FROM run_executor_routes WHERE run_id=$id")->[0];
+    $binding->{executor_route} = JSON::PP->new->decode($route->{route}) if $route;
 }
 if ($ARGV[0] eq 'show') {
     my $entry = $tables{admission_checkpoints}

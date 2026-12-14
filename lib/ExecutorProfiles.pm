@@ -35,6 +35,18 @@ sub validate_stage {
     }
 }
 
+sub validate_settings {
+    my ($where,$route) = @_;
+    fields($where,$route,qw(provider model effort));
+    die "Invalid provider in $where\n" unless name($route->{provider});
+    for my $key (qw(model effort)) {
+        next unless exists $route->{$key};
+        my $value = $route->{$key};
+        die "Invalid $key in $where\n" unless string($value)
+            && $value =~ /\S/ && $value !~ /[\x00-\x1f\x7f]/;
+    }
+}
+
 # Only invocation settings belong here. Resources remain an independent
 # provider mapping, so different profiles cannot redefine a shared pool.
 sub parse {
@@ -54,14 +66,7 @@ sub parse {
         for my $i (0..$#$routes) {
             my $route = $routes->[$i];
             my $where = "executors.$id.providers[$i]";
-            fields($where,$route,qw(provider model effort));
-            die "Invalid provider in $where\n" unless name($route->{provider});
-            for my $key (qw(model effort)) {
-                next unless exists $route->{$key};
-                my $value = $route->{$key};
-                die "Invalid $key in $where\n" unless string($value)
-                    && $value =~ /\S/ && $value !~ /[\x00-\x1f\x7f]/;
-            }
+            validate_settings($where,$route);
             push @{$parsed{$id}}, {%$route};
         }
     }
@@ -111,6 +116,46 @@ sub inspect {
         push @routes, {%$route, (defined($resource) ? (resource=>$resource) : ())};
     }
     return (\@routes,{providers=>\%providers,resources=>\%resources});
+}
+
+# Pin invocation identity at visit preparation. Resource mappings and grants
+# are deliberately read again at admission, never taken from these settings.
+sub bind {
+    my ($id) = @_;
+    my ($routes,$blocked) = inspect(catalog(),$id);
+    my $resolution = resolve($routes,$blocked);
+    my $route = $resolution->{selected};
+    unless ($route) {
+        my $detail = join ', ', map {
+            $_->{route}{provider} . ' (' . join(', ',map { $_->{code} } @{$_->{reasons}}) . ')'
+        } @{$resolution->{excluded}};
+        die "No available route for executor profile '$id': $detail\n";
+    }
+    return {profile=>$id, map { $_=>$route->{$_} } grep { exists $route->{$_} } qw(provider model effort)};
+}
+
+sub same_route {
+    my ($left,$right) = @_;
+    return 1 unless $left || $right;
+    return $left && $right && $json->encode($left) eq $json->encode($right);
+}
+
+# Only this allowlisted record crosses into the scheduler. It is also the
+# canonical identity used by launch replay and session compatibility checks.
+sub request_route {
+    my ($path,$launch,$provider) = @_;
+    open my $fh,'<:raw',$path or die "Cannot open workflow request: $!\n";
+    my $request = decode_json(do { local $/; <$fh> });
+    die "Workflow launch mismatch\n" unless ($request->{launch_id}//'') eq $launch;
+    return '' unless exists $request->{executor_route};
+    my $route = $request->{executor_route};
+    fields('executor route',$route,qw(profile provider model effort));
+    my %settings = %$route;
+    my $name = delete $settings{profile};
+    die "Invalid executor profile\n" unless name($name);
+    validate_settings('executor route',\%settings);
+    die "Executor route provider mismatch\n" unless $settings{provider} eq $provider;
+    return $json->encode($route);
 }
 
 1;

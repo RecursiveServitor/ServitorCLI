@@ -224,10 +224,19 @@ SERVITOR_GENERATION=$generation
 SERVITOR_COUNTDOWN=$countdown
 cli=${scheduler%/*}/bin/servitor
 SERVITOR_WORKER=${provider_paths[$provider]}
+# A delegated or independent launch must not inherit the caller's profile.
+unset SERVITOR_EXECUTOR_ROUTE
+launch_key=${options[--launch-key]-}
+if [[ -n $launch_key && ${SERVITOR_EXECUTOR_REQUEST:-} == */"$launch_key"/request.json ]]; then
+  route=$(perl -I"${scheduler%/*}/lib" -MExecutorProfiles -e \
+    'print ExecutorProfiles::request_route(@ARGV)' -- "$SERVITOR_EXECUTOR_REQUEST" "$launch_key" "$provider") ||
+    fail 'Invalid workflow executor route.'
+  if [[ -n $route ]]; then export SERVITOR_EXECUTOR_ROUTE=$route; fi
+fi
 fallback_key=${provider^^}
 fallback_key=SERVITOR_${fallback_key//-/__}_FALLBACK
 fallback=${!fallback_key:-}
-if [[ ${SERVITOR_RECOVERY:-} == 1 ]]; then fallback=; fi
+if [[ ${SERVITOR_RECOVERY:-} == 1 || -n ${SERVITOR_EXECUTOR_ROUTE:-} ]]; then fallback=; fi
 if [[ -n $fallback ]]; then
   require_provider "$fallback"
   [[ $fallback != "$provider" ]] || fail 'Fallback must be a different provider.'
@@ -322,7 +331,6 @@ if [[ -v options[--authorization-id] || -v options[--shadow-authorization-id] ||
     shadow:*) export SERVITOR_SHADOW_AUTHORIZATION_ID=$binding_id ;;
   esac
 fi
-launch_key=${options[--launch-key]-}
 guard=${options[--guard]-}
 if [[ -v options[--guard] ]]; then
   [[ -f $guard && -x $guard ]] || fail 'Expected an executable launch guard.'
@@ -344,6 +352,7 @@ if [[ -v options[--launch-key] ]]; then
   flock -x 9
   digest=$({
     printf '%s\0' "$PWD" "$provider" "$fallback" "$source_attempt" "$parent_run" "$generation" "$countdown" "$run_name" "$at_time" "$structured" "$guard" "$job_resource" "$after_job" "$reuse" "$continuation"
+    if [[ -n ${SERVITOR_EXECUTOR_ROUTE:-} ]]; then printf '\0executor-route\0%s\0' "$SERVITOR_EXECUTOR_ROUTE"; fi
     if (( wait_resource )); then printf '\0wait-resource\0'; fi
     if [[ -n $binding_id ]]; then printf '\0%s\0%s\0' "${binding%%:*}" "$binding_id"; fi
     cat "$manifest"
@@ -542,6 +551,10 @@ if [ -f "$SERVITOR_RUN_DIR/source-attempt" ]; then
   IFS="$(printf '\t')" read -r source_provider source_handle <<SOURCE
 $source
 SOURCE
+  source_route=$(sqlite3 -batch -bail -readonly -cmd '.timeout 10000' \
+    "${XDG_STATE_HOME:-$HOME/.local/state}/servitor/runs.sqlite3" \
+    "SELECT r.route FROM run_executor_routes r JOIN provider_attempts a ON r.run_id=a.run_id WHERE a.attempt_id='$source_attempt'")
+  if [ "$source_route" != "${SERVITOR_EXECUTOR_ROUTE:-}" ]; then source_handle=; fi
   source_path=$(sqlite3 -batch -bail -readonly -cmd '.timeout 10000' \
     "${XDG_STATE_HOME:-$HOME/.local/state}/servitor/runs.sqlite3" \
     "SELECT path FROM provider_attempt_paths WHERE attempt_id='$source_attempt'")

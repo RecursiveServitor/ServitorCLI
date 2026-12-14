@@ -11,6 +11,7 @@ use IO::Handle;
 use JSON::PP;
 use ProjectScope ();
 use Runs ();
+use StateDB ();
 
 my $help = <<'HELP';
 Usage: servitor executor COMMAND
@@ -43,6 +44,39 @@ sub workflow {
     return @rows;
 }
 
+# Project the visit's selected routes, including earlier launches and
+# investigators. Never include the request, process environment or handles.
+sub route_history {
+    my ($id,$sequence) = @_;
+    my $db = "$Runs::dir/servitor.sqlite3";
+    return () unless -f $db;
+    my ($project,$instance) = map { Runs::quote_sql($_) } (ProjectScope::key(),$id);
+    my $actions = StateDB::query($db,"SELECT sequence,data FROM actions WHERE project=$project
+        AND instance=$instance AND sequence<=$sequence
+        AND (instr(data,'\"executor_route\"')>0 OR instr(data,'\"previous_route\"')>0)
+        ORDER BY sequence",1);
+    my @history;
+    for my $action (@$actions) {
+        my $d = JSON::PP->new->decode($action->{data});
+        for my $change (@{$d->{reassignments} // []}) {
+            next unless $change->{previous_route};
+            push @history,{sequence=>$action->{sequence},launch_id=>$change->{from},
+                executor_route=>$change->{previous_route}};
+        }
+        for my $visit (@{$d->{previous_attempts} // []},$d) {
+            next unless $visit->{executor_route};
+            push @history,{sequence=>$action->{sequence},launch_id=>$visit->{launch_id},
+                executor_route=>$visit->{executor_route}};
+        }
+        for my $r (@{$d->{investigations} // []},$d->{recovery} // ()) {
+            next unless $r->{executor_route};
+            push @history,{sequence=>$action->{sequence},launch_id=>$r->{id},
+                recovery=>JSON::PP::true,executor_route=>$r->{executor_route}};
+        }
+    }
+    return @history;
+}
+
 sub trace {
     my ($id) = @_;
     my ($head) = workflow('instance','show','--id',$id);
@@ -51,7 +85,9 @@ sub trace {
     my @history = grep { $_->{sequence} <= $head->{sequence} }
         workflow('transition','history','--id',$id);
     die "Incomplete workflow history\n" unless @history == $head->{sequence};
-    return {instance=>$head,definition=>$definition,history=>\@history};
+    my @routes = route_history($id,$head->{sequence});
+    return {instance=>$head,definition=>$definition,history=>\@history,
+        (@routes ? (executor_routes=>\@routes) : ())};
 }
 
 sub directory {

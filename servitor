@@ -37,6 +37,7 @@ use WorkflowResult ();
 use WorkflowPublication ();
 use GitPublication ();
 use WorkflowDispatch ();
+use ExecutorProfiles ();
 use DeliveryRetry ();
 use DeliveryAdmission ();
 use ControllerSchedule ();
@@ -278,13 +279,7 @@ sub policy {
         $config->{role_root} = abs_path(Runs::project());
     }
     for my $stage (values %{$config->{states}}) {
-        if (ref($stage) eq 'HASH' && exists $stage->{executor_profile}) {
-            require ExecutorProfiles;
-            ExecutorProfiles::validate_stage($stage);
-            # Never silently dispatch the default provider for a profile.
-            die "Executor profile dispatch is not enabled. Use workflow check to inspect profiles.\n"
-                unless $command eq 'workflow check';
-        }
+        ExecutorProfiles::validate_stage($stage) if ref($stage) eq 'HASH' && exists $stage->{executor_profile};
         ReflectionFollowup::validate($stage) if ref($stage) eq 'HASH' && exists $stage->{followups};
         WorkflowResult::validate_stage($stage) if ref($stage) eq 'HASH';
         if (ref($stage) eq 'HASH' && exists $stage->{verification_ref}) {
@@ -540,6 +535,7 @@ sub prepare {
         definition => $instance->{definition}, revision => $instance->{revision}, policy_digest => sha256_hex($utf8->encode($config)), refs => \%refs, work => $work,
         executor => $stage->{executor}, executor_digest => $stage->{executor_digest}, cwd => $config->{cwd},
         outcomes => $stage->{outcomes}, provider => $dispatch->{provider},
+        ($dispatch->{executor_route} ? (executor_route=>$dispatch->{executor_route}) : ()),
         queue_ref => $refs{work} // "servitor:$id", launch_id => $id,
     };
     # Pin the project opt-in with the visit so a launch-key replay keeps
@@ -853,12 +849,13 @@ sub start_recovery {
     delete $d->{retry_token};
     my $r = $d->{recovery} = {id=>uuid(), reason=>$reason, source=>$d->{launch_id} // $action->{id}};
     $r->{operator_evidence} = $operator_evidence if $operator_evidence;
-    my $provider = eval { ProjectWorkflows::recovery_provider() };
+    my $binding = eval { ProjectWorkflows::recovery_binding() };
     if (my $error = $@) {
         chomp $error;
         return record($action,'recovery_blocked','recovery_blocked',$error);
     }
-    $r->{provider} = $provider;
+    $r->{provider} = $binding->{provider};
+    $r->{executor_route} = $binding->{executor_route} if $binding->{executor_route};
     return record($action,'recovery_queued','recovery_requested',$reason);
 }
 
@@ -973,9 +970,12 @@ sub retry_action {
         delete $d->{retry_token};
         push @{$d->{investigations}}, delete $d->{recovery};
         $d->{recovery} = {id=>$new,source=>$d->{launch_id},reason=>$d->{failure}{reason}};
-        my $provider = eval { ProjectWorkflows::recovery_provider() };
-        $d->{recovery}{provider} = $provider if defined $provider;
-        $d->{recovery}{configuration_error} = "$@" if $@;
+        my $binding = eval { ProjectWorkflows::recovery_binding() };
+        if ($binding) {
+            $d->{recovery} = {%{$d->{recovery}},%$binding};
+        } else {
+            $d->{recovery}{configuration_error} = "$@";
+        }
         $next = 'recovery_queued';
     } else {
         $d->{retry_token} = $new;
@@ -1026,7 +1026,7 @@ sub recovery_dispatch {
     unless (-f $request) {
         my $original = "$directory/launches/$r->{source}";
         my $evidence = {map { $_=>$d->{$_} } grep { exists $d->{$_} } qw(instance sequence visit definition
-            revision policy_digest refs work prompt result result_contract failure effect publication workspace_revision authorization_id shadow_authorization_id)};
+            revision policy_digest refs work prompt result result_contract failure effect publication workspace_revision executor_route authorization_id shadow_authorization_id)};
         if ($d->{role_binding}) {
             $evidence->{role_bundle} = RoleBinding::receipt($d->{role_binding});
             $evidence->{roles} = RoleBinding::verified_files($d->{role_binding});
@@ -1049,6 +1049,7 @@ sub recovery_dispatch {
     ServitorRunner::publish($dir,'request.json',{
         instance=>$action->{instance}, sequence=>$action->{sequence}, recovery_action=>$action->{id},
         launch_id=>$r->{id},
+        ($r->{executor_route} ? (executor_route=>$r->{executor_route}) : ()),
         Authorization::fields($d),
     });
     my $before = abs_path('.');
@@ -1547,7 +1548,7 @@ sub advance {
             die "Queue claim was lost before launch\n" unless claim_is_current($action);
             make_path($run_dir);
             my $request = {map { $_ => $d->{$_} } qw(instance sequence visit definition revision refs work cwd launch_id queue_id tags prerequisites outcomes contracts task)};
-            $request->{$_} = $d->{$_} for grep { exists $d->{$_} } qw(initial_refs history reflection verification successor_plan authorization_id shadow_authorization_id);
+            $request->{$_} = $d->{$_} for grep { exists $d->{$_} } qw(initial_refs history reflection verification successor_plan executor_route authorization_id shadow_authorization_id);
             $request->{refs} = {cases=>$d->{refs}{cases}} if $d->{trial_inputs};
             my @roles;
             if (my $binding = $d->{role_binding}) {

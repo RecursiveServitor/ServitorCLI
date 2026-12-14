@@ -5,6 +5,7 @@ use Digest::SHA qw(sha256_hex);
 use File::Spec;
 use JSON::PP;
 use ProjectScope ();
+use ExecutorProfiles ();
 use Authorization ();
 use Runs ();
 use ServitorRunner ();
@@ -116,7 +117,12 @@ sub configuration {
     return $registry;
 }
 
-sub recovery_provider { return registry()->{recovery}{provider} // 'codex' }
+sub recovery_binding {
+    my $selection = registry()->{recovery} // {provider=>'codex'};
+    return $selection if exists $selection->{provider};
+    my $route = ExecutorProfiles::bind($selection->{executor_profile});
+    return {provider=>$route->{provider},executor_route=>$route};
+}
 
 sub registry {
     my $root = Runs::project();
@@ -129,8 +135,10 @@ sub registry {
     if (exists $registry->{recovery}) {
         my $recovery = $registry->{recovery};
         die "Invalid recovery provider in $file\n" unless ref($recovery) eq 'HASH'
-            && keys(%$recovery) == 1 && defined($recovery->{provider}) && !ref($recovery->{provider})
-            && $recovery->{provider} =~ /\A[a-z0-9]+(?:[-_][a-z0-9]+)*\z/;
+            && keys(%$recovery) == 1
+            && (ExecutorProfiles::name($recovery->{executor_profile}) ||
+                (defined($recovery->{provider}) && !ref($recovery->{provider})
+                    && $recovery->{provider} =~ /\A[a-z0-9]+(?:[-_][a-z0-9]+)*\z/));
     }
     return $registry;
 }

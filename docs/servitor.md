@@ -205,7 +205,7 @@ The workflow commit, reopening a Telos admission and recording the replacement c
 
 Servitor queues an investigation when an invocation or external effect may have completed without a usable result. The investigator inspects the recorded inputs, result or logs, and available workspace evidence. A failed investigation leaves the original node in place with a reason and a retry action. If an investigator requests operator evidence, the response starts a new investigation of the same original attempt. Respond from the canvas or through `workflow decision respond`. A workflow can also declare choices that advance a visit.
 
-Select the recovery provider for the whole project with `recovery.provider` in `.servitor/workflows.json`. A file containing just `{"version":1,"recovery":{"provider":"investigator"}}` is valid. Adapter names follow the usual lookup rules and the default name is `codex`. The selection is pinned when each investigation is queued. A project adapter used for recovery receives `SERVITOR_RECOVERY=1` and runs in an evidence directory. It must honor the inspection-only contract. The bundled Codex adapter runs recovery with a read-only sandbox. The bundled Copilot adapter provides inline evidence and uses a tool allowlist with no tools for recovery.
+Select the recovery provider for the whole project with `recovery.provider` in `.servitor/workflows.json`. A file containing just `{"version":1,"recovery":{"provider":"investigator"}}` is valid. Adapter names follow the usual lookup rules and the default name is `codex`. To use a [named profile](executor.md#dispatch-an-executor-profile), set `{"version":1,"recovery":{"executor_profile":"reviewer"}}` instead. Set only one of `provider` and `executor_profile`. The controller pins the investigator's route separately from the original visit when each investigation is queued. A project adapter used for recovery receives `SERVITOR_RECOVERY=1` and runs in an evidence directory. It must honor the inspection-only contract. The bundled Codex adapter runs recovery with a read-only sandbox. The bundled Copilot adapter provides inline evidence and uses a tool allowlist with no tools for recovery.
 
 Each executor stage can declare a `recovery` object in its policy.
 
@@ -544,7 +544,7 @@ It emits one JSON report and exits nonzero when a check fails.
 
 For a stage with [`executor_profile`](executor.md#preview-an-executor-profile), the report
 lists all configured routes in order. Static validation checks even the last
-fallback. Profile dispatch is still pending. Use `servitor executor resolve NAME`
+fallback. Use `servitor executor resolve NAME`
 to inspect the first installed route outside paused resources.
 
 The optional startup probe runs one local executor with a synthetic visit in a

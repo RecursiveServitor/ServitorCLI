@@ -14,7 +14,7 @@ Failures exit nonzero and report diagnostics on stderr. Only `context` requires 
 
 ## Preview an executor profile
 
-Use a profile to describe an ordered set of provider configurations. A provider name identifies a project or bundled executable. Multiple profiles may choose different settings for the same provider. This release supports preview and static workflow checks only. Keep running workflows on their existing provider or local executor until profile dispatch is available.
+Use a profile to describe an ordered set of provider configurations. A provider name identifies a project or bundled executable. Multiple profiles may choose different settings for the same provider. Use `executor_profile` on a workflow stage to select one.
 
 Save the following as `.servitor/executors.json` in the project.
 
@@ -62,6 +62,22 @@ Use this form for a stage under `policy.states`, with `finish` declared as a tra
 ```
 
 Use [`servitor workflow check SELECTION`](servitor.md#check-a-workflow-before-submission) to validate **every** referenced adapter, including fallback routes and profiles on child workflows. The stage report includes `executor_profile` and ordered `routes`. A paused resource is valid. Do not mix the profile with a direct provider, provider reference, local executor, decision, effect or publication on the same stage. The existing `executor` field still names a local executable. Only local executables support `--probe`.
+
+## Dispatch an executor profile
+
+When preparing a visit, the controller selects the first installed provider whose resource is unpaused and pins the profile, provider and settings. If none qualifies, preparation fails with the exclusion reasons. Editing the profile affects future visits. Retries, controller restarts and admission waits preserve the prepared route. The scheduler still checks live resource admission at provider entry. Profile launches ignore legacy provider fallback environment variables. Quota detection and switching routes after exhaustion are pending.
+
+The bundled `codex` adapter accepts a route such as `{"provider":"codex","model":"gpt-6.2-sol","effort":"medium"}`. Choose values supported by your installation. The adapter passes the model and reasoning effort to Codex and rejects conflicts with fixed presets.
+
+Project adapters receive the selected settings as JSON in `SERVITOR_EXECUTOR_ROUTE` and as `executor_route` in `servitor executor context`. For example, with `alpha` available and unpaused, the request above selects
+
+```json
+{"profile":"developer","provider":"alpha","model":"fast","effort":"medium"}
+```
+
+Apply the supplied settings when invoking the provider. Reject unsupported settings explicitly. Omitted settings use adapter defaults. Session reuse requires a matching route, including the profile, model and effort, as well as a compatible executable. Changing effort alone starts a fresh session.
+
+Inspect `executor_routes` in `servitor executor trace INSTANCE` for the visit sequence, launch ID and selected route. Recovery investigations appear separately with `recovery: true`. The Run and session records also expose `executor_route` for profiled launches.
 
 ## Write a tool and hand its output to another visit
 

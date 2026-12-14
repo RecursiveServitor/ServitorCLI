@@ -108,4 +108,18 @@ is($retry->{source_attempt},'attempt-1','same provider keeps continuation');
 WorkflowDispatch::replace_provider($retry,'replacement');
 is($retry->{provider},'replacement','retry adopts the new provider');
 ok(!exists $retry->{source_attempt},'provider change drops stale continuation');
+my $route = {profile=>'developer',provider=>'p',model=>'base',effort=>'low'};
+my $profiled = {%$visit,executor_route=>$route};
+is(WorkflowDispatch::source_attempt($profiled,[prior(1,executor_route=>{%$route})]),
+    'attempt-1','identical pinned route can resume');
+for my $different (undef,{%$route,profile=>'reviewer'},{%$route,model=>'new'},{%$route,effort=>'high'}) {
+    ok(!WorkflowDispatch::source_attempt($profiled,[prior(1,executor_route=>$different)]),
+        'route settings participate in session identity');
+}
+my $moved = {%$profiled,launch_id=>'old',source_attempt=>'attempt-1',
+    replacement=>{from=>'old',to=>'new',provider=>'q'}};
+WorkflowDispatch::reassign($moved,'unused');
+is_deeply($moved->{reassignments}[0]{previous_route},$route,'preserve prior profile on reassignment');
+ok(!exists($moved->{executor_route}) && !exists($moved->{source_attempt}),
+    'a different provider cannot inherit profile settings or session');
 done_testing();
