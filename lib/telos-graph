@@ -271,8 +271,8 @@ for my $r (@actions) {
     $nodes{$key}{checkpoint} = $checkpoint if defined $checkpoint;
     my $instance_node = $nodes{$instances{$r->{instance}} // ''};
     my $current = $instance_node && $instance_node->{sequence} == $r->{sequence};
-    if ($current && $r->{state} eq 'queued') {
-        $instance_node->{dispatch_wait} = {kind=>'queued',dispatch=>$key,
+    if ($current && $r->{state} =~ /\A(?:queued|admission_wait)\z/) {
+        $instance_node->{dispatch_wait} = {kind=>$r->{state},dispatch=>$key,
             (defined $r->{blocker} ? (reason=>$r->{blocker}) : ())};
     }
     my $retry = WorkflowRecovery::descriptor({%$r,data=>{

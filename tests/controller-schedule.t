@@ -84,13 +84,13 @@ is_deeply(ControllerSchedule::preparations($instances,$actions),
 eval { ControllerSchedule::preparations([{id=>'unknown',sequence=>0}],[]) };
 like($@,qr/terminality/,'missing pinned lifecycle cannot authorize preparation');
 
-for my $state (qw(running recovery_running recovery_checkpoint failure_checkpoint result_recorded
+for my $state (qw(running admission_reclaim recovery_running recovery_checkpoint failure_checkpoint result_recorded
                    queue_resolved execution_resolved delivered transition_requested discarding)) {
     my $action = {state=>$state,retry_at=>10};
     is(ControllerSchedule::drain_decision($action,{},9),'wait',"$state observes backoff");
     is(ControllerSchedule::drain_decision($action,{},10),'advance',"$state drains at deadline");
 }
-for my $state (qw(superseded failed recovery_blocked recovery_decision recovery_queued)) {
+for my $state (qw(superseded failed admission_wait recovery_blocked recovery_decision recovery_queued)) {
     is(ControllerSchedule::drain_decision({state=>$state},{live=>1},10),'wait',"$state waits for live runner");
     is(ControllerSchedule::drain_decision({state=>$state},{live=>0},10),'ignore',"$state stays parked");
 }
@@ -108,11 +108,11 @@ ok(quiet(),'exhausted pass');
 for my $reason (qw(paused draining ordinary changed writer live uncertain)) {
     ok(!quiet(undef,undef,$reason=>1),"$reason suppresses quiescence");
 }
-for my $state (qw(failed recovery_blocked recovery_decision linked)) {
+for my $state (qw(failed admission_wait recovery_blocked recovery_decision linked)) {
     ok(quiet($state),"parked $state");
     ok(!quiet($state,undef,live=>1),"live runner overrides $state");
 }
-for my $state (qw(launch_requested running recovery_running effect_observing effect_applying transition_requested discarding unknown)) {
+for my $state (qw(launch_requested running admission_reclaim recovery_running effect_observing effect_applying transition_requested discarding unknown)) {
     ok(!quiet($state,20),"$state cannot be inferred quiet from backoff");
 }
 ok(quiet('preparation_blocked',11),'future retry');

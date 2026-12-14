@@ -27,6 +27,7 @@ sub authorized {
     my $row = StateDB::query("$Runs::dir/servitor.sqlite3",qq{
         SELECT a.id,a.state,json_extract(a.data,'\$.launch_id') AS launch,
             json_extract(a.data,'\$.recovery.id') AS investigation,
+            json_extract(a.data,'\$.claim_token') AS claim_token,
             json_extract(a.data,'\$.queue_id') AS item,json_extract(a.data,'\$.task') AS task,
             json_extract(a.data,'\$.workspace_gate') AS gate,w.owner,w.state AS workspace_state
         FROM actions a LEFT JOIN task_workspaces w
@@ -42,6 +43,8 @@ sub authorized {
         && ($row->{launch} // '') eq $request->{launch_id}
         && ($row->{item} // '') eq $request->{queue_id}
         && ($row->{task} // '') eq ($request->{task} // '');
+    return 0 unless component_row('queue','first','--id',$request->{queue_id},
+        '--state','claimed','--claim-token',$row->{claim_token} // $row->{launch});
     return 1 unless defined $row->{task};
     return ($row->{workspace_state} // '') eq 'open'
         && ($row->{owner} // '') eq $row->{id} && ($row->{gate} // '') eq $dir;
@@ -53,8 +56,6 @@ sub current {
         && defined $request->{instance} && defined $request->{sequence};
     unless ($request->{recovery_action}) {
         return 0 unless defined $request->{queue_id};
-        return 0 unless component_row('queue','first','--id',$request->{queue_id},
-            '--state','claimed','--claim-token',$request->{launch_id});
         if (defined $request->{task}) {
             my $work = component_row('telos','work','show','--id',$request->{task});
             return 0 unless $work && $work->{state} eq 'open';

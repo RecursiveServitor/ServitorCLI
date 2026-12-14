@@ -53,8 +53,8 @@ sub drain_probe {
     my ($state) = @_;
     return 'launch' if $state eq 'launch_requested';
     return 'recovery' if $state eq 'recovery_queued';
-    return 'runner' if $state =~ /\A(?:superseded|failed|recovery_blocked|recovery_decision)\z/;
-    return 'in_flight' if $state =~ /\A(?:running|recovery_running|recovery_checkpoint|failure_checkpoint|result_recorded|queue_resolved|execution_resolved|delivered|transition_requested|discarding)\z/;
+    return 'runner' if $state =~ /\A(?:superseded|admission_wait|failed|recovery_blocked|recovery_decision)\z/;
+    return 'in_flight' if $state =~ /\A(?:running|admission_reclaim|recovery_running|recovery_checkpoint|failure_checkpoint|result_recorded|queue_resolved|execution_resolved|delivered|transition_requested|discarding)\z/;
     return 'none';
 }
 

@@ -19,7 +19,7 @@ sub snapshot {
         # A compensating visit restores a previously released claim. Waiting
         # for admission cannot itself reserve resources against another waiter.
         next if $retry && $action->{restored};
-        my $parked = $retry || $state =~ /\A(?:failed|recovery_blocked|recovery_decision)\z/
+        my $parked = $retry || $state =~ /\A(?:failed|admission_wait|recovery_blocked|recovery_decision)\z/
             || ($state eq 'recovery_queued' && !$action->{dispatched});
         $workers{$id} = 1 unless $parked;
         $owners{$_}{$id} = 1 for @{resources($child)};

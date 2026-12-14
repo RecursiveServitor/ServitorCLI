@@ -88,6 +88,8 @@ sub observe {
             JOIN wf.states s ON s.project=i.project AND s.definition=i.definition AND s.revision=i.revision
               AND s.name=i.state WHERE i.project=$project AND s.terminal=0
         UNION ALL SELECT 'writer',task FROM task_workspaces WHERE project=$project AND owner IS NOT NULL
+            AND NOT EXISTS (SELECT 1 FROM actions a WHERE a.project=$project
+                AND a.id=task_workspaces.owner AND a.state='admission_wait')
         UNION ALL SELECT 'ordinary',operation FROM workflow_composer_starts WHERE project=$project
             AND (state='queued' OR (state='blocked' AND retry_at<=unixepoch()))
         UNION ALL SELECT 'ordinary',id FROM workflow_subscriptions WHERE project=$project

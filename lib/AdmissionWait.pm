@@ -1,7 +1,9 @@
 package AdmissionWait;
 use strict;
 use warnings;
-use FindBin;
+use File::Basename qw(dirname);
+use POSIX ();
+my $lib = dirname(__FILE__);
 use Cwd qw(getcwd);
 use JSON::PP;
 use Digest::SHA;
@@ -13,7 +15,7 @@ my @context = map { "SERVITOR_$_" } qw(
     RUN_ID RECORDER CALLER_PROMPT CALLER_MANIFEST WORKER FALLBACK BUILTIN_PROVIDERS
     USAGE_PROJECT PROVIDER_WORKSPACE PROVIDER_PROJECT WORKSPACE_GATE CONTROL_PROJECT
     GENERATION COUNTDOWN EXECUTOR_REQUEST EXECUTOR_SCOPE SHADOW_AUTHORIZATION_ID
-    AFTER_JOB JOB_ID JOB_RESOURCE RECOVERY
+    AFTER_JOB JOB_ID JOB_RESOURCE RECOVERY CLI READ_ONLY
 );
 sub quote { Runs::quote_sql($_[0]) }
 sub stamp {
@@ -84,7 +86,7 @@ sub decide {
     }
 }
 sub resume {
-    my ($root,$entry) = @_;
+    my ($root,$entry,$controller_run) = @_;
     my $key = quote($entry);
     my $project = quote($root);
     my $row = Runs::query(1,"SELECT c.run,c.payload,r.pid,r.identity,r.state,x.workdir,x.stamp
@@ -97,6 +99,9 @@ sub resume {
         $condition = "state='admitting' AND ".owner(@$row{qw(pid identity)});
     }
     my $data = decode_json($row->{payload});
+    die "Controller admission must resume through its action\n"
+        if $data->{env}{SERVITOR_EXECUTOR_REQUEST} && !$controller_run;
+    die "Wrong controller launch\n" if $controller_run && $controller_run ne $row->{run};
     my $dir = $row->{workdir};
     die "Admission directory changed\n" unless stamp($dir) eq $row->{stamp}
         && $data->{env}{SERVITOR_CALLER_PROMPT} eq "$dir/prompt"
@@ -110,7 +115,33 @@ sub resume {
     delete @ENV{@context};
     $ENV{$_} = $data->{env}{$_} for keys %{$data->{env}};
     $ENV{PWD} = $data->{cwd};
-    exec '/bin/sh',"$FindBin::Bin/resume-admission",$dir,@{$data->{cursor}};
+    exec '/bin/sh',"$lib/resume-admission",$dir,@{$data->{cursor}};
     die "Cannot start admission continuation: $!";
+}
+
+# Wait only for takeover. The close-on-exec pipe is closed before the shell
+# can enter a provider. Neither controller lock travels into the worker.
+sub dispatch {
+    my ($root,$entry,$run,$log,@locks) = @_;
+    pipe(my $reader,my $writer) or die "Admission pipe: $!";
+    my $pid = fork // die "Admission fork: $!";
+    if (!$pid) {
+        close $reader;
+        close $_ for grep { defined } @locks;
+        eval {
+            POSIX::setsid() >= 0 or die "Admission session: $!";
+            open STDIN,'<','/dev/null' or die $!;
+            open STDOUT,'>>',$log or die $!;
+            open STDERR,'>&',\*STDOUT or die $!;
+            resume($root,$entry,$run);
+        };
+        print {$writer} $@;
+        close $writer;
+        POSIX::_exit(1);
+    }
+    close $writer;
+    local $/;
+    my $error = <$reader>;
+    die $error if length($error // '');
 }
 1;

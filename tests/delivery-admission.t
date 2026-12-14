@@ -23,7 +23,7 @@ ok(!DeliveryAdmission::available($snapshot,$b,2),'one common resource excludes w
 ok(!DeliveryAdmission::available($snapshot,$c,1),'visit reserves capacity before action preparation');
 ok(DeliveryAdmission::available($snapshot,$c,2),'independent work can use spare capacity');
 
-for my $state (qw(failed recovery_blocked recovery_decision recovery_queued prepared)) {
+for my $state (qw(failed admission_wait recovery_blocked recovery_decision recovery_queued prepared)) {
     my $held = DeliveryAdmission::snapshot([$a],[action($a,$state,retrying=>1)]);
     ok(DeliveryAdmission::available($held,$c,1),"$state releases worker capacity");
     ok(!DeliveryAdmission::available($held,$b,2),"$state retains exclusive resources");
@@ -31,7 +31,7 @@ for my $state (qw(failed recovery_blocked recovery_decision recovery_queued prep
     my $full = DeliveryAdmission::snapshot([$a,$c],[action($a,$state,retrying=>1)]);
     ok(!DeliveryAdmission::available($full,$a,1),"$state must reacquire a worker");
 }
-for my $state (qw(reassigning launch_requested running prepared recovery_running recovery_queued)) {
+for my $state (qw(reassigning admission_reclaim launch_requested running prepared recovery_running recovery_queued)) {
     my $busy = DeliveryAdmission::snapshot([$a],[action($a,$state,dispatched=>1)]);
     ok(DeliveryAdmission::available($busy,$a,1),"$state transfers its slot without double counting");
     ok(!DeliveryAdmission::available($busy,$c,1),"$state consumes a worker");

@@ -156,7 +156,14 @@ for my $launch ($fail->{data}{launch_id},$receipt->{attempt}) {
 is($done->{data}{refs}{brief},'SAFE_MARKER','retry preserves pinned inputs');
 is(scalar @{$done->{data}{previous_attempts}},1,'retry retains the previous failure');
 
+sub controls {
+    my ($paused) = @_;
+    put('.servitor/resources.json',encode_json({version=>1,wait_on_refusal=>JSON::PP::true,
+        providers=>{stage=>'main',investigator=>'review'},
+        resources=>{main=>{},review=>{paused=>$paused}}}));
+}
 for my $selection (qw(original copy)) {
+    controls(JSON::PP::true) if $selection eq 'copy';
     config($selection,'missing-investigator');
     start($selection,'Write once and retain the evidence.');
     my $blocked = until_state($selection,'recovery_blocked');
@@ -165,7 +172,14 @@ for my $selection (qw(original copy)) {
     my $queued = one(retry_args($blocked));
     is($queued->{state},'recovery_queued','Retry dispatches an investigator for the unclear outcome');
     config($selection,'future-investigator');
+    if ($selection eq 'copy') {
+        my $wait = until_state($selection,'admission_wait');
+        is($wait->{data}{admission}{run},$wait->{data}{recovery}{id},'paused investigator owns the wait');
+        is(one('step')->{status},'waiting','no repeated recovery dispatch');
+        controls(JSON::PP::false);
+    }
     my $applied = until_state($selection,'applied');
+    unlink '.servitor/resources.json' if $selection eq 'copy';
     is($applied->{data}{recovery}{provider},'investigator','queued recovery pins the configured provider');
     is($applied->{data}{provider},'stage','original execution provider is independent');
     is($applied->{data}{result}{refs}{report},'Recovered','verified recovery finishes the original visit');

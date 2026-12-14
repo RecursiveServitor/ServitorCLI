@@ -22,6 +22,7 @@ use ReflectionFollowup ();
 use WorkflowStatus ();
 use Runs;
 use Authorization ();
+use AdmissionWait ();
 use ServitorRunner;
 use StateDB;
 use TaskWorkspace;
@@ -224,7 +225,7 @@ sub action_run_ids {
 
 sub run_live {
     my ($run) = @_;
-    return !$run->{runner_lost} && $run->{state} !~ /\A(?:finished|failed|rejected|stopped)\z/;
+    return !$run->{runner_lost} && $run->{state} !~ /\A(?:finished|failed|rejected|stopped|admission_wait)\z/;
 }
 
 sub events {
@@ -240,7 +241,7 @@ sub record {
         ($action->{id},$action->{state},$new,$event,$detail);
     my $data = payload($action->{data});
     my $retry = $delay ? "unixepoch()+$delay" : 'NULL';
-    my $blocker = $delay || $new =~ /\A(?:failed|recovery_(?:queued|running|blocked))\z/ ? $note : 'NULL';
+    my $blocker = $delay || $new =~ /\A(?:failed|admission_wait|recovery_(?:queued|running|blocked))\z/ ? $note : 'NULL';
     if (($event eq 'transition_intent' || $event eq 'result_retained') && (my $d = $action->{data}{decision})) {
         my $values = join(',',map {defined $_ ? sql_text($_) : 'NULL'} (
             $d->{subject},$d->{outcome},$d->{work},$d->{spec} ? @{$d->{spec}}{qw(id revision)} : (undef,undef),
@@ -531,6 +532,11 @@ sub prepare {
         outcomes => $stage->{outcomes}, provider => $dispatch->{provider},
         queue_ref => $refs{work} // "servitor:$id", launch_id => $id,
     };
+    # Pin the project opt-in with the visit so a launch-key replay keeps
+    # the original scheduler contract even after resource edits.
+    if (-f (ProviderAdapter::project_root().'/.servitor/resources.json')) {
+        $data->{wait_resource} = 1 if meter_query('_policy')->{wait};
+    }
     $data->{shadow_authorization_id} = $instance->{shadow_authorization_id} if defined $instance->{shadow_authorization_id};
     $data->{result_interpreters} = $stage->{result_interpreters} if $stage->{result_interpreters};
     $data->{verify_candidate_tree} = 1 if $dispatch->{verify_candidate_tree};
@@ -598,7 +604,7 @@ sub prepare {
 
 sub claim_is_current {
     my ($action) = @_;
-    return component('queue','first','--id',$action->{data}{queue_id},'--claim-token',$action->{data}{launch_id})->[0];
+    return component('queue','first','--id',$action->{data}{queue_id},'--claim-token',$action->{data}{claim_token} // $action->{data}{launch_id})->[0];
 }
 
 sub reserve_publication {
@@ -808,7 +814,7 @@ sub transfer_dispatch {
     my $d = $action->{data};
     my $replacement = $d->{replacement};
     return unless TaskWorkspace::drain($run_dir);
-    component('queue','reassign','--id',$d->{queue_id},'--token',$replacement->{from},'--new-token',$replacement->{to});
+    component('queue','reassign','--id',$d->{queue_id},'--token',$d->{claim_token} // $replacement->{from},'--new-token',$replacement->{to});
     WorkflowDispatch::reassign($d,"$directory/launches/$replacement->{to}");
     return record($action,'launch_requested','dispatch_reassigned',$d->{launch_id});
 }
@@ -1042,7 +1048,7 @@ sub recovery_dispatch {
     local $ENV{SERVITOR_CLI} = "$FindBin::Bin/bin/servitor";
     local $ENV{SERVITOR_EXECUTOR_SCOPE} = $scope;
     local $ENV{SERVITOR_EXECUTOR_REQUEST} = "$dir/request.json";
-    my $receipt = eval { component('schedule','--json','--launch-key',$r->{id},'--result-json',Authorization::shadow_args($d->{shadow_authorization_id}),
+    my $receipt = eval { component('schedule','--json','--launch-key',$r->{id},'--result-json',($d->{wait_resource} ? '--wait-resource' : ()),Authorization::shadow_args($d->{shadow_authorization_id}),
         '--result-contract',$json->encode(WorkflowRecovery::contract()),'--provider',$r->{provider},
         '--at','now','--guard',"$FindBin::Bin/lib/servitor-launch-guard",
         (defined $ENV{SERVITOR_GENERATION} ? () : ('--generation',0)),
@@ -1161,6 +1167,67 @@ sub delivery_available {
     return DeliveryAdmission::available($snapshot,$instance,$batch->{refs}{parallel});
 }
 
+sub meter_query {
+    my ($ok,$out) = capture($^X,"$FindBin::Bin/lib/resource",@_);
+    die "Cannot inspect project resource controls\n" unless $ok;
+    return decode_json($out);
+}
+
+sub waiting_entry {
+    my ($run) = @_;
+    return unless $run->{state} eq 'admission_wait' || ($run->{state} eq 'admitting' && $run->{runner_lost});
+    return $run->{admission_entry} // die "Missing admission entry\n";
+}
+
+sub park_admission {
+    my ($action,$run,$entry) = @_;
+    my $d = $action->{data};
+    $d->{admission} = {entry=>$entry,run=>$run->{run_id},resume_state=>$action->{state}};
+    if ($d->{queue_id}) {
+        # The same entry can be observed again if the controller crashed
+        # between suspension in the queue and recording the action.
+        component('queue','suspend','--id',$d->{queue_id},'--entry',$entry,
+            '--token',$d->{claim_token} // $d->{launch_id});
+        delete $d->{claim_token};
+    }
+    return record($action,'admission_wait','admission_suspended',$run->{detail});
+}
+
+sub resume_admission {
+    my ($action,$instance,$lock) = @_;
+    my $d = $action->{data};
+    my $a = $d->{admission};
+    my $run = component('run','show',$a->{run})->[0];
+    my $entry = waiting_entry($run);
+    if ($entry) {
+        die "Admission entry changed\n" unless $entry eq $a->{entry};
+        return if $draining || paused();
+        return unless delivery_available($instance);
+        my $probe = meter_query('_probe',$a->{run},$entry);
+        if (@{$probe->{blocked}}) {
+            my $detail = join ' ', $entry, $probe->{resource} // $probe->{provider}, @{$probe->{blocked}};
+            return if ($action->{blocker}//'') eq $detail;
+            return record($action,'admission_wait','admission_changed',$detail);
+        }
+    }
+    if ($d->{queue_id}) {
+        # Publish intent before taking ownership. A crash here must leave
+        # enough information to release a claim even if capacity disappears.
+        $d->{claim_token} = uuid();
+        record($action,'admission_reclaim','admission_claim_requested',$a->{entry});
+        $action->{state} = 'admission_reclaim';
+        component('queue','reclaim','--id',$d->{queue_id},'--entry',$a->{entry},'--token',$d->{claim_token});
+    }
+    delete $d->{admission};
+    my $receipt = record($action,$a->{resume_state},$entry ? 'admission_resuming' : 'admission_settled',$a->{entry});
+    if ($entry) {
+        $action->{state} = $a->{resume_state};
+        AdmissionWait::dispatch(ProviderAdapter::project_root(),$entry,$a->{run},
+            "$directory/launches/$a->{run}/resume.log",$lock,$run_lock);
+    }
+    return $receipt;
+}
+
 sub advance {
     my ($action,$instance,$lock) = @_;
     my ($state,$d,$id) = @{$action}{qw(state data id)};
@@ -1168,6 +1235,14 @@ sub advance {
     my $launch = $d->{launch_id} // $id;
     my $run_dir = "$directory/launches/$launch";
     my $execution = $d->{execution_id} // $id;
+    if ($state eq 'admission_reclaim') {
+        # Interrupted takeover. No runner was started before the running
+        # receipt. Return to the wait before rechecking the visit and meter.
+        my $entry = $d->{admission}{entry};
+        component('queue','suspend','--id',$d->{queue_id},'--entry',$entry,'--token',$d->{claim_token});
+        delete $d->{claim_token};
+        return record($action,'admission_wait','admission_claim_released',$entry);
+    }
     return apply_delivery_retry($action,$instance) if $state eq 'delivery_retry_requested';
     if ($state eq 'reassigning') {
         return if $current && !delivery_available($instance);
@@ -1223,6 +1298,10 @@ sub advance {
         return $receipt;
     }
     if ($current && $state eq 'recovery_running') {
+        if ($d->{wait_resource}) {
+            my $run = component('run','show',$d->{recovery}{id})->[0];
+            if (my $entry = waiting_entry($run)) { return park_admission($action,$run,$entry) }
+        }
         my $receipt = eval { reconcile_investigation($action,$instance) };
         if (my $error = $@) {
             chomp $error;
@@ -1251,10 +1330,19 @@ sub advance {
     if ($current && $state eq 'preparation_blocked') {
         return prepare($instance,$id) // record($action,$state,'blocked','Awaiting a matching policy',5);
     }
-    if ($d->{task} && $state =~ /^(?:prepared|handoff_registered|queued|linked|claimed|workspace_requested|launch_requested)$/) {
+    if ($d->{task} && $state =~ /^(?:prepared|handoff_registered|queued|linked|claimed|workspace_requested|launch_requested|admission_wait)$/) {
         $current = 0 unless component('telos','work','show','--id',$d->{task})->[0]{state} eq 'open';
     }
+    if ($current && $state eq 'admission_wait') { return resume_admission($action,$instance,$lock) }
     unless ($current) {
+        if ($d->{wait_resource}) {
+            for my $run_id (action_run_ids($d,$launch)) {
+                my $run = component('run','show',$run_id)->[0];
+                next unless waiting_entry($run);
+                my ($ok) = capture("$FindBin::Bin/stop",$run_id);
+                die "Could not retire stale admission\n" unless $ok;
+            }
+        }
         if ($draining) {
             for my $run_id (action_run_ids($d,$launch)) {
                 my $run = component('run','show',$run_id)->[0];
@@ -1271,11 +1359,11 @@ sub advance {
             my $item = component('queue','first','--key',$d->{submission_key})->[0];
             if ($item) {
                 $d->{queue_id} = $item->{id};
-                if ($item->{state} eq 'pending') {
+                if ($item->{state} eq 'pending' || $item->{state} eq 'waiting') {
                     component('queue','withdraw','--id',$item->{id},'--key',$d->{submission_key},'--reason','Workflow visit superseded');
                     return record($action,'discarding','stale_queue_closed');
                 } elsif ($item->{state} eq 'claimed' && claim_is_current($action)) {
-                    component('queue','fail','--id',$item->{id},'--token',$launch,'--reason','Workflow visit superseded');
+                    component('queue','fail','--id',$item->{id},'--token',$d->{claim_token} // $launch,'--reason','Workflow visit superseded');
                     return record($action,'discarding','stale_queue_closed');
                 }
             }
@@ -1433,7 +1521,7 @@ sub advance {
             my $withdrawn = withdraw_followup($instance);
             return $withdrawn if $withdrawn;
             if (my $reason = ReflectionFollowup::strategy_guard($db,$project,$action)) {
-                component('queue','fail','--id',$d->{queue_id},'--token',$launch,'--reason',$reason)
+                component('queue','fail','--id',$d->{queue_id},'--token',$d->{claim_token} // $launch,'--reason',$reason)
                     if claim_is_current($action);
                 $d->{failure} = {reason=>$reason,settled=>1};
                 $d->{reflection_round} = 2;
@@ -1469,7 +1557,7 @@ sub advance {
             local $ENV{SERVITOR_CLI} = "$FindBin::Bin/bin/servitor";
             local $ENV{SERVITOR_EXECUTOR_SCOPE} = $scope;
             local $ENV{SERVITOR_EXECUTOR_REQUEST} = "$run_dir/request.json";
-            my $receipt = eval { component('schedule','--json','--launch-key',$launch,'--result-json',Authorization::shadow_args($d->{shadow_authorization_id}),@contract,@roles,
+            my $receipt = eval { component('schedule','--json','--launch-key',$launch,'--result-json',($d->{wait_resource} ? '--wait-resource' : ()),Authorization::shadow_args($d->{shadow_authorization_id}),@contract,@roles,
                 '--provider',$d->{provider},'--at','now','--guard',"$FindBin::Bin/lib/servitor-launch-guard",@resume,
                 (defined $ENV{SERVITOR_GENERATION} ? () : ('--generation',0)),
                 '--countdown',0,'--file',"$run_dir/request.json",
@@ -1482,6 +1570,7 @@ sub advance {
             return record($action,'running','launch_dispatched');
         }
         my $run = component('run','show',$launch)->[0];
+        if (my $entry = waiting_entry($run)) { return park_admission($action,$run,$entry) }
         if ($run->{state} eq 'finished') {
             die "Scheduled run $launch finished without a structured result\n" unless $run->{result};
             $d->{attempt_id} = $run->{attempt_id};
@@ -1578,7 +1667,7 @@ sub advance {
             my $item = component('queue','first','--id',$d->{queue_id})->[0];
             die "Queue item is missing\n" unless $item;
             unless ($item->{state} eq 'completed' && $item->{result} eq $result) {
-                component('queue','complete','--id',$d->{queue_id},'--token',$launch,'--result',$result);
+                component('queue','complete','--id',$d->{queue_id},'--token',$d->{claim_token} // $launch,'--result',$result);
             }
             return record($action,$d->{work} ? 'queue_resolved' : 'delivered','queue_result');
         }

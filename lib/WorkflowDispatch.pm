@@ -97,7 +97,7 @@ sub retirement {
     my $d = $action->{data};
     my %plan;
     return \%plan unless $d->{queue_id};
-    $plan{queue} = ['fail','--id',$d->{queue_id},'--token',$d->{launch_id},
+    $plan{queue} = ['fail','--id',$d->{queue_id},'--token',$d->{claim_token} // $d->{launch_id},
         '--reason',$d->{failure}{reason} // 'Attempt failed'] if $claimed;
     $plan{telos} = ['execution','update','--id',$d->{execution_id} // $action->{id},
         '--queue-id',$d->{queue_id},'--run-id',$d->{run_id} // $d->{launch_id},
@@ -108,7 +108,7 @@ sub retirement {
 sub replace_launch {
     my ($d,$new,$provider) = @_;
     replace_provider($d,$provider);
-    delete @{$d}{qw(request spawned_at run_id attempt_id actual_provider result result_path
+    delete @{$d}{qw(claim_token admission request spawned_at run_id attempt_id actual_provider result result_path
         retry_token workspace_revision failure edge evidence decision proposal_error recovered_by transition)};
     $d->{launch_id} = $new;
 }

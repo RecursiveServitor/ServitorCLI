@@ -571,7 +571,8 @@ function drawEdges() {
 }
 const nodeResize = new ResizeObserver(drawEdges);
 const executionKinds = new Set(["activity", "run", "execution"]);
-const pendingStates = new Set(["awaiting_inputs", "open", "pending", "queued", "waiting",
+const pendingStates = new Set(["admission_wait", "admission_reclaim", "admitted",
+  "awaiting_inputs", "open", "pending", "queued", "waiting",
   "submitted", "prepared", "scheduled", "launch_requested", "starting", "linked", "claimed",
   "assessing", "planning", "admitting", "materializing", "executing", "defining_work",
   "implementing", "testing", "reviewing", "integrating", "publishing"]);
@@ -743,7 +744,7 @@ function updateProgress(running, waiting) {
   for (const key of tracks) {
     const node = index.get(key);
     const category = nodeCategory(node, running, waiting) || "pending";
-    const phase = category === "pending" && ["queued", "prerequisites"].includes(node.wait?.kind)
+    const phase = category === "pending" && ["queued", "prerequisites", "admission_wait"].includes(node.wait?.kind)
       ? node.wait.kind : category;
     counts.set(phase, (counts.get(phase) ?? 0) + 1);
   }
@@ -752,7 +753,7 @@ function updateProgress(running, waiting) {
   progress.hidden = !tracks.size;
   for (const [category, label] of [
     ["running", "Running"], ["queued", "Queued"], ["prerequisites", "Waiting for prerequisites"],
-    ["pending", "Pending"],
+    ["admission_wait", "Waiting for a resource"], ["pending", "Pending"],
     ["blocked", "Blocked"], ["completed", "Complete"], ["cancelled", "Cancelled"],
   ]) {
     const count = counts.get(category);
@@ -813,6 +814,7 @@ function updateDecisionList() {
   if (focused && rows.has(focused) && !toggle.hidden) toggle.focus();
 }
 const waitLabels = {
+  admission_wait: "Waiting for a resource",
   queued: "Queued", prerequisites: "Waiting for prerequisites", waiting_to_start: "Waiting to start",
 };
 function nodeStatus(n, running) {

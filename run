@@ -26,7 +26,7 @@ unless (-f $Runs::db) {
     exit 44;
 }
 my %tables = map { $_->{name} => 1 } @{Runs::query(1,
-    "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('runs','provider_attempts','run_continuations','provider_resume_modes','run_results','launch_attribution')")};
+    "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('runs','provider_attempts','run_continuations','provider_resume_modes','run_results','launch_attribution','admission_checkpoints')")};
 if ($progress) {
     unless ($tables{runs}) { print STDERR $unknown; exit 44 }
     my ($attempt, $cursor) = @ARGV[2,3];
@@ -70,12 +70,15 @@ die $unknown unless $tables{runs} && @{Runs::query(1,"SELECT id FROM runs WHERE 
 my $binding = $tables{launch_attribution} ? Runs::query(1,
     "SELECT authorization_id FROM launch_attribution WHERE run_id=$id")->[0] : undef;
 if ($ARGV[0] eq 'show') {
+    my $entry = $tables{admission_checkpoints}
+        ? ',(SELECT entry FROM admission_checkpoints WHERE run=r.id) AS admission_entry' : '';
     my $query = $tables{run_results}
-        ? "SELECT r.id AS run_id,r.state,r.detail,r.pid,r.identity,x.body,x.attempt_id,a.provider
+        ? "SELECT r.id AS run_id,r.state,r.detail,r.pid,r.identity,x.body,x.attempt_id,a.provider$entry
            FROM runs r LEFT JOIN run_results x ON x.run_id=r.id
            LEFT JOIN provider_attempts a ON a.attempt_id=x.attempt_id WHERE r.id=$id"
         : "SELECT id AS run_id,state,detail,pid,identity FROM runs WHERE id=$id";
     my $row = Runs::query(1,$query)->[0];
+    delete $row->{admission_entry} unless defined $row->{admission_entry};
     $row->{shadow_authorization_id} = $binding->{authorization_id} if $binding;
     my $body = delete $row->{body};
     $row->{result} = JSON::PP->new->decode($body) if defined $body;

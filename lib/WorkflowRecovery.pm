@@ -11,6 +11,7 @@ sub uuid {
 
 sub mode {
     my ($state,$d,$blocker) = @_;
+    return if $state eq 'admission_wait' || $state eq 'admission_reclaim';
     return 'investigating' if $state eq 'recovery_checkpoint';
     return 'investigating' if $state =~ /\Arecovery_(?:queued|running)\z/;
     return 'investigate' if $state eq 'recovery_blocked';

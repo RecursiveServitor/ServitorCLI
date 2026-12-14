@@ -42,11 +42,13 @@ sub config {
     return {providers=>{},resources=>{}} unless -e $path || -l $path;
     my $cfg = read_object($path);
     for my $key (keys %$cfg) {
-        die "Unknown resources.json field $key\n" unless $key =~ /\A(?:providers|resources|version)\z/;
+        die "Unknown resources.json field $key\n" unless $key =~ /\A(?:providers|resources|version|wait_on_refusal)\z/;
     }
     die "Expected resources.json version 1 with resources and providers\n"
         unless ($cfg->{version}//'') eq '1' && ref($cfg->{resources}) eq 'HASH'
             && ref($cfg->{providers}) eq 'HASH';
+    die "Expected boolean wait_on_refusal\n" if exists $cfg->{wait_on_refusal}
+        && !JSON::PP::is_bool($cfg->{wait_on_refusal});
     for my $id (keys %{$cfg->{resources}}) {
         my $r = $cfg->{resources}{$id};
         die "Invalid resource $id\n" unless $id =~ /\A[a-z0-9][a-z0-9_.-]*\z/ && ref($r) eq 'HASH';
@@ -80,6 +82,10 @@ open my $lock,'>>',"$Runs::dir/usage.lock" or die $!;
 flock $lock,LOCK_EX or die $!;
 my $cfg = $op eq '_finish' || $op eq 'usage' || $op eq 'reconcile'
     ? undef : config("$root/.servitor/resources.json");
+if ($op eq '_policy') {
+    print $json->encode({wait=>$cfg->{wait_on_refusal} // JSON::PP::false});
+    exit;
+}
 my $resource;
 if ($op eq '_begin') {
     $resource = $cfg->{providers}{$ARGV[0]};
@@ -133,6 +139,16 @@ sub summary {
     return {resource=>$id,controls=>$r,%$t,blocked=>\@labels,reasons=>\@blocked};
 }
 
+if ($op eq '_probe' && @ARGV==2) {
+    my ($run,$entry) = map { quote($_) } @ARGV;
+    my $c = sql("SELECT json_extract(payload,'\$.cursor[0]') AS worker FROM admission_checkpoints
+        WHERE run=$run AND entry=$entry AND project=$project")->[0] or die "Stale admission checkpoint\n";
+    my ($provider) = $c->{worker} =~ m{([^/]+)\z};
+    my $id = $cfg->{providers}{$provider};
+    my $reasons = defined($id) ? summary($id)->{blocked} : ['unmapped'];
+    print $json->encode({provider=>$provider,resource=>$id,blocked=>$reasons});
+    exit;
+}
 if ($op eq '_begin') {
     my ($provider,$run,$attempt,$pid,$previous,$wait) = @ARGV;
     my $decision = length($resource) ? summary($resource)

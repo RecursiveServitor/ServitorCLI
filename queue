@@ -19,6 +19,8 @@ Usage: servitor queue ACTION [options]
   complete --id ITEM_ID (--token TOKEN | --override) --result TEXT
   fail     --id ITEM_ID (--token TOKEN | --override) --reason TEXT
   release  --id ITEM_ID (--token TOKEN | --override)
+  suspend  --id ITEM_ID --token TOKEN --entry ENTRY
+  reclaim  --id ITEM_ID --entry ENTRY --token NEW_TOKEN
   reassign --id ITEM_ID --token TOKEN --new-token TOKEN
 
 Filters combine with AND:
@@ -31,7 +33,7 @@ Filters combine with AND:
   --tag TAG            Require the item to have this tag (repeatable).
   --allow-tag TAG      Require all item tags to be in this set (repeatable).
   --untagged           Require an empty item tag set.
-  --state STATE        Match pending, claimed, completed or failed.
+  --state STATE        Match pending, claimed, waiting, completed or failed.
   --ready, --no-ready  Filter by dependency readiness.
 
 Output is one JSON object per line. An empty match prints nothing.
@@ -49,6 +51,8 @@ my %options = (
     complete => [qw(id=s token=s override result=s)],
     fail => [qw(id=s token=s override reason=s)],
     release => [qw(id=s token=s override)],
+    suspend => [qw(id=s token=s entry=s)],
+    reclaim => [qw(id=s token=s entry=s)],
     reassign => [qw(id=s token=s new-token=s)],
 );
 $options{$_} = [qw(id=s key=s provider=s tag=s@ allow-tag=s@ untagged state=s ready!)]
@@ -131,7 +135,7 @@ sub selection {
     my @where = ("w.project=$project");
     for my $field (qw(id provider state)) {
         next unless defined $opt{$field};
-        die "Unknown state\n" if $field eq 'state' && $opt{state} !~ /\A(?:pending|claimed|completed|failed)\z/;
+        die "Unknown state\n" if $field eq 'state' && $opt{state} !~ /\A(?:pending|claimed|waiting|completed|failed)\z/;
         push @where, "w.$field=" . required($field);
     }
     if (defined $opt{key}) {
@@ -215,7 +219,7 @@ if ($action eq 'list' || $action eq 'first') {
 } elsif ($action eq 'withdraw') {
     my ($id,$key,$reason) = (required('id'),submission_key(),required('reason'));
     $sql = "UPDATE work_items SET state='failed', reason=$reason WHERE project=$project AND id=$id
-        AND state='pending' AND id=(SELECT item FROM queue_submissions WHERE project=$project AND key=$key);"
+        AND state IN ('pending','waiting') AND id=(SELECT item FROM queue_submissions WHERE project=$project AND key=$key);"
         . items("w.project=$project AND w.id=$id AND changes()=1",'',0);
 } elsif ($action eq 'claim') {
     die "A supplied claim token requires --id\n" if defined $opt{token} && !defined $opt{id};
@@ -228,6 +232,21 @@ if ($action eq 'list' || $action eq 'first') {
     my $claimed = "w.project=$project AND w.token=$token";
     $claimed .= ' AND w.id=' . required('id') if defined $opt{id};
     $sql .= items($claimed, '', 1);
+} elsif ($action eq 'suspend' || $action eq 'reclaim') {
+    # Release the token without advertising a suspended continuation as
+    # fresh work. The entry binds both halves of this handoff across retries.
+    my ($id,$token,$entry) = map { required($_) } qw(id token entry);
+    die "Missing admission entry or token\n" unless length($opt{entry}) && length($opt{token});
+    my $item = "project=$project AND id=$id";
+    if ($action eq 'suspend') {
+        $sql = "UPDATE work_items SET state='waiting',token=NULL,reason=$entry
+                WHERE $item AND state='claimed' AND token=$token;"
+            . items("$item AND state='waiting' AND reason=$entry",'',0);
+    } else {
+        $sql = "UPDATE work_items SET state='claimed',token=$token,reason=NULL
+                WHERE $item AND state='waiting' AND reason=$entry;"
+            . items("$item AND state='claimed' AND token=$token",'',1);
+    }
 } elsif ($action eq 'reassign') {
     die "Replacement claim token must be nonempty and different\n"
         unless length($opt{'new-token'} // '') && ($opt{token} // '') ne $opt{'new-token'};

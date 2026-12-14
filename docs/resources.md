@@ -55,7 +55,15 @@ Use the launch UUID printed by schedule for `RUN_ID`. When the state is `admissi
 
 While parked, inputs remain in the private scheduler state directory. Keep that directory and the original workspace available. If the scheduler dies in `admitting`, the entry in its detail can be claimed after the owner has exited. Once the meter commits admission it consumes the checkpoint in the same transaction. An interrupted admitted attempt may need [reconciliation](#reconcile-a-gap). Never infer zero usage from a lost response.
 
-This is a manual scheduler operation. Controller-managed work still uses the default behavior. There is no automatic wake on a configuration change yet.
+### Automatic controller resumption
+
+Set `"wait_on_refusal": true` at the top level of `.servitor/resources.json` before the controller prepares a workflow visit. The controller pins that choice with the visit. It applies to scheduled stages, their fallbacks and recovery providers. Leave the field absent or false to keep the default behavior. Map every provider you intend to use.
+
+When a provider cannot enter, `servitor status` shows `admission_wait`, the current entry and its reason. The canvas shows “Waiting for a resource”. The queue item becomes `waiting` and releases its claim. It cannot be claimed as fresh work. The workflow retains its task workspace and exclusive resource bindings while freeing its worker slot.
+
+`servitor run` rechecks waiting visits during ordinary controller passes. For manual stepping use `servitor step`. Once capacity returns, the controller takes a new claim and resumes the same launch in the background. The provider guard rechecks the visit and the meter decides again at entry. A second refusal returns the visit to waiting. Pausing or draining suppresses resumption. A superseded visit retires its checkpoint. Use the controller for these waits, as `resource resume` is reserved for standalone launches.
+
+These checks cover project controls. An operator Run's allocation, pause or closure still has no effect on provider admission.
 
 ## Inspect
 
