@@ -1,0 +1,80 @@
+#!/usr/bin/env perl
+use strict;
+use warnings;
+use FindBin;
+use lib $FindBin::Bin;
+use JSON::PP;
+use Project;
+use Search;
+
+my $request = api(qw(executor context));
+my $network = decode_json(read_bytes('network.json'));
+my $map = store_json($network);
+sub artifact { api(qw(executor get),$_[0]) }
+
+sub navigate {
+    my ($input) = @_;
+    my $origin = $input->{origin};
+    die 'unknown origin' unless grep { $_ eq $origin } @{$network->{origins}};
+    my $method = 'dijkstra';
+    my $trip = {map=>$map,origin=>$origin};
+    if (my $ref = $input->{advice}) {
+        my $prior = artifact($ref);
+        if ($prior->{map} eq $map && defined $prior->{method}) {
+            $method = $prior->{method};
+            $trip->{advice} = $ref;
+        }
+    }
+    my $route = search($network,$origin,$method);
+    die 'route failed independent check' unless verify($network,$origin,$route);
+    $trip->{route} = $route;
+    return $trip;
+}
+
+sub benchmark {
+    my ($snapshot) = @_;
+    my (%sources,%seen);
+    my $facts = api(qw(project snapshot --ref),$snapshot)->{facts};
+    for my $fact (@$facts) {
+        next unless $fact->[0] eq 'result' && $fact->[3] eq 'trip';
+        my ($id,$sequence,$ref) = @$fact[1,2,4];
+        my $trace = api(qw(executor trace),$id);
+        my $edge = $trace->{history}[$sequence-1];
+        die 'trip reference mismatch' unless $edge->{refs}{trip} eq $ref;
+        my $trip = artifact($ref);
+        next unless $trip->{map} eq $map;
+        $sources{$id} = $ref;
+        $seen{$trip->{origin}} = 1;
+    }
+    my @missing = grep { !$seen{$_} } @{$network->{origins}};
+    my $report = {map=>$map,snapshot=>$snapshot,sources=>\%sources,missing=>\@missing};
+    return $report if @missing;
+
+    # Test each origin once regardless of traffic frequency. Stop a method
+    # at its first counterexample. Compare only complete trials.
+    my (%work,%trials);
+    METHOD: for my $method (qw(dijkstra astar greedy)) {
+        for my $origin (@{$network->{origins}}) {
+            my $route = search($network,$origin,$method);
+            my $valid = verify($network,$origin,$route);
+            $trials{$method}{$origin} = {route=>$route,valid=>$valid};
+            if (!$valid) {
+                delete $work{$method};
+                next METHOD;
+            }
+            $work{$method} += @{$route->{expanded}};
+        }
+    }
+    my ($winner) = sort { $work{$a} <=> $work{$b} || $a cmp $b } keys %work;
+    die 'no valid route method' unless defined $winner;
+    return {%$report,trials=>\%trials,work=>\%work,method=>$winner};
+}
+
+my $refs = $request->{refs};
+if ($request->{visit} eq 'navigate') {
+    emit('ready',{trip=>store_json(navigate(decode_json($refs->{brief})))});
+} elsif ($request->{visit} eq 'benchmark') {
+    emit('ready',{advice=>store_json(benchmark($refs->{sample}))});
+} else {
+    die 'unexpected visit';
+}

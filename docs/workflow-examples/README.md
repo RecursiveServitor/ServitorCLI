@@ -63,3 +63,7 @@ When adapting this workflow, choose provider executables available on your host 
 ## 3. Observe, change and restore a workflow
 
 Run the [formatter example](improvement/README.md) to compare real checker invocations, see two executors disagree, recover an interrupted edit and restore validation after a successful run loses data. The project supplies the checker, judgments and editor.
+
+## 4. Compare search methods on a route network
+
+The [route example](routes/README.md) runs in a directory without Git. Its observer waits for coverage of distinct origins and compares actual search traces against a separate minimum-cost calculation. A later brief can reuse the recommendation.

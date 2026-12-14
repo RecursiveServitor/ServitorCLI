@@ -4,19 +4,41 @@
 
 **Goal** — The operator describes an intent. Machine intelligence works out how to realize it, resolves obstacles and learns from outcomes. Ask the operator when a genuine conflict between objectives survives the available context. Continue safe independent work and make reversible assumptions visible. Respect actual limits on authority.
 
-**Current milestone — E3.** Check portability outside delivery and the formatter. Start with a project that compares search methods on a small route network, measures explored nodes and checks route cost. Let the project decide when it has enough evidence. Trace what can be reused unchanged.
+**Current milestone — F1.** Measure the cost of observers rereading history. Start with the formatter and route examples. Compare full replay with a project-owned way to reuse earlier work before proposing a shared API.
 
 **Change of direction.** M1–M4 delivered working defaults. M5 delivered optional proposal, comparison and assessment tools. Further dedicated M5 development is paused. The audit found the same problem across the controller. A project can change a workflow and still be bound by state names, prescribed next actions or a built-in scoring rule. The sequence below supersedes the earlier M5 queue. Reversible improvement remains a goal.
 
 ## Active execution order
 
-### E3 · Check portability beyond delivery
+### F1 · Measure and reduce repeated observation work
 
-Repeat the useful parts of E1 in a different domain such as document transformation, with a different project-defined outcome and verifier. Trace any dependency on Telos delivery roles, repository-specific assumptions or reflection operation names. Keep specialized playbooks where they provide value. Review the remaining exceptions and plan the next horizon from demonstrated constraints.
+Both examples walk historical facts and launch separate CLI processes to read each trace and artifact. The route survey repeats its comparison after an unchanged trip. Count subprocesses, bytes read and trial executions over a growing series of snapshots. Separate these costs from the workload's own measurements. Compare the full replay with a project executor that remembers previous evidence through available artifacts and receipts. Include a missing checkpoint, changed inputs and restart.
 
-**Exit** — The second project can use its own method, evidence and stopping rule. Document what transferred unchanged, what belongs in project tools and which shared API gaps have concrete callers.
+**Exit** — Preserve the evidence and conclusions for each project's chosen policy. Demonstrate which work can be avoided and what still scales with history. Only add a general read primitive if concrete callers in both projects cannot achieve the desired access through the public API. Keep cache validity and trial selection in project code.
+
+### F2 · Reconsider evidence when a project tool changes
+
+The route example keys advice to the map. The formatter scopes answers to a comparison and workflow revision. Neither exercise changes an executable under a stable path. Change the checker or search tool between trials and reuse. Try two policies, one that reruns a trial and one that accepts compatible prior evidence. Preserve the observed bytes and original judgment. Exercise replacement while a visit is in flight.
+
+**Exit** — Executors can explain which implementation produced a result and why they reused or reconsidered it. Distinguish tool identity from permission to execute or edit. Reproduce any missing identity information through a real caller before extending the runtime.
+
+### F3 · Let an executor construct its own improvement
+
+E1–E3 supply every alternative in advance. Give a provider-backed executor a useful workload, observed costs and an isolated writable project. Leave the method and additional tools to the executor. Include an independent check of the actual outcome, a withheld input and a reversible trial. Record which decisions came from the prompt, the project, the executor and the host. Keep external writes outside the trial.
+
+**Exit** — Show what an executor can discover, build and reuse under its mandate, including a reasoned decision to retain the original. Separate observations from scripted regression coverage. Review the next priorities from the resulting evidence.
 
 ## Completed executor discretion milestones
+
+### E3 · Check portability beyond delivery
+
+14 December 2026 · [Route example and API review](docs/workflow-examples/routes/README.md) · [End-to-end test](tests/route-search.t)
+
+A second project used the same CLI helper and ordinary quiescence subscription in a directory without Git. Its own checker accepted equal-cost paths and rejected a two-visit shortcut. A* visited eight nodes against Dijkstra's thirteen across the two origins. A later brief used the advice explicitly. Changing the map invalidated that advice for the next trip. This measures search visits only.
+
+The registry uses TelosInterview installation helpers internally. No delivery roles, reflection verbs or built-in comparison policy entered the project. Keep the delivery, recovery and reflection presets available. The project needed no new runtime API. Repeated historical reads, fixed tool versions and prewritten alternatives are the observed limits behind F1–F3.
+
+Verification passed 327 top-level tests across route-search, improvement-loop, improvement-mandate, executor, executor-contract, quiescence, project-workflows, terminal-outcomes and observer-judgment.
 
 ### E2 · Resolve competing recommendations within the mandate
 
@@ -106,7 +128,7 @@ Run a second observer on project quiescence. Let it identify a successful optimi
 2. Start each change with two legitimate approaches and one forbidden action. Keep hard limits enforceable. Avoid encoding the preferred judgment in the test unless the selected policy requires it.
 3. Record evidence, remaining limits and the next case here in the same commit. Commit and push each completed increment. Reorder only for a changed goal, demonstrated prerequisite or regression and explain why.
 
-**Audit baseline** — 521 assertions passed in 14 targeted suites. Three function probes characterized publication, verification and status. [Evidence, limits and reproduction](docs/reviews/executor-discretion-2026-12-13.md#evidence-and-limits). D1–D5 are complete. The E sequence above now governs new work.
+**Audit baseline** — 521 assertions passed in 14 targeted suites. Three function probes characterized publication, verification and status. [Evidence, limits and reproduction](docs/reviews/executor-discretion-2026-12-13.md#evidence-and-limits). D1–D5 are complete. E1–E3 are complete. The F sequence above now governs new work.
 
 ---
 

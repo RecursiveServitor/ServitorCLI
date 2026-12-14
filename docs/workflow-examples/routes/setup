@@ -1,0 +1,24 @@
+#!/usr/bin/env perl
+use strict;
+use warnings;
+use FindBin;
+use lib $FindBin::Bin;
+use Project;
+use JSON::PP;
+
+mkdir '.servitor' or die "use a fresh directory: $!";
+my %files;
+for my $workflow (qw(journey survey)) {
+    my ($visit,$key,$end) = $workflow eq 'journey'
+        ? qw(navigate trip arrived) : qw(benchmark advice recorded);
+    $files{$workflow} = ".servitor/$workflow.json";
+    my $spec = {version=>1,id=>$workflow,
+        definition=>{initial=>$visit,states=>[$visit,$end],terminal=>[$end],
+            terminal_outcomes=>{$end=>$end},
+            transitions=>[{name=>'file',from=>$visit,to=>$end,requires=>[$key]}]},
+        policy=>{states=>{$visit=>{executor=>'routes',outcomes=>{ready=>'file'}}}}};
+    $spec->{subscriptions} = [{id=>'idle',event=>'project.quiescent',version=>1,
+        inputs=>{sample=>'snapshot'}}] if $workflow eq 'survey';
+    save_bytes($files{$workflow},encode_json($spec));
+}
+save_bytes('.servitor/workflows.json',encode_json({version=>1,workflows=>\%files,entry_points=>{brief=>'journey'}}));
