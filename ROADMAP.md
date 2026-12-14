@@ -4,7 +4,7 @@
 
 **Goal** — The operator describes an intent. Machine intelligence works out how to realize it, resolves obstacles and learns from outcomes. Ask the operator when a genuine conflict between objectives survives the available context. Continue safe independent work and make reversible assumptions visible. Respect actual limits on authority.
 
-**Current priority — basic autonomous Servitor usage.** The [14 December interview](docs/basic-usage.md) supersedes R6 as the immediate objective. Continue with **U03** in the [implementation plan](docs/plans/basic-usage.md). R1–R5 remain the foundation for authorization and accounting. I1–I3 remain paused.
+**Current priority — basic autonomous Servitor usage.** The [14 December interview](docs/basic-usage.md) supersedes R6 as the immediate objective. Continue with **U04** in the [implementation plan](docs/plans/basic-usage.md). R1–R5 remain the foundation for authorization and accounting. I1–I3 remain paused.
 
 **Change of direction.** M1–M4 delivered working defaults. M5 delivered optional proposal, comparison and assessment tools. Further dedicated M5 development is paused. The audit found the same problem across the controller. A project can change a workflow and still be bound by state names, prescribed next actions or a built-in scoring rule. The sequence below supersedes the earlier M5 queue. Reversible improvement remains a goal.
 
@@ -25,7 +25,9 @@ The operator starts a fresh or existing project with `servitor init`, `servitor 
 
 **U02 complete, 15 December 2026.** [Profile dispatch](docs/executor.md#dispatch-an-executor-profile) pins the provider, model and effort across restarts, retries and admission waits. Recovery selects its own profile. Traces expose the selected routes and session reuse requires compatible settings. On Forge, 858 checks passed across 21 suites using scripted providers.
 
-**Next, U03.** Resolve project defaults and explicit overrides into a durable grant for each Run. Allow subscriptions to use available quota without an artificial token ceiling. Quota observations and automatic fallback follow in U04 and U05.
+**U03 complete, 15 December 2026.** [Project defaults and Run overrides](docs/authorizations.md#set-project-run-defaults) authorize subscriptions without an artificial ceiling and paid resources with explicit limits. Replaying a submission preserves the original Run, effective grants and provider names. On Forge, 1,117 checks passed across 28 Perl suites plus 29 web tests, including 20 Chromium scenarios.
+
+**Next, U04.** Observe provider quota independently of reported consumption. Distinguish shared exhaustion from stale or missing information, authentication issues and temporary failures. Automatic fallback and suspension follow in U05.
 
 ## Budgeted Runs before self-development
 
