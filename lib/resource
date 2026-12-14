@@ -4,6 +4,7 @@ use warnings;
 use FindBin;
 use lib $FindBin::Bin;
 use Runs;
+use AdmissionWait ();
 use ProviderAdapter;
 use Fcntl qw(:flock);
 use File::Path qw(make_path);
@@ -64,24 +65,29 @@ sub config {
     return $cfg;
 }
 
-my $help = "Usage: servitor resource list | usage [--run ID] | reconcile ATTEMPT --file FILE\n";
+my $help = "Usage: servitor resource list | usage [--run ID] | reconcile ATTEMPT --file FILE | resume ENTRY\n";
 my $op = shift // '';
 if ($op eq '--help') { print $help; exit }
+if ($op eq '_prepare') { AdmissionWait::prepare(@ARGV); exit }
+if ($op eq 'resume' && @ARGV==1) { AdmissionWait::resume(ProviderAdapter::project_root(),$ARGV[0]); exit }
 my $internal = $op eq '_begin' || $op eq '_finish';
 my $root = $internal ? shift : ProviderAdapter::project_root();
 my $project = quote($root);
-my $cfg = $op eq '_finish' || $op eq 'usage' || $op eq 'reconcile'
-    ? undef : config("$root/.servitor/resources.json");
-my $resource;
-if ($op eq '_begin') {
-    $resource = $cfg->{providers}{$ARGV[0]};
-    exit unless defined $resource;
-}
 umask 0077;
 make_path($Runs::dir);
 # Serialize the check and reservation across controllers and scheduled workers.
 open my $lock,'>>',"$Runs::dir/usage.lock" or die $!;
 flock $lock,LOCK_EX or die $!;
+my $cfg = $op eq '_finish' || $op eq 'usage' || $op eq 'reconcile'
+    ? undef : config("$root/.servitor/resources.json");
+my $resource;
+if ($op eq '_begin') {
+    $resource = $cfg->{providers}{$ARGV[0]};
+    exit unless defined($resource) || $ARGV[5];
+    # Empty is outside the resource ID grammar. Older ledgers require
+    # a non-null resource even on a refusal.
+    $resource //= '';
+}
 sql("CREATE TABLE IF NOT EXISTS resource_usage(
     attempt TEXT PRIMARY KEY, project TEXT NOT NULL, resource TEXT NOT NULL,
     run TEXT NOT NULL, provider TEXT NOT NULL, started INTEGER NOT NULL,
@@ -128,19 +134,28 @@ sub summary {
 }
 
 if ($op eq '_begin') {
-    my ($provider,$run,$attempt,$pid,$previous) = @ARGV;
-    my $decision = summary($resource);
+    my ($provider,$run,$attempt,$pid,$previous,$wait) = @ARGV;
+    my $decision = length($resource) ? summary($resource)
+        : {blocked=>['unmapped'],reasons=>[{code=>'unmapped'}]};
     my $values = join ',',map { quote($_) } ($attempt,$root,$resource,$run,$provider);
     if (@{$decision->{reasons}}) {
         # The candidate ID identifies this decision. No attempt or slot exists.
         my $prior = length($previous // '') ? quote($previous) : 'NULL';
         my $reasons = quote($json->encode($decision->{reasons}));
-        sql("INSERT INTO resource_refusals VALUES($values,unixepoch(),$prior,$reasons)");
+        my $insert = "INSERT INTO resource_refusals VALUES($values,unixepoch(),$prior,$reasons);";
+        if ($wait) {
+            AdmissionWait::decide($run,$attempt,$pid,(length($resource) ? $resource : $provider)." @{$decision->{blocked}}",$insert);
+            print ':waiting';
+            exit;
+        }
+        sql($insert);
         die "Resource $resource blocked: @{$decision->{blocked}}\n";
     }
     my $identity = Runs::identity($pid) or die "Cannot identify usage reservation owner\n";
     my $runner = quote($pid).','.quote($identity);
-    sql("INSERT INTO resource_usage VALUES($values,unixepoch(),'pending','{}',$runner)");
+    my $insert = "INSERT INTO resource_usage VALUES($values,unixepoch(),'pending','{}',$runner)";
+    if ($wait) { AdmissionWait::decide($run,$attempt,$pid,undef,$insert) }
+    else { sql($insert) }
     print $resource;
 } elsif ($op eq '_finish') {
     my ($attempt,$path) = @ARGV;
@@ -157,7 +172,7 @@ if ($op eq '_begin') {
     my $rows = sql("SELECT attempt,resource,run,provider,started,state,metrics
         FROM resource_usage WHERE $where ORDER BY rowid");
     $_->{metrics} = decode_json($_->{metrics}) for @$rows;
-    my $refusals = sql("SELECT entry,resource,run,provider,refused,previous_attempt,reasons
+    my $refusals = sql("SELECT entry,nullif(resource,'') AS resource,run,provider,refused,previous_attempt,reasons
         FROM resource_refusals WHERE $where ORDER BY rowid");
     $_->{reasons} = decode_json($_->{reasons}) for @$refusals;
     print $json->encode({entries=>$rows,refusals=>$refusals}),"\n" unless @ARGV;

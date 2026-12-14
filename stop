@@ -17,6 +17,7 @@ die "Unknown run: $ARGV[0]\n" unless @$matches;
 die "Ambiguous run prefix: $ARGV[0]\n" if @$matches > 1;
 my $root = Runs::quote_sql($matches->[0]{id});
 my $rows = Runs::query(0,"BEGIN IMMEDIATE;
+    CREATE TABLE IF NOT EXISTS admission_checkpoints(run TEXT PRIMARY KEY, entry TEXT UNIQUE NOT NULL, project TEXT NOT NULL, payload TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS stopped(run TEXT PRIMARY KEY);
     CREATE TABLE IF NOT EXISTS run_resources(run TEXT PRIMARY KEY,submitter INTEGER,identity TEXT,workdir TEXT,stamp TEXT);
     CREATE TEMP TABLE branch AS WITH RECURSIVE tree(id) AS (
@@ -24,10 +25,11 @@ my $rows = Runs::query(0,"BEGIN IMMEDIATE;
         SELECT runs.id FROM runs JOIN tree ON runs.parent=tree.id
     ) SELECT runs.* FROM runs JOIN tree USING(id);
     INSERT OR IGNORE INTO stopped SELECT id FROM branch;
+    DELETE FROM admission_checkpoints WHERE run IN (SELECT id FROM branch);
     INSERT INTO events SELECT id,unixepoch(),'stopping','operator requested stop'
-        FROM branch WHERE state IN ('submitting','queued','starting','provider','provider_error','job','job_exit','job_wait','resource_wait','resource_acquired','resource_error');
-    UPDATE runs SET state='stopping',detail=CASE state WHEN 'submitting' THEN 'awaiting submission receipt' WHEN 'queued' THEN 'removing queue entry' ELSE 'terminating runner' END,updated=unixepoch()
-        WHERE id IN (SELECT id FROM branch) AND state IN ('submitting','queued','starting','provider','provider_error','job','job_exit','job_wait','resource_wait','resource_acquired','resource_error');
+        FROM branch WHERE state IN ('submitting','queued','starting','provider','provider_error','job','job_exit','job_wait','resource_wait','resource_acquired','admission_wait','admitting','admitted','resource_error');
+    UPDATE runs SET state='stopping',detail=CASE state WHEN 'submitting' THEN 'awaiting submission receipt' WHEN 'queued' THEN 'removing queue entry' WHEN 'admission_wait' THEN 'removing checkpoint' ELSE 'terminating runner' END,updated=unixepoch()
+        WHERE id IN (SELECT id FROM branch) AND state IN ('submitting','queued','starting','provider','provider_error','job','job_exit','job_wait','resource_wait','resource_acquired','admission_wait','admitting','admitted','resource_error');
     COMMIT;
     SELECT runs.id,runs.state,runs.detail,runs.pid,runs.identity,runs.at_id,x.submitter,x.identity AS submitter_identity,x.workdir,x.stamp FROM runs JOIN branch USING(id) LEFT JOIN run_resources x ON x.run=runs.id WHERE runs.state IN (\x27stopping\x27,\x27stopped\x27) ORDER BY runs.detail=\x27awaiting submission receipt\x27");
 my $errors = 0;
@@ -115,7 +117,7 @@ sub clean_directory {
     my %known = map { $_ => 1 } qw(prompt footer job input output output.stderr manifest evidence
         evidence.live structured source-attempt guard result-contract);
     for my $name (readdir $contents) {
-        next unless $known{$name} || $name =~ /\Aresult-[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\.json\z/;
+        next unless $known{$name} || $name =~ /\A(?:result|usage)-[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\.json\z/;
         unlink "$dir/$name" or $!{ENOENT} or problem("Cannot remove $dir/$name: $!\n");
     }
     closedir $contents;

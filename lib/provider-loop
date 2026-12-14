@@ -1,0 +1,137 @@
+while :; do
+  cat -- "$SERVITOR_CALLER_PROMPT" "$SERVITOR_RUN_DIR/footer" > "$input"
+  read -r attempt < /proc/sys/kernel/random/uuid
+  meter=${SERVITOR_RECORDER%/*}/resource
+  if [ "$wait_resource" = 1 ]; then
+    # A lost response must never destroy a committed checkpoint.
+    trap - EXIT
+    perl "$meter" _prepare "$SERVITOR_USAGE_PROJECT" "$attempt" "$$" \
+      "$worker" "$fallback" "$retry_delay" "$previous_attempt" "$source_provider" "$source_handle" "$source_path"
+  fi
+  if [ -f "$SERVITOR_RUN_DIR/guard" ]; then
+    guard=$(cat "$SERVITOR_RUN_DIR/guard")
+    if ! "$guard" "$SERVITOR_RUN_ID"; then
+      record failed "Launch guard declined provider entry"
+      rm -rf -- "$SERVITOR_RUN_DIR"
+      exit 1
+    fi
+  fi
+  usage_file="$SERVITOR_RUN_DIR/usage-$attempt.json"
+  resource=
+  config="$SERVITOR_USAGE_PROJECT/.servitor/resources.json"
+  if [ "$wait_resource" = 1 ] || [ -e "$config" ] || [ -L "$config" ]; then
+    begin_entry() {
+      perl "$meter" _begin "$SERVITOR_USAGE_PROJECT" "${worker##*/}" "$SERVITOR_RUN_ID" "$attempt" "$$" "$previous_attempt" "$wait_resource"
+    }
+    if [ "$wait_resource" = 1 ]; then
+      resource=$(begin_entry)
+      [ -n "$resource" ] || exit 1
+    elif ! resource=$(begin_entry 2>&1); then
+      printf '%s\n' "$resource" >&2
+      record failed "$resource"
+      exit 1
+    fi
+  fi
+  if [ "$resource" = ':waiting' ]; then exit 0; fi
+  trap 'rm -rf -- "$SERVITOR_RUN_DIR"' EXIT
+  unset SERVITOR_USAGE_FILE SERVITOR_RESOURCE_ID
+  if [ -n "$resource" ]; then
+    export SERVITOR_USAGE_FILE="$usage_file" SERVITOR_RESOURCE_ID="$resource"
+  fi
+  # Keep the prior failure output intact if retry or fallback cannot enter.
+  : > "$output"
+  record provider "${worker##*/}" "$output" 0 "$$" "$attempt" "$worker"
+  status=0
+  result_file=
+  if [ -f "$SERVITOR_RUN_DIR/structured" ]; then
+    result_file="$SERVITOR_RUN_DIR/result-$attempt.json"
+  fi
+  contract_file=
+  if [ -f "$SERVITOR_RUN_DIR/result-contract" ]; then contract_file="$SERVITOR_RUN_DIR/result-contract"; fi
+  invoke_provider() {
+    local resume_handle=
+    if [ "$source_path" = "$worker" ] ||
+       { [ -z "$source_path" ] && [ "${worker%/*}" = "$SERVITOR_BUILTIN_PROVIDERS" ]; }; then
+      resume_handle=$source_handle
+    fi
+    SERVITOR_RESULT_CONTRACT="$contract_file" \
+    SERVITOR_RESULT_FILE="$result_file" \
+  SERVITOR_RESUME_PROVIDER="$source_provider" \
+    SERVITOR_RESUME_HANDLE="$resume_handle" \
+    SERVITOR_PROGRESS="${SERVITOR_RECORDER%/*}/emit-progress" \
+    SERVITOR_ATTEMPT_ID="$attempt" SERVITOR_WORKER="$worker" \
+    "$worker" < "$input"
+  }
+  if [ -n "$result_file" ]; then
+    invoke_provider > "$output" 2>"$output.stderr" || status=$?
+    [ -f "$result_file" ] || cp -- "$output" "$result_file"
+    cat "$output.stderr" >> "$output"
+  else
+    invoke_provider > "$output" 2>&1 || status=$?
+  fi
+  if [ -n "$resource" ]; then
+    perl "$meter" _finish "$SERVITOR_USAGE_PROJECT" "$attempt" "$usage_file" ||
+      printf 'Usage pending for attempt %s\n' "$attempt" >&2
+  fi
+  record attempt_exit "$attempt" "$status"
+  previous_attempt=$attempt
+  if [ "$status" -eq 0 ]; then
+    if [ -n "$result_file" ]; then
+      if ! perl -I"${SERVITOR_RECORDER%/*}" -MExecutionResult -e 'ExecutionResult::read_result($ARGV[0])' "$result_file"; then
+        printf '\nInvalid structured provider result for attempt %s\n' "$attempt" > "$evidence"
+        append_literal "$evidence"
+        save_recovery result
+        exit 1
+      fi
+      record finished "${worker##*/}" '' 0 '' "$attempt" "$result_file"
+    else
+      record finished "${worker##*/}"
+    fi
+    cat -- "$output"
+    exit 0
+  fi
+  if [ -n "$source_handle" ]; then
+    mode=$(sqlite3 -batch -bail -readonly -cmd '.timeout 10000' \
+      "${XDG_STATE_HOME:-$HOME/.local/state}/servitor/runs.sqlite3" \
+      "SELECT mode FROM provider_resume_modes WHERE attempt_id='$attempt'")
+    case "$mode" in
+      unavailable)
+        record provider_error "${worker##*/} session unavailable; starting a fresh session" "$output" 0 "$$"
+        source_handle=
+        continue
+        ;;
+      resume_requested|resumed)
+        # A failed resume may already have executed work. A caller chooses what happens next.
+        retry_delay=11
+        fallback=
+        ;;
+    esac
+  fi
+  {
+    printf '\n\n[Provider failure: %s, exit status: %s]\n' "${worker##*/}" "$status"
+    cat -- "$output"
+    printf '\nThe provider may have completed actions or queued children. Check existing work before continuing.\n'
+  } > "$evidence"
+  append_literal "$evidence"
+  transient_failure() {
+    [ "$status" -eq 75 ] && return 0
+    [ "$status" -lt 126 ] || return 1
+    tail -n 1 "$output" | grep -Eiq 'connection (reset by peer|timed out)|temporary failure in name resolution|ECONNRESET|ETIMEDOUT|EAI_AGAIN|stream disconnected before completion'
+  }
+  if [ "$retry_delay" -le 10 ] && transient_failure; then
+    record provider_error "${worker##*/} exited $status; retrying in ${retry_delay}s" "$output" 0 "$$"
+    sleep "$retry_delay"
+    retry_delay=$((retry_delay * 2))
+    continue
+  fi
+  record provider_error "${worker##*/} exited $status" "$output" 0 "$$"
+  if [ -n "$fallback" ]; then
+    worker=$fallback
+    fallback=
+    retry_delay=5
+    continue
+  fi
+  save_recovery
+  printf 'Provider failed. Recovery file: %s\n' "$recovery" >&2
+  exit "$status"
+done

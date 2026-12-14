@@ -1,0 +1,116 @@
+package AdmissionWait;
+use strict;
+use warnings;
+use FindBin;
+use Cwd qw(getcwd);
+use JSON::PP;
+use Digest::SHA;
+use Runs ();
+
+# Only restore scheduler context. Provider credentials and ordinary process
+# environment come from the resuming caller.
+my @context = map { "SERVITOR_$_" } qw(
+    RUN_ID RECORDER CALLER_PROMPT CALLER_MANIFEST WORKER FALLBACK BUILTIN_PROVIDERS
+    USAGE_PROJECT PROVIDER_WORKSPACE PROVIDER_PROJECT WORKSPACE_GATE CONTROL_PROJECT
+    GENERATION COUNTDOWN EXECUTOR_REQUEST EXECUTOR_SCOPE SHADOW_AUTHORIZATION_ID
+    AFTER_JOB JOB_ID JOB_RESOURCE RECOVERY
+);
+sub quote { Runs::quote_sql($_[0]) }
+sub stamp {
+    my ($path) = @_;
+    my @s = lstat($path);
+    die "Missing admission directory\n" unless @s && -d _;
+    return "$s[0]:$s[1]";
+}
+
+# Bind the checkpoint to exactly the files the provider stage consumes.
+# Optional controls must not disappear or appear while suspended.
+sub fingerprint {
+    my ($dir) = @_;
+    my $sha = Digest::SHA->new(256);
+    for my $name (qw(prompt manifest footer structured result-contract guard)) {
+        my $file = "$dir/$name";
+        next unless -e $file;
+        die "Invalid admission input\n" unless -f $file && !-l $file;
+        open my $fh,'<:raw',$file or die "Cannot open admission input: $!";
+        $sha->add($name,Digest::SHA->new(256)->addfile($fh)->digest);
+    }
+    return $sha->hexdigest;
+}
+
+# Every transition checks ownership in the same transaction as the write.
+# No stale runner can spend after a takeover or a branch stop.
+sub change {
+    my ($run,$state,$detail,$pid,$identity,$condition,$extra) = @_;
+    my $id = quote($run);
+    my $fields = join ',',map { quote($_) } ($state,$detail,$pid,$identity);
+    Runs::query(0,"BEGIN IMMEDIATE;
+        CREATE TEMP TABLE ownership(ok INTEGER CONSTRAINT stale_admission CHECK(ok=1));
+        UPDATE runs SET (state,detail,pid,identity)=($fields),updated=unixepoch()
+            WHERE id=$id AND NOT EXISTS(SELECT 1 FROM stopped WHERE run=$id) AND ($condition);
+        INSERT INTO ownership VALUES(changes());
+        INSERT INTO events SELECT id,updated,state,detail FROM runs WHERE id=$id;
+        $extra
+        COMMIT;");
+}
+sub owner {
+    my ($pid,$identity) = @_;
+    return 'pid='.quote($pid).' AND identity='.quote($identity);
+}
+sub prepare {
+    my ($root,$entry,$pid,@cursor) = @_;
+    my $run = $ENV{SERVITOR_RUN_ID};
+    my $identity = Runs::identity($pid) or die "Missing scheduler owner\n";
+    my %env = map { $_=>$ENV{$_} } grep { defined $ENV{$_} } @context;
+    my $dir = $env{SERVITOR_CALLER_PROMPT} =~ s{/prompt\z}{}r;
+    my $payload = encode_json({cwd=>getcwd(),stamp=>stamp('.'),env=>\%env,
+        fingerprint=>fingerprint($dir),cursor=>\@cursor});
+    my $values = join ',',map { quote($_) } ($run,$entry,$root,$payload);
+    change($run,'admitting',$entry,$pid,$identity,owner($pid,$identity),
+        "INSERT INTO admission_checkpoints VALUES($values)
+         ON CONFLICT(run) DO UPDATE SET entry=excluded.entry,payload=excluded.payload;");
+}
+sub decide {
+    my ($run,$entry,$pid,$blocked,$sql) = @_;
+    my $identity = Runs::identity($pid) or die "Missing scheduler owner\n";
+    my $id = quote($run);
+    my $check = owner($pid,$identity)." AND state='admitting' AND EXISTS(
+        SELECT 1 FROM admission_checkpoints WHERE run=$id AND entry=".quote($entry).")";
+    if ($blocked) {
+        change($run,'admission_wait',"$entry $blocked",undef,undef,$check,$sql);
+    } else {
+        change($run,'admitted',$entry,$pid,$identity,$check,
+            "$sql; DELETE FROM admission_checkpoints WHERE run=$id;");
+    }
+}
+sub resume {
+    my ($root,$entry) = @_;
+    my $key = quote($entry);
+    my $project = quote($root);
+    my $row = Runs::query(1,"SELECT c.run,c.payload,r.pid,r.identity,r.state,x.workdir,x.stamp
+        FROM admission_checkpoints c JOIN runs r ON r.id=c.run JOIN run_resources x ON x.run=c.run
+        WHERE c.project=$project AND c.entry=$key AND r.state IN ('admission_wait','admitting')")->[0]
+        or die "No matching admission checkpoint\n";
+    my $condition = "state='admission_wait'";
+    if ($row->{state} eq 'admitting') {
+        die "Admission still active\n" if Runs::identity($row->{pid}) eq $row->{identity};
+        $condition = "state='admitting' AND ".owner(@$row{qw(pid identity)});
+    }
+    my $data = decode_json($row->{payload});
+    my $dir = $row->{workdir};
+    die "Admission directory changed\n" unless stamp($dir) eq $row->{stamp}
+        && $data->{env}{SERVITOR_CALLER_PROMPT} eq "$dir/prompt"
+        && -f "$dir/prompt" && -f "$dir/manifest" && -f "$dir/footer";
+    die "Admission inputs changed\n" unless fingerprint($dir) eq $data->{fingerprint};
+    chdir $data->{cwd} or die "Missing scheduler workspace\n";
+    die "Scheduler workspace changed\n" unless stamp('.') eq $data->{stamp};
+    my $identity = Runs::identity($$) or die "Missing continuation owner\n";
+    change($row->{run},'admitting',$entry,$$,$identity,
+        "$condition AND EXISTS(SELECT 1 FROM admission_checkpoints WHERE entry=$key AND run=runs.id)",'');
+    delete @ENV{@context};
+    $ENV{$_} = $data->{env}{$_} for keys %{$data->{env}};
+    $ENV{PWD} = $data->{cwd};
+    exec '/bin/sh',"$FindBin::Bin/resume-admission",$dir,@{$data->{cursor}};
+    die "Cannot start admission continuation: $!";
+}
+1;

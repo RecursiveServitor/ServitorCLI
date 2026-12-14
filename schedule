@@ -9,6 +9,7 @@ natural() {
 
 declare -A options=()
 json_receipt=0
+wait_resource=0
 structured=0
 continuation=0
 reuse=0
@@ -46,6 +47,7 @@ Usage: servitor schedule [OPTIONS] --provider NAME (--prompt TEXT | --role PATH 
                     determines the default name (filename without last extension).
   --shadow-authorization-id UUID  Trace this launch without changing admission.
   --launch-key UUID  Submit once with this stable run identity. Replay returns its receipt.
+  --wait-resource    Checkpoint on resource refusal. Resume with servitor resource resume ENTRY.
   --json             Print the run receipt as JSON.
   --guard PATH       Run PATH with the run ID before each provider attempt. A failure ends dispatch.
   --result-json      Require a final JSON object with outcome and refs.
@@ -60,6 +62,7 @@ Usage: servitor schedule [OPTIONS] --provider NAME (--prompt TEXT | --role PATH 
 HELP
       exit 0
       ;;
+    --wait-resource) wait_resource=1; shift; continue ;;
     --json) json_receipt=1; shift; continue ;;
     --result-json) structured=1; shift; continue ;;
     --result-contract|--guard|--shadow-authorization-id|--launch-key|--provider|--prompt|--generation|--countdown|--after-job|--resume-attempt|--pinned-roles)
@@ -333,6 +336,7 @@ if [[ -v options[--launch-key] ]]; then
   flock -x 9
   digest=$({
     printf '%s\0' "$PWD" "$provider" "$fallback" "$source_attempt" "$parent_run" "$generation" "$countdown" "$run_name" "$at_time" "$structured" "$guard" "$job_resource" "$after_job" "$reuse" "$continuation"
+    if (( wait_resource )); then printf '\0wait-resource\0'; fi
     if [[ -n $shadow ]]; then printf '\0shadow\0%s\0' "$shadow"; fi
     cat "$manifest"
     if [[ -v options[--result-contract] ]]; then
@@ -386,9 +390,16 @@ export SERVITOR_GENERATION SERVITOR_COUNTDOWN SERVITOR_WORKER
 
 # Finish the script before submitting it so a failed manifest cannot be queued.
 {
+  printf 'wait_resource=%s\n' "$wait_resource"
   cat <<'JOB'
 set -eu
-SERVITOR_RUN_DIR=$(mktemp -d --tmpdir servitor.XXXXXXXXXX)
+if [ "$wait_resource" = 1 ]; then
+  spool=${XDG_STATE_HOME:-$HOME/.local/state}/servitor/admissions
+  (umask 077; mkdir -p -- "$spool")
+  SERVITOR_RUN_DIR=$(mktemp -d -- "$spool/servitor.XXXXXXXXXX")
+else
+  SERVITOR_RUN_DIR=$(mktemp -d --tmpdir servitor.XXXXXXXXXX)
+fi
 trap 'rm -rf -- "$SERVITOR_RUN_DIR"' EXIT
 JOB
   if [[ -n $source_attempt ]]; then
@@ -414,33 +425,7 @@ SELECT 'Name: ' || coalesce(max(CASE state WHEN 'name' THEN detail END) || ' #' 
   'Role: ' || coalesce(max(CASE state WHEN 'role' THEN detail END), '(none)')
 FROM events WHERE run='$SERVITOR_RUN_ID';
 SQL
-append_literal() {
-  printf 'literal ' >> "$SERVITOR_CALLER_MANIFEST"
-  base64 -w0 < "$1" >> "$SERVITOR_CALLER_MANIFEST"
-  printf '\n' >> "$SERVITOR_CALLER_MANIFEST"
-  cat -- "$1" >> "$SERVITOR_CALLER_PROMPT"
-}
-save_recovery() {
-  trap - EXIT
-  printf 'Recovery inputs in %s until saved.\n' "$SERVITOR_RUN_DIR" >&2
-  recovery_dir=${XDG_STATE_HOME:-$HOME/.local/state}/servitor/failures
-  mkdir -p -- "$recovery_dir"
-  recovery=$(mktemp -- "$recovery_dir/run.XXXXXXXXXX")
-  cat -- "$SERVITOR_CALLER_PROMPT" "$SERVITOR_RUN_DIR/footer" > "$recovery"
-  if [ "${1:-}" = input ]; then
-    printf '\n[Unresolved input manifest (base64 records)]\n' >> "$recovery"
-    cat -- "$SERVITOR_CALLER_MANIFEST" >> "$recovery"
-  elif [ "${1:-}" = result ]; then
-    printf '\n[Rejected structured result]\n' >> "$recovery"
-    cat -- "$result_file" >> "$recovery"
-    if ! cmp -s -- "$result_file" "$output"; then
-      printf '\n[Provider output]\n' >> "$recovery"
-      cat -- "$output" >> "$recovery"
-    fi
-  fi
-  record failed "$recovery"
-  rm -rf -- "$SERVITOR_RUN_DIR"
-}
+. "${SERVITOR_RECORDER%/*}/provider-common"
 # Resolve live files once per scheduled turn. Retries/fallbacks use the same
 # delivered snapshot, while descendants inherit the paths and literal evidence.
 render() {
@@ -471,14 +456,7 @@ if [ -n "${SERVITOR_AFTER_JOB:-}" ]; then
     exit 1
   fi
 fi
-if [ -n "${SERVITOR_WORKSPACE_GATE:-}" ]; then
-  exec 8>>"$SERVITOR_WORKSPACE_GATE/writer.lock"
-  flock -x 8
-  if [ -e "$SERVITOR_WORKSPACE_GATE/closed.json" ]; then
-    record failed "Task workspace handoff already closed"
-    exit 1
-  fi
-fi
+acquire_workspace
 if ! render > "$SERVITOR_CALLER_PROMPT"; then
   save_recovery input
   printf 'Input resolution failed. Recovery file: %s\n' "$recovery" >&2
@@ -560,128 +538,7 @@ SOURCE
     "${XDG_STATE_HOME:-$HOME/.local/state}/servitor/runs.sqlite3" \
     "SELECT path FROM provider_attempt_paths WHERE attempt_id='$source_attempt'")
 fi
-while :; do
-  cat -- "$SERVITOR_CALLER_PROMPT" "$SERVITOR_RUN_DIR/footer" > "$input"
-  if [ -f "$SERVITOR_RUN_DIR/guard" ]; then
-    guard=$(cat "$SERVITOR_RUN_DIR/guard")
-    if ! "$guard" "$SERVITOR_RUN_ID"; then
-      record failed "Launch guard declined provider entry"
-      exit 1
-    fi
-  fi
-  read -r attempt < /proc/sys/kernel/random/uuid
-  meter=${SERVITOR_RECORDER%/*}/resource
-  usage_file="$SERVITOR_RUN_DIR/usage-$attempt.json"
-  resource=
-  config="$SERVITOR_USAGE_PROJECT/.servitor/resources.json"
-  if [ -e "$config" ] || [ -L "$config" ]; then
-    if ! resource=$(perl "$meter" _begin "$SERVITOR_USAGE_PROJECT" "${worker##*/}" "$SERVITOR_RUN_ID" "$attempt" "$$" "$previous_attempt" 2>&1); then
-      printf '%s\n' "$resource" >&2
-      record failed "$resource"
-      exit 1
-    fi
-  fi
-  unset SERVITOR_USAGE_FILE SERVITOR_RESOURCE_ID
-  if [ -n "$resource" ]; then
-    export SERVITOR_USAGE_FILE="$usage_file" SERVITOR_RESOURCE_ID="$resource"
-  fi
-  # Keep the prior failure output intact if retry or fallback cannot enter.
-  : > "$output"
-  record provider "${worker##*/}" "$output" 0 "$$" "$attempt" "$worker"
-  status=0
-  result_file=
-  if [ -f "$SERVITOR_RUN_DIR/structured" ]; then
-    result_file="$SERVITOR_RUN_DIR/result-$attempt.json"
-  fi
-  contract_file=
-  if [ -f "$SERVITOR_RUN_DIR/result-contract" ]; then contract_file="$SERVITOR_RUN_DIR/result-contract"; fi
-  invoke_provider() {
-    local resume_handle=
-    if [ "$source_path" = "$worker" ] ||
-       { [ -z "$source_path" ] && [ "${worker%/*}" = "$SERVITOR_BUILTIN_PROVIDERS" ]; }; then
-      resume_handle=$source_handle
-    fi
-    SERVITOR_RESULT_CONTRACT="$contract_file" \
-    SERVITOR_RESULT_FILE="$result_file" \
-  SERVITOR_RESUME_PROVIDER="$source_provider" \
-    SERVITOR_RESUME_HANDLE="$resume_handle" \
-    SERVITOR_PROGRESS="${SERVITOR_RECORDER%/*}/emit-progress" \
-    SERVITOR_ATTEMPT_ID="$attempt" SERVITOR_WORKER="$worker" \
-    "$worker" < "$input"
-  }
-  if [ -n "$result_file" ]; then
-    invoke_provider > "$output" 2>"$output.stderr" || status=$?
-    [ -f "$result_file" ] || cp -- "$output" "$result_file"
-    cat "$output.stderr" >> "$output"
-  else
-    invoke_provider > "$output" 2>&1 || status=$?
-  fi
-  if [ -n "$resource" ]; then
-    perl "$meter" _finish "$SERVITOR_USAGE_PROJECT" "$attempt" "$usage_file" ||
-      printf 'Usage pending for attempt %s\n' "$attempt" >&2
-  fi
-  record attempt_exit "$attempt" "$status"
-  previous_attempt=$attempt
-  if [ "$status" -eq 0 ]; then
-    if [ -n "$result_file" ]; then
-      if ! perl -I"${SERVITOR_RECORDER%/*}" -MExecutionResult -e 'ExecutionResult::read_result($ARGV[0])' "$result_file"; then
-        printf '\nInvalid structured provider result for attempt %s\n' "$attempt" > "$evidence"
-        append_literal "$evidence"
-        save_recovery result
-        exit 1
-      fi
-      record finished "${worker##*/}" '' 0 '' "$attempt" "$result_file"
-    else
-      record finished "${worker##*/}"
-    fi
-    cat -- "$output"
-    exit 0
-  fi
-  if [ -n "$source_handle" ]; then
-    mode=$(sqlite3 -batch -bail -readonly -cmd '.timeout 10000' \
-      "${XDG_STATE_HOME:-$HOME/.local/state}/servitor/runs.sqlite3" \
-      "SELECT mode FROM provider_resume_modes WHERE attempt_id='$attempt'")
-    case "$mode" in
-      unavailable)
-        record provider_error "${worker##*/} session unavailable; starting a fresh session" "$output" 0 "$$"
-        source_handle=
-        continue
-        ;;
-      resume_requested|resumed)
-        # A failed resume may already have executed work. A caller chooses what happens next.
-        retry_delay=11
-        fallback=
-        ;;
-    esac
-  fi
-  {
-    printf '\n\n[Provider failure: %s, exit status: %s]\n' "${worker##*/}" "$status"
-    cat -- "$output"
-    printf '\nThe provider may have completed actions or queued children. Check existing work before continuing.\n'
-  } > "$evidence"
-  append_literal "$evidence"
-  transient_failure() {
-    [ "$status" -eq 75 ] && return 0
-    [ "$status" -lt 126 ] || return 1
-    tail -n 1 "$output" | grep -Eiq 'connection (reset by peer|timed out)|temporary failure in name resolution|ECONNRESET|ETIMEDOUT|EAI_AGAIN|stream disconnected before completion'
-  }
-  if [ "$retry_delay" -le 10 ] && transient_failure; then
-    record provider_error "${worker##*/} exited $status; retrying in ${retry_delay}s" "$output" 0 "$$"
-    sleep "$retry_delay"
-    retry_delay=$((retry_delay * 2))
-    continue
-  fi
-  record provider_error "${worker##*/} exited $status" "$output" 0 "$$"
-  if [ -n "$fallback" ]; then
-    worker=$fallback
-    fallback=
-    retry_delay=5
-    continue
-  fi
-  save_recovery
-  printf 'Provider failed. Recovery file: %s\n' "$recovery" >&2
-  exit "$status"
-done
+. "${SERVITOR_RECORDER%/*}/provider-loop"
 JOB
 } > "$SERVITOR_RUN_DIR/submission"
 if [[ -n ${SERVITOR_WORKSPACE_GATE:-} ]]; then

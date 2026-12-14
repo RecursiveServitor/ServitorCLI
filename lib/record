@@ -191,6 +191,9 @@ case $action in
       resource_sql="INSERT INTO run_resources(run,workdir,stamp) VALUES($id,$(quote "$workdir"),$(quote "$stamp"))
         ON CONFLICT(run) DO UPDATE SET workdir=excluded.workdir,stamp=excluded.stamp;"
     fi
+    if [[ $action == failed ]]; then
+      job_sql+="DELETE FROM admission_checkpoints WHERE run=$id;"
+    fi
     entry_sql=
     if [[ $action == starting ]]; then
       entry_sql="INSERT INTO launch_entries SELECT run_id FROM launch_keys WHERE run_id=$id;"
@@ -215,6 +218,7 @@ CREATE TABLE IF NOT EXISTS run_continuations(run_id TEXT PRIMARY KEY, source_att
 CREATE TABLE IF NOT EXISTS provider_resume_modes(attempt_id TEXT PRIMARY KEY, mode TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS workspace_runs(run TEXT PRIMARY KEY,gate TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS workspace_gate ON workspace_runs(gate);
+CREATE TABLE IF NOT EXISTS admission_checkpoints(run TEXT PRIMARY KEY, entry TEXT UNIQUE NOT NULL, project TEXT NOT NULL, payload TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS launch_entries(run_id TEXT PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS launch_attribution(run_id TEXT PRIMARY KEY, authorization_id TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS launch_by_authorization ON launch_attribution(authorization_id);

@@ -1,0 +1,39 @@
+# Shared by fresh scheduled jobs and resumed admissions.
+append_literal() {
+  printf 'literal ' >> "$SERVITOR_CALLER_MANIFEST"
+  base64 -w0 < "$1" >> "$SERVITOR_CALLER_MANIFEST"
+  printf '\n' >> "$SERVITOR_CALLER_MANIFEST"
+  cat -- "$1" >> "$SERVITOR_CALLER_PROMPT"
+}
+save_recovery() {
+  trap - EXIT
+  printf 'Recovery inputs in %s until saved.\n' "$SERVITOR_RUN_DIR" >&2
+  recovery_dir=${XDG_STATE_HOME:-$HOME/.local/state}/servitor/failures
+  mkdir -p -- "$recovery_dir"
+  recovery=$(mktemp -- "$recovery_dir/run.XXXXXXXXXX")
+  cat -- "$SERVITOR_CALLER_PROMPT" "$SERVITOR_RUN_DIR/footer" > "$recovery"
+  if [ "${1:-}" = input ]; then
+    printf '\n[Unresolved input manifest (base64 records)]\n' >> "$recovery"
+    cat -- "$SERVITOR_CALLER_MANIFEST" >> "$recovery"
+  elif [ "${1:-}" = result ]; then
+    printf '\n[Rejected structured result]\n' >> "$recovery"
+    cat -- "$result_file" >> "$recovery"
+    if ! cmp -s -- "$result_file" "$output"; then
+      printf '\n[Provider output]\n' >> "$recovery"
+      cat -- "$output" >> "$recovery"
+    fi
+  fi
+  record failed "$recovery"
+  rm -rf -- "$SERVITOR_RUN_DIR"
+}
+acquire_workspace() {
+  if [ -n "${SERVITOR_WORKSPACE_GATE:-}" ]; then
+    exec 8>>"$SERVITOR_WORKSPACE_GATE/writer.lock"
+    flock -x 8
+    if [ -e "$SERVITOR_WORKSPACE_GATE/closed.json" ]; then
+      record failed "Task workspace handoff already closed"
+      rm -rf -- "$SERVITOR_RUN_DIR"
+      exit 1
+    fi
+  fi
+}

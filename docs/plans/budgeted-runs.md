@@ -70,8 +70,8 @@ Proposed defaults for the trial are authorization before interview, multiple lin
 ### R4 sequence
 
 1. **Complete** — Persist structured resource refusals at the meter. Cover denial before first entry and after a failed primary. Preserve the previous output and distinguish the refused candidate from chargeable attempts.
-2. **Next** — Add a resumable scheduler wait for opted-in launches. Persist the exact next provider, retry and resume state, resolved input and completed job evidence. Validate ownership on re-entry. Test interruption on both sides of the refusal receipt and prevent duplicate continuations.
-3. Teach the controller to release claims, recheck readiness on changes, and project waiting through quiescence, drain and status. Exercise unrelated work and a single wake after replenishment.
+2. **Complete** — [Opt-in scheduler waits](../resources.md#wait-for-a-resource) retain the next provider, retry and session state, resolved input and job output. [Interruption and ownership tests](../../tests/admission-wait.t) cover losing responses before and after the meter commits. Resume is manual.
+3. **Next** — Teach the controller to release claims, recheck readiness on changes, and project waiting through quiescence, drain and status. Exercise unrelated work and a single wake after replenishment.
 4. Serialize lifecycle and allocation checks with admission. Cover missing routes, unknown counters, pause, close, fallback and configuration changes before enabling spending.
 
 R1–R3 are preparatory. Keep spending disabled for new budgeted Runs until R4 can distinguish a wait from a failure. Preserve the legacy path for existing executions. Commit each increment with its tests and update the roadmap from the evidence. The [audit](../reviews/budgeted-runs-2026-12-14.md) identifies the migration seams and outstanding risks.

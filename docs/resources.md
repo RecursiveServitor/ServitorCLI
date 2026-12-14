@@ -25,7 +25,7 @@ Create `.servitor/resources.json` in the project root. The following numbers are
 }
 ```
 
-Each provider name maps to one resource. Map all aliases and fallbacks that should count against it. Unmapped providers run without metering. Servitor reads the configuration at provider entry, including each retry, resume and fallback. An invalid mapping stops entry. Replace the file atomically when changing a running project.
+Each provider name maps to one resource. Map all aliases and fallbacks that should count against it. By default unmapped providers run without metering. Servitor reads the configuration at provider entry, including each retry, resume and fallback. An invalid mapping stops entry. Replace the file atomically when changing a running project.
 
 | Control | Effect on new attempts |
 | --- | --- |
@@ -34,11 +34,28 @@ Each provider name maps to one resource. Map all aliases and fallbacks that shou
 | `max_attempts` | Caps total reservations including failed attempts. |
 | `limits` | Refuses entry once any named counter reaches its threshold or an earlier completed attempt lacks a limited counter. |
 
-All controls are optional. A denied entry records a failed run with the reason. It does not queue a waiter or automatically choose a different provider. Inspect the run and resolve the limit before retrying. The scheduling receipt can precede this decision.
+All controls are optional. By default a denied entry records a failed run with the reason. It does not queue a waiter or automatically choose a different provider. Inspect the run and resolve the limit before retrying. The scheduling receipt can precede this decision.
 
 **Reported usage sets a threshold for the next invocation.** A running invocation can exceed the remaining allowance. Concurrent attempts can each consume it. Use `max_parallel` to bound overlap. A strict spending cap requires a provider that can enforce a bound during execution.
 
 Totals are cumulative per project root and resource ID in the local Servitor state directory. Task workspaces inherit the provider project's identity. Raising a limit preserves history. A new ID starts a separate accounting period. There is no automatic reset, subscription balance lookup or cross-project coordination. These controls cover Servitor's scheduled providers. Local workflow executors, direct subprocesses and external account activity are outside this meter. Project files and provider reports are trusted.
+
+## Wait for a resource
+
+Use `--wait-resource` on an individual scheduled launch to keep the current provider step when a resource refuses entry. Map every provider, including fallbacks. This option applies to project resources only. Operator Run allocations are still observational.
+
+```sh
+servitor schedule --wait-resource --provider codex --prompt "Review the changes" --generation 1 --countdown 0
+servitor monitor "$RUN_ID"
+servitor resource usage --run "$RUN_ID"
+servitor resource resume "$ENTRY"
+```
+
+Use the launch UUID printed by schedule for `RUN_ID`. When the state is `admission_wait`, use the current entry UUID from the monitor detail for `ENTRY`. Resolve the blocking condition first. Resume runs in the foreground from the provider project and uses the caller's ordinary environment, including provider credentials. It reacquires the workspace lock and rechecks the guard and resource. It reuses the original resolved input, completed job evidence, next provider, session context and retry delay. A further refusal parks under a fresh entry UUID. Inspect the state after the command exits. Use `servitor stop "$RUN_ID"` to retire a wait.
+
+While parked, inputs remain in the private scheduler state directory. Keep that directory and the original workspace available. If the scheduler dies in `admitting`, the entry in its detail can be claimed after the owner has exited. Once the meter commits admission it consumes the checkpoint in the same transaction. An interrupted admitted attempt may need [reconciliation](#reconcile-a-gap). Never infer zero usage from a lost response.
+
+This is a manual scheduler operation. Controller-managed work still uses the default behavior. There is no automatic wake on a configuration change yet.
 
 ## Inspect
 
@@ -48,7 +65,7 @@ servitor resource usage
 servitor resource usage --run "$RUN_ID"
 ```
 
-`list` emits one JSON line per configured resource with its controls, attempts, pending reservations, reported totals, report counts by metric and reasons for blocking. `unknown` counts missing or invalid reports. Compare each metric's report count with completed attempts to detect partial coverage. `usage` shows admitted attempts in `entries` and denied entries in `refusals`. Each refusal records the candidate `entry` ID, launch (`run`), provider, resource, time (`refused`), and `previous_attempt` within this launch (null before first entry). The `reasons` array uses the same codes as `list` — `paused`, `max_parallel`, `max_attempts`, `interrupted`, `unknown` or `limit`. The last two include `unit`. Refusals consume no slots or attempts and survive configuration changes. Configuration errors produce no refusal receipt. The scheduler still fails the launch on denial. Filtering by run also returns totals grouped by resource, so unrelated units stay separate. Use the attempt IDs to correlate entries with `servitor run sessions`.
+`list` emits one JSON line per configured resource with its controls, attempts, pending reservations, reported totals, report counts by metric and reasons for blocking. `unknown` counts missing or invalid reports. Compare each metric's report count with completed attempts to detect partial coverage. `usage` shows admitted attempts in `entries` and denied entries in `refusals`. Each refusal records the candidate `entry` ID, launch (`run`), provider, resource, time (`refused`), and `previous_attempt` within this launch (null before first entry). The `reasons` array uses the same codes as `list` — `paused`, `max_parallel`, `max_attempts`, `interrupted`, `unknown` or `limit`. The last two include `unit`. Refusals consume no slots or attempts and survive configuration changes. Configuration errors produce no refusal receipt. With `--wait-resource`, a missing route gives `unmapped` with a null resource. Filtering by run also returns totals grouped by resource, so unrelated units stay separate. Use the attempt IDs to correlate entries with `servitor run sessions`.
 
 ## Report usage from an executable
 
