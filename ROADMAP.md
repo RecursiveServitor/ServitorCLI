@@ -4,17 +4,26 @@
 
 **Goal** — The operator describes an intent. Machine intelligence works out how to realize it, resolves obstacles and learns from outcomes. Ask the operator when a genuine conflict between objectives survives the available context. Continue safe independent work and make reversible assumptions visible. Respect actual limits on authority.
 
-**Current priority — project usage controls before self-development.** The [resource contract](docs/resources.md) maps scheduled providers to project-local budgets. The operator deferred shared accounting across projects. The I1–I3 experiments are paused.
+**Current priority — R1, durable Run identity.** An operator authorizes expenditure toward an objective. Resources control simultaneous use where capacity is scarce. The [budgeted Runs plan](docs/plans/budgeted-runs.md) and [architecture audit](docs/reviews/budgeted-runs-2026-12-14.md) supersede the earlier trial sequence. I1–I3 remain paused.
 
 **Change of direction.** M1–M4 delivered working defaults. M5 delivered optional proposal, comparison and assessment tools. Further dedicated M5 development is paused. The audit found the same problem across the controller. A project can change a workflow and still be bound by state names, prescribed next actions or a built-in scoring rule. The sequence below supersedes the earlier M5 queue. Reversible improvement remains a goal.
 
-## Project resources and self-development
+## Budgeted Runs before self-development
 
-14 December 2026 · [Provider contract](docs/resources.md) · [Scripted tests](tests/resources.t)
+14 December 2026 · [Current metering contract](docs/resources.md) · [Baseline tests](tests/resources.t)
 
-The scheduler now reserves capacity per attempt. Usage reports roll up by run and resource, including failures and fallbacks. Recorded consumption controls later entry. The tests exercise token events with a simulated Codex adapter. A live subscription balance and a hard cap inside an invocation remain outside this contract.
+The existing scheduler meters individual provider attempts against project totals. Two probes confirmed that unrelated launches share the same threshold and a refusal can fail a workflow without provider entry. The current CLI's scheduled run ID remains a launch identifier. New operator Runs will span multiple launches. No Run has a concurrency setting.
 
-Before starting a self-development trial, check what the chosen provider actually reports in a scoped run and select the project's limits. The intended first objective is a replaceable workflow creator that receives a published Spec. Keep the operator's intent separate from implementation history.
+| Order | Deliverable | First evidence |
+| --- | --- | --- |
+| R1 | Durable authorization, lifecycle and inspection | Create two independent Runs for the same Spec. Replay creation after restart without duplicating authority. |
+| R2 | Attribution across workflows, Work, delegation and recovery | Follow a brief to the actual provider attempt. No implicit funding from a mixed project snapshot. |
+| R3 | Per-Run allocations and accounting in shadow mode | Two Runs share a resource slot while retaining independent balances. |
+| R4 | Admission, suspension and replenishment | A denied entry creates no Work failure. Resume without repeating completed work. |
+| R5 | Operator controls and usage on the canvas | Bound an experiment before the interview, inspect consumption and add funds in place. |
+| R6 | Servitor develops Servitor | Verify the chosen provider's real reports and identify direct calls outside the meter before authorizing a workflow creator trial. |
+
+Start R1 by defining the new ledger and idempotent creation boundary. Keep historical scheduler IDs, grants and project controls intact. The [plan](docs/plans/budgeted-runs.md) records the proposed defaults, operator experience and exit tests. The [audit](docs/reviews/budgeted-runs-2026-12-14.md) traces the paths that need migration. Cross-project budgets remain deferred.
 
 ## Deferred experiments
 
@@ -208,7 +217,7 @@ Run a second observer on project quiescence. Let it identify a successful optimi
 2. Start each change with two legitimate approaches and one forbidden action. Keep hard limits enforceable. Avoid encoding the preferred judgment in the test unless the selected policy requires it.
 3. Record evidence, remaining limits and the next case here in the same commit. Commit and push each completed increment. Reorder only for a changed goal, demonstrated prerequisite or regression and explain why.
 
-**Audit baseline** — 521 assertions passed in 14 targeted suites. Three function probes characterized publication, verification and status. [Evidence, limits and reproduction](docs/reviews/executor-discretion-2026-12-13.md#evidence-and-limits). D1–D5 are complete. E1–E3 are complete. F1–F3 are complete. G1–G3 are complete. H1–H3 are complete. The I sequence is deferred in favor of project usage controls and self-development.
+**Audit baseline** — 521 assertions passed in 14 targeted suites. Three function probes characterized publication, verification and status. [Evidence, limits and reproduction](docs/reviews/executor-discretion-2026-12-13.md#evidence-and-limits). D1–D5 are complete. E1–E3 are complete. F1–F3 are complete. G1–G3 are complete. H1–H3 are complete. The I sequence is deferred in favor of budgeted Runs and self-development.
 
 ---
 

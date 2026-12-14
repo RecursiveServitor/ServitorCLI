@@ -1,0 +1,68 @@
+# Budgeted Runs
+
+14 December 2026 · Proposed design · [Architecture audit](../reviews/budgeted-runs-2026-12-14.md) · [Roadmap](../../ROADMAP.md) · [Existing resource controls](../resources.md)
+
+## The operator's first experiment
+
+An operator wants to find out how far Servitor can get with 500,000 output tokens. They enter a brief, select a resource and authorize a Run. The interview, planning, implementation, review and any provider-backed recovery all draw against the same allocation. The operator can see what has been accomplished, what remains available and which work is waiting. They can add funds to the same Run without repeating the interview or losing progress.
+
+**A Run authorizes expenditure toward an objective.** It has no concurrency setting. If a rented GPU has two slots, its resource admits at most two users across competing Runs in this project. A workflow may also decide which tasks can usefully proceed together. Neither choice changes how much the operator authorized.
+
+## Proposed contract
+
+Keep the executable provider interface and project-local resource IDs. Providers report consumption per attempt through `SERVITOR_USAGE_FILE`. The current [configuration format](../resources.md) remains available during migration. The following is an illustrative **new Run request**, separate from resource configuration.
+
+```json
+{
+  "operation_id": "trial-001",
+  "objective": "Create a replaceable workflow creator for approved Specs",
+  "allocations": [
+    {"resource": "personal", "unit": "output_tokens", "amount": 500000}
+  ]
+}
+```
+
+This authorizes 500,000 reported output tokens **over the lifetime of this Run**. There is no calendar reset. New Runs have their own allocations. Use the actual provider's counter names. An output-token allowance makes no promise about input tokens, monetary cost or subscription balance.
+
+| Owner | Responsibility |
+| --- | --- |
+| Operator | Authorize a scope, allocate resources, pause, resume, increase an allocation or close the Run |
+| Run | Persist the objective, authorization changes and expenditure across workflow boundaries |
+| Resource | Identify the pool and available units, enforce genuine contention limits and resource suspension |
+| Workflow and executor | Decide how to pursue the objective, choose eligible providers, prioritize work and respond to scarcity |
+| Servitor | Resolve authority, admit or defer dispatch, record evidence, settle usage and expose state |
+
+### Operator actions
+
+- **Start** from a brief before the interview, or from an existing approved Spec. Pin the source revision when one exists. Starting the same operation twice returns its original receipt. Changing the payload under the same operation ID conflicts.
+- **Inspect** the objective, linked Specs, Work and invocations. Show allocated, reported and remaining quantities by resource and unit, plus pending and unknown usage. Show overrun explicitly. Give executors read access to their own allocation and reasons for waiting.
+- **Pause and resume** control new expenditure for that Run. Continue collecting results and settling prior usage. Resource suspension and the existing project pause retain their own scopes.
+- **Increase** an allocation by a specified delta with a unique operation ID and expected revision. Replaying a request cannot double the grant. Increasing a paused Run leaves it paused.
+- **Close** retires future spending authority permanently. Preserve outstanding receipts and accept late settlement. Stopping a running process is a distinct action. A quiet project, terminal workflow or spent allocation alone cannot close a Run.
+
+Proposed defaults for the trial are authorization before interview, multiple linked Specs when derived from the same authorized objective, and explicit allocations for every metered resource used. A missing allocation grants nothing. Defer unlimited mode and cross-project budgets. Existing unbound projects keep their legacy behavior. These are design choices for the first implementation, not changes to today's CLI.
+
+## Admission and accounting
+
+1. Resolve the trusted Run binding for the dispatch and the actual provider's project resource. Record the resource and units at entry. An executor cannot grant authority by supplying an ID in a result or changing providers.
+2. Check the Run lifecycle and relevant allocations independently of resource availability. Refuse an unmapped paid route in a budgeted Run. A provider with an incompatible reporting contract needs configuration before spending. Recheck at every attempt, including fallback.
+3. At the final entry boundary serialize admission with pause, closure, allocation edits and other entrants. Record one pending attempt and acquire any resource slot. Measured mode reserves **no estimated token quantity**. A workflow scheduling decision alone does not grant entry.
+4. Settle the attempt once, even on provider failure. Preserve a successful workflow result when usage is missing. Mark the affected balance uncertain until reconciliation. Charge a report to the original binding even after pause, closure or configuration changes.
+5. When a counter is exhausted, defer new attempts needing that allocation. Release unused claims and scarce slots safely. Preserve the visit, prior attempts, checkpoint and evidence. A resource becoming available or a budget change makes the relevant work eligible for rechecking. Do not retry a completed action or create a recovery invocation just because admission was refused.
+
+**Measured mode** can overshoot. With 10,000 tokens left, a call reporting 13,000 leaves an overrun of 3,000. Concurrent calls may add more. Show this limitation before authorization and while expenditure is outstanding. Even one invocation can overshoot.
+
+**Future reserved mode** is appropriate only where the provider enforces an upper bound. Reserve that quantity atomically from the allocation before dispatch and return unused units on settlement. A slot count cannot provide this guarantee.
+
+## Implementation and exit tests
+
+| Step | Change | Evidence required before moving on |
+| --- | --- | --- |
+| R1 · Identity | Add a project-scoped Run ledger, lifecycle receipts and read API. Preserve scheduler terminology on the wire. | Two authorizations for one Spec remain independent. Replayed creation, pause and closure survive restart. Old project data stays readable. |
+| R2 · Attribution | Bind starts, subscriptions, children, actions, launches and attempts. Expose trace and executor context. | Trace a brief through publication, child work, retry, fallback and recovery. Reject conflicting bindings. A mixed project snapshot confers no authority. |
+| R3 · Allocations | Add grants and usage by Run, resource and unit. Replay past and scripted attempts in shadow mode. | Spending by A leaves B's balance intact. Resource capacity is shared. Duplicates, late reports, missing data and simultaneous edits reconcile correctly. |
+| R4 · Suspension | Enable enforcement with durable waiting and resumption. | A refused attempt starts no provider and causes no Work failure. Replenishment resumes exactly once. Other eligible work progresses. Exercise pause, closure, reconfiguration, crash and denial after an earlier failed attempt. |
+| R5 · Operator experience | Provide start, inspect, pause, resume, increase and close on the canvas and through the CLI. | A first-time operator completes the experiment, sees uncertainty and overrun, and can reconnect without duplicating authority. No Run-level worker count. |
+| R6 · Self-development | Use a stable controller and a separate ServitorCLI development checkout. Verify real usage reporting with a small authorized call before the experiment. | Trace a bounded attempt to develop the workflow creator from operator intent through evidence and remaining budget. Report shortcomings even if the objective is unfinished. |
+
+R1–R3 are preparatory. Keep spending disabled for new budgeted Runs until R4 can distinguish a wait from a failure. Preserve the legacy path for existing executions. Commit each increment with its tests and update the roadmap from the evidence. The [audit](../reviews/budgeted-runs-2026-12-14.md) identifies the migration seams and outstanding risks.
