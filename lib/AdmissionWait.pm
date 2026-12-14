@@ -14,7 +14,7 @@ use Runs ();
 my @context = map { "SERVITOR_$_" } qw(
     RUN_ID RECORDER CALLER_PROMPT CALLER_MANIFEST WORKER FALLBACK BUILTIN_PROVIDERS
     USAGE_PROJECT PROVIDER_WORKSPACE PROVIDER_PROJECT WORKSPACE_GATE CONTROL_PROJECT
-    GENERATION COUNTDOWN EXECUTOR_REQUEST EXECUTOR_SCOPE SHADOW_AUTHORIZATION_ID
+    GENERATION COUNTDOWN EXECUTOR_REQUEST EXECUTOR_SCOPE SHADOW_AUTHORIZATION_ID AUTHORIZATION_ID
     AFTER_JOB JOB_ID JOB_RESOURCE RECOVERY CLI READ_ONLY
 );
 sub quote { Runs::quote_sql($_[0]) }
@@ -73,11 +73,15 @@ sub prepare {
          ON CONFLICT(run) DO UPDATE SET entry=excluded.entry,payload=excluded.payload;");
 }
 sub decide {
-    my ($run,$entry,$pid,$blocked,$sql) = @_;
+    my ($run,$entry,$pid,$blocked,$sql,$grant) = @_;
     my $identity = Runs::identity($pid) or die "Missing scheduler owner\n";
     my $id = quote($run);
+    # A missing or mismatched launch link must never turn a measured
+    # checkpoint into an ordinary launch. Only the ledger can grant entry.
+    my $binding = quote($grant ? $grant->{authorization_id} : undef);
     my $check = owner($pid,$identity)." AND state='admitting' AND EXISTS(
-        SELECT 1 FROM admission_checkpoints WHERE run=$id AND entry=".quote($entry).")";
+        SELECT 1 FROM admission_checkpoints WHERE run=$id AND entry=".quote($entry)."
+        AND json_extract(payload,'\$.env.SERVITOR_AUTHORIZATION_ID') IS $binding)";
     if ($blocked) {
         change($run,'admission_wait',"$entry $blocked",undef,undef,$check,$sql);
     } else {

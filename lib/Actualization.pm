@@ -239,7 +239,7 @@ sub start {
     my ($id,$definition,$refs,$revision,$shadow) = @_;
     my $file = TelosInterview::refs_file($refs);
     return one('workflow','instance','start','--id',$id,'--definition',$definition,'--revision',($revision // 1),
-        '--refs-file',$file->filename,Authorization::shadow_args($shadow));
+        '--refs-file',$file->filename,Authorization::binding_args($shadow));
 }
 sub transition {
     my ($i,$edge,$refs) = @_;
@@ -447,7 +447,7 @@ sub retry_planning {
         my $policy = ProjectWorkflows::pinned_policy($id) // die "Missing pinned delivery policy\n";
         ProjectWorkflows::pin_policy($retry,$policy);
     }
-    start($retry,$old->{definition},{%$r,retry_of=>$id,active_work=>$active},undef,$old->{shadow_authorization_id});
+    start($retry,$old->{definition},{%$r,retry_of=>$id,active_work=>$active},undef,Authorization::binding_id($old));
     return {instance=>$retry,retry_of=>$id};
 }
 
@@ -647,7 +647,7 @@ sub prepare_subscription {
     my %instance = map { $_->{id}=>$_ } @instances;
     if (my $old = latest_batch($admission->{id},\%instance)) {
         die "Conflicting delivery attribution\n" unless
-            ($old->{shadow_authorization_id}//'') eq ($body->{shadow_authorization_id}//'');
+            (Authorization::binding_id($old)//'') eq (Authorization::binding_id($body)//'');
         return {existing=>$old->{id}};
     }
     return {skip=>1} if $admission->{state} ne 'queued';
@@ -775,7 +775,7 @@ sub materialize_work {
         mode=>$p->{mode}, delivery_branch=>TelosDelivery::target($p->{instance}),
         resources=>refs_json($p->{resources}), obligations=>refs_json($p->{obligations}),
         dependencies=>refs_json($step->{dependencies}),
-    },$i->{refs}{delivery_role} ? 1 : ($i->{refs}{child_revision} // 1),$i->{shadow_authorization_id});
+    },$i->{refs}{delivery_role} ? 1 : ($i->{refs}{child_revision} // 1),Authorization::binding_id($i));
     return {instance=>$p->{instance},event=>'work_materialized'};
 }
 

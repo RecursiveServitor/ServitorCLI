@@ -212,7 +212,7 @@ sub start_brief {
     }
     my $file = TelosInterview::refs_file($refs);
     my ($started) = TelosInterview::rows('workflow','instance','start','--definition',$receipt->{definition},'--revision',1,
-        '--id',$id,'--refs-file',$file->filename,Authorization::shadow_args($shadow));
+        '--id',$id,'--refs-file',$file->filename,Authorization::binding_args($shadow));
     delete $started->{refs};
     $started->{node} = "workflow:$id";
     return $started;
@@ -331,7 +331,7 @@ sub submit_composer {
         unless JSON::PP->new->canonical->encode($request) eq $record->{request};
     return {id=>$record->{instance},node=>"workflow:$record->{instance}",operation_id=>$request->{operation_id},
         selection=>$request->{selection},trigger=>$request->{trigger},state=>$record->{state},
-        (defined $request->{shadow_authorization_id} ? (shadow_authorization_id=>$request->{shadow_authorization_id}) : ())};
+        Authorization::fields($request)};
 }
 
 sub reconcile_composer {
@@ -351,7 +351,7 @@ sub reconcile_composer {
         my $file = TelosInterview::refs_file(JSON::PP->new->decode($record->{inputs}));
         TelosInterview::rows('workflow','instance','start','--definition',$record->{definition},'--revision',1,
             '--id',$instance,'--refs-file',$file->filename,
-            Authorization::shadow_args(JSON::PP->new->decode($record->{request})->{shadow_authorization_id}));
+            Authorization::binding_args(Authorization::binding_id(JSON::PP->new->decode($record->{request}))));
         1;
     };
     unless ($ok) {
@@ -454,8 +454,7 @@ sub receipt_sql {
         my $field = SubscriptionSources::source($sub)->{origin_instance};
         if (defined $field && defined $event->{$field}) {
             my ($origin) = TelosInterview::rows('workflow','instance','list','--id',$event->{$field});
-            $body->{shadow_authorization_id} = $origin->{shadow_authorization_id}
-                if $origin && defined $origin->{shadow_authorization_id};
+            $body = {%$body,Authorization::fields($origin)} if $origin;
         }
     }
     $sql .= "INSERT INTO workflow_subscription_receipts(subscription,sequence,instance,state,detail)
@@ -583,7 +582,7 @@ sub dispatch_pending {
     }
     my $file = TelosInterview::refs_file($body->{refs});
     TelosInterview::rows('workflow','instance','start','--definition',$body->{definition},'--revision',1,
-        '--id',$instance,'--refs-file',$file->filename,Authorization::shadow_args($body->{shadow_authorization_id}));
+        '--id',$instance,'--refs-file',$file->filename,Authorization::binding_args(Authorization::binding_id($body)));
     StateDB::transaction($db,"UPDATE workflow_subscription_receipts
         SET state='started',detail=NULL,error=NULL,retry_at=NULL WHERE $where;");
     return {event=>$operation ? $operation->{started} : 'subscription_started',instance=>$instance};

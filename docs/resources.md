@@ -1,6 +1,6 @@
 # Project resources
 
-Use a resource to share a budget between scheduled providers in one project. The project assigns the resource ID. Each executable reports what one invocation consumed. Different models, reasoning settings and fallback providers can share the same resource.
+A resource groups scheduled providers that share capacity in one project. Allocate a budget for one objective with a [measured operator Run](authorizations.md). The project assigns the resource ID. Each executable reports what one invocation consumed. Different models, reasoning settings and fallback providers can share the same resource.
 
 ## Configure
 
@@ -25,7 +25,11 @@ Create `.servitor/resources.json` in the project root. The following numbers are
 }
 ```
 
-Each provider name maps to one resource. Map all aliases and fallbacks that should count against it. By default unmapped providers run without metering. Servitor reads the configuration at provider entry, including each retry, resume and fallback. An invalid mapping stops entry. Replace the file atomically when changing a running project.
+Each provider name maps to one resource. Map all aliases and fallbacks that should count against it. Unmapped providers run without metering on the legacy path. Measured Runs and launches configured to wait require a mapping. Servitor reads the configuration at provider entry, including each retry, resume and fallback. An invalid mapping stops entry. Replace the file atomically when changing a running project.
+
+For [measured Runs](authorizations.md#configure-provider-reports), also add a top-level `reports` object keyed by mapped provider name. Each value is a nonempty array of distinct counter names, for example `"reports": {"codex": ["output_tokens"]}`. Declare each alias separately. A measured attempt waits if the actual provider cannot report every unit allocated on its resource.
+
+These optional project controls apply across Runs. They are independent of an operator's allocation.
 
 | Control | Effect on new attempts |
 | --- | --- |
@@ -34,7 +38,7 @@ Each provider name maps to one resource. Map all aliases and fallbacks that shou
 | `max_attempts` | Caps total reservations including failed attempts. |
 | `limits` | Refuses entry once any named counter reaches its threshold or an earlier completed attempt lacks a limited counter. |
 
-All controls are optional. By default a denied entry records a failed run with the reason. It does not queue a waiter or automatically choose a different provider. Inspect the run and resolve the limit before retrying. The scheduling receipt can precede this decision.
+For launches without a measured Run or a wait policy, a denied entry records a failed launch with the reason. It does not queue a waiter or automatically choose a different provider. Inspect the run and resolve the limit before retrying. The scheduling receipt can precede this decision.
 
 **Reported usage sets a threshold for the next invocation.** A running invocation can exceed the remaining allowance. Concurrent attempts can each consume it. Use `max_parallel` to bound overlap. A strict spending cap requires a provider that can enforce a bound during execution.
 
@@ -42,7 +46,7 @@ Totals are cumulative per project root and resource ID in the local Servitor sta
 
 ## Wait for a resource
 
-Use `--wait-resource` on an individual scheduled launch to keep the current provider step when a resource refuses entry. Map every provider, including fallbacks. This option applies to project resources only. Operator Run allocations are still observational.
+Use `--wait-resource` on an individual scheduled launch to keep the current provider step when a resource refuses entry. Map every provider, including fallbacks. A measured Run enables this behavior automatically even without the flag.
 
 ```sh
 servitor schedule --wait-resource --provider codex --prompt "Review the changes" --generation 1 --countdown 0
@@ -63,7 +67,7 @@ When a provider cannot enter, `servitor status` shows `admission_wait`, the curr
 
 `servitor run` rechecks waiting visits during ordinary controller passes. For manual stepping use `servitor step`. Once capacity returns, the controller takes a new claim and resumes the same launch in the background. The provider guard rechecks the visit and the meter decides again at entry. A second refusal returns the visit to waiting. Pausing or draining suppresses resumption. A superseded visit retires its checkpoint. Use the controller for these waits, as `resource resume` is reserved for standalone launches.
 
-These checks cover project controls. An operator Run's allocation, pause or closure still has no effect on provider admission.
+Measured Runs always enable these checks, even when `wait_on_refusal` is false. A Run pause or exhausted balance only blocks that Run. The [operator guide](authorizations.md#when-a-measured-run-waits) lists the additional reasons and how to resolve them.
 
 ## Inspect
 
@@ -73,7 +77,7 @@ servitor resource usage
 servitor resource usage --run "$RUN_ID"
 ```
 
-`list` emits one JSON line per configured resource with its controls, attempts, pending reservations, reported totals, report counts by metric and reasons for blocking. `unknown` counts missing or invalid reports. Compare each metric's report count with completed attempts to detect partial coverage. `usage` shows admitted attempts in `entries` and denied entries in `refusals`. Each refusal records the candidate `entry` ID, launch (`run`), provider, resource, time (`refused`), and `previous_attempt` within this launch (null before first entry). The `reasons` array uses the same codes as `list` — `paused`, `max_parallel`, `max_attempts`, `interrupted`, `unknown` or `limit`. The last two include `unit`. Refusals consume no slots or attempts and survive configuration changes. Configuration errors produce no refusal receipt. With `--wait-resource`, a missing route gives `unmapped` with a null resource. Filtering by run also returns totals grouped by resource, so unrelated units stay separate. Use the attempt IDs to correlate entries with `servitor run sessions`.
+`list` emits one JSON line per configured resource with its controls, attempts, pending reservations, reported totals, report counts by metric and reasons for blocking. `unknown` counts missing or invalid reports. Compare each metric's report count with completed attempts to detect partial coverage. `usage` shows admitted attempts in `entries` and denied entries in `refusals`. Each refusal records the candidate `entry` ID, launch (`run`), provider, resource, time (`refused`), and `previous_attempt` within this launch (null before first entry). For project controls, the `reasons` array uses the same codes as `list` — `paused`, `max_parallel`, `max_attempts`, `interrupted`, `unknown` or `limit`. The last two include `unit`. Refusals consume no slots or attempts and survive configuration changes. Configuration errors produce no refusal receipt. With `--wait-resource`, a missing route gives `unmapped` with a null resource. Measured entries include the `authorization_id`, the `authorization_revision` in effect at admission and the `units` checked then. Filtering by run also returns totals grouped by resource, so unrelated units stay separate. Use the attempt IDs to correlate entries with `servitor run sessions`.
 
 ## Report usage from an executable
 

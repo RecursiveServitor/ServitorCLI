@@ -1,7 +1,6 @@
 package Authorization;
 use strict;
 use warnings;
-use File::Path qw(make_path);
 use File::Basename qw(dirname);
 use JSON::PP;
 use Runs;
@@ -30,6 +29,7 @@ CREATE TABLE IF NOT EXISTS authorization_events(
     CHECK((revision=1 AND action='create' AND source IS NOT NULL AND provider_root IS NOT NULL)
        OR (revision>1 AND action IN ('pause','resume','close','increase') AND source IS NULL AND provider_root IS NULL))
 );
+CREATE INDEX IF NOT EXISTS authorization_by_id ON authorization_events(authorization_id,revision);
 SQL
 
 sub quote { Runs::quote_sql($_[0]) }
@@ -62,6 +62,7 @@ sub balance {
     my $key = valid_id($id);
     die "Unknown authorization\n" unless exists_ledger();
     my $row = RunAccounting::balance(project(),$key);
+    apply_mode($row,mode($id));
     return [{%$row,authorization_id=>$id}];
 }
 
@@ -85,13 +86,20 @@ sub select_rows {
           ON first.project=e.project AND first.authorization_id=e.authorization_id AND first.revision=1
         WHERE e.project=$project AND $where ORDER BY first.rowid,e.revision;";
 }
+sub apply_mode {
+    my ($row,$mode) = @_;
+    $row->{mode} = $mode;
+    $row->{spending_enabled} = $mode eq 'measured' && $row->{state} eq 'active'
+        ? JSON::PP::true : JSON::PP::false;
+}
+
 sub receipts {
     my ($rows) = @_;
     for my $row (@$rows) {
         $row->{source} = decode_json($row->{source});
         $row->{allocations} = decode_json($row->{allocations});
         delete $row->{allocations} unless @{$row->{allocations}};
-        $row->{spending_enabled} = JSON::PP::false;
+        apply_mode($row,delete($row->{source}{mode}) // 'shadow');
     }
     return $rows;
 }
@@ -112,19 +120,60 @@ sub inspect {
     return receipts($rows);
 }
 
-# Observational only. A matching ID never grants provider entry.
-sub shadow_args {
+# Mode is part of the immutable creation payload. Existing records are
+# observational forever. A transport field cannot upgrade or downgrade a Run.
+sub mode {
+    my ($id) = @_;
+    my $key = valid_id($id);
+    my $row = exists_ledger() && StateDB::query($Runs::db,
+        "SELECT source FROM authorization_events WHERE project=".project()."
+         AND authorization_id=$key AND revision=1",1)->[0];
+    die "Unknown authorization\n" unless $row;
+    return decode_json($row->{source})->{mode} // 'shadow';
+}
+
+sub binding_id {
+    my ($input) = @_;
+    return $input->{authorization_id} // $input->{shadow_authorization_id};
+}
+sub fields {
+    my ($input) = @_;
+    return map { $_=>$input->{$_} } grep { defined $input->{$_} } qw(authorization_id shadow_authorization_id);
+}
+sub check_binding {
+    my ($measured,$shadow) = @_;
+    die "Conflicting authorization modes\n" if defined $measured && defined $shadow;
+    my $id = $measured // $shadow;
+    return unless defined $id;
+    die "Wrong authorization mode\n" if mode($id) ne (defined $measured ? 'measured' : 'shadow');
+    return $id;
+}
+sub binding_args {
     my ($id) = @_;
     return () unless defined $id;
-    return ('--shadow-authorization-id',$id);
+    return (mode($id) eq 'measured' ? '--authorization-id' : '--shadow-authorization-id',$id);
 }
-sub check_shadow {
-    my ($id) = @_;
-    return unless defined $id;
-    my $key = valid_id($id);
-    die "Unknown authorization\n" unless exists_ledger() && @{StateDB::query($Runs::db,
-        "SELECT 1 FROM authorization_events WHERE project=".project()." AND authorization_id=$key AND revision=1",1)};
-    return $id;
+
+# Project the existing neutral foreign key without changing the historical
+# wire name on shadow instances or introducing a lookup per workflow row.
+sub project_bindings {
+    my ($rows) = @_;
+    my @bound = grep { defined $_->{shadow_authorization_id} } @$rows;
+    return unless @bound && exists_ledger();
+    my %ids = map { $_->{shadow_authorization_id}=>1 } @bound;
+    my @keys = map { valid_id($_) } keys %ids;
+    my %measured;
+    while (@keys) {
+        my $batch = join ',',splice(@keys,0,500);
+        my $matches = StateDB::query($Runs::db,
+            "SELECT authorization_id FROM authorization_events WHERE revision=1 AND authorization_id IN ($batch)
+             AND json_extract(source,'\$.mode')='measured'",1);
+        $measured{$_->{authorization_id}} = 1 for @$matches;
+    }
+    for my $row (@bound) {
+        $row->{authorization_id} = delete $row->{shadow_authorization_id}
+            if $measured{$row->{shadow_authorization_id}};
+    }
 }
 
 sub has_launches {
@@ -132,8 +181,9 @@ sub has_launches {
         "SELECT 1 FROM sqlite_master WHERE name='launch_attribution'",1)};
 }
 
-sub launch_shadow {
-    my ($explicit,$parent,$attempt) = @_;
+sub launch_binding {
+    my ($parent,$attempt,$measured,$shadow) = @_;
+    my $explicit = check_binding($measured,$shadow);
     my %ids;
     $ids{$explicit}=1 if defined $explicit;
     if ((length($parent) || length($attempt)) && has_launches()) {
@@ -143,13 +193,15 @@ sub launch_shadow {
         $ids{$_->{authorization_id}}=1 for @$rows;
     }
     die "Conflicting launch attribution\n" if keys(%ids)>1;
-    return check_shadow((keys %ids)[0]) // '';
+    return '' unless keys %ids;
+    my ($id) = keys %ids;
+    return mode($id).":".$id;
 }
 
 sub launches {
     my ($id) = @_;
     my $key = valid_id($id);
-    check_shadow($id);
+    mode($id);
     return [] unless has_launches();
     my $metered = @{StateDB::query($Runs::db,
         "SELECT 1 FROM sqlite_master WHERE name='resource_usage'",1)};
@@ -161,6 +213,7 @@ sub launches {
          FROM launch_attribution l JOIN runs r ON r.id=l.run_id
          LEFT JOIN provider_attempts a ON a.run_id=l.run_id $join
          WHERE l.authorization_id=$key ORDER BY r.rowid,a.rowid",1);
+    project_bindings($rows);
     for my $row (@$rows) {
         $row->{metrics} = decode_json($row->{metrics}) if defined $row->{metrics};
     }
@@ -171,7 +224,7 @@ sub create {
     my ($request) = @_;
     die "Expected a JSON object\n" unless ref($request) eq 'HASH';
     for (keys %$request) {
-        die "Unknown creation field: $_\n" unless /\A(?:operation_id|objective|spec|allocations)\z/;
+        die "Unknown creation field: $_\n" unless /\A(?:operation_id|objective|spec|allocations|mode)\z/;
     }
     die "Expected operation_id string\n" unless $json->encode($request->{operation_id}) =~ /^"/;
     my $op = operation($request->{operation_id});
@@ -202,6 +255,10 @@ sub create {
         $source->{spec} = $ref;
     }
     die "Provide an objective or a pinned Spec\n" unless keys %$source;
+    if (exists $request->{mode}) {
+        die "Expected mode measured or shadow\n" unless ($request->{mode}//'') =~ /\A(?:measured|shadow)\z/;
+        $source->{mode} = 'measured' if $request->{mode} eq 'measured';
+    }
     open my $fh,'<','/proc/sys/kernel/random/uuid' or die $!;
     chomp(my $uuid = <$fh>);
     my $id = valid_id($uuid);
@@ -222,10 +279,11 @@ sub transition {
 
 sub append_event {
     my ($project,$op,$action,$id,$revision,$source,$same,$delta) = @_;
+    my $root = $action eq 'create' ? quote(ProviderAdapter::project_root()) : 'NULL';
+    my $lock = RunAccounting::usage_lock();
     upgrade_ledger();
     my $grants = quote($json->encode($delta // []));
     $same .= " AND allocations=$grants";
-    my $root = $action eq 'create' ? quote(ProviderAdapter::project_root()) : 'NULL';
     my $run = "project=$project AND authorization_id=$id";
     my $target = $action eq 'increase'
         ? "(SELECT state FROM authorization_events WHERE $run AND revision=$revision-1)"
@@ -245,7 +303,6 @@ sub append_event {
     $sql .= "INSERT INTO authorization_events(project,authorization_id,revision,operation_id,action,state,at,source,provider_root,allocations)
         SELECT $project,$id,$revision,$op,'$action',$target,unixepoch(),$source,$root,$grants WHERE $fresh;";
     $sql .= select_rows($project,"e.operation_id=$op",1);
-    make_path($Runs::dir);
     return receipts(StateDB::transaction($Runs::db,$sql));
 }
 1;

@@ -8,15 +8,16 @@ An operator wants to find out how far Servitor can get with 500,000 output token
 
 **A Run authorizes expenditure toward an objective.** It has no concurrency setting. If a rented GPU has two slots, its resource admits at most two users across competing Runs in this project. A workflow may also decide which tasks can usefully proceed together. Neither choice changes how much the operator authorized.
 
-## Proposed contract
+## Run contract
 
-R1 implements identity and lifecycle. R2 adds opt-in attribution on existing workflows and scheduled launches. R3 records grants and calculates balances from attributed attempts. R4 will enforce them. Use the [current CLI examples](../authorizations.md) for executable requests.
+R1 implements identity and lifecycle. R2 adds opt-in attribution on existing workflows and scheduled launches. R3 records grants and calculates balances from attributed attempts. R4 enforces them for explicitly measured Runs. Existing Runs and requests that omit the mode stay in shadow mode. Use the [current CLI examples](../authorizations.md) for executable requests.
 
 Keep the executable provider interface and project-local resource IDs. Providers report consumption per attempt through `SERVITOR_USAGE_FILE`. The current [configuration format](../resources.md) remains available during migration. The following is an illustrative **new Run request**, separate from resource configuration.
 
 ```json
 {
   "operation_id": "trial-001",
+  "mode": "measured",
   "objective": "Create a replaceable workflow creator for approved Specs",
   "allocations": [
     {"resource": "personal", "unit": "output_tokens", "amount": 500000}
@@ -42,7 +43,7 @@ This records an allocation of 500,000 reported output tokens **over the lifetime
 - **Increase** an allocation by a specified delta with a unique operation ID and expected revision. Replaying a request cannot double the grant. Increasing a paused Run leaves it paused.
 - **Close** retires future spending authority permanently. Preserve outstanding receipts and accept late settlement. Stopping a running process is a distinct action. A quiet project, terminal workflow or spent allocation alone cannot close a Run.
 
-Proposed defaults for the trial are authorization before interview, multiple linked Specs when derived from the same authorized objective, and explicit allocations for every metered resource used. A missing allocation grants nothing. Defer unlimited mode and cross-project budgets. Existing unbound projects keep their legacy behavior. These are design choices for the first implementation, not changes to today's CLI.
+The trial will use authorization before interview, multiple linked Specs when derived from the same authorized objective, and explicit allocations for every metered resource used. A missing allocation grants nothing. Defer unlimited mode and cross-project budgets. Existing unbound projects keep their legacy behavior. The [operator guide](../authorizations.md) covers the current CLI and provider reporting requirements.
 
 ## Admission and accounting
 
@@ -63,7 +64,7 @@ Proposed defaults for the trial are authorization before interview, multiple lin
 | R1 · Identity (complete) | Add a project-scoped Run ledger, lifecycle receipts and read API. Preserve scheduler terminology on the wire. | Two authorizations for one Spec remain independent. Replayed creation, pause and closure survive restart. Old project data stays readable. |
 | R2 · Attribution (complete) | Bind starts, subscriptions, children, actions, launches and attempts. Expose trace and executor context. | Trace a brief through publication, child work, retry, fallback and recovery. Reject conflicting bindings. A mixed project snapshot confers no authority. |
 | R3 · Allocations (complete) | Add grants and usage by Run, resource and unit. Replay past and scripted attempts in shadow mode. | Spending by A leaves B's balance intact. Resource capacity is shared. Duplicates, late reports, missing data and simultaneous edits reconcile correctly. |
-| R4 · Suspension | Enable enforcement with durable waiting and resumption. | A refused attempt starts no provider and causes no Work failure. Replenishment resumes exactly once. Other eligible work progresses. Exercise pause, closure, reconfiguration, crash and denial after an earlier failed attempt. |
+| R4 · Suspension (complete) | Enable enforcement with durable waiting and resumption. | A refused attempt starts no provider and causes no Work failure. Replenishment resumes exactly once. Other eligible work progresses. Exercise pause, closure, reconfiguration, crash and denial after an earlier failed attempt. |
 | R5 · Operator experience | Provide start, inspect, pause, resume, increase and close on the canvas and through the CLI. | A first-time operator completes the experiment, sees uncertainty and overrun, and can reconnect without duplicating authority. No Run-level worker count. |
 | R6 · Self-development | Use a stable controller and a separate ServitorCLI development checkout. Verify real usage reporting with a small authorized call before the experiment. | Trace a bounded attempt to develop the workflow creator from operator intent through evidence and remaining budget. Report shortcomings even if the objective is unfinished. |
 
@@ -72,6 +73,13 @@ Proposed defaults for the trial are authorization before interview, multiple lin
 1. **Complete** — Persist structured resource refusals at the meter. Cover denial before first entry and after a failed primary. Preserve the previous output and distinguish the refused candidate from chargeable attempts.
 2. **Complete** — [Opt-in scheduler waits](../resources.md#wait-for-a-resource) retain the next provider, retry and session state, resolved input and job output. [Interruption and ownership tests](../../tests/admission-wait.t) cover losing responses before and after the meter commits. Standalone launches resume manually.
 3. **Complete** — [Project opt-in](../resources.md#automatic-controller-resumption) parks controller actions, releases queue claims and worker slots, and keeps exclusive workspace ownership. [Controller tests](../../tests/controller-admission.t) cover drain, status, unrelated work, interrupted handoffs, stale visits and a single wake after capacity returns. [Recovery tests](../../tests/workflow-recovery.t) exercise a waiting investigator.
-4. **Next** — Serialize lifecycle and allocation checks with admission. Cover missing routes, unknown counters, pause, close, fallback and configuration changes before enabling spending.
+4. **Complete** — [Measured Runs](../authorizations.md) check the actual provider, resource, reporting contract, lifecycle and allocation at entry. Meter writes and lifecycle changes serialize through the SQLite child process. The admission transaction pins the revision and units, records the pending reservation and consumes the matching checkpoint. [Tests](../../tests/measured-runs.t) exercise missing bindings, interrupted settlement, simultaneous pause, remapping, closure, fallback and reconciliation.
 
-R1–R3 are preparatory. Keep spending disabled for new budgeted Runs until R4 can distinguish a wait from a failure. Preserve the legacy path for existing executions. Commit each increment with its tests and update the roadmap from the evidence. The [audit](../reviews/budgeted-runs-2026-12-14.md) identifies the migration seams and outstanding risks.
+### R5 sequence
+
+1. **Project API.** Expose available resources and declared reporting units, Run inspection and lifecycle operations through the existing CLI and web server. Use the same project and origin checks as the composer. Test stale revisions, cross-project requests, duplicate submissions and recovery after a lost response. Keep scheduled launch IDs distinct from authorization IDs.
+2. **Authorize from the composer.** Let an operator choose an allocation before starting a brief or pursuing a pinned Spec. Show what the selected providers can report and explain overshoot before authorization. Preserve the existing unbound path. Reuse operation IDs across reconnects and test interruption between creation and workflow submission. Never infer a Run from an unrelated canvas selection.
+3. **Inspect and act.** Connect the objective to its Specs, Work, launches and evidence. Show reported, pending, unknown, remaining and overrun by resource and unit. Explain waits in context. Support pause, resume, increase and permanent close with the recorded revision. A late report must remain visible after closure.
+4. **Walk through the trial.** With scripted providers, start an interview, exhaust a counter, reconnect, increase the grant and verify one continuation with prior evidence intact. Exercise a second independent Run on the same resource and confirm the operator can tell which balance changed. Check both desktop and narrow canvas layouts.
+
+Keep the [audit](../reviews/budgeted-runs-2026-12-14.md) as the pre-implementation baseline. Commit each increment with its tests and update the roadmap from the evidence. R6 still requires explicit authorization for real spending.

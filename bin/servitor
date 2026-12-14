@@ -18,7 +18,7 @@ Usage: servitor COMMAND [arguments...]
   actualization retry    Retry a failed planning attempt
   decision | effect      Inspect decisions or resolve publication effects
   schedule | job         Schedule executors and command continuations
-  authorization          Create and inspect operator Runs (spending disabled)
+  authorization          Manage operator Runs, allocations and reported usage
   resource               Inspect project budgets and reported provider usage
   monitor | stop         Inspect or stop runs
   run show | sessions | progress  Inspect a scheduled run, provider sessions or live progress

@@ -5,6 +5,7 @@ use FindBin;
 use lib "$FindBin::Bin/lib";
 use JSON::PP qw(encode_json);
 use Runs;
+use Authorization ();
 use AttemptProgress ();
 use ProjectScope;
 use StateDB;
@@ -69,6 +70,10 @@ if ($progress) {
 die $unknown unless $tables{runs} && @{Runs::query(1,"SELECT id FROM runs WHERE id=$id")};
 my $binding = $tables{launch_attribution} ? Runs::query(1,
     "SELECT authorization_id FROM launch_attribution WHERE run_id=$id")->[0] : undef;
+if ($binding) {
+    $binding->{shadow_authorization_id} = delete $binding->{authorization_id};
+    Authorization::project_bindings([$binding]);
+}
 if ($ARGV[0] eq 'show') {
     my $entry = $tables{admission_checkpoints}
         ? ',(SELECT entry FROM admission_checkpoints WHERE run=r.id) AS admission_entry' : '';
@@ -79,7 +84,7 @@ if ($ARGV[0] eq 'show') {
         : "SELECT id AS run_id,state,detail,pid,identity FROM runs WHERE id=$id";
     my $row = Runs::query(1,$query)->[0];
     delete $row->{admission_entry} unless defined $row->{admission_entry};
-    $row->{shadow_authorization_id} = $binding->{authorization_id} if $binding;
+    $row = {%$row,%$binding} if $binding;
     my $body = delete $row->{body};
     $row->{result} = JSON::PP->new->decode($body) if defined $body;
     $row->{runner_lost} = JSON::PP::true if $row->{pid} && $row->{identity}
@@ -95,6 +100,6 @@ my $mode = $tables{provider_resume_modes}
 for my $row (@{Runs::query(1,"SELECT run_id,attempt_id,provider,started_at,session_handle,captured_at,
     ended_at,exit_status,$source AS source_attempt_id,$mode AS session_mode
     FROM provider_attempts a WHERE run_id=$id ORDER BY rowid")}) {
-    $row->{shadow_authorization_id} = $binding->{authorization_id} if $binding;
+    $row = {%$row,%$binding} if $binding;
     print encode_json($row), "\n";
 }

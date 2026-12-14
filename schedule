@@ -45,6 +45,7 @@ Usage: servitor schedule [OPTIONS] --provider NAME (--prompt TEXT | --role PATH 
                     --prompt appends a handoff; --file replaces all ordinary files.
                     --role replaces only the role list. The last explicit role
                     determines the default name (filename without last extension).
+  --authorization-id UUID  Enforce a measured Run allocation and wait on refusal.
   --shadow-authorization-id UUID  Trace this launch without changing admission.
   --launch-key UUID  Submit once with this stable run identity. Replay returns its receipt.
   --wait-resource    Checkpoint on resource refusal. Resume with servitor resource resume ENTRY.
@@ -65,7 +66,7 @@ HELP
     --wait-resource) wait_resource=1; shift; continue ;;
     --json) json_receipt=1; shift; continue ;;
     --result-json) structured=1; shift; continue ;;
-    --result-contract|--guard|--shadow-authorization-id|--launch-key|--provider|--prompt|--generation|--countdown|--after-job|--resume-attempt|--pinned-roles)
+    --result-contract|--guard|--authorization-id|--shadow-authorization-id|--launch-key|--provider|--prompt|--generation|--countdown|--after-job|--resume-attempt|--pinned-roles)
       [[ $# -ge 2 ]] || fail "Missing value for $1."
       [[ ! -v options[$1] ]] || fail "Duplicate option: $1"
       options[$1]=$2
@@ -305,14 +306,21 @@ for i in "${!files[@]}"; do
   printf '%s' "${files[i]}" | append_record "${file_kinds[i]}" >> "$manifest"
 done
 parent_run=${SERVITOR_RUN_ID:-}
-unset SERVITOR_SHADOW_AUTHORIZATION_ID
-shadow=
-if [[ -v options[--shadow-authorization-id] || -n $parent_run || -n $source_attempt ]]; then
-  shadow=$(perl -I"${scheduler%/*}/lib" -MAuthorization -e '
-    print Authorization::launch_shadow($ARGV[2],@ARGV[0,1])
-  ' -- "$parent_run" "$source_attempt" ${options[--shadow-authorization-id]+"${options[--shadow-authorization-id]}"}) ||
+unset SERVITOR_SHADOW_AUTHORIZATION_ID SERVITOR_AUTHORIZATION_ID
+binding_id=
+if [[ -v options[--authorization-id] || -v options[--shadow-authorization-id] || -n $parent_run || -n $source_attempt ]]; then
+  for key in --authorization-id --shadow-authorization-id; do
+    [[ ! -v options[$key] || -n ${options[$key]} ]] || fail "Missing value for $key."
+  done
+  binding=$(perl -I"${scheduler%/*}/lib" -MAuthorization -e '
+    print Authorization::launch_binding($ARGV[0],$ARGV[1],map { length($_) ? $_ : undef } @ARGV[2,3])
+  ' -- "$parent_run" "$source_attempt" "${options[--authorization-id]-}" "${options[--shadow-authorization-id]-}") ||
     fail 'Cannot resolve launch attribution.'
-  if [[ -n $shadow ]]; then export SERVITOR_SHADOW_AUTHORIZATION_ID=$shadow; fi
+  binding_id=${binding#*:}
+  case $binding in
+    measured:*) export SERVITOR_AUTHORIZATION_ID=$binding_id; wait_resource=1 ;;
+    shadow:*) export SERVITOR_SHADOW_AUTHORIZATION_ID=$binding_id ;;
+  esac
 fi
 launch_key=${options[--launch-key]-}
 guard=${options[--guard]-}
@@ -337,7 +345,7 @@ if [[ -v options[--launch-key] ]]; then
   digest=$({
     printf '%s\0' "$PWD" "$provider" "$fallback" "$source_attempt" "$parent_run" "$generation" "$countdown" "$run_name" "$at_time" "$structured" "$guard" "$job_resource" "$after_job" "$reuse" "$continuation"
     if (( wait_resource )); then printf '\0wait-resource\0'; fi
-    if [[ -n $shadow ]]; then printf '\0shadow\0%s\0' "$shadow"; fi
+    if [[ -n $binding_id ]]; then printf '\0%s\0%s\0' "${binding%%:*}" "$binding_id"; fi
     cat "$manifest"
     if [[ -v options[--result-contract] ]]; then
       printf '\0contract\0'
@@ -547,7 +555,7 @@ if [[ -n ${SERVITOR_WORKSPACE_GATE:-} ]]; then
   [[ ! -e $SERVITOR_WORKSPACE_GATE/closed.json ]] || fail 'Task workspace handoff already closed.'
 fi
 if (( ! replay_submission )); then
-  "$SERVITOR_RECORDER" create "$parent_run" "$provider" "$at_time" "$generation" "$run_name" "$role_path" "$((reuse || continuation))" "$source_attempt" "$digest" "$shadow"
+  "$SERVITOR_RECORDER" create "$parent_run" "$provider" "$at_time" "$generation" "$run_name" "$role_path" "$((reuse || continuation))" "$source_attempt" "$digest" "$binding_id"
 fi
 if [[ -n ${SERVITOR_WORKSPACE_GATE:-} ]]; then exec 7>&-; fi
 receipt_file=$SERVITOR_RUN_DIR/receipt

@@ -377,7 +377,7 @@ sub read_project_input {
 }
 sub submit_project_composer {
     my $request = read_project_input($opt{file});
-    my %allowed = map { $_=>1 } qw(operation_id selection trigger revision text spec shadow_authorization_id);
+    my %allowed = map { $_=>1 } qw(operation_id selection trigger revision text spec authorization_id shadow_authorization_id);
     ProjectWorkflows::composer_error(68,'Invalid composer submission.') unless ref($request) eq 'HASH'
         && !(grep { !$allowed{$_} } keys %$request)
         && TelosObligations::token($request->{operation_id}) && TelosObligations::token($request->{trigger})
@@ -390,8 +390,11 @@ sub submit_project_composer {
 }
 sub check_attribution {
     my ($input) = @_;
-    return unless exists $input->{shadow_authorization_id};
-    my $ok = eval { Authorization::check_shadow($input->{shadow_authorization_id}) };
+    return unless exists $input->{authorization_id} || exists $input->{shadow_authorization_id};
+    my $ok = eval {
+        die if exists $input->{authorization_id} && exists $input->{shadow_authorization_id};
+        Authorization::check_binding(@$input{qw(authorization_id shadow_authorization_id)});
+    };
     ProjectWorkflows::composer_error(68,'Invalid project authorization.') unless $ok;
 }
 sub start_project_brief {
@@ -414,13 +417,13 @@ sub start_project_brief {
         $refs{title} = $brief->{title};
         @target = ('--title',$refs{title});
     }
-    my $receipt = ProjectWorkflows::start_brief($brief->{id},\%refs,\&selected_policy,$brief->{shadow_authorization_id});
+    my $receipt = ProjectWorkflows::start_brief($brief->{id},\%refs,\&selected_policy,Authorization::binding_id($brief));
     return $receipt if $receipt;
     my $body = File::Temp->new;
     binmode $body, ':raw';
     print {$body} encode_utf8($refs{brief}) or die $!;
     $body->flush or die $!;
-    my ($interview) = TelosInterview::rows('telos','interview','start','--id',$brief->{id},'--brief-file',$body->filename,@target,Authorization::shadow_args($brief->{shadow_authorization_id}));
+    my ($interview) = TelosInterview::rows('telos','interview','start','--id',$brief->{id},'--brief-file',$body->filename,@target,Authorization::binding_args(Authorization::binding_id($brief)));
     return $interview;
 }
 sub pin_executor {
@@ -534,7 +537,10 @@ sub prepare {
     };
     # Pin the project opt-in with the visit so a launch-key replay keeps
     # the original scheduler contract even after resource edits.
-    if (-f (ProviderAdapter::project_root().'/.servitor/resources.json')) {
+    if ($instance->{authorization_id}) {
+        $data->{authorization_id} = $instance->{authorization_id};
+        $data->{wait_resource} = 1;
+    } elsif (-f (ProviderAdapter::project_root().'/.servitor/resources.json')) {
         $data->{wait_resource} = 1 if meter_query('_policy')->{wait};
     }
     $data->{shadow_authorization_id} = $instance->{shadow_authorization_id} if defined $instance->{shadow_authorization_id};
@@ -1013,7 +1019,7 @@ sub recovery_dispatch {
     unless (-f $request) {
         my $original = "$directory/launches/$r->{source}";
         my $evidence = {map { $_=>$d->{$_} } grep { exists $d->{$_} } qw(instance sequence visit definition
-            revision policy_digest refs work prompt result result_contract failure effect publication workspace_revision shadow_authorization_id)};
+            revision policy_digest refs work prompt result result_contract failure effect publication workspace_revision authorization_id shadow_authorization_id)};
         if ($d->{role_binding}) {
             $evidence->{role_bundle} = RoleBinding::receipt($d->{role_binding});
             $evidence->{roles} = RoleBinding::verified_files($d->{role_binding});
@@ -1036,7 +1042,7 @@ sub recovery_dispatch {
     ServitorRunner::publish($dir,'request.json',{
         instance=>$action->{instance}, sequence=>$action->{sequence}, recovery_action=>$action->{id},
         launch_id=>$r->{id},
-        (defined $d->{shadow_authorization_id} ? (shadow_authorization_id=>$d->{shadow_authorization_id}) : ()),
+        Authorization::fields($d),
     });
     my $before = abs_path('.');
     my $provider_project = ProviderAdapter::project_root();
@@ -1048,7 +1054,7 @@ sub recovery_dispatch {
     local $ENV{SERVITOR_CLI} = "$FindBin::Bin/bin/servitor";
     local $ENV{SERVITOR_EXECUTOR_SCOPE} = $scope;
     local $ENV{SERVITOR_EXECUTOR_REQUEST} = "$dir/request.json";
-    my $receipt = eval { component('schedule','--json','--launch-key',$r->{id},'--result-json',($d->{wait_resource} ? '--wait-resource' : ()),Authorization::shadow_args($d->{shadow_authorization_id}),
+    my $receipt = eval { component('schedule','--json','--launch-key',$r->{id},'--result-json',($d->{wait_resource} ? '--wait-resource' : ()),Authorization::binding_args(Authorization::binding_id($d)),
         '--result-contract',$json->encode(WorkflowRecovery::contract()),'--provider',$r->{provider},
         '--at','now','--guard',"$FindBin::Bin/lib/servitor-launch-guard",
         (defined $ENV{SERVITOR_GENERATION} ? () : ('--generation',0)),
@@ -1534,7 +1540,7 @@ sub advance {
             die "Queue claim was lost before launch\n" unless claim_is_current($action);
             make_path($run_dir);
             my $request = {map { $_ => $d->{$_} } qw(instance sequence visit definition revision refs work cwd launch_id queue_id tags prerequisites outcomes contracts task)};
-            $request->{$_} = $d->{$_} for grep { exists $d->{$_} } qw(initial_refs history reflection verification successor_plan shadow_authorization_id);
+            $request->{$_} = $d->{$_} for grep { exists $d->{$_} } qw(initial_refs history reflection verification successor_plan authorization_id shadow_authorization_id);
             $request->{refs} = {cases=>$d->{refs}{cases}} if $d->{trial_inputs};
             my @roles;
             if (my $binding = $d->{role_binding}) {
@@ -1553,11 +1559,11 @@ sub advance {
             local $ENV{SERVITOR_READ_ONLY} = $d->{recovery_policy}{read_only} ? 1 : 0;
             local $ENV{SERVITOR_PROVIDER_WORKSPACE} = Runs::project();
             local $ENV{SERVITOR_WORKSPACE_GATE} = $run_dir if $d->{task} || $d->{role_binding};
-            local $ENV{SERVITOR_CONTROL_PROJECT} = $scope if $d->{task} || $d->{role_binding} || $d->{shadow_authorization_id};
+            local $ENV{SERVITOR_CONTROL_PROJECT} = $scope if $d->{task} || $d->{role_binding} || Authorization::binding_id($d);
             local $ENV{SERVITOR_CLI} = "$FindBin::Bin/bin/servitor";
             local $ENV{SERVITOR_EXECUTOR_SCOPE} = $scope;
             local $ENV{SERVITOR_EXECUTOR_REQUEST} = "$run_dir/request.json";
-            my $receipt = eval { component('schedule','--json','--launch-key',$launch,'--result-json',($d->{wait_resource} ? '--wait-resource' : ()),Authorization::shadow_args($d->{shadow_authorization_id}),@contract,@roles,
+            my $receipt = eval { component('schedule','--json','--launch-key',$launch,'--result-json',($d->{wait_resource} ? '--wait-resource' : ()),Authorization::binding_args(Authorization::binding_id($d)),@contract,@roles,
                 '--provider',$d->{provider},'--at','now','--guard',"$FindBin::Bin/lib/servitor-launch-guard",@resume,
                 (defined $ENV{SERVITOR_GENERATION} ? () : ('--generation',0)),
                 '--countdown',0,'--file',"$run_dir/request.json",
@@ -1630,6 +1636,7 @@ sub advance {
         die "Pinned executor changed on disk\n" unless $digest =~ /([a-f0-9]{64})/ && $1 eq $d->{executor_digest};
         return if $state eq 'running' && ($d->{spawned_at} // 0) > time - 2;
         my $request = $d->{request} // { map { $_ => $d->{$_} } (qw(instance sequence visit definition revision refs work executor cwd launch_id queue_id),($d->{task} ? qw(workspace_gate task control_project) : ())) };
+        $request->{authorization_id} = $d->{authorization_id} if defined $d->{authorization_id};
         $request->{shadow_authorization_id} = $d->{shadow_authorization_id} if defined $d->{shadow_authorization_id};
         if (my $binding = $d->{role_binding}) {
             $request->{role_binding} = RoleBinding::receipt($binding);

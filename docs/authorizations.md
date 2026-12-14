@@ -2,7 +2,31 @@
 
 An operator Run gives an objective a durable identity and a history of operator decisions. You can create one before an interview or pin it to a published Telos Spec revision. Two Runs can use the same Spec and have independent lifecycles.
 
-**Run budgets are not enforced yet.** Every lifecycle receipt has `spending_enabled: false`, even when the Run is active. Creating one starts no workflow and calls no provider. Pausing or closing one leaves existing scheduled work alone. Use [project controls](resources.md) for today's provider limits.
+Choose the mode when you create the Run. Creation alone starts no work. Bind the brief or scheduled launch to the returned ID to use the Run.
+
+| Mode | Binding on a brief | Effect on scheduled provider calls |
+| --- | --- | --- |
+| `measured` | `authorization_id` | Check the Run and project resource before every attempt. Wait when either refuses entry. |
+| `shadow` (default) | `shadow_authorization_id` | Track usage under ordinary project controls. Calls can still cost money after a Run pause or closure. |
+
+The mode stays fixed. Existing Runs remain in shadow mode. A mismatched binding or a request with both fields fails. Unbound launches keep their existing behavior.
+
+**Measured spending can exceed the allocation.** A call can start with one token remaining. The provider reports its consumption afterward. Concurrent calls may each overshoot. Servitor reserves no estimated token amounts. Only scheduled provider attempts go through this check. Direct calls from project executables, local tools and effect adapters can also incur costs.
+
+## Configure provider reports
+
+In the provider project, map each provider to a resource in `.servitor/resources.json` and declare the counters its executable reports. Include providers used for fallback and investigation. For example, if the interview provider is named `codex` and reports output tokens, use
+
+```json
+{
+  "version": 1,
+  "providers": {"codex": "personal"},
+  "resources": {"personal": {}},
+  "reports": {"codex": ["output_tokens"]}
+}
+```
+
+Merge these fields into any existing [resource configuration](resources.md). The declaration describes the provider's [usage report](resources.md#report-usage-from-an-executable). It does not collect usage or convert tokens into currency or subscription credits.
 
 ## Start from a brief
 
@@ -12,6 +36,7 @@ Run the following command from the project directory.
 servitor authorization create --file - <<'JSON'
 {
   "operation_id": "trial-001",
+  "mode": "measured",
   "objective": "Create a replaceable workflow creator for approved Specs",
   "allocations": [
     {"resource": "personal", "unit": "output_tokens", "amount": 500000}
@@ -25,17 +50,18 @@ For a published Spec, supply `spec` with the exact reference, optionally alongsi
 ```json
 {
   "operation_id": "trial-002",
+  "mode": "measured",
   "spec": "telos:spec:04fd52b3-2036-4bfc-a86d-bb7c298fbd23:1"
 }
 ```
 
-The revision must exist in this project. A later publication leaves the source unchanged. The reference identifies the objective and conveys no delivery approval. Allocations are optional. Each entry names one resource and one provider counter, with a positive integer amount of up to 15 digits. Each pair can appear once per creation request. Use the names from the [project meter](resources.md). The ledger accepts names independently of current configuration. Check the actual provider reports before relying on them.
+The revision must exist in this project. A later publication leaves the source unchanged. The reference identifies the objective and conveys no delivery approval. A measured Run without allocations will wait until you add one. Each entry names one resource and one provider counter, with a positive integer amount of up to 15 digits. Each pair can appear once per creation request. Use the names from the [project meter](resources.md). The ledger accepts names independently of current configuration. Check the actual provider reports before relying on them.
 
 The example tracks 500,000 output tokens over the lifetime of this Run. Another Run using `personal` has its own balance. Both compete for any slots configured on that resource. Even a single invocation can exceed the remaining amount.
 
-## Trace a workflow through provider attempts
+## Bind and trace a workflow
 
-Save the returned `authorization_id` as `ID`. Add `shadow_authorization_id` to the JSON for `project brief` or `project composer`. The example starts an ordinary workflow. **Its provider calls can cost money under the existing project controls**, even if this Run is paused or closed. The label only records which objective the work serves.
+Set the shell variable `ID` to the first example's returned `authorization_id`. Submit the brief in the same project. Run the controller with `servitor run` to advance the workflow. The `project composer` CLI also accepts the binding field.
 
 ```sh
 servitor project brief --file - <<JSON
@@ -43,7 +69,7 @@ servitor project brief --file - <<JSON
   "id": "creator-trial",
   "title": "Workflow creator",
   "brief": "Design a replaceable workflow creator for approved Specs.",
-  "shadow_authorization_id": "$ID"
+  "authorization_id": "$ID"
 }
 JSON
 servitor workflow instance show --id creator-trial
@@ -52,11 +78,27 @@ servitor authorization launches --id "$ID"
 
 The launch query prints one JSON line per provider attempt, including failed attempts. A launch with no attempts has a null `attempt_id`. Use the returned `launch_id` with `servitor run show` or `servitor run sessions`. An empty result means no recorded launches for this Run.
 
-Direct `telos interview start`, `workflow instance start` and `schedule` accept `--shadow-authorization-id "$ID"`. Replay with the same binding. Changing or removing it conflicts. Each project validates its own IDs.
+Direct `telos interview start`, `workflow instance start` and `schedule` accept `--authorization-id "$ID"` for measured Runs or `--shadow-authorization-id "$ID"` for shadow Runs. Replay with the same binding. Changing or removing it conflicts. Each project validates its own IDs.
 
 - A published Spec carries the association through its producing instance. Subscribers and children keep it through retry and recovery. A Spec reference alone or a project-wide quiescence event selects no Run.
-- Workflow executors can read `shadow_authorization_id` in `servitor executor context` and on the instance in `servitor executor trace INSTANCE`. Returning a reference with that name cannot change the binding.
-- Scheduled providers receive `SERVITOR_SHADOW_AUTHORIZATION_ID`. Recursive scheduling and attempt resume look up the recorded parent or source attempt. Conflicting IDs fail before submission. An independent launch from a local tool must supply the ID explicitly. Direct calls outside the scheduler are invisible to this trace.
+- Workflow executors can read `authorization_id` (or `shadow_authorization_id`) in `servitor executor context` and on the instance in `servitor executor trace INSTANCE`. Returning a reference with that name cannot change the binding.
+- Scheduled providers receive `SERVITOR_AUTHORIZATION_ID` for measured Runs or `SERVITOR_SHADOW_AUTHORIZATION_ID` for shadow Runs. Recursive scheduling and attempt resume look up the recorded parent or source attempt. Conflicting IDs fail before submission. An independent launch from a local tool must supply the ID explicitly. Direct calls outside the scheduler are invisible to this trace.
+
+## When a measured Run waits
+
+Each attempt needs an active Run, the original provider project root, a mapped provider, and an allocation for the selected resource. Every allocated unit on that resource must be supported, have known settled usage and have some allocation left. A fallback or recovery provider can use another resource with its own grant. A refusal consumes no attempt or resource slot.
+
+Use `servitor status` for controller work and `servitor resource usage --run LAUNCH_ID` for the recorded reasons. Fix the cause before resuming.
+
+| Reason | Next action |
+| --- | --- |
+| `unmapped`, `unsupported`, `wrong_provider_root` | Check the provider mapping, declared counters and original provider checkout. |
+| `unallocated`, `exhausted` | Add an allocation for that resource or increase the exhausted counter. |
+| `run_paused`, `run_closed` | Resume a paused Run when appropriate. A closed Run cannot spend again. |
+| `run_unknown`, `run_interrupted` | Check the original attempt and [reconcile missing usage](resources.md#reconcile-a-gap) from evidence. A top-up alone cannot resolve uncertainty. |
+| `unmetered_history` | Investigate the missing meter record before allowing more charges. |
+
+Measured Runs always wait on refusal. The controller automatically rechecks parked visits, including investigations, and resumes the same launch when eligible. For a standalone launch use [manual resumption](resources.md#wait-for-a-resource). Pausing or closing prevents new entries. Already admitted work can finish and report usage. A missing report keeps the provider result intact.
 
 ## Inspect usage and increase an allocation
 
@@ -88,7 +130,7 @@ servitor authorization close --id "$ID" --expected 3 --operation-id close-001
 servitor authorization history --id "$ID"
 ```
 
-The CLI prints one JSON receipt per line. Each receipt contains the original source and provider root, the authorization and operation IDs, revision, action, resulting state and Unix timestamps. List and show return current receipts. History returns all revisions in order. The optional `allocations` field on a receipt is the delta for that operation. Use `balance` for current totals.
+The CLI prints one JSON receipt per line. Each receipt contains the original source and provider root, the authorization and operation IDs, revision, action, resulting state and Unix timestamps. The `spending_enabled` flag identifies active measured Runs. Entry still depends on the balance, provider and resource checks. List and show return current receipts. History returns all revisions in order. The optional `allocations` field on a receipt is the delta for that operation. Use `balance` for current totals.
 
 - Creation starts at `active`. Pause moves to `paused` and resume returns to `active`. Closing either state is permanent.
 - Choose one operation ID per intended change within the project. Retry an interrupted request with the same ID and exact inputs, including the original expected revision. This returns the original receipt even after later changes. Use show to read the latest state.

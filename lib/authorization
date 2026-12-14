@@ -15,9 +15,11 @@ Usage: servitor authorization create --file FILE
        servitor authorization pause|resume|close --id UUID --expected REV --operation-id KEY
 
 Create from a JSON object with operation_id and objective or spec (telos:spec:UUID:REV).
-Optional allocations contain resource, unit and amount. Balance shows observed usage.
-Existing project controls govern provider entry. Run allocations do not cap consumption.
-Use --file - for stdin. These records do not dispatch work or enable spending.
+Use --file - for stdin. Creation alone starts no work.
+Mode "shadow" (default) tracks usage. Mode "measured" checks spending at provider
+entry. Each allocation names a resource, unit and amount. Configure provider
+reports in .servitor/resources.json and bind work with --authorization-id.
+Running calls can exceed the remaining amount. Pause and close block new entries.
 HELP
 umask 0077;
 my $action = shift // '';

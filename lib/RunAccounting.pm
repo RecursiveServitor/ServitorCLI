@@ -2,10 +2,23 @@ package RunAccounting;
 use strict;
 use warnings;
 use JSON::PP;
+use Fcntl qw(LOCK_EX F_SETFD);
+use File::Path qw(make_path);
 use Runs ();
 use StateDB ();
 
 my $json = JSON::PP->new->canonical;
+
+# All meter and lifecycle writers share this lock. The sqlite3 child
+# must retain it if the parent dies before the transaction commits.
+# Resolve external paths first. Only run database helpers in this scope.
+sub usage_lock {
+    make_path($Runs::dir);
+    open my $lock,'>>',"$Runs::dir/usage.lock" or die $!;
+    flock $lock,LOCK_EX or die $!;
+    fcntl($lock,F_SETFD,0) or die "Cannot protect usage transaction: $!";
+    return $lock;
+}
 
 # Parse the same resource names and counter units as the project meter.
 # Routes may change independently. No current configuration is required
@@ -95,6 +108,71 @@ sub balance {
         }
     }
     return {revision=>$revision,state=>$state,resources=>\%pools,
-        unmetered_attempts=>[sort @unmetered],spending_enabled=>JSON::PP::false};
+        unmetered_attempts=>[sort @unmetered]};
+}
+
+# Called under usage.lock at both readiness and actual entry. Resolve the
+# recorded launch, never a provider's environment or its result references.
+sub admission {
+    my ($launch,$root,$resource,$reports) = @_;
+    my $run = Runs::quote_sql($launch);
+    return unless @{Runs::query(1,"SELECT 1 FROM sqlite_master WHERE name='launch_attribution'")};
+    my $link = Runs::query(1,"SELECT authorization_id FROM launch_attribution WHERE run_id=$run")->[0];
+    return unless $link;
+    my $id = Runs::quote_sql($link->{authorization_id});
+    my $creation = Runs::query(1,"SELECT project,provider_root,source FROM authorization_events
+        WHERE authorization_id=$id AND revision=1");
+    die "Missing or ambiguous Run binding\n" unless @$creation == 1;
+    my $first = $creation->[0];
+    return unless (decode_json($first->{source})->{mode}//'shadow') eq 'measured';
+    my $project = Runs::quote_sql($first->{project});
+    my $balance = balance($project,$id);
+    my @blocked;
+    push @blocked,{code=>'run_'.$balance->{state}} unless $balance->{state} eq 'active';
+    push @blocked,{code=>'wrong_provider_root'} if $first->{provider_root} ne $root;
+    push @blocked,{code=>'unmetered_history'} if @{$balance->{unmetered_attempts}};
+    my @units;
+    if (defined $resource && length $resource) {
+        my $pool = $balance->{resources}{$resource} // {};
+        my $counters = $pool->{units} // {};
+        @units = sort grep { $counters->{$_}{allocated} } keys %$counters;
+        push @blocked,{code=>'unallocated'} unless @units;
+        my %supported = map { $_=>1 } @$reports;
+        for my $unit (@units) {
+            my $c = $counters->{$unit};
+            push @blocked,{code=>'unsupported',unit=>$unit} unless $supported{$unit};
+            push @blocked,{code=>'run_unknown',unit=>$unit} if $c->{unknown};
+            push @blocked,{code=>'exhausted',unit=>$unit} if $c->{reported} >= $c->{allocated};
+        }
+        # Live, pending invocations have no estimated debit in measured
+        # mode. Once an attempt ends, a missing settlement is uncertain
+        # even while its scheduler is still alive to try a fallback.
+        if ($pool->{pending}) {
+            my $pending = Runs::query(1,"SELECT u.pid,u.identity,a.ended_at FROM resource_usage u
+                LEFT JOIN provider_attempts a ON a.attempt_id=u.attempt AND a.run_id=u.run
+                JOIN launch_attribution l ON l.run_id=u.run WHERE l.authorization_id=$id
+                AND u.state='pending' AND u.resource=".Runs::quote_sql($resource));
+            push @blocked,{code=>'run_interrupted'} if grep {
+                defined($_->{ended_at}) || !length($_->{identity}//'') || Runs::identity($_->{pid}) ne $_->{identity}
+            } @$pending;
+        }
+    }
+    return {authorization_id=>$link->{authorization_id},revision=>$balance->{revision},
+        units=>\@units,reasons=>\@blocked};
+}
+
+# The revision and units are part of the same commit as the pending debit.
+# Check the revision again inside SQLite even if the lock owner is killed
+# while its sqlite3 subprocess is still running.
+sub admission_sql {
+    my ($decision,$attempt,$launch) = @_;
+    my ($id,$rev,$entry,$run,$units) = map { Runs::quote_sql($_) }
+        (@$decision{qw(authorization_id revision)},$attempt,$launch,$json->encode($decision->{units}));
+    return "INSERT INTO measured_entries(attempt,authorization_id,revision,units)
+        SELECT $entry,$id,$rev,$units FROM launch_attribution l
+        JOIN authorization_events e ON e.authorization_id=l.authorization_id
+        WHERE l.run_id=$run AND e.authorization_id=$id AND e.revision=$rev AND e.state='active'
+          AND NOT EXISTS(SELECT 1 FROM authorization_events WHERE authorization_id=$id AND revision>$rev);
+        INSERT INTO ownership VALUES(changes());";
 }
 1;

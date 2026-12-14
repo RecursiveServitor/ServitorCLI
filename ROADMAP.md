@@ -4,7 +4,7 @@
 
 **Goal** — The operator describes an intent. Machine intelligence works out how to realize it, resolves obstacles and learns from outcomes. Ask the operator when a genuine conflict between objectives survives the available context. Continue safe independent work and make reversible assumptions visible. Respect actual limits on authority.
 
-**Current priority — R4, admission and suspension.** An operator authorizes expenditure toward an objective. Resources control simultaneous use where capacity is scarce. The [budgeted Runs plan](docs/plans/budgeted-runs.md) and [architecture audit](docs/reviews/budgeted-runs-2026-12-14.md) supersede the earlier trial sequence. I1–I3 remain paused.
+**Current priority — R5, operator controls on the canvas.** An operator authorizes expenditure toward an objective. Resources control simultaneous use where capacity is scarce. The [budgeted Runs plan](docs/plans/budgeted-runs.md) and [architecture audit](docs/reviews/budgeted-runs-2026-12-14.md) supersede the earlier trial sequence. I1–I3 remain paused.
 
 **Change of direction.** M1–M4 delivered working defaults. M5 delivered optional proposal, comparison and assessment tools. Further dedicated M5 development is paused. The audit found the same problem across the controller. A project can change a workflow and still be bound by state names, prescribed next actions or a built-in scoring rule. The sequence below supersedes the earlier M5 queue. Reversible improvement remains a goal.
 
@@ -12,14 +12,14 @@
 
 14 December 2026 · [Current metering contract](docs/resources.md) · [Baseline tests](tests/resources.t)
 
-The existing scheduler meters individual provider attempts against project totals. Two probes confirmed that unrelated launches share the same threshold and a refusal can fail a workflow without provider entry. The current CLI's scheduled run ID remains a launch identifier. New operator Runs will span multiple launches. No Run has a concurrency setting.
+The existing scheduler meters individual provider attempts against project totals. Two probes confirmed that unrelated launches share the same threshold and a refusal can fail a workflow without provider entry. The current CLI's scheduled run ID remains a launch identifier. Operator Runs can span multiple launches. No Run has a concurrency setting.
 
 | Order | Deliverable | First evidence |
 | --- | --- | --- |
 | R1 (complete) | Durable authorization, lifecycle and inspection | Create two independent Runs for the same Spec. Replay creation after restart without duplicating authority. |
 | R2 (complete) | Attribution across workflows, Work, delegation and recovery | Follow a brief to the actual provider attempt. No implicit funding from a mixed project snapshot. |
 | R3 (complete) | Per-Run allocations and accounting in shadow mode | Two Runs share a resource slot while retaining independent balances. |
-| R4 | Admission, suspension and replenishment | A denied entry creates no Work failure. Resume without repeating completed work. |
+| R4 (complete) | Admission, suspension and replenishment | A denied entry creates no Work failure. Resume without repeating completed work. |
 | R5 | Operator controls and usage on the canvas | Bound an experiment before the interview, inspect consumption and add funds in place. |
 | R6 | Servitor develops Servitor | Verify the chosen provider's real reports and identify direct calls outside the meter before authorizing a workflow creator trial. |
 
@@ -29,7 +29,11 @@ The existing scheduler meters individual provider attempts against project total
 
 **R3 complete, 14 December 2026.** [Operator Runs](docs/authorizations.md) now support initial grants, increases and balance inspection. [Ledger tests](tests/authorization.t) exercise racing edits and migration. [Meter tests](tests/resources.t) cover two independent balances on one scarce resource, fallback, overrun and late reconciliation. Grants remain observational.
 
-**R4 in progress.** [Opt-in scheduler waits](docs/resources.md#wait-for-a-resource) preserve job evidence, input and the next provider across refusal. [Tests](tests/admission-wait.t) cover competing claimants and interruption before and after admission. [Controller integration](docs/resources.md#automatic-controller-resumption) now supports automatic resumption for opted-in projects. [Tests](tests/controller-admission.t) exercise unrelated progress, claim recovery, a blocked fallback and supersession. Next, bind enforced Runs separately from shadow attribution. Serialize lifecycle edits, allocation checks and resource admission at provider entry. Exercise pause, closure, replenishment and unknown usage before enabling spending. Cross-project budgets remain deferred.
+**R4 complete, 14 December 2026.** [Measured Runs](docs/authorizations.md) gate scheduled attempts against both the operator's allocation and the actual provider's resource. Shadow and unbound launches retain their earlier behavior. Refusal preserves the next provider step without spending a slot. The controller releases the queue claim and automatically resumes eligible work. A standalone launch uses [manual resumption](docs/resources.md#wait-for-a-resource). Admitted attempts can overshoot and settle after closure.
+
+[Meter tests](tests/measured-runs.t) cover lifecycle races, linked worktrees, a lost attribution row, remapping, interrupted settlement and fallback after reconciliation. [Controller tests](tests/controller-admission.t) cover replenishment while paused. [Recovery tests](tests/workflow-recovery.t) follow a separate investigator allocation through suspension without repeating the original effect. On Forge, 1,153 checks passed across 36 suites. The expanded meter suite also passed all 82 checks, including four added for the linked checkout. These tests used scripted providers.
+
+**R5 next.** Follow the [operator experience sequence](docs/plans/budgeted-runs.md#r5-sequence). Start with project-scoped resource discovery and authorization endpoints. Then bind the composer, expose balances and controls, and run a reconnect and replenishment walkthrough with scripted providers. Cross-project budgets remain deferred.
 
 ## Deferred experiments
 

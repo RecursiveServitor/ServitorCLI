@@ -18,7 +18,7 @@ Usage: servitor workflow COMMAND [options]
   definition publish --id ID --expected REV --file PATH
   definition list
   definition show --id ID [--revision REV]
-  instance start --id ID --definition ID --revision REV [--shadow-authorization-id UUID] [--ref NAME=VALUE ...]
+  instance start --id ID --definition ID --revision REV [--authorization-id UUID | --shadow-authorization-id UUID] [--ref NAME=VALUE ...]
   instance list [--active] [--id ID]
   instance show --id ID
   transition list --id INSTANCE
@@ -50,7 +50,7 @@ my %options = (
     'definition publish' => [qw(id=s expected=s file=s)],
     'definition list' => [],
     'definition show' => [qw(id=s revision=s)],
-    'instance start' => [qw(id=s definition=s revision=s shadow-authorization-id=s ref=s@ refs-file=s)],
+    'instance start' => [qw(id=s definition=s revision=s authorization-id=s shadow-authorization-id=s ref=s@ refs-file=s)],
     'instance list' => [qw(active id=s)],
     'instance show' => [qw(id=s)],
     'transition list' => [qw(id=s)],
@@ -244,7 +244,7 @@ sub start_instance {
     my ($child_mode) = @_;
     my $binding = $child_mode
         ? "(SELECT authorization_id FROM instance_attribution WHERE project=$project AND instance=$child_mode)"
-        : Runs::quote_sql(Authorization::check_shadow($opt{'shadow-authorization-id'}));
+        : Runs::quote_sql(Authorization::check_binding(@opt{qw(authorization-id shadow-authorization-id)}));
     my ($id, $def, $rev) = (value('id'), value('definition'), number('revision', 1));
     my $instance = "project=$project AND id=$id";
     my $refs = "SELECT name,ref FROM instance_refs WHERE project=$project AND instance=$id";
@@ -664,6 +664,7 @@ my $sql = ($write // $reads{$command})->();
 my $rows = $write ? StateDB::transaction($db, $sql) : StateDB::query($db, $sql, 1);
 exit 44 if $ENV{SERVITOR_API_ERRORS} && !@$rows && $command =~ / show\z/;
 die "No matching Workflow record\n" if !@$rows && $command =~ / show\z/;
+Authorization::project_bindings($rows);
 for my $row (@$rows) {
     if ($command =~ /\Adecision /) {
         $row->{request} = $json->decode($row->{request});

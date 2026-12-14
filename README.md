@@ -117,7 +117,7 @@ Fallback, resume, and reassignment use the same provider names. If a resume reso
 
 ### Usage and controls
 
-[Operator Runs](docs/authorizations.md) let you record an objective and its lifecycle with `servitor authorization`. This first stage has spending disabled and leaves scheduled work unchanged.
+Use a [measured operator Run](docs/authorizations.md) to give an objective a budget across interviews, delivery and recovery. Each scheduled provider reports its consumption. When the allowance runs out, work waits. Increase the allocation to continue from the same step. Calls already admitted can exceed the remaining amount. The default shadow mode records usage without enforcing a Run budget.
 
 Map provider names to a shared project resource in `.servitor/resources.json`. Inspect consumption with `servitor resource list` and `servitor resource usage --run RUN_ID`. The [resource guide](docs/resources.md) covers provider reports, concurrency, attempt caps, usage thresholds and missing data.
 

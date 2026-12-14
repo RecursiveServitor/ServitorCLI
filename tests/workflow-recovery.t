@@ -79,6 +79,7 @@ AT
 put('.servitor/providers/stage',<<'STAGE',1);
 #!/bin/sh
 set -eu
+if [ -n "${SERVITOR_AUTHORIZATION_ID:-}" ]; then echo '{"credits":1}' > "$SERVITOR_USAGE_FILE"; fi
 prompt=$(cat)
 case "$prompt" in
   *SAFE_MARKER*)
@@ -95,6 +96,7 @@ put('.servitor/providers/investigator',<<'INVESTIGATOR',1);
 #!/bin/sh
 set -eu
 test "$SERVITOR_RECOVERY" = 1
+if [ -n "${SERVITOR_AUTHORIZATION_ID:-}" ]; then echo '{"credits":2}' > "$SERVITOR_USAGE_FILE"; fi
 "$SERVITOR_CLI" executor context > "$FIXTURE/recovery-context"
 "$SERVITOR_PROGRESS" "Checking the retained evidence"
 prompt=$(cat)
@@ -270,4 +272,29 @@ open my $destination,'<','effect-destination' or die $!;
 chomp(my @applies = <$destination>);
 is_deeply(\@applies,[$landed->{data}{effect}{operation_id}],'receipt recovery never reapplies the effect');
 
+# Recovery runs in its own evidence directory. It must still draw on the
+# original project and Run, even when the investigator uses another pool.
+config('original','investigator');
+put('.servitor/resources.json',encode_json({version=>1,
+    providers=>{stage=>'main',investigator=>'review'},resources=>{main=>{},review=>{}},
+    reports=>{stage=>['credits'],investigator=>['credits']}}));
+put('trial',encode_json({mode=>'measured',operation_id=>'measured',objective=>'Recover with review',
+    allocations=>[{resource=>'main',unit=>'credits',amount=>1}]}));
+my $paid=one(qw(authorization create --file trial))->{authorization_id};
+put('brief',encode_json({id=>'paid',title=>'Recovery',brief=>'Write once.',authorization_id=>$paid}));
+one(qw(project brief --file brief));
+my $parked=until_state('paid','admission_wait');
+like($parked->{blocker},qr/review unallocated/,'investigator waits for its own allocation');
+my $launch=$parked->{data}{recovery}{id};
+is(one(qw(run show),$launch)->{authorization_id},$paid,'recovery keeps measured authority');
+is(one('step')->{status},'waiting','missing grant does not repeat the investigation');
+one(qw(authorization increase --id),$paid,qw(--expected 1 --operation-id grant-review --resource review --unit credits --amount 2));
+my $confirmed=until_state('paid','applied');
+is($confirmed->{data}{recovery}{id},$launch,'same investigator launch resumes');
+my $usage=one(qw(authorization balance --id),$paid)->{resources};
+is_deeply([map { $usage->{$_}{units}{credits}{reported} } qw(main review)],[1,2],
+    'original and investigator charge their own resources exactly once');
+open my $evidence,'<','work-done' or die $!;
+my @effects=<$evidence>;
+is(scalar @effects,4,'recovery never replays the original write');
 done_testing();

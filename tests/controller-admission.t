@@ -67,10 +67,10 @@ SH
     }));
 }
 sub start {
-    my ($id,$provider) = @_;
+    my ($id,$provider,$binding) = @_;
     put('.servitor/workflows.json',encode_json({version=>1,
         entry_points=>{brief=>$provider},workflows=>{alpha=>'.servitor/workflows/alpha.json',beta=>'.servitor/workflows/beta.json'}}));
-    put('brief',encode_json({id=>$id,title=>$id,brief=>$id}));
+    put('brief',encode_json({id=>$id,title=>$id,brief=>$id,(defined $binding ? (authorization_id=>$binding) : ())}));
     one(qw(project brief --file brief));
 }
 sub configure {
@@ -150,4 +150,32 @@ until_state('stale','superseded');
 is(one(qw(run show),$stale->{data}{launch_id})->{state},'stopped','stale scheduler checkpoint retired');
 is(one(qw(queue first --id),$queue)->{state},'failed','stale queue entry retired');
 is(scalar @{calls()},4,'superseded visit never enters provider');
+
+# A measured Run always opts into waiting, even without wait_on_refusal.
+unlink 'fail';
+put('.servitor/resources.json',encode_json({version=>1,providers=>{alpha=>'shared'},
+    resources=>{shared=>{}},reports=>{alpha=>['credits']}}));
+put('trial',encode_json({mode=>'measured',operation_id=>'trial',objective=>'Trial',
+    allocations=>[{resource=>'shared',unit=>'credits',amount=>1}]}));
+my $run=one(qw(authorization create --file trial))->{authorization_id};
+start('funded','alpha',$run);
+is(one(qw(workflow instance show --id funded))->{authorization_id},$run,'brief binds a measured workflow');
+until_state('funded','applied');
+open my $ctx,'<','context' or die $!;
+is(decode_json(scalar <$ctx>)->{authorization_id},$run,'provider sees measured context');
+close $ctx;
+start('unfunded','alpha',$run);
+my $spent=until_state('unfunded','admission_wait');
+like($spent->{blocker},qr/exhausted credits/,'another workflow shares the balance');
+is(one('step')->{status},'waiting','readiness respects spent allocation');
+one(qw(authorization pause --id),$run,qw(--expected 1 --operation-id hold));
+one(qw(authorization increase --id),$run,qw(--expected 2 --operation-id add --resource shared --unit credits --amount 1));
+like(one('step')->{detail},qr/run_paused/,'a top-up cannot wake a paused Run');
+is(one('step')->{status},'waiting','no repeated wake on pause');
+one(qw(authorization resume --id),$run,qw(--expected 3 --operation-id go));
+my $paid=until_state('unfunded','applied');
+is($paid->{data}{launch_id},$spent->{data}{launch_id},'replenishment continues the same visit');
+is(scalar @{calls()},6,'exactly two paid calls');
+is(one(qw(authorization balance --id),$run)->{resources}{shared}{units}{credits}{remaining},0,
+    'both workflow attempts settled once');
 done_testing;
