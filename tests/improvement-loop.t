@@ -10,6 +10,8 @@ use File::Temp qw(tempdir);
 
 use JSON::PP;
 use Test::More;
+use lib $FindBin::Bin;
+use ObservationProbe;
 use Time::HiRes qw(time sleep);
 
 my $cli = abs_path("$FindBin::Bin/../bin/servitor");
@@ -23,6 +25,7 @@ for my $file (qw(Project.pm setup format observe edit)) {
     chmod 0700,$file or die $!;
 }
 system($^X,'setup') == 0 or die "setup failed";
+ObservationProbe::install(qw(learn compare));
 save_bytes('allow-preview-edit','');
 
 sub rows {
@@ -112,7 +115,9 @@ is($coverage->{choice},'full','coverage disagrees');
 exercise('repeat','"alpha"','selective',1,'alpha','selective');
 my $bad = exercise('unseen','"a\u2003b"','selective',1,'ab','full');
 like($bad->{reason},qr/output loss/,'project detects regression after successful execution');
+save_bytes('lose-pointer','');
 exercise('restored','"a\u2003b"','full',2,"a\x{2003}b",'full');
 is_deeply([split /\n/,read_bytes('applications')],\@edits,'only adoption and restoration applied');
 is(scalar rows(qw(workflow decision list --open)),0,'no open operator questions');
+ObservationProbe::check('formatter',[6,0,3,0],[6,6,9,9]);
 done_testing;

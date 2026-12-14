@@ -31,6 +31,6 @@ The registry still uses [ProjectWorkflows](../../../lib/ProjectWorkflows.pm), wh
 
 ## Limits observed
 
-The five surveys read 1, 2, 3, 4 and 5 trip facts. The executor fetches a trace and artifact for each, including old-map trips before filtering. The formatter also rereads history. The fourth survey repeats a completed comparison. Fewer node visits describe search work alone. These counts omit verification, controller dispatch and history access.
+The five surveys still read 1, 2, 3, 4 and 5 trip facts. With [report reuse](../observation-cost.md), the observer checks new trips against their traces and reuses matching origin records from its prior report. The fourth survey skips all five trial searches. The changed map forces a new comparison from scratch when coverage returns. Fewer node visits describe search work alone.
 
 The scripts are trusted and run serially. The survey reads the current map and filters evidence by map digest. Advice is a hint, and a matching digest alone says nothing about who made it or which version of the search code ran. The example keeps code fixed. A failed independent check stops the journey. This is a demonstration of composition with scripted executors and a small network.

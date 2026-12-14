@@ -6,7 +6,7 @@ The [formatter](format) writes a JSON document containing a title. Its deliberat
 
 ## What changes the method
 
-On `project.quiescent`, the [observer](observe) reads the assigned snapshot, verifies measurement references against executor traces and retrieves the artifacts. It tries three methods on the distinct inputs seen so far plus a known counterexample, `"two words"`. Each trial runs in a fresh directory with a minimal environment. This isolates files for trusted scripts. It provides no security boundary for untrusted code.
+On `project.quiescent`, the [observer](observe) reads the assigned snapshot, verifies new measurement references against executor traces and retrieves their artifacts. It [reuses prior evidence](../observation-cost.md) for unchanged facts and trials. The comparison covers three methods on the distinct inputs seen so far plus a known counterexample, `"two words"`. Each trial runs in a fresh directory with a minimal environment. This isolates files for trusted scripts. It provides no security boundary for untrusted code.
 
 | Initial trial | Checker calls | Damaged titles |
 | --- | ---: | ---: |

@@ -4,17 +4,11 @@
 
 **Goal** — The operator describes an intent. Machine intelligence works out how to realize it, resolves obstacles and learns from outcomes. Ask the operator when a genuine conflict between objectives survives the available context. Continue safe independent work and make reversible assumptions visible. Respect actual limits on authority.
 
-**Current milestone — F1.** Measure the cost of observers rereading history. Start with the formatter and route examples. Compare full replay with a project-owned way to reuse earlier work before proposing a shared API.
+**Current milestone — F2.** Change the route search tool under its existing path between benchmark and advice reuse. Check what the executor can establish about which implementation ran. Compare rerunning with an explicit project judgment of compatibility.
 
 **Change of direction.** M1–M4 delivered working defaults. M5 delivered optional proposal, comparison and assessment tools. Further dedicated M5 development is paused. The audit found the same problem across the controller. A project can change a workflow and still be bound by state names, prescribed next actions or a built-in scoring rule. The sequence below supersedes the earlier M5 queue. Reversible improvement remains a goal.
 
 ## Active execution order
-
-### F1 · Measure and reduce repeated observation work
-
-Both examples walk historical facts and launch separate CLI processes to read each trace and artifact. The route survey repeats its comparison after an unchanged trip. Count subprocesses, bytes read and trial executions over a growing series of snapshots. Separate these costs from the workload's own measurements. Compare the full replay with a project executor that remembers previous evidence through available artifacts and receipts. Include a missing checkpoint, changed inputs and restart.
-
-**Exit** — Preserve the evidence and conclusions for each project's chosen policy. Demonstrate which work can be avoided and what still scales with history. Only add a general read primitive if concrete callers in both projects cannot achieve the desired access through the public API. Keep cache validity and trial selection in project code.
 
 ### F2 · Reconsider evidence when a project tool changes
 
@@ -29,6 +23,16 @@ E1–E3 supply every alternative in advance. Give a provider-backed executor a u
 **Exit** — Show what an executor can discover, build and reuse under its mandate, including a reasoned decision to retain the original. Separate observations from scripted regression coverage. Review the next priorities from the resulting evidence.
 
 ## Completed executor discretion milestones
+
+### F1 · Measure and reduce repeated observation work
+
+14 December 2026 · [Measured costs and limits](docs/workflow-examples/observation-cost.md) · [Paired replay probe](tests/ObservationProbe.pm)
+
+Both projects reuse ordinary report artifacts through a disposable local pointer. Fresh executor processes produced identical report refs across all nine snapshots with full replay and reuse. Removing each pointer reproduced the fourth report and its full work counts. New titles trigger new trials and a changed map resets coverage.
+
+Formatter CLI calls fell from 38 to 23 and trials from 30 to 9. Route CLI calls fell from 50 to 41 and trials from 10 to 5. Both still scan complete snapshots, and reading the prior report can outweigh the avoided reply bytes on small histories. No shared API change was needed. Local source hashes help invalidate the pointer but do not establish which executable actually ran.
+
+Verification passed 341 top-level tests across route-search, improvement-loop, improvement-mandate, executor, executor-contract, quiescence, project-workflows, observer-judgment and terminal-outcomes.
 
 ### E3 · Check portability beyond delivery
 

@@ -12,6 +12,8 @@ use File::Temp qw(tempdir);
 
 use JSON::PP;
 use Test::More;
+use lib $FindBin::Bin;
+use ObservationProbe;
 use Time::HiRes qw(time sleep);
 
 my $cli = abs_path("$FindBin::Bin/../bin/servitor");
@@ -27,6 +29,7 @@ for my $file (qw(Search.pm setup routes network.json)) {
     chmod 0700,$file or die $!;
 }
 system($^X,'setup') == 0 or die "setup failed";
+ObservationProbe::install(qw(survey benchmark));
 
 
 sub rows {
@@ -94,6 +97,7 @@ is($bad->{H}{route}{cost},12,'direct route expensive');
 ok(!$bad->{H}{valid} && !exists $bad->{P},'first counterexample stops greedy trial');
 is($report->{method},'astar','least work among optimal methods');
 is_deeply([sort keys %{$report->{sources}}],[qw(first other repeat)],'all contributing trips retained');
+save_bytes('lose-pointer','');
 my ($used) = journey('reuse','H',$advice);
 is($used->{advice},$advice,'explicit advice passed to a later brief');
 is($used->{route}{method},'astar','selected method ran');
@@ -112,4 +116,5 @@ is(scalar rows(qw(workflow decision list)),0,'no operator intervention');
 is(scalar rows(qw(project followups)),0,'survey needs no reflection operation');
 is(scalar rows(qw(project reflections)),0,'no specialized reflection records');
 ok(!-e '.git','no repository required');
+ObservationProbe::check('routes',[0,0,5,0,0],[0,0,5,5,0]);
 done_testing;

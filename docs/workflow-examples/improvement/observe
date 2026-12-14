@@ -23,21 +23,29 @@ sub trial {
     waitpid($pid,0);
     die "trial failed" if $?;
     chdir $cwd or die $!;
+    count_trial(1 + @{$result->{checks}}); # formatter plus logged checker processes
     return $result;
 }
 sub compare {
-    my ($ref) = @_;
+    my ($ref,$previous) = @_;
+    my %known = map { $_->{instance}=>$_ } @{$previous->{runs} // []};
+    my %cases = map { $_->{input}=>$_ } @{$previous->{cases} // []};
     my $snapshot = api(qw(project snapshot --ref),$ref);
     my @runs;
     for my $fact (@{$snapshot->{facts}}) {
         next unless $fact->[0] eq 'result' && $fact->[3] eq 'measurement';
         my ($instance,$sequence,$measurement) = @$fact[1,2,4];
+        my $old = $known{$instance};
+        if ($old && $old->{sequence} == $sequence && $old->{measurement} eq $measurement) {
+            push @runs,$old;
+            next;
+        }
         my $trace = api(qw(executor trace),$instance);
         my $edge = $trace->{history}[$sequence-1];
         die "measurement changed" unless $edge->{refs}{measurement} eq $measurement;
         my $run = api(qw(executor get),$measurement);
         my $artifact = api(qw(executor get),$run->{output});
-        push @runs,{instance=>$instance,measurement=>$measurement,input=>$run->{input},
+        push @runs,{instance=>$instance,sequence=>$sequence,measurement=>$measurement,input=>$run->{input},
             method=>$run->{method},calls=>scalar @{$run->{checks}},operation=>$edge->{operation_id},
             matches=>($artifact->{title} eq decode_json($run->{input}) ? 1 : 0)};
     }
@@ -46,6 +54,10 @@ sub compare {
     $inputs{'"two words"'}=1; # Known counterexample to removing every post-check.
     my @cases;
     for my $input (sort keys %inputs) {
+        if (exists $cases{$input}) {
+            push @cases,$cases{$input};
+            next;
+        }
         my %results = map { $_=>trial($_,$input) } qw(full skip selective);
         push @cases,{input=>$input,results=>\%results};
     }
@@ -59,7 +71,9 @@ sub compare {
 my $r = decode_json(<STDIN>);
 my ($visit,$refs) = @$r{qw(visit refs)};
 if ($visit eq 'compare') {
-    emit('compared',{trial=>store_json(compare($refs->{basis}))});
+    my @tools = map { sha256_hex(read_bytes($_)) } qw(observe format Project.pm);
+    my $trial = report('format',\@tools,sub { compare($refs->{basis},$_[0]) });
+    emit('compared',{trial=>$trial});
     exit;
 }
 my $trial = api(qw(executor get),$refs->{trial});

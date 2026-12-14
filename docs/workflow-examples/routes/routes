@@ -6,6 +6,7 @@ use lib $FindBin::Bin;
 use JSON::PP;
 use Project;
 use Search;
+use Digest::SHA qw(sha256_hex);
 
 my $request = api(qw(executor context));
 my $network = decode_json(read_bytes('network.json'));
@@ -32,23 +33,35 @@ sub navigate {
 }
 
 sub benchmark {
-    my ($snapshot) = @_;
-    my (%sources,%seen);
+    my ($snapshot,$previous) = @_;
+    my (%sources,%seen,%origins);
     my $facts = api(qw(project snapshot --ref),$snapshot)->{facts};
     for my $fact (@$facts) {
         next unless $fact->[0] eq 'result' && $fact->[3] eq 'trip';
         my ($id,$sequence,$ref) = @$fact[1,2,4];
+        my $old = $previous->{origins}{$id};
+        if ($old && $old->{sequence} == $sequence && $previous->{sources}{$id} eq $ref) {
+            $origins{$id} = $old;
+            $sources{$id} = $ref;
+            $seen{$old->{origin}} = 1;
+            next;
+        }
         my $trace = api(qw(executor trace),$id);
         my $edge = $trace->{history}[$sequence-1];
         die 'trip reference mismatch' unless $edge->{refs}{trip} eq $ref;
         my $trip = artifact($ref);
         next unless $trip->{map} eq $map;
         $sources{$id} = $ref;
+        $origins{$id} = {sequence=>$sequence,origin=>$trip->{origin}};
         $seen{$trip->{origin}} = 1;
     }
     my @missing = grep { !$seen{$_} } @{$network->{origins}};
-    my $report = {map=>$map,snapshot=>$snapshot,sources=>\%sources,missing=>\@missing};
+    my $report = {map=>$map,snapshot=>$snapshot,sources=>\%sources,origins=>\%origins,missing=>\@missing};
     return $report if @missing;
+    # A complete trial depends on the map and tools, never trip frequency.
+    if (defined $previous->{method}) {
+        return {%$report,map { $_=>$previous->{$_} } qw(trials work method)};
+    }
 
     # Test each origin once regardless of traffic frequency. Stop a method
     # at its first counterexample. Compare only complete trials.
@@ -56,6 +69,7 @@ sub benchmark {
     METHOD: for my $method (qw(dijkstra astar greedy)) {
         for my $origin (@{$network->{origins}}) {
             my $route = search($network,$origin,$method);
+            count_trial();
             my $valid = verify($network,$origin,$route);
             $trials{$method}{$origin} = {route=>$route,valid=>$valid};
             if (!$valid) {
@@ -74,7 +88,9 @@ my $refs = $request->{refs};
 if ($request->{visit} eq 'navigate') {
     emit('ready',{trip=>store_json(navigate(decode_json($refs->{brief})))});
 } elsif ($request->{visit} eq 'benchmark') {
-    emit('ready',{advice=>store_json(benchmark($refs->{sample}))});
+    my @tools = map { sha256_hex(read_bytes($_)) } qw(routes Search.pm Project.pm);
+    my $advice = report('routes',[$map,@tools],sub { benchmark($refs->{sample},$_[0]) });
+    emit('ready',{advice=>$advice});
 } else {
     die 'unexpected visit';
 }
