@@ -4,7 +4,7 @@
 
 **Goal** — The operator describes an intent. Machine intelligence works out how to realize it, resolves obstacles and learns from outcomes. Ask the operator when a genuine conflict between objectives survives the available context. Continue safe independent work and make reversible assumptions visible. Respect actual limits on authority.
 
-**Current priority — basic autonomous Servitor usage.** The [14 December interview](docs/basic-usage.md) supersedes R6 as the immediate objective. Continue with **U04** in the [implementation plan](docs/plans/basic-usage.md). R1–R5 remain the foundation for authorization and accounting. I1–I3 remain paused.
+**Current priority — basic autonomous Servitor usage.** The [14 December interview](docs/basic-usage.md) supersedes R6 as the immediate objective. Continue with **U05** in the [implementation plan](docs/plans/basic-usage.md). R1–R5 remain the foundation for authorization and accounting. I1–I3 remain paused.
 
 **Change of direction.** M1–M4 delivered working defaults. M5 delivered optional proposal, comparison and assessment tools. Further dedicated M5 development is paused. The audit found the same problem across the controller. A project can change a workflow and still be bound by state names, prescribed next actions or a built-in scoring rule. The sequence below supersedes the earlier M5 queue. Reversible improvement remains a goal.
 
@@ -27,7 +27,9 @@ The operator starts a fresh or existing project with `servitor init`, `servitor 
 
 **U03 complete, 15 December 2026.** [Project defaults and Run overrides](docs/authorizations.md#set-project-run-defaults) authorize subscriptions without an artificial ceiling and paid resources with explicit limits. Replaying a submission preserves the original Run, effective grants and provider names. On Forge, 1,117 checks passed across 28 Perl suites plus 29 web tests, including 20 Chromium scenarios.
 
-**Next, U04.** Observe provider quota independently of reported consumption. Distinguish shared exhaustion from stale or missing information, authentication issues and temporary failures. Automatic fallback and suspension follow in U05.
+**U04 complete, 15 December 2026.** [Quota observations](docs/resources.md#observe-provider-quota) can come from an external observer or from an invocation. Profiles share evidence through their mapped resource. Expired evidence yields unknown availability. The optional Codex observer and session adapter were exercised with synthetic responses. On Forge, 1,061 checks passed across 27 suites.
+
+**Next, U05.** Check quota alongside Run authority, resources and guards at provider entry. Try eligible alternatives in order and park the visit when all are exhausted. Reconcile uncertain effects before switching providers.
 
 ## Budgeted Runs before self-development
 
