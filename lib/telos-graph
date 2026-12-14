@@ -8,6 +8,7 @@ use ProjectScope;
 use StateDB;
 use WorkflowRecovery ();
 use WorkflowStatus ();
+use Authorization ();
 use TelosInterview;
 use TelosDelivery;
 use Actualization ();
@@ -59,11 +60,14 @@ for my $w (rows('telos',"SELECT id,revision,current_revision,spec_id,spec_revisi
 my ($controller_schema) = rows('servitor','PRAGMA user_version;');
 if (($controller_schema->{user_version} // 0) >= 7) {
     for my $r (rows('servitor',"SELECT instance,definition,state,error,
+            json_extract(request,'\$.authorization_id') AS authorization_id,
+            json_extract(request,'\$.shadow_authorization_id') AS shadow_authorization_id,
             substr(ltrim(json_extract(request,'\$.text'),char(9)||char(10)||char(13)||' '),1,100) summary
         FROM workflow_composer_starts WHERE project=$project AND state IN ('queued','blocked')")) {
         my ($title) = ($r->{summary} // '') =~ /\A([^\r\n]+)/;
         node("workflow:$r->{instance}",'workflow',$title || 'Workflow submission',$r->{state},
             id=>$r->{instance},definition=>$r->{definition},composer_pending=>JSON::PP::true,
+            Authorization::fields($r),
             (defined $r->{error} ? (composer_error=>$r->{error}) : ()));
     }
 }
@@ -108,6 +112,29 @@ for my $r (rows('workflow',"SELECT i.id,i.definition,i.revision,i.sequence,i.sta
             ($kind eq 'interview' || $r->{terminal} ? (historical=>JSON::PP::true) : ()),
             ($r->{terminal} ? (terminal=>JSON::PP::true) : ()));
         edge("brief:$id",$key,'opened');
+    }
+}
+# A Spec can be shared by independent Runs. Use the actual workflow binding
+# and publication receipt rather than propagating identity through graph edges.
+if (($workflow_schema->{user_version} // 0) >= 9) {
+    my @bound = rows('workflow',"SELECT instance,authorization_id AS shadow_authorization_id
+        FROM instance_attribution WHERE project=$project");
+    Authorization::project_bindings(\@bound);
+    for my $r (@bound) {
+        my $id = $r->{instance};
+        my $key = $instances{$id} or next;
+        for my $k ($key,"brief:$id") {
+            next unless exists $nodes{$k};
+            $nodes{$k} = {%{$nodes{$k}},Authorization::fields($r)};
+        }
+    }
+    if (@bound && rows('telos',"SELECT 1 FROM sqlite_master WHERE name='publications'")) {
+        for my $r (rows('telos',"SELECT spec_id,revision,instance FROM publications
+            WHERE project=$project AND instance IS NOT NULL ORDER BY sequence")) {
+            my $key = $instances{$r->{instance}} or next;
+            push @{$nodes{$key}{published_specs}}, "telos:spec:$r->{spec_id}:$r->{revision}"
+                if Authorization::binding_id($nodes{$key});
+        }
     }
 }
 for my $r (rows('workflow',"SELECT instance,name,ref FROM instance_refs WHERE project=$project AND (ref LIKE 'telos:spec:%' OR ref LIKE 'telos:work:%')")) {

@@ -210,10 +210,20 @@ sub launches {
     my $key = valid_id($id);
     mode($id);
     return [] unless has_launches();
-    my $metered = @{StateDB::query($Runs::db,
-        "SELECT 1 FROM sqlite_master WHERE name='resource_usage'",1)};
+    my %tables = map { $_->{name}=>1 } @{StateDB::query($Runs::db,
+        "SELECT name FROM sqlite_master WHERE name IN ('resource_usage','resource_refusals','admission_checkpoints')",1)};
+    my $metered = $tables{resource_usage};
     my $fields = $metered ? ',u.resource,u.state AS usage_state,u.metrics' : '';
     my $join = $metered ? 'LEFT JOIN resource_usage u ON u.attempt=a.attempt_id AND u.run=l.run_id' : '';
+    # Only the checkpoint still held by this launch describes a current wait.
+    # A withheld fallback must not be presented as a paid attempt.
+    if ($tables{resource_refusals} && $tables{admission_checkpoints}) {
+        $join .= " LEFT JOIN admission_checkpoints c ON c.run=r.id AND r.state='admission_wait'
+                   LEFT JOIN resource_refusals f ON f.entry=c.entry AND f.run=c.run";
+        $fields .= ",CASE WHEN f.entry IS NOT NULL THEN json_object('entry',f.entry,
+            'provider',f.provider,'resource',nullif(f.resource,''),'reasons',json(f.reasons),
+            'controller',json_extract(c.payload,'\$.env.SERVITOR_EXECUTOR_REQUEST') IS NOT NULL) END AS wait";
+    }
     my $rows = StateDB::query($Runs::db,
         "SELECT l.authorization_id AS shadow_authorization_id,l.run_id AS launch_id,r.parent,r.state,
                 a.attempt_id,a.provider,a.started_at,a.ended_at,a.exit_status$fields
@@ -223,6 +233,8 @@ sub launches {
     project_bindings($rows);
     for my $row (@$rows) {
         $row->{metrics} = decode_json($row->{metrics}) if defined $row->{metrics};
+        if (defined $row->{wait}) { $row->{wait} = decode_json($row->{wait}) }
+        else { delete $row->{wait} }
     }
     return $rows;
 }

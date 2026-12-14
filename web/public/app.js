@@ -1,5 +1,6 @@
 import { el, markdown, diff } from "./document.js";
 import { createExecutionInspector, executionRelations, executionTracks } from "./execution.js";
+import { createRunInspector } from "./run-inspector.js";
 import { createBudgetEditor } from "./budget.js";
 const $ = (id) => document.getElementById(id);
 const canvas = $("canvas"),
@@ -40,6 +41,12 @@ let graph = { nodes: [], edges: [] },
   briefAnchor = null;
 let draftBudget = null;
 const budgetEditor = createBudgetEditor(request, changeBudget);
+const runs = createRunInspector({
+  request, btn, fold, signature, getGraph: () => graph,
+  openNode: (key) => openNode(key, true),
+  read: (key) => read(sessionStorage, key, null),
+  save: (key, value) => save(sessionStorage, key, value),
+});
 let controllerStatus = null;
 let changingDispatch = false;
 let index = new Map(),
@@ -1875,6 +1882,9 @@ async function refreshDetail() {
     $("subject-title").textContent = n.kind === "draft" ? "Proposed specification" : (n.brief_title || n.title);
     $("subject-title").hidden = false;
     detail.replaceChildren();
+    const runId = n.authorization_id ?? n.shadow_authorization_id ??
+      (n.kind === "run" ? s.authorization_id ?? s.shadow_authorization_id : null);
+    if (runId) detail.append(btn("View Run", () => runs.open(runId), "view-run"));
     if (baseRevision) detail.append(pinnedRevisionDetails(baseRevision, headRevision));
     const wait = waitDetails(n, s);
     if (wait) detail.append(wait);
@@ -2108,7 +2118,10 @@ async function submit(item) {
       if (item.anchor) briefAnchor = { key, ...item.anchor };
       remember();
     }
-    if (item.budget) changeBudget(null);
+    if (item.budget) {
+      runs.select(body.authorization_id);
+      changeBudget(null);
+    }
     save(sessionStorage, "pending", null);
     const submittedText = item.body.brief ?? item.body.answer ?? item.body.changes ?? item.body.text;
     const sameTrigger = item.url !== "composer" || composerChoice === item.composerChoice;
@@ -2410,7 +2423,7 @@ window.addEventListener("storage", (e) => {
   renderNotices();
 });
 window.addEventListener("keydown", (e) => {
-  if (e.key !== "Escape" || $("budget-dialog").open) return;
+  if (e.key !== "Escape" || $("budget-dialog").open || $("runs-dialog").open) return;
   if (noticesMenu.open) closeHeaderMenu(noticesMenu);
   else if (decisionListOpen && $("canvas-overview").contains(e.target)) {
     showDecisionList(false);
@@ -2483,6 +2496,7 @@ async function refresh() {
         const startupNotices = project ? [] : notices;
         budgetEditor.close();
         project = next.project;
+        runs.reset();
         draftBudget = read(sessionStorage, "composer_budget", null);
         composerTriggers = [];
         composerChoice = null;

@@ -4,7 +4,7 @@
 
 **Goal** — The operator describes an intent. Machine intelligence works out how to realize it, resolves obstacles and learns from outcomes. Ask the operator when a genuine conflict between objectives survives the available context. Continue safe independent work and make reversible assumptions visible. Respect actual limits on authority.
 
-**Current priority — R5, operator controls on the canvas.** An operator authorizes expenditure toward an objective. Resources control simultaneous use where capacity is scarce. The [budgeted Runs plan](docs/plans/budgeted-runs.md) and [architecture audit](docs/reviews/budgeted-runs-2026-12-14.md) supersede the earlier trial sequence. I1–I3 remain paused.
+**Current priority — R6, preparing the self-development trial.** An operator authorizes expenditure toward an objective. Resources control simultaneous use where capacity is scarce. The [budgeted Runs plan](docs/plans/budgeted-runs.md) and [architecture audit](docs/reviews/budgeted-runs-2026-12-14.md) supersede the earlier trial sequence. I1–I3 remain paused.
 
 **Change of direction.** M1–M4 delivered working defaults. M5 delivered optional proposal, comparison and assessment tools. Further dedicated M5 development is paused. The audit found the same problem across the controller. A project can change a workflow and still be bound by state names, prescribed next actions or a built-in scoring rule. The sequence below supersedes the earlier M5 queue. Reversible improvement remains a goal.
 
@@ -20,7 +20,7 @@ The existing scheduler meters individual provider attempts against project total
 | R2 (complete) | Attribution across workflows, Work, delegation and recovery | Follow a brief to the actual provider attempt. No implicit funding from a mixed project snapshot. |
 | R3 (complete) | Per-Run allocations and accounting in shadow mode | Two Runs share a resource slot while retaining independent balances. |
 | R4 (complete) | Admission, suspension and replenishment | A denied entry creates no Work failure. Resume without repeating completed work. |
-| R5 | Operator controls and usage on the canvas | Bound an experiment before the interview, inspect consumption and add funds in place. |
+| R5 (complete) | Operator controls and usage on the canvas | Bound an experiment before the interview, inspect consumption and add funds in place. |
 | R6 | Servitor develops Servitor | Verify the chosen provider's real reports and identify direct calls outside the meter before authorizing a workflow creator trial. |
 
 **R1 complete, 14 December 2026.** The [authorization CLI](docs/authorizations.md) records independent Run lifecycles in the scheduler database. A replay returns its original receipt, including after a later transition. [Lifecycle tests](tests/authorization.t) cover racing requests, Spec revisions, worktrees, project isolation and both initialization orders with legacy scheduling. On Forge, 354 checks passed across 12 suites. No dispatch or spending was enabled.
@@ -33,11 +33,13 @@ The existing scheduler meters individual provider attempts against project total
 
 [Meter tests](tests/measured-runs.t) cover lifecycle races, linked worktrees, a lost attribution row, remapping, interrupted settlement and fallback after reconciliation. [Controller tests](tests/controller-admission.t) cover replenishment while paused. [Recovery tests](tests/workflow-recovery.t) follow a separate investigator allocation through suspension without repeating the original effect. On Forge, 1,153 checks passed across 36 suites. The expanded meter suite also passed all 82 checks, including four added for the linked checkout. These tests used scripted providers.
 
-**R5 in progress, 14 December 2026.** The [project API](docs/telos-interview-web.md) exposes the [resource catalog](docs/resources.md#inspect), Run receipts, balances, launches and lifecycle operations. [HTTP tests](tests/web/authorizations.mjs) cover a dropped acknowledgement between authorization and composer submission, concurrent top-ups and project isolation. On Forge, 559 checks across 11 CLI suites, six HTTP scenarios and all 15 existing web tests passed. No live provider was used.
+**R5 project API, 14 December 2026.** The [project API](docs/telos-interview-web.md) exposes the [resource catalog](docs/resources.md#inspect), Run receipts, balances, launches and lifecycle operations. [HTTP tests](tests/web/authorizations.mjs) cover a dropped acknowledgement between authorization and composer submission, concurrent top-ups and project isolation. On Forge, 559 checks across 11 CLI suites, six HTTP scenarios and all 15 existing web tests passed. No live provider was used.
 
 **R5 composer complete.** The [budget editor](docs/authorizations.md#set-a-budget-on-the-canvas) lets an operator fund a brief or an attached Spec across multiple resources. The tab records both operation IDs before sending and saves the authorization ID before queuing. A rejected workflow submission can reuse the grant for the original objective. On Forge, the 15 existing web tests passed, followed by three new [budget scenarios](tests/web/canvas.mjs) and six API tests. The browser checks include a 375-pixel viewport, lost acknowledgements and a storage failure.
 
-**Next, inspect and manage Runs.** Follow the [R5 sequence](docs/plans/budgeted-runs.md#r5-sequence). Connect each objective to its Specs, Work, launches and evidence. Show balances and reasons for waiting. Expose lifecycle controls and allocation increases using the displayed revision, then exercise the complete trial with scripted providers. Cross-project budgets remain deferred.
+**R5 complete, 14 December 2026.** [Runs](docs/authorizations.md#manage-a-run-on-the-canvas) connects each objective to its usage, lifecycle, waits, launches and related work. The [scripted trial](tests/web/canvas.mjs) exhausted an interview's allowance, lost a top-up receipt and recovered it after reload. The same launch resumed once with the original answer. A late report showed an overrun after permanent closure. Separate Runs shared a resource without sharing grants.
+
+**Next, prepare R6 without spending.** Follow the [trial sequence](docs/plans/budgeted-runs.md#r6-sequence). Pin a stable controller, check provider reporting and identify calls outside the meter before requesting a real allocation. Cross-project budgets remain deferred.
 
 ## Deferred experiments
 

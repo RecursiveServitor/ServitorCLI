@@ -34,11 +34,26 @@ Configure provider reports first. Enter a brief in the composer, or attach a Spe
 
 1. Enter a positive whole amount for each counter to fund. Leave other counters blank. The editor groups them by resource and lists the providers that report each one. If a provider cannot report every selected counter on its resource, its calls will wait.
 2. Choose **Set budget**. Check the amounts, workflow and attached revision in the composer. This selection follows the draft when you attach or detach a Spec. Use **×** on the budget summary to remove it. Replies and decisions use their existing workflow.
-3. Choose **Send** to authorize a new measured Run and queue the brief. The exact text and any attached Spec revision identify the objective. **Notices** records the Run ID. Use it with the [balance and lifecycle commands](#inspect-usage-and-increase-an-allocation) below.
+3. Choose **Send** to authorize a new measured Run and queue the brief. The exact text and any attached Spec revision identify the objective. **Notices** records the Run ID. Use **Runs** to inspect it or pass its ID to the [balance and lifecycle commands](#inspect-usage-and-increase-an-allocation) below.
 
 The budget applies to this submission and the work it starts. Sending without a budget leaves the submission unbound. Ordinary project controls still apply and providers can incur costs.
 
 If the connection drops, reopen **Notices** and choose **Retry submission** in the same tab. The tab saves the original requests before sending. If the workflow rejects the brief after authorization, the editor retains the Run. Restore the original text and attachment and correct the workflow selection to reuse the grant. Removing an authorized Run from the draft leaves it open. Use `authorization close` to retire it.
+
+## Manage a Run on the canvas
+
+Open **Runs** in the header. The picker shows each objective with a short ID. Check the full ID before editing, especially if two Runs share an objective or Spec. **View Run** on a bound workflow opens the same record.
+
+- **Usage** groups counters by resource. A pending attempt or missing report makes the affected remainder unknown. Reported usage and any known overrun stay visible. A late report can change both after closure.
+- **On the canvas** opens related briefs, workflows, Specs, Work and evidence. Links use recorded bindings, publications and executions. Sharing a Spec or depending on another workflow does not transfer spending authority.
+- **Scheduled launches** lists attempts, including failed ones, with their actual providers and usage. A waiting launch shows the last refusal separately. After a configuration or balance change the controller may find a different blocker on its next check.
+- **Run history** shows the order of lifecycle changes and amounts added at each revision.
+
+For a measured Run, **Increase** adds to the selected counter. Enter only the additional amount. Use **Add allocation** to fund another resource or counter. Check the provider declarations first. Each provider using that resource must report every allocated unit. If the Run is active and dispatch is running, the controller rechecks waiting work automatically. Standalone launches require [manual resumption](resources.md#wait-for-a-resource).
+
+**Pause Run** holds new admissions for this measured Run. Calls already admitted can finish. Adding funds leaves a paused Run paused. Choose **Resume Run** when ready. **Close Run** requires confirmation and is permanent. Shadow Runs only record lifecycle changes. Their providers can still spend.
+
+The panel refreshes while open. Starting an edit pins the displayed revision. A competing edit causes a conflict and refreshes the panel. Review the new balance before submitting another change. If the response is lost, reopen **Runs** in the same tab and choose **Retry Run change**. This resends the original request, including its operation ID and revision.
 
 ## Start from a brief
 
@@ -88,7 +103,7 @@ servitor workflow instance show --id creator-trial
 servitor authorization launches --id "$ID"
 ```
 
-The launch query prints one JSON line per provider attempt, including failed attempts. A launch with no attempts has a null `attempt_id`. Use the returned `launch_id` with `servitor run show` or `servitor run sessions`. An empty result means no recorded launches for this Run.
+The launch query prints one JSON line per provider attempt, including failed attempts. A launch with no attempts has a null `attempt_id`. A suspended launch can also include `wait` with its checkpoint entry, refused provider and resource, reason codes and controller ownership. This describes the retained checkpoint, including when a fallback waits after an earlier attempt. Use the returned `launch_id` with `servitor run show` or `servitor run sessions`. An empty result means no recorded launches for this Run.
 
 Direct `telos interview start`, `workflow instance start` and `schedule` accept `--authorization-id "$ID"` for measured Runs or `--shadow-authorization-id "$ID"` for shadow Runs. Replay with the same binding. Changing or removing it conflicts. Each project validates its own IDs.
 

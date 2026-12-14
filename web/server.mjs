@@ -10,6 +10,7 @@ const assets = new Map([
   ["/app.js", ["app.js", "text/javascript"]],
   ["/style.css", ["style.css", "text/css"]],
   ["/document.js", ["document.js", "text/javascript"]],
+  ["/run-inspector.js", ["run-inspector.js", "text/javascript"]],
   ["/budget.js", ["budget.js", "text/javascript"]],
   ["/execution.js", ["execution.js", "text/javascript"]],
 ]);

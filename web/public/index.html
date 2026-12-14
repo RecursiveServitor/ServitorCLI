@@ -12,6 +12,7 @@
       ><span class="divider"></span
       ><span class="project-label">Project canvas</span>
       <div class="header-controls">
+        <button id="runs-open" type="button" aria-haspopup="dialog" aria-controls="runs-dialog" hidden>Runs</button>
         <details id="canvas-menu" class="header-menu" hidden>
           <summary>Canvas</summary>
           <div id="canvas-tools" class="menu-content">
@@ -92,6 +93,33 @@
         </button>
       </div>
     </form>
+    <dialog id="runs-dialog" aria-labelledby="runs-title">
+      <div class="runs-bar">
+        <h2 id="runs-title">Runs</h2>
+        <select id="run-picker" aria-label="Operator Run" hidden></select>
+        <button type="button" class="quiet" id="runs-refresh" aria-label="Refresh Runs" title="Refresh Runs">↻</button>
+        <button type="button" class="quiet" id="runs-dismiss" aria-label="Dismiss Runs">×</button>
+      </div>
+      <p id="run-status" role="status" hidden></p>
+      <button id="run-retry" type="button" hidden>Retry Run change</button>
+      <div id="run-overview"></div>
+      <form id="run-edit" hidden>
+        <strong id="run-prompt"></strong>
+        <div id="run-grant" hidden>
+          <label>Resource<input name="resource" list="run-pools" autocomplete="off" required pattern="[a-z0-9][a-z0-9_.\x2d]*"></label>
+          <datalist id="run-pools"></datalist>
+          <label>Counter<input name="unit" list="run-units" autocomplete="off" required pattern="[a-z][a-z0-9_]{0,63}"></label>
+          <datalist id="run-units"></datalist>
+          <label>Amount to add<input name="amount" inputmode="numeric" pattern="[1-9][0-9]{0,14}" autocomplete="off" required></label>
+        </div>
+        <p id="run-hint"></p>
+        <div class="buttons">
+          <button type="button" class="quiet" id="run-cancel">Cancel</button>
+          <button class="primary" id="run-confirm" type="submit"></button>
+        </div>
+      </form>
+      <div id="run-details"></div>
+    </dialog>
     <dialog id="budget-dialog" aria-labelledby="budget-title" aria-describedby="budget-warning">
       <form id="budget-form">
         <div class="budget-heading">

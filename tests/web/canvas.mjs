@@ -730,6 +730,14 @@ scenario("interview-drafts-replay-and-evidence", async ({ ctx, dir, env, start }
   await page.reload();
   await task.waitFor();
   await page.keyboard.press("Tab");
+  const runsButton = page.locator("#runs-open");
+  assert.equal(await runsButton.evaluate(button => button === document.activeElement), true);
+  await page.keyboard.press("Enter");
+  await page.locator("#runs-dialog").waitFor();
+  await page.keyboard.press("Escape");
+  await page.locator("#runs-dialog").waitFor({ state: "hidden" });
+  assert.equal(await runsButton.evaluate(button => button === document.activeElement), true);
+  await page.keyboard.press("Tab");
   assert.equal(await visibility.evaluate((summary) => summary === document.activeElement), true);
   await page.keyboard.press("Tab");
   assert.equal(await page.locator("#notices > summary").evaluate((summary) => summary === document.activeElement), true);
@@ -2149,4 +2157,193 @@ scenario("budget-editor-remains-optional-and-protects-unrecorded-submissions", a
   await page.reload();
   await page.locator("#composer").waitFor();
   assert.equal(await page.locator("#budget-summary").isVisible(), false);
+});
+
+scenario("run-inspector-resumes-one-scripted-interview", async ({ ctx, dir, env, start }) => {
+  env.PATH = dir + ":" + env.PATH;
+  env.FIXTURE = dir;
+  mkdirSync(join(dir, ".servitor/providers"), { recursive: true });
+  writeFileSync(join(dir, ".servitor/resources.json"), JSON.stringify({
+    version: 1, resources: { personal: {} }, providers: { codex: "personal" }, reports: { codex: ["credits"] },
+  }));
+  writeFileSync(join(dir, "at"), "#!/bin/sh\nsh || :\necho 'job 1 at now' >&2\n", { mode: 0o700 });
+  writeFileSync(join(dir, "codex"), "#!/bin/sh\nexit 91\n", { mode: 0o700 });
+  writeFileSync(join(dir, ".servitor/providers/codex"), `#!/bin/sh
+set -eu
+cat > "$FIXTURE/input"
+echo "$SERVITOR_RUN_ID" >> "$FIXTURE/calls"
+if [ "$(wc -l < "$FIXTURE/calls")" = 1 ]; then
+  echo '{"credits":1}' > "$SERVITOR_USAGE_FILE"
+  echo '{"outcome":"ask","refs":{"questions":"Include pending requests?"}}' > "$SERVITOR_RESULT_FILE"
+else
+  grep -q 'Include pending' "$FIXTURE/input"
+  echo '{"outcome":"propose","refs":{"draft":"Include pending requests once."}}' > "$SERVITOR_RESULT_FILE"
+fi
+`, { mode: 0o700 });
+  const call = (...args) => execFileSync(cli, args, {
+    cwd: dir, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"],
+  }).trim().split("\n").filter(Boolean).map(line => JSON.parse(line));
+  const calls = () => readFileSync(join(dir, "calls"), "utf8").trim().split("\n");
+  const url = await start();
+  const page = await ctx.newPage();
+  const runs = page.locator("#runs-dialog");
+  const click = name => runs.getByRole("button", { name, exact: true }).click();
+  await page.goto(url);
+  await page.locator("#brief").fill("Count requests once");
+  await page.locator("#budget-open").click();
+  await page.getByLabel("personal credits").fill("1");
+  await page.locator("#budget-apply").click();
+  await page.getByRole("button", { name: "Authorize and submit brief" }).click();
+  await page.waitForFunction(() => location.hash.startsWith("#workflow"));
+  const id = decodeURIComponent(new URL(page.url()).hash).split(":")[1];
+  call("step");
+  function reach(ready) {
+    for (let i = 0; i < 30; i++) {
+      const [visit] = call("workflow", "instance", "show", "--id", id);
+      if (ready(visit)) return visit;
+      call("step");
+    }
+    assert.fail(JSON.stringify(call("action", "list", "--instance", id)));
+  }
+  reach(v => v.state === "awaiting_answer");
+  call("step");
+  await page.reload();
+  await page.getByRole("button", { name: "Answer", exact: true }).click();
+  await page.locator("#brief").fill("Include pending");
+  await page.locator("#composer-send").click();
+  await page.locator("[data-decision-response]").waitFor({ state: "hidden" });
+  reach(() => call("action", "list", "--instance", id).some(a => a.state === "admission_wait"));
+  const [run] = call("authorization", "list");
+  const launches = () => call("authorization", "launches", "--id", run.authorization_id);
+  const [first, waiting] = launches();
+  assert.deepEqual(calls(), [first.launch_id]);
+  assert.equal(waiting.attempt_id, null);
+  await page.reload();
+  await page.locator("#runs-open").click();
+  await runs.getByText(/Last refusal.*exhausted/i).waitFor();
+  assert.deepEqual(await runs.locator(".run-values strong").allTextContents(), ["1", "1", "0"]);
+  await click("Pause Run");
+  await runs.getByText("Paused · measured").waitFor();
+  const edits = [];
+  await page.route("**/api/authorizations/*/increase", async route => {
+    edits.push(route.request().postDataJSON());
+    const response = await route.fetch();
+    if (response.ok() && edits.length === 1) return route.abort("failed");
+    return route.fulfill({ response });
+  });
+  await click("Increase personal credits");
+  await runs.getByLabel("Amount to add").fill("2");
+  await click("Add to allocation");
+  await runs.getByText(/No confirmation/).waitFor();
+  await page.reload();
+  await page.locator("#runs-open[data-pending]").click();
+  await click("Retry Run change");
+  await runs.getByText("Allocation increased.").waitFor();
+  await runs.getByText("Paused · measured").waitFor();
+  assert.deepEqual(edits, [edits[0], edits[0]]);
+  assert.deepEqual(await runs.locator(".run-values strong").allTextContents(), ["3", "1", "2"]);
+  call("step");
+  assert.deepEqual(calls(), [first.launch_id]);
+  await click("Resume Run");
+  await runs.getByText("Active · measured").waitFor();
+  reach(v => v.state === "awaiting_review");
+  call("step");
+  const [paid, resumed] = launches();
+  assert.deepEqual(paid, first);
+  assert.deepEqual(calls(), [first.launch_id, waiting.launch_id]);
+  assert.equal(resumed.launch_id, waiting.launch_id);
+  await click("Refresh Runs");
+  await runs.getByText(/Missing credits/).waitFor();
+  assert.equal(await runs.locator(".run-wait").count(), 0);
+  await click("Close Run");
+  await click("Confirm closure");
+  await runs.getByText("Closed · measured").waitFor();
+  assert.equal(await runs.locator("[data-mutation]").count(), 0);
+  writeFileSync(join(dir, "late"), '{"credits":4}');
+  call("resource", "reconcile", resumed.attempt_id, "--file", "late");
+  await click("Refresh Runs");
+  await runs.getByText("Overrun · 2 credits").waitFor();
+  assert.deepEqual(await runs.locator(".run-values strong").allTextContents(), ["3", "5", "0"]);
+  await runs.getByText("Scheduled launches · 2").click();
+  await runs.getByText(resumed.attempt_id).waitFor();
+  await runs.getByText("Run history · 5").click();
+  await runs.getByText("personal · +2 credits").waitFor();
+  await runs.locator(".run-links button").filter({ hasText: /workflow/ }).first().click();
+  await page.getByText("Include pending requests once.", { exact: true }).waitFor();
+  await page.getByRole("button", { name: "Approve this draft" }).click();
+  await page.locator("[data-decision-response]").first().waitFor({ state: "hidden" });
+  reach(v => v.state === "published");
+  await page.reload();
+  await page.locator(".view-run").click();
+  await runs.getByText("Closed · measured").waitFor();
+  await runs.locator(".run-links button").filter({ hasText: /spec r1/ }).waitFor();
+  assert.deepEqual(calls(), [first.launch_id, waiting.launch_id]);
+});
+
+scenario("run-inspector-separates-shared-pools-and-rejects-stale-grants", async ({ ctx, dir, start }) => {
+  configureBudget(dir);
+  const page = await ctx.newPage();
+  await page.setViewportSize({ width: 360, height: 620 });
+  const url = await start();
+  await page.goto(url);
+  const runs = page.locator("#runs-dialog");
+  await page.locator("#runs-open").click();
+  await runs.getByText(/No Runs yet/).waitFor();
+  const { project } = await (await page.request.get(url + "/api/graph")).json();
+  const post = async (data, suffix = "") => {
+    const response = await page.request.post(url + "/api/authorizations" + suffix, {
+      headers: { Origin: url, "X-Servitor-Project": project }, data,
+    });
+    assert.equal(response.status(), 200);
+    return response.json();
+  };
+  const make = (name, amount) => post({ objective: name, operation_id: name, mode: "measured",
+    allocations: [{ resource: "personal", unit: "credits", amount }] });
+  const a = await make("First", 12);
+  const b = await make("Second", 20);
+  const shadow = await post({ objective: "Shadow", operation_id: "shadow" });
+  await page.locator("#runs-refresh").click();
+  await runs.getByText(/Shadow accounting only/).waitFor();
+  assert.equal(await page.locator("#run-picker").inputValue(), shadow.authorization_id);
+  assert.equal(await runs.getByText("Add allocation").count(), 0);
+  const choose = async run => {
+    await page.locator("#run-picker").selectOption(run.authorization_id);
+    await runs.getByText(run.source.objective, { exact: true }).waitFor();
+  };
+  const grant = async amount => {
+    await runs.getByLabel("Amount to add").fill(amount);
+    await page.locator("#run-confirm").click();
+  };
+  await choose(a);
+  await runs.getByLabel("Increase personal credits").click();
+  await post({ expected: 1, operation_id: "other-tab" }, "/" + a.authorization_id + "/pause");
+  await grant("10");
+  await runs.getByText(/This Run has changed/).waitFor();
+  await runs.getByText("Paused · measured").waitFor();
+  assert.deepEqual(await runs.locator(".run-values strong").allTextContents(), ["12", "0", "12"]);
+  await runs.getByLabel("Increase personal credits").click();
+  await grant("5");
+  await runs.getByText("Allocation increased.").waitFor();
+  await runs.getByText("Revision 3").waitFor();
+  assert.deepEqual(await runs.locator(".run-values strong").allTextContents(), ["17", "0", "17"]);
+  await choose(b);
+  assert.deepEqual(await runs.locator(".run-values strong").allTextContents(), ["20", "0", "20"]);
+  await runs.getByText("Add allocation").click();
+  await runs.getByLabel("Resource", { exact: true }).fill("review");
+  await runs.getByLabel("Counter", { exact: true }).fill("minutes");
+  await grant("8");
+  await runs.getByLabel("Increase review minutes").waitFor();
+  assert.deepEqual(await runs.locator(".run-values strong").allTextContents(), ["20", "0", "20", "8", "0", "8"]);
+  await choose(a);
+  await runs.getByText("Close Run").click();
+  await page.locator("#run-cancel").click();
+  await runs.getByText("Paused · measured").waitFor();
+  assert.deepEqual(await runs.locator(".run-values strong").allTextContents(), ["17", "0", "17"]);
+  for (const width of [320, 375, 640, 1024]) {
+    await page.setViewportSize({ width, height: 620 });
+    assert.ok(await page.evaluate(() => ["header", "#runs-dialog"].every(selector => {
+      const el = document.querySelector(selector);
+      return el.scrollWidth <= el.clientWidth;
+    })), "no horizontal clipping at " + width);
+  }
 });

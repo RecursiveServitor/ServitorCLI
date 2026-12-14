@@ -1179,3 +1179,185 @@ select {
   z-index: 3;
   white-space: nowrap;
 }
+
+#runs-open[data-pending], #run-retry, .run-warning, .run-wait strong {
+  color: #efc88c;
+}
+#runs-dialog {
+  width: min(660px, calc(100vw - 20px));
+  max-width: none;
+  max-height: calc(100dvh - 28px);
+  padding: 0 22px 18px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  color: inherit;
+  background: #202a23;
+  border: 1px solid #536353;
+  border-radius: 16px;
+  box-shadow: 0 18px 70px #0007;
+}
+#runs-dialog::backdrop {
+  background: #070e0bc4;
+}
+.runs-bar, .run-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.runs-bar {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: #202a23;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--line);
+}
+.runs-bar h2 {
+  margin: 0;
+  font: 600 23px/1 Georgia, serif;
+}
+.runs-bar button {
+  padding: 2px 9px;
+  font-size: 20px;
+}
+#runs-refresh {
+  margin-left: auto;
+}
+#run-picker, #run-grant input {
+  min-width: 0;
+  flex: 1;
+  border: 1px solid #536353;
+  border-radius: 7px;
+  padding: 6px;
+  background: #151c18;
+  color: inherit;
+  font: inherit;
+}
+#run-picker {
+  text-overflow: ellipsis;
+  font-size: 14px;
+}
+#runs-dialog p {
+  margin: 6px 0;
+}
+#runs-dialog h3 {
+  margin: 20px 0 8px;
+  font-size: 16px;
+}
+#runs-dialog small, .run-heading span, .run-id, .run-log code, #run-hint {
+  font-size: 13px;
+  color: var(--muted);
+}
+.run-state, #run-status, .view-run {
+  color: var(--green);
+}
+#run-overview {
+  margin: 16px 0;
+}
+.run-objective {
+  white-space: pre-wrap;
+  font-size: 17px;
+}
+#runs-dialog .buttons {
+  margin-top: 12px;
+}
+#run-edit, .run-wait, .run-pool {
+  background: #18201b;
+  padding: 14px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  margin: 10px 0;
+}
+#run-edit {
+  border-color: var(--green);
+  scroll-margin-top: 75px;
+}
+#run-grant, .run-values {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 8px;
+}
+#run-grant input, .run-values strong {
+  display: block;
+  width: 100%;
+  font-variant-numeric: tabular-nums;
+}
+.run-wait {
+  border-color: #796344;
+}
+.run-counter {
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+  margin-top: 10px;
+}
+.run-counter button, .run-log button {
+  font-size: 13px;
+  padding: 4px 8px;
+}
+.run-counter progress {
+  display: block;
+  width: 100%;
+  margin: 6px 0;
+  height: 9px;
+  accent-color: var(--green);
+}
+.run-links, .run-log {
+  display: grid;
+  gap: 5px;
+  margin-bottom: 12px;
+}
+.run-links button, .run-log button {
+  text-align: left;
+}
+.run-links small {
+  display: block;
+}
+.run-log {
+  margin: 10px 0;
+  border-top: 1px solid var(--line);
+  padding: 10px 0 0;
+}
+@media (max-width: 590px) {
+  header .mark, header .divider, header .project-label {
+    display: none;
+  }
+  .header-controls {
+    gap: 4px;
+    font-size: 13px;
+  }
+  .header-controls > button, .header-menu summary, #dispatch-controls button {
+    padding: 7px 6px;
+  }
+  #notices .menu-content {
+    position: fixed;
+    top: var(--header-height);
+    right: 12px;
+  }
+  #runs-dialog {
+    font-size: 14px;
+    padding: 0 12px 12px;
+  }
+  .runs-bar {
+    gap: 6px;
+  }
+  #run-grant {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 450px) {
+  header > strong {
+    display: none;
+  }
+  .header-controls {
+    width: 100%;
+    justify-content: space-between;
+  }
+  #dispatch-status {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    overflow: hidden;
+  }
+}

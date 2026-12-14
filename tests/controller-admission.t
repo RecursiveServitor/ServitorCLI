@@ -168,6 +168,20 @@ start('unfunded','alpha',$run);
 my $spent=until_state('unfunded','admission_wait');
 like($spent->{blocker},qr/exhausted credits/,'another workflow shares the balance');
 is(one('step')->{status},'waiting','readiness respects spent allocation');
+my %nodes = map { $_->{key}=>$_ } @{one(qw(telos graph))->{nodes}};
+is($nodes{'workflow:unfunded'}{authorization_id},$run,'canvas binds the waiting visit');
+is($nodes{'brief:funded'}{authorization_id},$run,'canvas binds the original brief');
+ok(!$nodes{'workflow:first'}{authorization_id},'unrelated workflow remains unbound');
+sub latest_launch {
+    open my $pipe,'-|',$cli,qw(authorization launches --id),$run or die $!;
+    my @launches = map { decode_json($_) } <$pipe>;
+    close $pipe or die $!;
+    return $launches[-1];
+}
+my $held = latest_launch();
+is($held->{wait}{entry},$spent->{data}{admission}{entry},'same live checkpoint');
+ok($held->{wait}{controller} && !$held->{attempt_id},'controller wait is not a paid attempt');
+is_deeply($held->{wait}{reasons},[{code=>'exhausted',unit=>'credits'}],'typed refusal in the launch trace');
 one(qw(authorization pause --id),$run,qw(--expected 1 --operation-id hold));
 one(qw(authorization increase --id),$run,qw(--expected 2 --operation-id add --resource shared --unit credits --amount 1));
 like(one('step')->{detail},qr/run_paused/,'a top-up cannot wake a paused Run');
@@ -176,6 +190,7 @@ one(qw(authorization resume --id),$run,qw(--expected 3 --operation-id go));
 my $paid=until_state('unfunded','applied');
 is($paid->{data}{launch_id},$spent->{data}{launch_id},'replenishment continues the same visit');
 is(scalar @{calls()},6,'exactly two paid calls');
+ok(!exists latest_launch()->{wait},'resolved refusal no longer shown as current');
 is(one(qw(authorization balance --id),$run)->{resources}{shared}{units}{credits}{remaining},0,
     'both workflow attempts settled once');
 done_testing;

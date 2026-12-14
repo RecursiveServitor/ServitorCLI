@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { runSubjects } from "../../web/public/run-inspector.js";
 import { cli, startServer } from "./fixture.mjs";
 
 const grant = { resource: "pool", unit: "credits", amount: 5 };
@@ -191,6 +192,8 @@ test("replay between authorization and composer submission preserves the measure
   const receipt = await request("composer", submission);
   assert.equal(receipt.authorization_id, authorization_id);
   assert.equal(receipt.state, "queued");
+  const queued = (await request("graph")).nodes.find(n => n.key === "workflow:" + receipt.id);
+  assert.equal(queued.authorization_id, authorization_id);
   const other = await request("authorizations", { ...trial, operation_id: "other" });
   await request("composer", { ...submission, authorization_id: other.authorization_id }, 409);
   const step = JSON.parse(execFileSync(cli, ["step"], { cwd, env, encoding: "utf8" }));
@@ -199,6 +202,34 @@ test("replay between authorization and composer submission preserves the measure
   const instance = JSON.parse(execFileSync(cli, ["workflow", "instance", "show", "--id", receipt.id],
     { cwd, env, encoding: "utf8" }));
   assert.equal(instance.authorization_id, authorization_id);
+  const graph = await request("graph");
+  assert.deepEqual(runSubjects(graph, original, []).map(n => n.kind).sort(), ["brief", "workflow"]);
+  assert.deepEqual(runSubjects(graph, other, []), []);
   assert.equal((await request("composer", submission)).id, receipt.id);
   assert.deepEqual(await request("authorizations/" + authorization_id + "/launches"), []);
+});
+
+test("Run links follow direct evidence even when Runs share a Spec and Work", () => {
+  const nodes = [
+    { key: "shared", kind: "spec" }, { key: "published", kind: "spec" },
+    { key: "a", kind: "workflow", id: "a", authorization_id: "one", published_specs: ["published"] },
+    { key: "b", kind: "workflow", id: "b", shadow_authorization_id: "two" },
+    { key: "work", kind: "work", spec_ref: "shared" },
+    { key: "other", kind: "work", spec_ref: "shared" },
+    { key: "visit", kind: "activity", instance: "a" },
+    { key: "exec1", kind: "execution" }, { key: "exec2", kind: "execution", run_id: "launch2" },
+    { key: "receipt1", kind: "evidence" }, { key: "receipt2", kind: "evidence" },
+  ];
+  const edges = [
+    ["shared", "work", "derived work"], ["shared", "other", "derived work"],
+    ["a", "work", "implements through"], ["other", "b", "work"], ["b", "a", "prerequisite"],
+    ["visit", "exec1", "recorded"], ["work", "exec1", "execution"], ["work", "exec2", "execution"],
+    ["exec1", "receipt1", "produced"], ["exec2", "receipt2", "produced"],
+    ["work", "receipt1", "has evidence"], ["work", "receipt2", "has evidence"],
+  ].map(([from, to, relation]) => ({ from, to, relation }));
+  const subjects = (authorization_id, launches) =>
+    runSubjects({ nodes, edges }, { authorization_id, source: { spec: "shared" } }, launches).map(n => n.key);
+  assert.deepEqual(subjects("one", []), ["shared", "published", "a", "work", "receipt1"]);
+  assert.deepEqual(subjects("two", [{ launch_id: "launch2" }]), ["shared", "b", "work", "other", "receipt2"]);
+  assert.deepEqual(subjects("three", []), ["shared"]);
 });
