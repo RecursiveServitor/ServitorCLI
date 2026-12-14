@@ -5,6 +5,8 @@ use File::Path qw(make_path);
 use File::Basename qw(dirname);
 use JSON::PP;
 use Runs;
+use Fcntl qw(LOCK_EX);
+use RunAccounting ();
 use StateDB;
 use ProjectScope;
 use ProviderAdapter;
@@ -22,10 +24,11 @@ CREATE TABLE IF NOT EXISTS authorization_events(
     operation_id TEXT NOT NULL, action TEXT NOT NULL,
     state TEXT NOT NULL CHECK(state IN ('active','paused','closed')),
     at INTEGER NOT NULL, source TEXT, provider_root TEXT,
+    allocations TEXT NOT NULL DEFAULT '[]',
     PRIMARY KEY(project,authorization_id,revision),
     UNIQUE(project,operation_id),
     CHECK((revision=1 AND action='create' AND source IS NOT NULL AND provider_root IS NOT NULL)
-       OR (revision>1 AND action IN ('pause','resume','close') AND source IS NULL AND provider_root IS NULL))
+       OR (revision>1 AND action IN ('pause','resume','close','increase') AND source IS NULL AND provider_root IS NULL))
 );
 SQL
 
@@ -35,6 +38,33 @@ sub exists_ledger {
     return -f $Runs::db && @{StateDB::query($Runs::db,
         "SELECT 1 FROM sqlite_master WHERE name='authorization_events'",1)};
 }
+sub has_allocations {
+    return scalar @{StateDB::query($Runs::db,
+        "SELECT 1 FROM pragma_table_info('authorization_events') WHERE name='allocations'",1)};
+}
+
+# R1 constrained the action names. Rebuild only old ledgers, with a
+# second check under the lock for racing first writes.
+sub upgrade_ledger {
+    return unless exists_ledger() && !has_allocations();
+    open my $lock,'>>',"$Runs::dir/authorization-upgrade.lock" or die $!;
+    flock $lock,LOCK_EX or die $!;
+    return if has_allocations();
+    StateDB::transaction($Runs::db,
+        "ALTER TABLE authorization_events RENAME TO old_authorization_events;
+         $schema
+         INSERT INTO authorization_events SELECT *, '[]' FROM old_authorization_events ORDER BY rowid;
+         DROP TABLE old_authorization_events;");
+}
+
+sub balance {
+    my ($id) = @_;
+    my $key = valid_id($id);
+    die "Unknown authorization\n" unless exists_ledger();
+    my $row = RunAccounting::balance(project(),$key);
+    return [{%$row,authorization_id=>$id}];
+}
+
 sub valid_id {
     die "Expected authorization UUID\n" unless defined($_[0]) && $_[0] =~ /\A$uuid_pattern\z/;
     return quote($_[0]);
@@ -47,8 +77,9 @@ sub operation {
 }
 
 sub select_rows {
-    my ($project,$where) = @_;
-    return "SELECT e.authorization_id,e.operation_id,e.revision,e.action,e.state,e.at,
+    my ($project,$where,$current) = @_;
+    my $delta = $current ? 'e.allocations' : "'[]'";
+    return "SELECT e.authorization_id,e.operation_id,e.revision,e.action,e.state,e.at,$delta AS allocations,
             first.at AS created_at,first.source,first.provider_root
         FROM authorization_events e JOIN authorization_events first
           ON first.project=e.project AND first.authorization_id=e.authorization_id AND first.revision=1
@@ -58,6 +89,8 @@ sub receipts {
     my ($rows) = @_;
     for my $row (@$rows) {
         $row->{source} = decode_json($row->{source});
+        $row->{allocations} = decode_json($row->{allocations});
+        delete $row->{allocations} unless @{$row->{allocations}};
         $row->{spending_enabled} = JSON::PP::false;
     }
     return $rows;
@@ -68,7 +101,13 @@ sub inspect {
     $where .= ' AND NOT EXISTS (SELECT 1 FROM authorization_events newer
         WHERE newer.project=e.project AND newer.authorization_id=e.authorization_id
           AND newer.revision>e.revision)' unless $action eq 'history';
-    my $rows = exists_ledger() ? StateDB::query($Runs::db,select_rows(project(),$where),1) : [];
+    my $rows = [];
+    if (exists_ledger()) {
+        my $current = has_allocations();
+        $rows = StateDB::query($Runs::db,select_rows(project(),$where,$current),1);
+        $rows = StateDB::query($Runs::db,select_rows(project(),$where,1),1)
+            if !$current && has_allocations();
+    }
     die "Unknown authorization\n" if !@$rows && $action ne 'list';
     return receipts($rows);
 }
@@ -112,19 +151,27 @@ sub launches {
     my $key = valid_id($id);
     check_shadow($id);
     return [] unless has_launches();
-    return StateDB::query($Runs::db,
+    my $metered = @{StateDB::query($Runs::db,
+        "SELECT 1 FROM sqlite_master WHERE name='resource_usage'",1)};
+    my $fields = $metered ? ',u.resource,u.state AS usage_state,u.metrics' : '';
+    my $join = $metered ? 'LEFT JOIN resource_usage u ON u.attempt=a.attempt_id AND u.run=l.run_id' : '';
+    my $rows = StateDB::query($Runs::db,
         "SELECT l.authorization_id AS shadow_authorization_id,l.run_id AS launch_id,r.parent,r.state,
-                a.attempt_id,a.provider,a.started_at,a.ended_at,a.exit_status
+                a.attempt_id,a.provider,a.started_at,a.ended_at,a.exit_status$fields
          FROM launch_attribution l JOIN runs r ON r.id=l.run_id
-         LEFT JOIN provider_attempts a ON a.run_id=l.run_id
+         LEFT JOIN provider_attempts a ON a.run_id=l.run_id $join
          WHERE l.authorization_id=$key ORDER BY r.rowid,a.rowid",1);
+    for my $row (@$rows) {
+        $row->{metrics} = decode_json($row->{metrics}) if defined $row->{metrics};
+    }
+    return $rows;
 }
 
 sub create {
     my ($request) = @_;
     die "Expected a JSON object\n" unless ref($request) eq 'HASH';
     for (keys %$request) {
-        die "Unknown creation field: $_\n" unless /\A(?:operation_id|objective|spec)\z/;
+        die "Unknown creation field: $_\n" unless /\A(?:operation_id|objective|spec|allocations)\z/;
     }
     die "Expected operation_id string\n" unless $json->encode($request->{operation_id}) =~ /^"/;
     my $op = operation($request->{operation_id});
@@ -159,39 +206,45 @@ sub create {
     chomp(my $uuid = <$fh>);
     my $id = valid_id($uuid);
     my $data = quote($json->encode($source));
-    return append_event($project,$op,'create',$id,1,$data,"source=$data");
+    my $delta = exists $request->{allocations} ? RunAccounting::allocations($request->{allocations}) : [];
+    return append_event($project,$op,'create',$id,1,$data,"source=$data",$delta);
 }
 
 sub transition {
-    my ($action,$authorization,$expected,$operation) = @_;
+    my ($action,$authorization,$expected,$operation,$delta) = @_;
     my $id = valid_id($authorization);
     my $op = operation($operation);
     die "Expected a positive revision\n" unless defined($expected) && $expected =~ /\A[1-9][0-9]{0,17}\z/;
     my $revision = $expected+1;
     return append_event(project(),$op,$action,$id,$revision,'NULL',
-        "authorization_id=$id AND revision=$revision");
+        "authorization_id=$id AND revision=$revision",$delta);
 }
 
 sub append_event {
-    my ($project,$op,$action,$id,$revision,$source,$same) = @_;
+    my ($project,$op,$action,$id,$revision,$source,$same,$delta) = @_;
+    upgrade_ledger();
+    my $grants = quote($json->encode($delta // []));
+    $same .= " AND allocations=$grants";
     my $root = $action eq 'create' ? quote(ProviderAdapter::project_root()) : 'NULL';
-    my $target = $next{$action} or die "Unknown authorization action\n";
+    my $run = "project=$project AND authorization_id=$id";
+    my $target = $action eq 'increase'
+        ? "(SELECT state FROM authorization_events WHERE $run AND revision=$revision-1)"
+        : quote($next{$action} // die "Unknown authorization action\n");
     my $key = "project=$project AND operation_id=$op";
     my $fresh = "NOT EXISTS(SELECT 1 FROM authorization_events WHERE $key)";
     my $sql = $schema . StateDB::guard('authorization_operation_conflict',
         "$fresh OR EXISTS(SELECT 1 FROM authorization_events WHERE $key AND action='$action' AND $same)");
     if ($action ne 'create') {
-        my $allowed = $action eq 'close' ? "state IN ('active','paused')"
+        my $allowed = ($action eq 'close' || $action eq 'increase') ? "state IN ('active','paused')"
             : $action eq 'pause' ? "state='active'" : "state='paused'";
-        my $run = "project=$project AND authorization_id=$id";
         $sql .= StateDB::guard('authorization_revision_conflict',
             "NOT ($fresh) OR EXISTS(SELECT 1 FROM authorization_events WHERE $run
              AND revision=$revision-1 AND $allowed)
              AND NOT EXISTS(SELECT 1 FROM authorization_events WHERE $run AND revision>=$revision)");
     }
-    $sql .= "INSERT INTO authorization_events(project,authorization_id,revision,operation_id,action,state,at,source,provider_root)
-        SELECT $project,$id,$revision,$op,'$action','$target',unixepoch(),$source,$root WHERE $fresh;";
-    $sql .= select_rows($project,"e.operation_id=$op");
+    $sql .= "INSERT INTO authorization_events(project,authorization_id,revision,operation_id,action,state,at,source,provider_root,allocations)
+        SELECT $project,$id,$revision,$op,'$action',$target,unixepoch(),$source,$root,$grants WHERE $fresh;";
+    $sql .= select_rows($project,"e.operation_id=$op",1);
     make_path($Runs::dir);
     return receipts(StateDB::transaction($Runs::db,$sql));
 }

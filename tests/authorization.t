@@ -137,6 +137,54 @@ my @won = race([change('pause',$race_id,1,'p')],[change('close',$race_id,1,'c')]
 is(scalar @won,1,'only one writer advances revision');
 is(scalar rows(qw(authorization history --id),$race_id),2,'single mutation');
 
+my $grant={resource=>'personal',unit=>'credits',amount=>10};
+my $trial={operation_id=>'fund',objective=>'Trial',allocations=>[$grant,
+    {resource=>'personal',unit=>'tokens',amount=>100},{resource=>'other',unit=>'credits',amount=>50}]};
+my $funded=auth(request($trial));
+my $run=$funded->{authorization_id};
+is_deeply(auth(request($trial)),$funded,'initial grants replay');
+like(reject(request({%$trial,allocations=>[{%$grant,amount=>11}]})),qr/operation_conflict/,'creation pins the amount');
+for my $invalid ([],[$grant,$grant],map { [{%$grant,%$_}] }
+    ({amount=>0},{amount=>-1},{amount=>'2'},{unit=>'bad unit'},{resource=>'A'},{max_parallel=>1})) {
+    ok(reject(request({%$trial,operation_id=>'bad',allocations=>$invalid})),'invalid allocation rejected');
+}
+sub increase {
+    my ($id,$rev,$op,$amount)=@_;
+    return (change('increase',$id,$rev,$op),qw(--resource personal --unit credits --amount),$amount);
+}
+my @edits=race([increase($run,1,'edit-a',2)],[increase($run,1,'edit-b',2)]);
+is(scalar @edits,1,'one grant wins a revision');
+auth(change('pause',$run,2,'pause-fund'));
+my @topup=increase($run,3,'topup',3);
+my @dup=race(\@topup,\@topup);
+is(scalar @dup,2,'both retries acknowledged');
+is_deeply($dup[0],$dup[1],'one topup receipt');
+is($dup[0]{state},'paused','increasing a paused Run preserves pause');
+like(reject(increase($run,3,'topup',4)),qr/operation_conflict/,'changed delta conflicts');
+auth(change('close',$run,4,'retire-fund'));
+like(reject(increase($run,5,'forbidden',1)),qr/revision_conflict/,'closed Run cannot be funded');
+is_deeply(auth(@topup),$dup[0],'replay after closure returns original grant');
+my $balance=auth('balance','--id',$run);
+is($balance->{resources}{personal}{units}{credits}{remaining},15,'one grant per operation across restarts');
+is($balance->{resources}{personal}{units}{tokens}{remaining},100,'another counter unchanged');
+is($balance->{resources}{other}{units}{credits}{remaining},50,'same unit on a different resource unchanged');
+ok(!$balance->{spending_enabled},'shadow mode');
+
+# A pre-allocation ledger stays readable. Concurrent first edits upgrade once.
+{
+    local $ENV{XDG_STATE_HOME}="$dir/upgrade";
+    my $old=auth(request({operation_id=>'old',objective=>'Historical'}));
+    my $key=$old->{authorization_id};
+    my $db="$dir/upgrade/servitor/runs.sqlite3";
+    system('sqlite3',$db,'ALTER TABLE authorization_events DROP COLUMN allocations')==0 or die;
+    is_deeply(auth('show','--id',$key),$old,'legacy receipt still readable');
+    is_deeply(auth('balance','--id',$key)->{resources},{},'no retrospective grants');
+    my @first=race([increase($key,1,'first',8)],[increase($key,1,'first',8)]);
+    is(scalar @first,2,'first writers can replay through upgrade');
+    is(auth('balance','--id',$key)->{resources}{personal}{units}{credits}{allocated},8,'upgrade preserves one increase');
+    is_deeply(auth(request({operation_id=>'old',objective=>'Historical'})),$old,'old request replays after migration');
+}
+
 # Both database initialization orders must work, including with an old launch.
 local $ENV{PATH} = "$dir:$ENV{PATH}";
 delete @ENV{qw(SERVITOR_GENERATION SERVITOR_COUNTDOWN SERVITOR_WORKER SERVITOR_DEMO_FALLBACK)};
@@ -157,6 +205,8 @@ for my $order (qw(authorization-first scheduler-first)) {
     is($before->{state},'finished',"$order launch");
     my $event = auth(request({objective=>'New',operation_id=>$order}));
     my $key = $event->{authorization_id};
+    system($cli,qw(schedule --generation 1 --countdown 0 --provider demo --prompt shadow --shadow-authorization-id),$key)==0 or die;
+    is(scalar @{auth('balance','--id',$key)->{unmetered_attempts}},1,'only attributed unmapped attempts visible');
     is(auth(change('pause',$key,1,'hold-legacy'))->{state},'paused','pause');
     is(auth(change('close',$key,2,'close-legacy'))->{state},'closed','close from paused');
     is_deeply(one('run','show',$launch),$before,'scheduler history untouched');

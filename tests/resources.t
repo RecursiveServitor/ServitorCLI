@@ -30,10 +30,11 @@ sub query {
     return decode_json($data);
 }
 sub schedule {
-    my ($provider,$mode) = @_;
+    my ($provider,$mode,$id) = @_;
     local $ENV{MODE} = $mode;
     local $ENV{SERVITOR_ALPHA_FALLBACK} = 'beta' if $mode eq 'fallback';
-    return system($cli,qw(schedule --provider),$provider,qw(--prompt example --generation 1 --countdown 0)) == 0;
+    return system($cli,qw(schedule --provider),$provider,qw(--prompt example --generation 1 --countdown 0),
+        (defined $id ? ('--shadow-authorization-id',$id) : ())) == 0;
 }
 mkdir '.servitor';
 mkdir '.servitor/providers';
@@ -124,20 +125,65 @@ for my $mode (qw(missing invalid partial)) {
     ok(system($cli,'resource','reconcile',$attempt,'--file','actual') != 0,'cannot overwrite existing metric');
     ok(schedule('beta','ok'),'reconciled budget permits work');
 }
+sub auth {
+    open my $pipe,'-|',$cli,'authorization',@_ or die $!;
+    my $receipt=decode_json(scalar <$pipe>);
+    close $pipe or die "@_ failed";
+    return $receipt;
+}
+sub trial {
+    put('trial',encode_json({operation_id=>$_[0],objective=>'Trial',
+        allocations=>[{resource=>'shared',unit=>'credits',amount=>5}]}));
+    return auth(qw(create --file trial))->{authorization_id};
+}
+sub balance { auth('balance','--id',$_[0])->{resources}{shared} }
+my ($a,$b)=map { trial($_) } qw(a b);
 configure('shared',max_parallel=>1);
 my $pid = fork // die $!;
-if (!$pid) { exit(schedule('alpha','hold') ? 0 : 1) }
+if (!$pid) { exit(schedule('alpha','hold',$a) ? 0 : 1) }
 for (1..200) { last if -f 'started'; sleep .025 }
 ok(-f 'started','first entered');
 is(query('list')->{pending},1,'visible pending slot');
 my @calls = split /\n/,read_file('calls');
 my (undef,$active) = split ' ',$calls[-1];
 ok(system($cli,'resource','reconcile',$active,'--file','actual') != 0,'cannot release live reservation');
-ok(!schedule('beta','ok'),'second worker refused');
+is(balance($a)->{pending},1,'pending attempt visible to A');
+is(balance($a)->{units}{credits}{remaining},undef,'pending leaves final balance uncertain');
+ok(!schedule('beta','ok',$b),'B shares the same resource slot');
+is(balance($b)->{attempts},0,'refusal does not debit B');
 put('release','');
 waitpid($pid,0);
 is($?,0,'first finished');
 is(query('list')->{pending},0,'slot released');
+is(balance($a)->{units}{credits}{remaining},2,'A paid for one invocation');
+my $entry=auth('launches','--id',$a);
+is_deeply([@$entry{qw(resource usage_state metrics)}],['shared','reported',{credits=>3}],'attempt shows recorded pool and counters');
+is(balance($b)->{units}{credits}{remaining},5,'B retains its own grant');
+ok(schedule('alpha','fallback',$b),'B can now enter and fall back');
+my $used=balance($b)->{units}{credits};
+is_deeply([@$used{qw(reported remaining overrun reports)}],[6,0,1,2],'failed and fallback attempts count once');
+ok(schedule('alpha','partial',$b),'shadow overrun does not prevent dispatch');
+my $partial=balance($b);
+is($partial->{units}{credits}{unknown},1,'missing counter is unknown');
+is($partial->{units}{credits}{remaining},undef,'unknown is not zero');
+is($partial->{units}{tokens}{reported},7,'extra provider units visible without a grant');
+is($partial->{units}{tokens}{unknown},2,'other attempts lack this unit');
+is_deeply(auth('balance','--id',$b)->{unmetered_attempts},[],'metered attempts excluded from unmapped list');
+my (undef,$late)=split ' ',(split /\n/,read_file('calls'))[-1];
+auth('close','--id',$b,qw(--expected 1 --operation-id retire));
+configure('remapped');
+put('late-zero','{"credits":0}');
+query('reconcile',$late,'--file','late-zero');
+my $settled=balance($b);
+is($settled->{reconciled},1,'late report follows original resource after closure');
+is($settled->{units}{credits}{unknown},0,'known zero resolves uncertainty');
+is($settled->{units}{credits}{reported},6,'no duplicate debit');
+is(balance($a)->{units}{credits}{remaining},2,'other Run unaffected');
+ok(schedule('beta','missing',$a),'missing report retains successful result');
+is(auth('balance','--id',$a)->{resources}{remapped}{attempts},1,'unallocated resource usage recorded');
+auth('increase','--id',$a,qw(--expected 1 --operation-id add --resource remapped --unit credits --amount 7));
+is(auth('balance','--id',$a)->{resources}{remapped}{units}{credits}{unknown},1,
+    'new allocation accounts for earlier missing report');
 configure('interrupted',limits=>{credits=>100});
 # Simulate a scheduler that died after admission but before settlement.
 my $owner = fork // die $!;

@@ -12,7 +12,10 @@ Run the following command from the project directory.
 servitor authorization create --file - <<'JSON'
 {
   "operation_id": "trial-001",
-  "objective": "Create a replaceable workflow creator for approved Specs"
+  "objective": "Create a replaceable workflow creator for approved Specs",
+  "allocations": [
+    {"resource": "personal", "unit": "output_tokens", "amount": 500000}
+  ]
 }
 JSON
 ```
@@ -26,7 +29,9 @@ For a published Spec, supply `spec` with the exact reference, optionally alongsi
 }
 ```
 
-The revision must exist in this project. A later publication leaves the source unchanged. The reference identifies the objective and conveys no delivery approval. Allocations and concurrency settings are not accepted by this command.
+The revision must exist in this project. A later publication leaves the source unchanged. The reference identifies the objective and conveys no delivery approval. Allocations are optional. Each entry names one resource and one provider counter, with a positive integer amount of up to 15 digits. Each pair can appear once per creation request. Use the names from the [project meter](resources.md). The ledger accepts names independently of current configuration. Check the actual provider reports before relying on them.
+
+The example tracks 500,000 output tokens over the lifetime of this Run. Another Run using `personal` has its own balance. Both compete for any slots configured on that resource. Even a single invocation can exceed the remaining amount.
 
 ## Trace a workflow through provider attempts
 
@@ -53,9 +58,26 @@ Direct `telos interview start`, `workflow instance start` and `schedule` accept 
 - Workflow executors can read `shadow_authorization_id` in `servitor executor context` and on the instance in `servitor executor trace INSTANCE`. Returning a reference with that name cannot change the binding.
 - Scheduled providers receive `SERVITOR_SHADOW_AUTHORIZATION_ID`. Recursive scheduling and attempt resume look up the recorded parent or source attempt. Conflicting IDs fail before submission. An independent launch from a local tool must supply the ID explicitly. Direct calls outside the scheduler are invisible to this trace.
 
+## Inspect usage and increase an allocation
+
+```sh
+servitor authorization balance --id "$ID"
+servitor authorization increase --id "$ID" --expected 1 --operation-id extra-001 \
+  --resource personal --unit output_tokens --amount 100000
+```
+
+With the first example, the increase brings the total to 600,000. Use the current revision for a new operation. Repeating this exact command returns the original receipt. Increasing an allocation preserves a pause. A closed Run accepts no new grants.
+
+Read `resources.personal.units.output_tokens` in the balance response. With 510,000 reported against the original 500,000 and all attempts settled, `remaining` is 0 and `overrun` is 10,000. After the increase, `remaining` is 90,000. The grant history and original usage stay intact.
+
+- `allocated` sums grants. `reported` sums known values, including failed attempts. `reports` counts attempts that supplied this counter, including explicit zeroes. A reported counter without a grant has an allocation of zero.
+- `pending` counts unsettled entries on the resource. Per unit, `unknown` counts finished entries missing that counter. Either makes `remaining` null. Any displayed overrun then reflects only known consumption.
+- `unmetered_attempts` lists attributed provider attempts without a meter entry. Their cost cannot be assigned to a resource. Check these separately even when a unit has a positive balance.
+- `authorization launches` includes the recorded resource, usage state and metrics for metered attempts. Use [resource reconciliation](resources.md) to supply missing counters. A late report updates the original Run even after closure or provider remapping. A grant added later includes earlier attributed usage of that resource and unit.
+
 ## Inspect and change state
 
-The following example assumes a new Run at revision 1.
+This independent example assumes a new Run at revision 1 with no subsequent increases.
 
 ```sh
 servitor authorization list
@@ -66,7 +88,7 @@ servitor authorization close --id "$ID" --expected 3 --operation-id close-001
 servitor authorization history --id "$ID"
 ```
 
-The CLI prints one JSON receipt per line. Each receipt contains the original source and provider root, the authorization and operation IDs, revision, action, resulting state and Unix timestamps. List and show return current receipts. History returns all revisions in order.
+The CLI prints one JSON receipt per line. Each receipt contains the original source and provider root, the authorization and operation IDs, revision, action, resulting state and Unix timestamps. List and show return current receipts. History returns all revisions in order. The optional `allocations` field on a receipt is the delta for that operation. Use `balance` for current totals.
 
 - Creation starts at `active`. Pause moves to `paused` and resume returns to `active`. Closing either state is permanent.
 - Choose one operation ID per intended change within the project. Retry an interrupted request with the same ID and exact inputs, including the original expected revision. This returns the original receipt even after later changes. Use show to read the latest state.

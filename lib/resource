@@ -86,7 +86,8 @@ sql("CREATE TABLE IF NOT EXISTS resource_usage(
     attempt TEXT PRIMARY KEY, project TEXT NOT NULL, resource TEXT NOT NULL,
     run TEXT NOT NULL, provider TEXT NOT NULL, started INTEGER NOT NULL,
     state TEXT NOT NULL, metrics TEXT NOT NULL, pid INTEGER, identity TEXT);
-    CREATE INDEX IF NOT EXISTS resource_project ON resource_usage(project,resource);");
+    CREATE INDEX IF NOT EXISTS resource_project ON resource_usage(project,resource);
+    CREATE INDEX IF NOT EXISTS resource_by_launch ON resource_usage(run);");
 
 sub totals {
     my ($where) = @_;

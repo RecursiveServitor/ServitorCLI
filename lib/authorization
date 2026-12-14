@@ -10,16 +10,20 @@ use JSON::PP;
 my $help = <<'HELP';
 Usage: servitor authorization create --file FILE
        servitor authorization list
-       servitor authorization show|history|launches --id UUID
+       servitor authorization show|history|launches|balance --id UUID
+       servitor authorization increase --id UUID --expected REV --operation-id KEY --resource NAME --unit NAME --amount N
        servitor authorization pause|resume|close --id UUID --expected REV --operation-id KEY
 
 Create from a JSON object with operation_id and objective or spec (telos:spec:UUID:REV).
+Optional allocations contain resource, unit and amount. Balance shows observed usage.
+Existing project controls govern provider entry. Run allocations do not cap consumption.
 Use --file - for stdin. These records do not dispatch work or enable spending.
 HELP
 umask 0077;
 my $action = shift // '';
 if ($action eq '--help' || $action eq '-h') { print $help; exit }
-my %options = (create=>[qw(file=s)],list=>[],show=>[qw(id=s)],history=>[qw(id=s)],launches=>[qw(id=s)],
+my %options = (create=>[qw(file=s)],list=>[],show=>[qw(id=s)],history=>[qw(id=s)],launches=>[qw(id=s)],balance=>[qw(id=s)],
+    increase=>[qw(id=s expected=s operation-id=s resource=s unit=s amount=s)],
     map { $_=>[qw(id=s expected=s operation-id=s)] } qw(pause resume close));
 my %opt;
 die $help unless exists $options{$action}
@@ -31,6 +35,12 @@ if ($action eq 'create') {
     open $fh,'<:raw',$path or die "$path: $!\n" unless $path eq '-';
     my $request = decode_json(do { local $/; <$fh> });
     $rows = Authorization::create($request);
+} elsif ($action eq 'balance') {
+    $rows = Authorization::balance($opt{id});
+} elsif ($action eq 'increase') {
+    die $help unless ($opt{amount}//'') =~ /\A[1-9][0-9]{0,14}\z/;
+    my $delta = RunAccounting::allocations([{resource=>$opt{resource},unit=>$opt{unit},amount=>0+$opt{amount}}]);
+    $rows = Authorization::transition($action,@opt{qw(id expected operation-id)},$delta);
 } elsif ($action eq 'launches') {
     $rows = Authorization::launches($opt{id});
 } elsif ($action =~ /\A(?:list|show|history)\z/) {

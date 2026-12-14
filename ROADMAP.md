@@ -4,7 +4,7 @@
 
 **Goal** — The operator describes an intent. Machine intelligence works out how to realize it, resolves obstacles and learns from outcomes. Ask the operator when a genuine conflict between objectives survives the available context. Continue safe independent work and make reversible assumptions visible. Respect actual limits on authority.
 
-**Current priority — R3, per-Run accounting in shadow mode.** An operator authorizes expenditure toward an objective. Resources control simultaneous use where capacity is scarce. The [budgeted Runs plan](docs/plans/budgeted-runs.md) and [architecture audit](docs/reviews/budgeted-runs-2026-12-14.md) supersede the earlier trial sequence. I1–I3 remain paused.
+**Current priority — R4, admission and suspension.** An operator authorizes expenditure toward an objective. Resources control simultaneous use where capacity is scarce. The [budgeted Runs plan](docs/plans/budgeted-runs.md) and [architecture audit](docs/reviews/budgeted-runs-2026-12-14.md) supersede the earlier trial sequence. I1–I3 remain paused.
 
 **Change of direction.** M1–M4 delivered working defaults. M5 delivered optional proposal, comparison and assessment tools. Further dedicated M5 development is paused. The audit found the same problem across the controller. A project can change a workflow and still be bound by state names, prescribed next actions or a built-in scoring rule. The sequence below supersedes the earlier M5 queue. Reversible improvement remains a goal.
 
@@ -18,7 +18,7 @@ The existing scheduler meters individual provider attempts against project total
 | --- | --- | --- |
 | R1 (complete) | Durable authorization, lifecycle and inspection | Create two independent Runs for the same Spec. Replay creation after restart without duplicating authority. |
 | R2 (complete) | Attribution across workflows, Work, delegation and recovery | Follow a brief to the actual provider attempt. No implicit funding from a mixed project snapshot. |
-| R3 | Per-Run allocations and accounting in shadow mode | Two Runs share a resource slot while retaining independent balances. |
+| R3 (complete) | Per-Run allocations and accounting in shadow mode | Two Runs share a resource slot while retaining independent balances. |
 | R4 | Admission, suspension and replenishment | A denied entry creates no Work failure. Resume without repeating completed work. |
 | R5 | Operator controls and usage on the canvas | Bound an experiment before the interview, inspect consumption and add funds in place. |
 | R6 | Servitor develops Servitor | Verify the chosen provider's real reports and identify direct calls outside the meter before authorizing a workflow creator trial. |
@@ -27,7 +27,9 @@ The existing scheduler meters individual provider attempts against project total
 
 **R2 complete, 14 December 2026.** The [operator guide](docs/authorizations.md) shows how to trace an existing workflow with `shadow_authorization_id`. The [delivery test](tests/intent-delivery.t) follows publication into child work. [Scheduler tests](tests/attribution.t) cover fallback, delegation, conflicting replay and resume. [Recovery](tests/workflow-recovery.t) keeps the original Run. [Project-wide observers](tests/quiescence.t) inherit none. Legacy controls still govern spending.
 
-Start R3 with two independent Runs using the same resource. Record grants by Run, resource and unit. Reconcile existing attempt reports through the immutable launch binding, including missing and late reports. Prove that replay cannot double-count a grant or an attempt and that capacity remains shared. Keep enforcement disabled until R4 can suspend work safely. Cross-project budgets remain deferred.
+**R3 complete, 14 December 2026.** [Operator Runs](docs/authorizations.md) now support initial grants, increases and balance inspection. [Ledger tests](tests/authorization.t) exercise racing edits and migration. [Meter tests](tests/resources.t) cover two independent balances on one scarce resource, fallback, overrun and late reconciliation. Grants remain observational.
+
+Start R4 by reproducing a refused provider entry with no attempt and another after a failed first attempt. Give the controller a durable reason to wait in both cases. Preserve completed job output and prior attempt evidence. Prove that other work progresses and replenishment resumes the waiting visit once. Recheck lifecycle, allocation and resource capacity atomically at actual provider entry before enabling budgeted spending. Cross-project budgets remain deferred.
 
 ## Deferred experiments
 
