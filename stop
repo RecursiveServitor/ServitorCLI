@@ -10,7 +10,7 @@ my $usage = "Usage: servitor stop --run-id ID\nStop this run and its descendants
 if (@ARGV == 1 && $ARGV[0] =~ /^(?:-h|--help)$/) { print $usage; exit }
 shift @ARGV if @ARGV == 2 && $ARGV[0] eq '--run-id';
 die $usage unless @ARGV == 1 && $ARGV[0] =~ /\A[0-9a-f-]+\z/;
-die "No recorded runs.\n" unless -e $Runs::db;
+die "No recorded runs.\n" unless Runs::has_launches_table();
 require 'syscall.ph';
 my $matches = Runs::query(1,"SELECT id FROM runs WHERE id LIKE '$ARGV[0]%' LIMIT 2");
 die "Unknown run: $ARGV[0]\n" unless @$matches;

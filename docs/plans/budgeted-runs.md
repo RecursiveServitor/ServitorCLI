@@ -1,6 +1,6 @@
 # Budgeted Runs
 
-14 December 2026 · Proposed design · [Architecture audit](../reviews/budgeted-runs-2026-12-14.md) · [Roadmap](../../ROADMAP.md) · [Existing resource controls](../resources.md)
+14 December 2026 · [R1 operator guide](../authorizations.md) · [Architecture audit](../reviews/budgeted-runs-2026-12-14.md) · [Roadmap](../../ROADMAP.md) · [Existing resource controls](../resources.md)
 
 ## The operator's first experiment
 
@@ -9,6 +9,8 @@ An operator wants to find out how far Servitor can get with 500,000 output token
 **A Run authorizes expenditure toward an objective.** It has no concurrency setting. If a rented GPU has two slots, its resource admits at most two users across competing Runs in this project. A workflow may also decide which tasks can usefully proceed together. Neither choice changes how much the operator authorized.
 
 ## Proposed contract
+
+R1 implements identity and lifecycle only. The allocation request below describes a later milestone. Use the [current CLI examples](../authorizations.md) for executable requests.
 
 Keep the executable provider interface and project-local resource IDs. Providers report consumption per attempt through `SERVITOR_USAGE_FILE`. The current [configuration format](../resources.md) remains available during migration. The following is an illustrative **new Run request**, separate from resource configuration.
 
@@ -58,7 +60,7 @@ Proposed defaults for the trial are authorization before interview, multiple lin
 
 | Step | Change | Evidence required before moving on |
 | --- | --- | --- |
-| R1 · Identity | Add a project-scoped Run ledger, lifecycle receipts and read API. Preserve scheduler terminology on the wire. | Two authorizations for one Spec remain independent. Replayed creation, pause and closure survive restart. Old project data stays readable. |
+| R1 · Identity (complete) | Add a project-scoped Run ledger, lifecycle receipts and read API. Preserve scheduler terminology on the wire. | Two authorizations for one Spec remain independent. Replayed creation, pause and closure survive restart. Old project data stays readable. |
 | R2 · Attribution | Bind starts, subscriptions, children, actions, launches and attempts. Expose trace and executor context. | Trace a brief through publication, child work, retry, fallback and recovery. Reject conflicting bindings. A mixed project snapshot confers no authority. |
 | R3 · Allocations | Add grants and usage by Run, resource and unit. Replay past and scripted attempts in shadow mode. | Spending by A leaves B's balance intact. Resource capacity is shared. Duplicates, late reports, missing data and simultaneous edits reconcile correctly. |
 | R4 · Suspension | Enable enforcement with durable waiting and resumption. | A refused attempt starts no provider and causes no Work failure. Replenishment resumes exactly once. Other eligible work progresses. Exercise pause, closure, reconfiguration, crash and denial after an earlier failed attempt. |

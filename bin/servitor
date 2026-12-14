@@ -18,6 +18,7 @@ Usage: servitor COMMAND [arguments...]
   actualization retry    Retry a failed planning attempt
   decision | effect      Inspect decisions or resolve publication effects
   schedule | job         Schedule executors and command continuations
+  authorization          Create and inspect operator Runs (spending disabled)
   resource               Inspect project budgets and reported provider usage
   monitor | stop         Inspect or stop runs
   run show | sessions | progress  Inspect a scheduled run, provider sessions or live progress
@@ -30,6 +31,7 @@ Usage: servitor COMMAND [arguments...]
 Run servitor COMMAND --help for details.
 HELP
     ;;
+  authorization) shift; exec perl "$root/lib/authorization" "$@" ;;
   resource)
     shift
     case ${1:-} in _*) exit 2 ;; esac

@@ -131,7 +131,7 @@ sub live_job_log {
 }
 
 sub snapshot {
-    unless (-e $Runs::db) { print "No recorded runs.\n"; return }
+    unless (Runs::has_launches_table()) { print "No recorded runs.\n"; return }
     my $exact = defined($prefix) && $prefix =~ /\A[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\z/;
     my $where = $exact ? '1' : project_filter();
     my $rows = Runs::query(1, defined($prefix)

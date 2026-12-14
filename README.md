@@ -117,6 +117,8 @@ Fallback, resume, and reassignment use the same provider names. If a resume reso
 
 ### Usage and controls
 
+[Operator Runs](docs/authorizations.md) let you record an objective and its lifecycle with `servitor authorization`. This first stage has spending disabled and leaves scheduled work unchanged.
+
 Map provider names to a shared project resource in `.servitor/resources.json`. Inspect consumption with `servitor resource list` and `servitor resource usage --run RUN_ID`. The [resource guide](docs/resources.md) covers provider reports, concurrency, attempt caps, usage thresholds and missing data.
 
 ### Bundled examples

@@ -21,6 +21,9 @@ sub query {
     close $pipe or die "sqlite3 failed\n";
     return length($out // '') ? decode_json($out) : [];
 }
+sub has_launches_table {
+    return -f $db && @{query(1,"SELECT 1 FROM sqlite_master WHERE type='table' AND name='runs'")};
+}
 sub project {
     my $path = abs_path('.');
     my $p = $path;
