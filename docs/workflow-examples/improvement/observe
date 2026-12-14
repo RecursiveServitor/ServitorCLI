@@ -1,0 +1,97 @@
+#!/usr/bin/env perl
+use strict;
+use warnings;
+use FindBin;
+use lib $FindBin::Bin;
+use Project;
+use JSON::PP;
+use Digest::SHA qw(sha256_hex);
+use IPC::Open2;
+use Cwd qw(getcwd);
+use File::Temp qw(tempdir);
+
+sub trial {
+    my ($method,$input) = @_;
+    my $cwd = getcwd();
+    my $dir = tempdir(CLEANUP=>1);
+    chdir $dir or die $!;
+    local %ENV = (PATH=>'/usr/bin:/bin',HOME=>$dir);
+    my $pid = open2(my $out,my $in,$^X,"$FindBin::Bin/format",'trial',$method);
+    print {$in} $input;
+    close $in or die $!;
+    my $result = decode_json(<$out>);
+    waitpid($pid,0);
+    die "trial failed" if $?;
+    chdir $cwd or die $!;
+    return $result;
+}
+sub compare {
+    my ($ref) = @_;
+    my $snapshot = api(qw(project snapshot --ref),$ref);
+    my @runs;
+    for my $fact (@{$snapshot->{facts}}) {
+        next unless $fact->[0] eq 'result' && $fact->[3] eq 'measurement';
+        my ($instance,$sequence,$measurement) = @$fact[1,2,4];
+        my $trace = api(qw(executor trace),$instance);
+        my $edge = $trace->{history}[$sequence-1];
+        die "measurement changed" unless $edge->{refs}{measurement} eq $measurement;
+        my $run = api(qw(executor get),$measurement);
+        my $artifact = api(qw(executor get),$run->{output});
+        push @runs,{instance=>$instance,measurement=>$measurement,input=>$run->{input},
+            method=>$run->{method},calls=>scalar @{$run->{checks}},operation=>$edge->{operation_id},
+            matches=>($artifact->{title} eq decode_json($run->{input}) ? 1 : 0)};
+    }
+    die "no workload" unless @runs;
+    my %inputs = map { $_->{input}=>1 } @runs;
+    $inputs{'"two words"'}=1; # Known counterexample to removing every post-check.
+    my @cases;
+    for my $input (sort keys %inputs) {
+        my %results = map { $_=>trial($_,$input) } qw(full skip selective);
+        push @cases,{input=>$input,results=>\%results};
+    }
+    my $registry = read_bytes('.servitor/workflows.json');
+    return {snapshot=>$ref,runs=>\@runs,cases=>\@cases,expected=>sha256_hex($registry),
+        current=>decode_json($registry)->{entry_points}{brief},
+        proposal=>'Avoid repeating the title check when minification preserves the title'};
+}
+
+my $r = decode_json(<STDIN>);
+my ($visit,$refs) = @$r{qw(visit refs)};
+if ($visit eq 'compare') {
+    emit('compared',{trial=>store_json(compare($refs->{basis}))});
+    exit;
+}
+my $trial = api(qw(executor get),$refs->{trial});
+my (%calls,%mismatches);
+for my $case (@{$trial->{cases}}) {
+    for my $method (keys %{$case->{results}}) {
+        my $result = $case->{results}{$method};
+        $calls{$method} += @{$result->{checks}};
+        ++$mismatches{$method} if $result->{artifact}{title} ne decode_json($case->{input});
+    }
+}
+if ($visit eq 'economy' || $visit eq 'coverage') {
+    # Separate launches read the same artifact. Neither uses the other's vote.
+    my @eligible = grep { !$mismatches{$_} } keys %calls;
+    die "no valid method" unless @eligible;
+    my ($cheapest) = sort { $calls{$a}<=>$calls{$b} || $a cmp $b } @eligible;
+    my $cautious = $visit eq 'coverage' && !$mismatches{full};
+    my $choice = $cautious ? 'full' : $cheapest;
+    my $reason = $cautious ? 'Check every output even for unseen inputs' : 'Fewest checks among matching outputs';
+    emit('judged',{$visit=>store_json({trial=>$refs->{trial},choice=>$choice,
+        reason=>$reason,calls=>\%calls,mismatches=>\%mismatches})});
+    exit;
+}
+die "unexpected visit" unless $visit eq 'choose';
+my $economy = api(qw(executor get),$refs->{economy});
+my $coverage = api(qw(executor get),$refs->{coverage});
+die "different comparisons" if grep { $_->{trial} ne $refs->{trial} } ($economy,$coverage);
+# This disposable preview project permits a reversible experiment.
+my $current = $trial->{current};
+my $regressed = grep { $_->{method} eq $current && !$_->{matches} } @{$trial->{runs}};
+my $next = $regressed ? $coverage->{choice} : $economy->{choice};
+my $reason = $regressed ? 'Restore full validation after observed output loss'
+    : $current eq $next ? 'Keep the current method' : 'Try the cheaper matching method in preview';
+my $decision = store_json({trial=>$refs->{trial},economy=>$refs->{economy},coverage=>$refs->{coverage},
+    current=>$current,next=>$next,reason=>$reason});
+emit($current eq $next ? 'retain' : 'change',{candidate=>$decision,expected=>$trial->{expected},next=>$next});

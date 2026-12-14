@@ -59,3 +59,7 @@ The following files are pinned to the release in the private Night Relay reposit
 - [Test adapter](https://github.com/RecursiveServitor/NightRelay/blob/v0.1.0/.recursive-servitor/test), [release adapter](https://github.com/RecursiveServitor/NightRelay/blob/v0.1.0/.recursive-servitor/release) and [controller entry point](https://github.com/RecursiveServitor/NightRelay/blob/v0.1.0/.recursive-servitor/operate)
 
 When adapting this workflow, choose provider executables available on your host and supply your project's test command, publication branch and release destination. The [Servitor guide](../servitor.md) documents the executor request, result format and task workspace contract.
+
+## 3. Observe, change and restore a workflow
+
+Run the [formatter example](improvement/README.md) to compare real checker invocations, see two executors disagree, recover an interrupted edit and restore validation after a successful run loses data. The project supplies the checker, judgments and editor.

@@ -4,21 +4,11 @@
 
 **Goal** — The operator describes an intent. Machine intelligence works out how to realize it, resolves obstacles and learns from outcomes. Ask the operator when a genuine conflict between objectives survives the available context. Continue safe independent work and make reversible assumptions visible. Respect actual limits on authority.
 
-**Current milestone — E1.** Connect observation, judgment and a reversible change in one disposable project. Start with a successful workflow that repeats expensive work. An ordinary executor should be able to identify the waste, try a change and observe its consequences through existing interfaces.
+**Current milestone — E2.** Resolve competing recommendations within the mandate. Start by changing the registry after the two judgments in E1 but before the editor applies a selection. Preserve both recommendations and inspect what the project can do with the stale request.
 
 **Change of direction.** M1–M4 delivered working defaults. M5 delivered optional proposal, comparison and assessment tools. Further dedicated M5 development is paused. The audit found the same problem across the controller. A project can change a workflow and still be bound by state names, prescribed next actions or a built-in scoring rule. The sequence below supersedes the earlier M5 queue. Reversible improvement remains a goal.
 
 ## Active execution order
-
-### E1 · Close the improvement loop in an ordinary project
-
-D1–D5 demonstrated the pieces separately. D5 used supplied measurements and stopped at a recommendation. D2 tested an editor with scripted choices. The remaining question is whether a project can connect them without new controller decisions.
-
-1. Run a small project workflow that produces a useful artifact. Record actual tool invocations and the observed artifact. Include a repeated check that is redundant on one input and catches a defect on another. Keep the project's expectations in its own tool.
-2. On quiescence, have an executor inspect the snapshot and traces, explain a proposed change and test it in isolation. Give another executor the same evidence and freedom to disagree. Avoid prescribing a trial count, scoring function or winner in Servitor.
-3. Exercise retaining, adopting and reversing a method through a project-owned editor. Observe a subsequent real run. Keep the original result, costs, recommendation, edit receipt and new result connected. Replay an interruption between selection and observation.
-
-**Exit** — Compare measured work and behavior before and after the edit. Demonstrate that a project can reject a shortcut for its own reasons, retain a useful change, and reverse a regression without duplicating effects, escalating permissions or asking for routine approval. Show the observer settles. If a capability is missing, reproduce the first failure through a public interface before adding anything.
 
 ### E2 · Resolve competing recommendations within the mandate
 
@@ -33,6 +23,16 @@ Repeat the useful parts of E1 in a different domain such as document transformat
 **Exit** — The second project can use its own method, evidence and stopping rule. Document what transferred unchanged, what belongs in project tools and which shared API gaps have concrete callers.
 
 ## Completed executor discretion milestones
+
+### E1 · Close the improvement loop in an ordinary project
+
+14 December 2026 · [Runnable formatter example](docs/workflow-examples/improvement/README.md) · [End-to-end test](tests/improvement-loop.t)
+
+A disposable project used the existing snapshot, trace, artifact and effect interfaces. The cheapest trial damaged a title. Two scripted executors saw the same measurements and disagreed about the remaining methods. The project tried selective checking. A repeat brief preserved the title with one checker invocation instead of two. A later successful run silently dropped an em space. The project restored full validation and the next run preserved that character.
+
+The controller was killed between the registry change and the effect receipt. Recovery observed the edit, and the log showed one adoption and one restoration. Each observation settled. No controller changes or operator decisions were needed. The test drives serial briefs with a preview grant and trusted local executors. Trial work is additional and no end-to-end speedup was measured. E2 covers competing authority and stale edits.
+
+Verification covered 295 assertions across improvement-loop, workflow-selection, observer-judgment, quiescence, effect-recovery, executor and executor-contract.
 
 ### D1 · Prove executor discretion on a successful run
 

@@ -1,0 +1,38 @@
+#!/usr/bin/env perl
+use strict;
+use warnings;
+use FindBin;
+use lib $FindBin::Bin;
+use Project;
+use Digest::SHA qw(sha256_hex);
+use Fcntl qw(:flock);
+use File::Temp qw(tempfile);
+use JSON::PP;
+
+my $q = decode_json(do { local $/; <STDIN> });
+my $path = '.servitor/workflows.json';
+open my $lock,'>>','registry.lock' or die $!;
+flock($lock,LOCK_EX) or die $!;
+my $bytes = read_bytes($path);
+my $registry = decode_json($bytes);
+my $receipt = $registry->{receipt} // {};
+my $next = $q->{inputs}{next};
+my $state = 'absent';
+if (($receipt->{operation}//'') eq $q->{operation_id} && ($receipt->{decision}//'') eq $q->{candidate}) {
+    $state = 'present';
+} elsif ($q->{inputs}{expected} ne sha256_hex($bytes) || $next !~ /\A(?:full|selective)\z/
+    || $q->{target} ne 'preview' || !-f 'allow-preview-edit') {
+    $state = 'conflict';
+} elsif ($ARGV[0] eq 'apply') {
+    open my $log,'>>','applications' or die $!;
+    print {$log} "$q->{operation_id}\n";
+    close $log or die $!;
+    $registry->{entry_points}{brief} = $next;
+    $registry->{receipt} = {operation=>$q->{operation_id},decision=>$q->{candidate}};
+    my ($file,$tmp) = tempfile(DIR=>'.servitor');
+    print {$file} encode_json($registry);
+    close $file or die $!;
+    rename $tmp,$path or die $!;
+    $state = 'present';
+}
+print encode_json({state=>$state,target=>$q->{target},candidate=>$q->{candidate},release=>$q->{operation_id}});

@@ -1,0 +1,38 @@
+#!/usr/bin/env perl
+use strict;
+use warnings;
+use FindBin;
+use lib $FindBin::Bin;
+use Project;
+use JSON::PP;
+
+mkdir '.servitor' or die "use a fresh directory: $!";
+my %files;
+sub workflow {
+    my ($id,$definition,$states,@subscriptions) = @_;
+    $files{$id} = ".servitor/$id.json";
+    save_bytes($files{$id},encode_json({version=>1,id=>$id,definition=>$definition,
+        policy=>{states=>$states},subscriptions=>\@subscriptions}));
+}
+for my $method (qw(full selective)) {
+    workflow($method,{initial=>$method,states=>[$method,'done'],terminal=>['done'],
+        transitions=>[{from=>$method,to=>'done',name=>'finish',requires=>['measurement']}]},
+        {$method=>{executor=>'format',outcomes=>{built=>'finish'}}});
+}
+workflow('learn',{initial=>'compare',states=>[qw(compare economy coverage choose edit done)],
+    terminal=>['done'],terminal_outcomes=>{done=>'observed'},transitions=>[
+        {from=>'compare',to=>'economy',name=>'compare_methods',requires=>['trial']},
+        {from=>'economy',to=>'coverage',name=>'save_economy',requires=>['economy']},
+        {from=>'coverage',to=>'choose',name=>'save_coverage',requires=>['coverage']},
+        {from=>'choose',to=>'edit',name=>'change',requires=>[qw(candidate expected next)]},
+        {from=>'choose',to=>'done',name=>'retain',requires=>[qw(candidate expected next)]},
+        {from=>'edit',to=>'done',name=>'published',requires=>[qw(candidate release)]},
+    ]},{
+        compare=>{executor=>'observe',outcomes=>{compared=>'compare_methods'}},
+        economy=>{executor=>'observe',outcomes=>{judged=>'save_economy'}},
+        coverage=>{executor=>'observe',outcomes=>{judged=>'save_coverage'}},
+        choose=>{executor=>'observe',outcomes=>{change=>'change',retain=>'retain'}},
+        edit=>{effect=>{adapter=>'edit',target=>'preview',inputs=>{expected=>'expected',next=>'next'}},
+            outcomes=>{published=>'published'}},
+    },{id=>'quiet',event=>'project.quiescent',version=>1,inputs=>{basis=>'snapshot'}});
+save_bytes('.servitor/workflows.json',encode_json({version=>1,workflows=>\%files,entry_points=>{brief=>'full'}}));

@@ -1,0 +1,59 @@
+#!/usr/bin/env perl
+use strict;
+use warnings;
+use FindBin;
+use lib $FindBin::Bin;
+use Project;
+use JSON::PP;
+use File::Temp qw(tempdir);
+use Cwd qw(getcwd);
+
+# This project requires the exact input title to survive JSON minification.
+# Count invocations inside the checker, including rejected output.
+if (@ARGV && $ARGV[0] eq 'check') {
+    open my $log,'>>','checks' or die $!;
+    print {$log} "$ARGV[1]\n";
+    close $log or die $!;
+    exit(decode_json(read_bytes($ARGV[1]))->{title} eq decode_json(read_bytes('input')) ? 0 : 3);
+}
+sub check {
+    my $status = system($^X,"$FindBin::Bin/format",'check',$_[0]);
+    die "checker failed" unless $status == 0 || $status == (3 << 8);
+    return !$status;
+}
+sub build {
+    my ($method,$input) = @_;
+    my $title = decode_json($input);
+    save_bytes('input',$input);
+    my $pretty = JSON::PP->new->pretty->encode({title=>$title});
+    save_bytes('source',JSON::PP->new->utf8->pretty->encode({title=>$title}));
+    check('source') or die "invalid source";
+    # Deliberately faulty minifier also strips whitespace inside strings.
+    $pretty =~ s/\s+//g;
+    utf8::encode($pretty);
+    save_bytes('compact',$pretty);
+    my $verify = $method eq 'full' || ($method eq 'selective' && $title =~ / /);
+    my $file = $verify && !check('compact') ? 'source' : 'compact';
+    my $artifact = read_bytes($file);
+    return {method=>$method,checks=>[split /\n/,read_bytes('checks')],selected=>$file,
+        artifact=>decode_json($artifact),bytes=>length($artifact)};
+}
+
+if (@ARGV && $ARGV[0] eq 'trial') {
+    print JSON::PP->new->ascii->encode(build($ARGV[1],scalar <STDIN>));
+    exit;
+}
+my $r = decode_json(<STDIN>);
+my $method = $r->{visit};
+my $cwd = getcwd();
+my $dir = tempdir(CLEANUP=>1);
+chdir $dir or die $!;
+my $result = build($method,$r->{refs}{brief});
+my $output = read_bytes($result->{selected});
+chdir $cwd or die $!;
+my $registry = decode_json(read_bytes('.servitor/workflows.json'));
+$result->{selection} = $registry->{receipt} // 'initial';
+$result->{input} = $r->{refs}{brief};
+$result->{instance} = $r->{instance};
+$result->{output} = store_bytes($output);
+emit('built',{measurement=>store_json($result)});
