@@ -2,7 +2,7 @@
 
 14 December 2026 · [Milestone specification](../basic-usage.md) · [Roadmap](../../ROADMAP.md) · Baseline `afbb86a`
 
-**Next task is U01.** Work in dependency order. Each checkbox represents a reviewable change with its own acceptance check. Record the commit and evidence here when closing a task. Keep incomplete phases opt-in so an existing project can keep running throughout the migration.
+**Next task is U02.** Work in dependency order. Each checkbox represents a reviewable change with its own acceptance check. Record the commit and evidence here when closing a task. Keep incomplete phases opt-in so an existing project can keep running throughout the migration.
 
 ## Architecture findings that affect the order
 
@@ -17,8 +17,10 @@
 
 ## A. Resolve capabilities and authority
 
-- [ ] **U01 — Define executor profiles and ordered resolution.** No prerequisites. Add a versioned project configuration with named providers and executor profiles. Each alternative carries its provider reference and invocation settings. Resolve policy separately from provider I/O. Use a distinct field for a profile reference because local stages already use `executor`. Extend [workflow checks](../../lib/WorkflowCheck.pm).
+- [x] **U01 — Define executor profiles and ordered resolution.** No prerequisites. Add a versioned project configuration with named providers and executor profiles. Each alternative carries its provider reference and invocation settings. Resolve policy separately from provider I/O. Use a distinct field for a profile reference because local stages already use `executor`. Extend [workflow checks](../../lib/WorkflowCheck.pm).
   - **Pass when** a workflow can be checked against a profile with two differently configured routes. Missing references, ambiguous stage declarations and malformed settings fail before launch. The resolver preserves order, returns reasons for exclusions and handles a shared resource. Existing local and direct-provider fixtures still pass.
+
+  - **Completed 15 December 2026** in [03508d3](https://github.com/RecursiveServitor/ServitorCLI/commit/03508d3fac5e161da8d4c16e09e5557438cc31a9). [83 checks](../../tests/executor-profiles.t) cover [profile previews](../executor.md#preview-an-executor-profile), child workflows, exclusion reasons, invalid settings and legacy paths. The 18 regression suites passed another 689 checks. Profile dispatch remains disabled until U02.
 
 - [ ] **U02 — Dispatch a named executor through a real adapter boundary.** Needs U01. Carry profile, pinned settings and actual route through [dispatch](../../lib/WorkflowDispatch.pm), scheduled attempts, recovery, retries and session handling. Reuse executable discovery. Keep credentials out of receipts. Provide one supported preset and a scripted executable implementing the same contract.
   - **Pass when** two profiles using one executable receive different model or effort settings. Trace shows the selected route. After restart the same visit uses its pinned request. A route change cannot send a session handle to an incompatible provider. Run [dispatch](../../tests/workflow-dispatch.t) and [session](../../tests/provider-sessions.t) regressions.
