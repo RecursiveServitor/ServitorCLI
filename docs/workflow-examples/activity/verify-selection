@@ -19,8 +19,9 @@ my $refs = $result->{refs};
 if ($result->{outcome} eq 'selected') {
     my $plan = api(qw(executor get),$refs->{candidate});
     my $decision = api(qw(executor get),$plan->{decision});
+    my $answer = exists $plan->{answer} ? $plan->{answer} : $plan->{record}{rounds}[-1]{answer};
     die 'answer changed' unless $json->encode($decision->{answer}) eq
-        $json->encode($plan->{record}{rounds}[-1]{answer});
+        $json->encode($answer);
 } else {
     api(qw(executor get),$refs->{report});
 }

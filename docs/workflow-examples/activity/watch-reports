@@ -1,0 +1,82 @@
+#!/usr/bin/env perl
+use strict;
+use warnings;
+use FindBin;
+use lib $FindBin::Bin;
+use JSON::PP;
+use Project;
+use Selector;
+use Invocation;
+
+my $request = decode_json(do { local $/; <STDIN> });
+my $finish = Invocation::begin($request);
+my $basis = $request->{refs}{basis};
+my $snapshot = api(qw(project snapshot --ref),$basis);
+my $before = decode_json(read_bytes('.servitor/current.json'));
+my $archive = decode_json(read_bytes('selection-receipt.json'));
+my %options = map { $_=>$archive->{evaluation}{$_}{report}{program} } keys %{$archive->{evaluation}};
+my $selector = read_bytes('.servitor/selector');
+
+# An earlier completed observation can cover the same evidence even when
+# an unrelated job causes another quiet period.
+my %seen;
+open my $pipe,'-|',$ENV{SERVITOR_CLI},qw(project subscriptions) or die $!;
+while (<$pipe>) {
+    my $id = decode_json($_)->{instance};
+    next unless $id && $id ne $request->{instance};
+    my $trace = api(qw(executor trace),$id);
+    next unless $trace->{instance}{terminal};
+    my $ref = $trace->{history}[0]{refs}{attention} or next;
+    my $prior = api(qw(executor get),$ref);
+    $seen{$_} = $ref for @{$prior->{considered}};
+}
+close $pipe or die 'subscription lookup failed';
+
+my (@uses,%questions,%callers);
+for my $fact (@{$snapshot->{facts}}) {
+    next unless $fact->[0] eq 'result' && $fact->[3] eq 'activity';
+    my ($instance,$ref) = @$fact[1,4];
+    my $run = api(qw(executor get),$ref);
+    my $caller = $run->{caller};
+    my $reason = $run->{program} ne $before->{callers}{$caller} ? 'superseded'
+        : !$run->{status} && $run->{output} eq $run->{expected} ? 'matched'
+        : $seen{$ref} ? 'already considered' : 'mismatch';
+    push @uses,{instance=>$instance,measurement=>$ref,reason=>$reason,
+        ($seen{$ref} ? (previous=>$seen{$ref}) : ())};
+    next unless $reason eq 'mismatch';
+    $questions{$ref} = $run;
+    $callers{$caller} = 1;
+}
+my @names = sort keys %callers;
+my $report = {snapshot=>$basis,uses=>\@uses,considered=>[sort keys %questions],selector=>$selector};
+sub retain {
+    my $ref = store_json($report);
+    $finish->('retain',{attention=>$ref,report=>$ref});
+}
+retain() unless @names;
+my $prompt = $archive->{instructions}.
+    "The upstream tab guarantee may have changed. Reconsider only the named callers with new mismatches. ".
+    "You may retain the current program. Explain what the evidence implies.\n".
+    JSON::PP->new->canonical->ascii->encode({current=>$before,callers=>\@names,
+        measurements=>\%questions,evaluation=>$archive->{evaluation}});
+sub replay {
+    my $history = decode_json(read_bytes('later-receipt.json'));
+    my @matches = grep { defined $_->{prompt} && $_->{prompt} eq $prompt }
+        map { @{$_->{wakeups}} } @{$history->{periods}};
+    die 'no unique recorded answer for this prompt' unless @matches == 1;
+    return $matches[0]{answer};
+}
+my $answer = $selector eq 'offline replay'
+    ? replay()
+    : Selector::choose($selector,$prompt,[keys %options],\@names);
+my %changes;
+for my $caller (@names) {
+    my $ref = $options{$answer->{$caller}{choice}} or die 'unknown program';
+    $changes{$caller} = $ref if $ref ne $before->{callers}{$caller};
+}
+my $decision = store_json({answer=>$answer,prompt=>$prompt,selector=>$selector});
+$report->{decision} = $decision;
+retain() unless keys %changes;
+my $attention = store_json($report);
+my $plan = store_json({before=>$before,changes=>\%changes,decision=>$decision,answer=>$answer,attention=>$attention});
+$finish->('selected',{candidate=>$plan,attention=>$attention});

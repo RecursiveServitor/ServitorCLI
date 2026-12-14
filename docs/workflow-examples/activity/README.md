@@ -169,3 +169,26 @@ export XDG_STATE_HOME="$PWD/state"
 Read the final report with `"$SERVITOR_CLI" executor get REF` using the last transition's report reference. Retained projects include the answer artifacts and recovery evidence.
 
 The [fault tests](../../../tests/selection-recovery.t) instrument only disposable copies. They use archived answers, a synchronous scheduler and separate CLI processes. They interrupt after saving an answer and after each pointer update, race another selection, revoke authority and remove a completion record. No new model requests are needed.
+
+## Reconsideration after ordinary reports
+
+On 14 December 2026 the [later work experiment](later) started from the first G3 selection, with a new grant covering Tiny alone. It submitted six ordinary report briefs. Only the project’s existing `project.quiescent` subscription could start the [observer](watch-reports). The [live record](later-receipt.json) retains each job’s measurement, snapshot references, the provider input and answer, and the transaction receipt.
+
+| Quiet period | Work completed before the observer ran | Provider calls | What happened |
+| --- | --- | ---: | --- |
+| 1 | Tiny, two distinct IDs | 0 | Output matched |
+| 2 | Same Tiny input | 0 | Same measurement |
+| 3 | Tiny with embedded tabs and a separate Batch report | 1 | Tiny returned the wrong count. Batch matched. The executor switched Tiny. |
+| 4 | Same inputs for both callers | 0 | Both matched |
+
+Each period produced one observer invocation. Three consecutive idle checks per period found no additional wakeups. The unchanged duplicate still cost a local observer invocation. Batch completed in the same snapshot as the Tiny mismatch and again after the edit. The experiment measures progress across quiet periods. It does not establish how quickly reconsideration happens under continuous load.
+
+### Who decides
+
+The [report executor](run-report) stores the actual output, input and project reference output. The observer asks about mismatches on the current program that earlier completed observations have yet to consider. It groups identical measurements by digest. This example includes the pointer revision in that digest. The project prompt mentions that the tab guarantee may have changed. The selector has the two archived programs to choose from. Only the local effect can update a caller under the current grant.
+
+The live model chose the candidate for Tiny. Its claim about the same input can be checked against the candidate’s earlier opaque-ID test by digest. The [offline exercise](../../../tests/activity-later.t) also supplies a scripted choice to retain the original. The same incorrect result then recurs, with a reference to the earlier consideration and no repeat request. This exposes a limit of the project's suppression rule. A persistent problem can remain visible indefinitely without a new decision. An earlier consideration also says nothing about whether an edit was authorized or applied.
+
+### Reproduce
+
+From the repository root run `prove tests/activity-later.t` for both offline paths. Use `perl docs/workflow-examples/activity/later --replay` for JSON or `--live` for fresh authenticated provider access. Replay requires the same prompt and takes only the recorded answer. The driver creates a temporary project and removes it on exit. The observer currently scans the snapshot and prior subscriptions on each wakeup.

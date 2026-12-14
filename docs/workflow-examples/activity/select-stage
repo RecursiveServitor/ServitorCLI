@@ -14,18 +14,8 @@ use Cwd qw(abs_path);
 
 my $request = decode_json(do { local $/; <STDIN> });
 my $refs = $request->{refs};
-my $id = $request->{launch_id};
-die 'invalid attempt' unless $id =~ /\A[0-9a-f-]{36}\z/;
-my $dir = ".servitor/attempts/$id";
-mkdir $dir or die $!;
-sub finish {
-    my ($outcome,$outputs) = @_;
-    save_bytes("$dir/pending",encode_json({attempt=>$id,inputs=>$refs,
-        result=>{outcome=>$outcome,refs=>$outputs}}));
-    rename "$dir/pending","$dir/completed.json" or die $!;
-    emit($outcome,$outputs);
-    exit;
-}
+use Invocation;
+my $finish = Invocation::begin($request);
 sub source {
     my ($ref) = @_;
     open my $pipe,'-|',$ENV{SERVITOR_CLI},qw(executor get),$ref or die $!;
@@ -43,7 +33,7 @@ if ($refs->{release}) {
     my $plan = api(qw(executor get),$refs->{candidate});
     $record = $plan->{record};
     if ($receipt->{refused} || ($before->{receipt}//'') ne $refs->{release}) {
-        finish('review',{report=>store_json({transaction=>$receipt,observed=>$before,plan=>$refs->{candidate}})});
+        $finish->('review',{report=>store_json({transaction=>$receipt,observed=>$before,plan=>$refs->{candidate}})});
     }
     $record->{rounds}[-1]{edit} = $receipt;
     Isolated::probe(abs_path('.servitor/withheld.tsv'));
@@ -78,7 +68,7 @@ sub observe {
 if ($receipt) {
     my $final = @{$record->{rounds}} == 2;
     $record->{rounds}[-1]{later} = observe($final ? 'followup' : 'initial');
-    finish('file',{report=>store_json($record)}) if $final;
+    $finish->('file',{report=>store_json($record)}) if $final;
 }
 my $round = scalar @{$record->{rounds}};
 my $assumption = $round ? 'Tiny now receives embedded tabs. Reconsider using the latest observations.'
@@ -99,4 +89,4 @@ for my $caller (@callers) {
 my $decision = store_json({selector=>$record->{selector},prompt=>$prompt,answer=>$answer});
 $stage->{answer} = $answer;
 my $candidate = store_json({record=>$record,changes=>\%changes,decision=>$decision,before=>$before});
-finish('selected',{candidate=>$candidate});
+$finish->('selected',{candidate=>$candidate});

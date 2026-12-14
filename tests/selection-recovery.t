@@ -60,7 +60,9 @@ for my $case (qw(lost stale revoked missing)) {
         $stage =~ s/^my \$answer =/open my \$log,'>>','calls' or die \$!; print {\$log} "called\\n"; close \$log;\nmy \$answer =/m or die;
         if ($case eq 'lost' || $case eq 'missing') {
             my $fault = $case eq 'missing' ? 'unlink "$dir/completed.json" or die $!;' : '';
-            $stage =~ s/^    emit\(/    if (\$outcome eq 'selected' \&\& !\$refs->{release}) { $fault exit 0 }\n    emit(/m or die;
+            my $module = read_bytes('Invocation.pm');
+            $module =~ s/^        emit\(/    if (\$outcome eq 'selected' \&\& !\$refs->{release}) { $fault exit 0 }\n    emit(/m or die;
+            save_bytes('Invocation.pm',$module);
         }
         save_bytes('select-stage',$stage);
         my $effect = read_bytes('select-effect');

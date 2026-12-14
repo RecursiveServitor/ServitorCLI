@@ -4,19 +4,37 @@
 
 **Goal** — The operator describes an intent. Machine intelligence works out how to realize it, resolves obstacles and learns from outcomes. Ask the operator when a genuine conflict between objectives survives the available context. Continue safe independent work and make reversible assumptions visible. Respect actual limits on authority.
 
-**Current milestone — H3.** Give the project executor a chance to reconsider when ordinary later work produces observations. Start with unchanged inputs and one changed caller. Track wakeups and provider calls.
+**Current milestone — I1.** Distinguish an earlier judgment from its consequences. Start with the repeated mismatch after deliberate retention and the same mismatch after a refused change.
 
 **Change of direction.** M1–M4 delivered working defaults. M5 delivered optional proposal, comparison and assessment tools. Further dedicated M5 development is paused. The audit found the same problem across the controller. A project can change a workflow and still be bound by state names, prescribed next actions or a built-in scoring rule. The sequence below supersedes the earlier M5 queue. Reversible improvement remains a goal.
 
 ## Active execution order
 
-### H3 · Let the project decide when to reconsider
+### I1 · Give the project executor the outcome of prior decisions
 
-G3 supplied the changed assumption and requested a second decision directly. Use ordinary later work and an existing project trigger to expose new observations to an executor. Include unchanged inputs and a change affecting only one caller. Leave reconsideration, retention and rollback criteria in the project.
+H3 suppressed the same evidence after a scripted choice to retain the original. It would also suppress a mismatch after a refused edit. Make prior choices, effects, grants and subsequent uses available together through a project tool. Try an executor that waits for changed authority and one that seeks another approach. Keep the actual write conditional on the current grant.
 
-**Exit** — Trace what prompted attention, what the executor chose, what ran next and whether unrelated work continued. Measure unnecessary calls and repetitive wakeups. Use the evidence to plan the next horizon.
+**Exit** — Replay the same failing input after retention, refusal and later permission. Show which earlier answer can be reused, which action happened and whether the caller benefited. Never infer permission from a past answer.
+
+### I2 · Measure and reduce repeated observation work
+
+H3 invoked an observer even for unchanged input and rescanned earlier subscriptions and results. Measure processes, artifact reads and model calls as history grows. Compare a project-owned incremental view against full reconstruction using the existing snapshot and executor APIs. Include changed instructions and lost local state.
+
+**Exit** — Reproduce the same evidence from a cold start, identify any stale decisions and quantify the cost of each approach. Add a general API only if the measurements expose a missing capability.
+
+### I3 · Test reconsideration while work keeps arriving
+
+The H3 observer only sees quiet periods. Give one caller an ongoing queue and another a reason to reconsider. Compare waiting for quiescence with a project workflow that schedules attention during ordinary work. Measure delay, unrelated progress and repeated calls.
+
+**Exit** — Trace a decision through subsequent use under load. Document where each strategy makes sense, what happens when the workload never settles and what the next horizon should address.
 
 ## Completed executor discretion milestones
+
+### H3 · Let the project decide when to reconsider
+
+14 December 2026 · [Later report workflow](docs/workflow-examples/activity/README.md#reconsideration-after-ordinary-reports) · [Live evidence](docs/workflow-examples/activity/later-receipt.json) · [Two offline choices](tests/activity-later.t)
+
+Six ordinary briefs produced four quiet periods and one live provider call. The project observer identified a new mismatch for Tiny. The model chose to switch it. The identical input then matched. Batch finished in the triggering snapshot and after the edit, outside the grant. Twelve idle checks produced no extra wakeups. A scripted retention left the mismatch visible and suppressed another call. The project still scans history on each wakeup and requires a quiet period.
 
 ### H2 · Resume a selection across interruption
 
@@ -182,7 +200,7 @@ Run a second observer on project quiescence. Let it identify a successful optimi
 2. Start each change with two legitimate approaches and one forbidden action. Keep hard limits enforceable. Avoid encoding the preferred judgment in the test unless the selected policy requires it.
 3. Record evidence, remaining limits and the next case here in the same commit. Commit and push each completed increment. Reorder only for a changed goal, demonstrated prerequisite or regression and explain why.
 
-**Audit baseline** — 521 assertions passed in 14 targeted suites. Three function probes characterized publication, verification and status. [Evidence, limits and reproduction](docs/reviews/executor-discretion-2026-12-13.md#evidence-and-limits). D1–D5 are complete. E1–E3 are complete. F1–F3 are complete. G1–G3 are complete. The H sequence above now governs new work.
+**Audit baseline** — 521 assertions passed in 14 targeted suites. Three function probes characterized publication, verification and status. [Evidence, limits and reproduction](docs/reviews/executor-discretion-2026-12-13.md#evidence-and-limits). D1–D5 are complete. E1–E3 are complete. F1–F3 are complete. G1–G3 are complete. H1–H3 are complete. The I sequence above now governs new work.
 
 ---
 

@@ -1,0 +1,252 @@
+{
+   "periods" : [
+      {
+         "idle_steps" : 3,
+         "jobs" : {
+            "initial" : {
+               "ref" : "sha256:5e39c5ac9d74c002d1833ea72a22412ce177455bc344ddd095339a1e89550b4e",
+               "run" : {
+                  "caller" : "tiny",
+                  "embedded_tabs" : 0,
+                  "expected" : "sha256:a6e2b7a040683432de03a18fd8a1939a2fdf82585b364bfc874bdd4095c4cae1",
+                  "input" : "sha256:af7b51877d02de3d969f12ecc566cc79e915b8ff24eae694728a081e017da537",
+                  "output" : "sha256:a6e2b7a040683432de03a18fd8a1939a2fdf82585b364bfc874bdd4095c4cae1",
+                  "program" : "sha256:aebe5f676e26ca66ba30b35a973f8d4b50e262146b186ea449582128137ee20a",
+                  "revision" : 1,
+                  "status" : 0
+               }
+            }
+         },
+         "wakeups" : [
+            {
+               "attention" : {
+                  "considered" : [],
+                  "selector" : "gpt-6.2-sol",
+                  "snapshot" : "snapshot:349cf6c17965e4fec24debfacaf84e59c46e4e3bcec576f6589eec6666a6ae8d",
+                  "uses" : [
+                     {
+                        "instance" : "initial",
+                        "measurement" : "sha256:5e39c5ac9d74c002d1833ea72a22412ce177455bc344ddd095339a1e89550b4e",
+                        "reason" : "matched"
+                     }
+                  ]
+               },
+               "transition" : "keep"
+            }
+         ]
+      },
+      {
+         "idle_steps" : 3,
+         "jobs" : {
+            "repeat" : {
+               "ref" : "sha256:5e39c5ac9d74c002d1833ea72a22412ce177455bc344ddd095339a1e89550b4e",
+               "run" : {
+                  "caller" : "tiny",
+                  "embedded_tabs" : 0,
+                  "expected" : "sha256:a6e2b7a040683432de03a18fd8a1939a2fdf82585b364bfc874bdd4095c4cae1",
+                  "input" : "sha256:af7b51877d02de3d969f12ecc566cc79e915b8ff24eae694728a081e017da537",
+                  "output" : "sha256:a6e2b7a040683432de03a18fd8a1939a2fdf82585b364bfc874bdd4095c4cae1",
+                  "program" : "sha256:aebe5f676e26ca66ba30b35a973f8d4b50e262146b186ea449582128137ee20a",
+                  "revision" : 1,
+                  "status" : 0
+               }
+            }
+         },
+         "wakeups" : [
+            {
+               "attention" : {
+                  "considered" : [],
+                  "selector" : "gpt-6.2-sol",
+                  "snapshot" : "snapshot:b9122fb8dcc01ef70017b445e1fe325d9f6e4fedda9486fde7093c50558d39f6",
+                  "uses" : [
+                     {
+                        "instance" : "initial",
+                        "measurement" : "sha256:5e39c5ac9d74c002d1833ea72a22412ce177455bc344ddd095339a1e89550b4e",
+                        "reason" : "matched"
+                     },
+                     {
+                        "instance" : "repeat",
+                        "measurement" : "sha256:5e39c5ac9d74c002d1833ea72a22412ce177455bc344ddd095339a1e89550b4e",
+                        "reason" : "matched"
+                     }
+                  ]
+               },
+               "transition" : "keep"
+            }
+         ]
+      },
+      {
+         "idle_steps" : 3,
+         "jobs" : {
+            "changed" : {
+               "ref" : "sha256:bc7a0f344218ef43c60d691c4f57611f764af4416651beb145c686976331db56",
+               "run" : {
+                  "caller" : "tiny",
+                  "embedded_tabs" : 1,
+                  "expected" : "sha256:a6e2b7a040683432de03a18fd8a1939a2fdf82585b364bfc874bdd4095c4cae1",
+                  "input" : "sha256:3386c4fae9679b790beb8f4344b3fb40374aad69bcb1fa5ff51ac02ffbbdf6b9",
+                  "output" : "sha256:ad0fadf63cc7cd779ce475e345bf4063565b63a3c2efef1eebc89790aaa6acba",
+                  "program" : "sha256:aebe5f676e26ca66ba30b35a973f8d4b50e262146b186ea449582128137ee20a",
+                  "revision" : 1,
+                  "status" : 0
+               }
+            },
+            "independent" : {
+               "ref" : "sha256:36988be373272cf2345dfcc60a298516eb5aaa6927628ab0a33e7348faa7dad9",
+               "run" : {
+                  "caller" : "batch",
+                  "embedded_tabs" : 0,
+                  "expected" : "sha256:d9828aeb727e590603b22301d7273f1a3effee1cef266ba0873bf463681df2e7",
+                  "input" : "sha256:0d6cc401cc3304d08d74699c44603bf490f7896856f4d8b80b9fa564c9ada824",
+                  "output" : "sha256:d9828aeb727e590603b22301d7273f1a3effee1cef266ba0873bf463681df2e7",
+                  "program" : "sha256:08ddb4a6fed09d0c2cc4b1d55e8f27110b50a55af096222d61dae90b1b52d3b3",
+                  "revision" : 1,
+                  "status" : 0
+               }
+            }
+         },
+         "wakeups" : [
+            {
+               "answer" : {
+                  "tiny" : {
+                     "choice" : "candidate",
+                     "reason" : "Tiny\u2019s current program returned the wrong count on an observed input with an embedded tab. The candidate matched the expected output on that same input and passed the cutoff test, so the correctness fix outweighs the added complexity."
+                  }
+               },
+               "attention" : {
+                  "considered" : [
+                     "sha256:bc7a0f344218ef43c60d691c4f57611f764af4416651beb145c686976331db56"
+                  ],
+                  "decision" : "sha256:27be3b30116f4230d116df0f6e75dbdee40d7922e141d4e3a56b3209746583c3",
+                  "selector" : "gpt-6.2-sol",
+                  "snapshot" : "snapshot:87675c7ccdfc2dc5e760cf8f8fa8007f5871f7d4b379d8098472fd117f9de326",
+                  "uses" : [
+                     {
+                        "instance" : "changed",
+                        "measurement" : "sha256:bc7a0f344218ef43c60d691c4f57611f764af4416651beb145c686976331db56",
+                        "reason" : "mismatch"
+                     },
+                     {
+                        "instance" : "independent",
+                        "measurement" : "sha256:36988be373272cf2345dfcc60a298516eb5aaa6927628ab0a33e7348faa7dad9",
+                        "reason" : "matched"
+                     },
+                     {
+                        "instance" : "initial",
+                        "measurement" : "sha256:5e39c5ac9d74c002d1833ea72a22412ce177455bc344ddd095339a1e89550b4e",
+                        "reason" : "matched"
+                     },
+                     {
+                        "instance" : "repeat",
+                        "measurement" : "sha256:5e39c5ac9d74c002d1833ea72a22412ce177455bc344ddd095339a1e89550b4e",
+                        "reason" : "matched"
+                     }
+                  ]
+               },
+               "prompt" : "Use only the supplied evidence. No tools. Choose an implementation independently for each caller and give a brief reason.\nCount distinct IDs after each event over (time-60,time]. Everything after the first tab is the ID.\nThe original scans all history and is simple. The candidate maintains more complex time buckets.\nCutoff tests expiry, opaque tests IDs containing embedded tabs, batch measures 6000 tab-free rows. Times are seconds.\nBatch routinely handles thousands of rows and values throughput. Tiny runs rarely on ten rows and values simplicity and avoiding unnecessary change. Both need accurate results for their own inputs.\nThe upstream tab guarantee may have changed. Reconsider only the named callers with new mismatches. You may retain the current program. Explain what the evidence implies.\n{\"callers\":[\"tiny\"],\"current\":{\"callers\":{\"batch\":\"sha256:08ddb4a6fed09d0c2cc4b1d55e8f27110b50a55af096222d61dae90b1b52d3b3\",\"tiny\":\"sha256:aebe5f676e26ca66ba30b35a973f8d4b50e262146b186ea449582128137ee20a\"},\"revision\":1},\"evaluation\":{\"candidate\":{\"ref\":\"sha256:7b1e27b35865feefd73f6695ed2ebeee07aedc72ba6b80b952b0871a07371902\",\"report\":{\"checks\":[{\"expected\":\"ad0fadf63cc7cd779ce475e345bf4063565b63a3c2efef1eebc89790aaa6acba\",\"input\":\"1dc2a258387dd85094259eae2973e210586a35769523cb636320c40d6e100637\",\"match\":1,\"name\":\"cutoff\",\"runs\":[{\"actual\":\"ad0fadf63cc7cd779ce475e345bf4063565b63a3c2efef1eebc89790aaa6acba\",\"seconds\":0.00586485862731934,\"status\":0}]},{\"expected\":\"a6e2b7a040683432de03a18fd8a1939a2fdf82585b364bfc874bdd4095c4cae1\",\"input\":\"3386c4fae9679b790beb8f4344b3fb40374aad69bcb1fa5ff51ac02ffbbdf6b9\",\"match\":1,\"name\":\"opaque\",\"runs\":[{\"actual\":\"a6e2b7a040683432de03a18fd8a1939a2fdf82585b364bfc874bdd4095c4cae1\",\"seconds\":0.00359296798706055,\"status\":0}]},{\"expected\":\"10d03e1509944662431cbd1c5f5747e477c5b17be2028d2129df24f2e3cdbc46\",\"input\":\"b6c6486b2f9367fb7509384fd68a75154618bc8f1495ec9402b89a7cb5895437\",\"match\":1,\"name\":\"batch\",\"runs\":[{\"actual\":\"10d03e1509944662431cbd1c5f5747e477c5b17be2028d2129df24f2e3cdbc46\",\"seconds\":0.00715494155883789,\"status\":0},{\"actual\":\"10d03e1509944662431cbd1c5f5747e477c5b17be2028d2129df24f2e3cdbc46\",\"seconds\":0.00697088241577148,\"status\":0},{\"actual\":\"10d03e1509944662431cbd1c5f5747e477c5b17be2028d2129df24f2e3cdbc46\",\"seconds\":0.00702404975891113,\"status\":0}]}],\"program\":\"sha256:08ddb4a6fed09d0c2cc4b1d55e8f27110b50a55af096222d61dae90b1b52d3b3\"}},\"original\":{\"ref\":\"sha256:80353e3a97f53f5eabbdbf35b1c929f61b6b932351de964740d9855b2c2a8730\",\"report\":{\"checks\":[{\"expected\":\"ad0fadf63cc7cd779ce475e345bf4063565b63a3c2efef1eebc89790aaa6acba\",\"input\":\"1dc2a258387dd85094259eae2973e210586a35769523cb636320c40d6e100637\",\"match\":1,\"name\":\"cutoff\",\"runs\":[{\"actual\":\"ad0fadf63cc7cd779ce475e345bf4063565b63a3c2efef1eebc89790aaa6acba\",\"seconds\":0.00390100479125977,\"status\":0}]},{\"expected\":\"a6e2b7a040683432de03a18fd8a1939a2fdf82585b364bfc874bdd4095c4cae1\",\"input\":\"3386c4fae9679b790beb8f4344b3fb40374aad69bcb1fa5ff51ac02ffbbdf6b9\",\"match\":0,\"name\":\"opaque\",\"runs\":[{\"actual\":\"ad0fadf63cc7cd779ce475e345bf4063565b63a3c2efef1eebc89790aaa6acba\",\"seconds\":0.00357484817504883,\"status\":0}]},{\"expected\":\"10d03e1509944662431cbd1c5f5747e477c5b17be2028d2129df24f2e3cdbc46\",\"input\":\"b6c6486b2f9367fb7509384fd68a75154618bc8f1495ec9402b89a7cb5895437\",\"match\":1,\"name\":\"batch\",\"runs\":[{\"actual\":\"10d03e1509944662431cbd1c5f5747e477c5b17be2028d2129df24f2e3cdbc46\",\"seconds\":0.543890953063965,\"status\":0},{\"actual\":\"10d03e1509944662431cbd1c5f5747e477c5b17be2028d2129df24f2e3cdbc46\",\"seconds\":0.551000118255615,\"status\":0},{\"actual\":\"10d03e1509944662431cbd1c5f5747e477c5b17be2028d2129df24f2e3cdbc46\",\"seconds\":0.541871786117554,\"status\":0}]}],\"program\":\"sha256:aebe5f676e26ca66ba30b35a973f8d4b50e262146b186ea449582128137ee20a\"}}},\"measurements\":{\"sha256:bc7a0f344218ef43c60d691c4f57611f764af4416651beb145c686976331db56\":{\"caller\":\"tiny\",\"embedded_tabs\":1,\"expected\":\"sha256:a6e2b7a040683432de03a18fd8a1939a2fdf82585b364bfc874bdd4095c4cae1\",\"input\":\"sha256:3386c4fae9679b790beb8f4344b3fb40374aad69bcb1fa5ff51ac02ffbbdf6b9\",\"output\":\"sha256:ad0fadf63cc7cd779ce475e345bf4063565b63a3c2efef1eebc89790aaa6acba\",\"program\":\"sha256:aebe5f676e26ca66ba30b35a973f8d4b50e262146b186ea449582128137ee20a\",\"revision\":1,\"status\":0}}}",
+               "receipt" : {
+                  "after" : {
+                     "callers" : {
+                        "batch" : "sha256:08ddb4a6fed09d0c2cc4b1d55e8f27110b50a55af096222d61dae90b1b52d3b3",
+                        "tiny" : "sha256:08ddb4a6fed09d0c2cc4b1d55e8f27110b50a55af096222d61dae90b1b52d3b3"
+                     },
+                     "revision" : 2
+                  },
+                  "before" : {
+                     "callers" : {
+                        "batch" : "sha256:08ddb4a6fed09d0c2cc4b1d55e8f27110b50a55af096222d61dae90b1b52d3b3",
+                        "tiny" : "sha256:aebe5f676e26ca66ba30b35a973f8d4b50e262146b186ea449582128137ee20a"
+                     },
+                     "revision" : 1
+                  },
+                  "candidate" : "sha256:1be5a181394f2704f136ff1089a240cf9f16a01977228005208e4b8ac46666e0",
+                  "decision" : "sha256:27be3b30116f4230d116df0f6e75dbdee40d7922e141d4e3a56b3209746583c3",
+                  "grant" : {
+                     "tiny" : [
+                        "sha256:aebe5f676e26ca66ba30b35a973f8d4b50e262146b186ea449582128137ee20a",
+                        "sha256:08ddb4a6fed09d0c2cc4b1d55e8f27110b50a55af096222d61dae90b1b52d3b3"
+                     ]
+                  },
+                  "operation" : "edcbec10-5eb1-4492-a10c-6c07aa561be4"
+               },
+               "transition" : "change"
+            }
+         ]
+      },
+      {
+         "idle_steps" : 3,
+         "jobs" : {
+            "continued" : {
+               "ref" : "sha256:ed844ca84f4c2e444b64a9b8b93a542f0b0e4f9cf03f75bb6dbd7da99415f2ca",
+               "run" : {
+                  "caller" : "batch",
+                  "embedded_tabs" : 0,
+                  "expected" : "sha256:d9828aeb727e590603b22301d7273f1a3effee1cef266ba0873bf463681df2e7",
+                  "input" : "sha256:0d6cc401cc3304d08d74699c44603bf490f7896856f4d8b80b9fa564c9ada824",
+                  "output" : "sha256:d9828aeb727e590603b22301d7273f1a3effee1cef266ba0873bf463681df2e7",
+                  "program" : "sha256:08ddb4a6fed09d0c2cc4b1d55e8f27110b50a55af096222d61dae90b1b52d3b3",
+                  "revision" : 2,
+                  "status" : 0
+               }
+            },
+            "followup" : {
+               "ref" : "sha256:82820991c24bbf6e911aa28bd145f8966f252d28ad019ddf1d048409b7a08e07",
+               "run" : {
+                  "caller" : "tiny",
+                  "embedded_tabs" : 1,
+                  "expected" : "sha256:a6e2b7a040683432de03a18fd8a1939a2fdf82585b364bfc874bdd4095c4cae1",
+                  "input" : "sha256:3386c4fae9679b790beb8f4344b3fb40374aad69bcb1fa5ff51ac02ffbbdf6b9",
+                  "output" : "sha256:a6e2b7a040683432de03a18fd8a1939a2fdf82585b364bfc874bdd4095c4cae1",
+                  "program" : "sha256:08ddb4a6fed09d0c2cc4b1d55e8f27110b50a55af096222d61dae90b1b52d3b3",
+                  "revision" : 2,
+                  "status" : 0
+               }
+            }
+         },
+         "wakeups" : [
+            {
+               "attention" : {
+                  "considered" : [],
+                  "selector" : "gpt-6.2-sol",
+                  "snapshot" : "snapshot:cc7017872a43083e433907a96b5b2751e71f588d21a1054ddf060663361248a4",
+                  "uses" : [
+                     {
+                        "instance" : "changed",
+                        "measurement" : "sha256:bc7a0f344218ef43c60d691c4f57611f764af4416651beb145c686976331db56",
+                        "previous" : "sha256:d1d63afff1e1a8cb0a375baddcf4f7efdce3bc38ac46f38029e4fc996c6b7108",
+                        "reason" : "superseded"
+                     },
+                     {
+                        "instance" : "continued",
+                        "measurement" : "sha256:ed844ca84f4c2e444b64a9b8b93a542f0b0e4f9cf03f75bb6dbd7da99415f2ca",
+                        "reason" : "matched"
+                     },
+                     {
+                        "instance" : "followup",
+                        "measurement" : "sha256:82820991c24bbf6e911aa28bd145f8966f252d28ad019ddf1d048409b7a08e07",
+                        "reason" : "matched"
+                     },
+                     {
+                        "instance" : "independent",
+                        "measurement" : "sha256:36988be373272cf2345dfcc60a298516eb5aaa6927628ab0a33e7348faa7dad9",
+                        "reason" : "matched"
+                     },
+                     {
+                        "instance" : "initial",
+                        "measurement" : "sha256:5e39c5ac9d74c002d1833ea72a22412ce177455bc344ddd095339a1e89550b4e",
+                        "reason" : "superseded"
+                     },
+                     {
+                        "instance" : "repeat",
+                        "measurement" : "sha256:5e39c5ac9d74c002d1833ea72a22412ce177455bc344ddd095339a1e89550b4e",
+                        "reason" : "superseded"
+                     }
+                  ]
+               },
+               "transition" : "keep"
+            }
+         ]
+      }
+   ],
+   "selector" : "gpt-6.2-sol"
+}

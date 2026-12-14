@@ -1,0 +1,117 @@
+#!/usr/bin/env perl
+use strict;
+use warnings;
+use FindBin;
+use lib $FindBin::Bin, "$FindBin::Bin/../improvement";
+use Project;
+use SelectionWorkflow;
+use File::Temp qw(tempdir);
+use Cwd qw(abs_path);
+use File::Copy qw(copy);
+use JSON::PP;
+use Time::HiRes qw(time sleep);
+
+my $replay = @ARGV == 2 && $ARGV[0] eq '--replay' ? abs_path(pop @ARGV) : "$FindBin::Bin/later-receipt.json";
+die "usage: later --live | --replay [record.json]\n" unless @ARGV == 1 && $ARGV[0] =~ /\A--(live|replay)\z/;
+my $live = $ARGV[0] eq '--live';
+my $source = $FindBin::Bin;
+my $dir = tempdir(CLEANUP=>1);
+END { chdir '/' }
+local $ENV{SERVITOR_CLI} = abs_path("$source/../../../bin/servitor");
+local $ENV{XDG_STATE_HOME} = "$dir/state";
+chdir $dir or die $!;
+mkdir '.servitor' or die $!;
+copy("$source/../improvement/Project.pm",'Project.pm') or die $!;
+my $archive = decode_json(read_bytes("$source/selection-receipt.json"));
+my $selector = $live ? $archive->{selector} : 'offline replay';
+SelectionWorkflow::prepare($source,$selector);
+unless ($live) {
+    copy($replay,'later-receipt.json') or die $!;
+}
+for my $file (qw(run-report watch-reports)) {
+    copy("$source/$file",$file) or die $!;
+    chmod 0700,$file or die $!;
+}
+my $original = store_bytes(read_bytes("$source/activity"));
+my $candidate = store_bytes(read_bytes("$source/candidate"));
+die 'different programs' unless $original eq $archive->{evaluation}{original}{report}{program}
+    && $candidate eq $archive->{evaluation}{candidate}{report}{program};
+save_bytes('.servitor/current.json',encode_json($archive->{rounds}[0]{edit}{after}));
+save_bytes('.servitor/selection-grant.json',encode_json({tiny=>[$original,$candidate]}));
+save_bytes('report.json',encode_json({version=>1,id=>'report',definition=>{
+    initial=>'run',states=>[qw(run done)],terminal=>['done'],
+    transitions=>[{from=>'run',to=>'done',name=>'record',requires=>['activity']}]},
+    policy=>{states=>{run=>{executor=>'run-report',outcomes=>{ran=>'record'}}}}}));
+save_bytes('watch.json',encode_json({version=>1,id=>'watch',definition=>{
+    initial=>'inspect',states=>[qw(inspect edit done)],terminal=>['done'],
+    transitions=>[
+        {from=>'inspect',to=>'done',name=>'keep',requires=>[qw(attention report)]},
+        {from=>'inspect',to=>'edit',name=>'change',requires=>[qw(attention candidate)]},
+        {from=>'edit',to=>'done',name=>'recorded',requires=>[qw(candidate release)]}]},
+    policy=>{states=>{
+        inspect=>{executor=>'watch-reports',recovery=>{verify=>abs_path('verify-selection')},
+            outcomes=>{selected=>'change',retain=>'keep'}},
+        edit=>{effect=>{target=>'selection',adapter=>'select-effect'},outcomes=>{published=>'recorded'}}}},
+    subscriptions=>[{id=>'quiet',event=>'project.quiescent',version=>1,inputs=>{basis=>'snapshot'}}]}));
+save_bytes('.servitor/workflows.json',encode_json({version=>1,entry_points=>{brief=>'report'},
+    recovery=>{provider=>'selection-recovery'},workflows=>{report=>'report.json',watch=>'watch.json'}}));
+
+sub rows {
+    open my $pipe,'-|',$ENV{SERVITOR_CLI},@_ or die $!;
+    my @out = map { decode_json($_) } <$pipe>;
+    close $pipe or die "@_ failed";
+    return @out;
+}
+my $record = {selector=>$selector,periods=>[]};
+my %observed;
+sub period {
+    my (@jobs) = @_;
+    for my $job (@jobs) {
+        my ($id,$caller,$input) = @$job;
+        save_bytes('brief',encode_json({id=>$id,title=>'Activity report',
+            brief=>encode_json({caller=>$caller,input=>$input})}));
+        api(qw(project brief --file brief));
+    }
+    my $end = time+($live ? 240 : 70);
+    my $idle = 0;
+    while (time < $end && $idle < 3) {
+        my $step = api('step');
+        die encode_json($step) if ($step->{event}//'') =~ /blocked|failed|recovery_unresolved/;
+        if (($step->{status}//'') eq 'idle' && !grep { !$_->{terminal} } rows(qw(workflow instance list))) {
+            ++$idle;
+        } else {
+            $idle = 0;
+        }
+        sleep .05 if $step->{status};
+    }
+    die 'did not settle' if $idle < 3;
+    my $period = {jobs=>{},wakeups=>[],idle_steps=>$idle};
+    for my $job (@jobs) {
+        my $id = $job->[0];
+        my $ref = api(qw(executor trace),$id)->{history}[0]{refs}{activity};
+        $period->{jobs}{$id} = {ref=>$ref,run=>api(qw(executor get),$ref)};
+    }
+    for my $sub (rows(qw(project subscriptions))) {
+        next if $observed{$sub->{instance}}++;
+        my $history = api(qw(executor trace),$sub->{instance})->{history};
+        my $report = api(qw(executor get),$history->[0]{refs}{attention});
+        my $wake = {attention=>$report,transition=>$history->[0]{name}};
+        if ($report->{decision}) {
+            my $decision = api(qw(executor get),$report->{decision});
+            $wake->{answer} = $decision->{answer};
+            $wake->{prompt} = $decision->{prompt};
+        }
+        my $release = $history->[-1]{refs}{release};
+        $wake->{receipt} = api(qw(executor get),$release) if $release;
+        push @{$period->{wakeups}},$wake;
+    }
+    push @{$record->{periods}},$period;
+}
+my $plain = "0\tmember-a\n0\tmember-b\n";
+my $changed = "0\tteam\ta\n0\tteam\tb\n";
+my $batch = join '',map { int($_/3)."\tb".(($_*19)%211)."\n" } 1..2100;
+period(['initial','tiny',$plain]);
+period(['repeat','tiny',$plain]);
+period(['changed','tiny',$changed],['independent','batch',$batch]);
+period(['followup','tiny',$changed],['continued','batch',$batch]);
+print JSON::PP->new->canonical->ascii->pretty->encode($record);

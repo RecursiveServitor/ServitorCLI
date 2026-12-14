@@ -6,16 +6,20 @@ use JSON::PP;
 use File::Copy qw(copy);
 use Cwd qw(abs_path);
 
-sub install {
+sub prepare {
     my ($source,$selector) = @_;
     save_bytes('.servitor/selector',$selector // 'offline replay');
     mkdir ".servitor/$_" or die $! for qw(attempts providers refusals);
-    for my $file (qw(select-stage select-effect verify-selection Selector.pm Selection.pm Timeline.pm
+    for my $file (qw(Invocation.pm select-stage select-effect verify-selection Selector.pm Selection.pm Timeline.pm
             Reference.pm Isolated.pm selection-receipt.json)) {
         copy("$source/$file",$file) or die $!;
     }
     copy("$source/recover",'.servitor/providers/selection-recovery') or die $!;
     chmod(0700,qw(select-stage select-effect verify-selection .servitor/providers/selection-recovery)) == 4 or die $!;
+}
+
+sub install {
+    prepare(@_);
     my $executor = {executor=>'select-stage',recovery=>{verify=>abs_path('verify-selection')}};
     my $effect = {effect=>{target=>'selection',adapter=>'select-effect'}};
     my @edges = (

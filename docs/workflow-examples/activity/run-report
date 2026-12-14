@@ -1,0 +1,28 @@
+#!/usr/bin/env perl
+use strict;
+use warnings;
+use FindBin;
+use lib $FindBin::Bin;
+use Cwd qw(abs_path);
+use Digest::SHA qw(sha256_hex);
+use JSON::PP;
+use Project;
+use Isolated;
+use Reference;
+
+my $job = decode_json(api(qw(executor context))->{refs}{brief});
+my $state = decode_json(read_bytes('.servitor/current.json'));
+my $caller = $job->{caller};
+my $program = $state->{callers}{$caller} or die 'unknown caller';
+open my $pipe,'-|',$ENV{SERVITOR_CLI},qw(executor get),$program or die $!;
+my $source = do { local $/; <$pipe> };
+close $pipe or die 'missing program';
+die 'unexpected source' unless 'sha256:'.sha256_hex($source) eq $program;
+Isolated::probe(abs_path('.servitor/current.json'));
+my $input = $job->{input};
+my $run = Isolated::run($source,$input);
+my $expected = Reference::reference($input);
+my $measurement = {caller=>$caller,program=>$program,revision=>$state->{revision},
+    input=>store_bytes($input),output=>store_bytes($run->{output}),expected=>store_bytes($expected),
+    status=>$run->{status},embedded_tabs=>($input =~ /\t[^\n]*\t/ ? 1 : 0)};
+emit('ran',{activity=>store_json($measurement)});
