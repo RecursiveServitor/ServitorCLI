@@ -4,17 +4,11 @@
 
 **Goal** — The operator describes an intent. Machine intelligence works out how to realize it, resolves obstacles and learns from outcomes. Ask the operator when a genuine conflict between objectives survives the available context. Continue safe independent work and make reversible assumptions visible. Respect actual limits on authority.
 
-**Current milestone — G1.** Recover completed provider work when the workflow response is lost. Start from the activity experiment's first failed visit. Determine whether an ordinary project can recover a completed candidate and its explanation without another inference request.
+**Current milestone — G2.** Evaluate a proposed program in a separate workspace. Start by demonstrating the host's read, write and network boundaries before running a candidate. Keep the evaluator and interpretation of its evidence in the project.
 
 **Change of direction.** M1–M4 delivered working defaults. M5 delivered optional proposal, comparison and assessment tools. Further dedicated M5 development is paused. The audit found the same problem across the controller. A project can change a workflow and still be bound by state names, prescribed next actions or a built-in scoring rule. The sequence below supersedes the earlier M5 queue. Reversible improvement remains a goal.
 
 ## Active execution order
-
-### G1 · Recover a finished provider result
-
-The first live F3 run produced working code and an explanation, but the adapter mixed provider prose with its JSON. The controller had no valid response. Reproduce this cheaply with the noisy provider fixture. Compare recovery from complete artifacts with a missing explanation, changed request and interrupted workspace write. Inspect existing session, receipt and retry facilities before designing anything new.
-
-**Exit** — Demonstrate recovery without another model call when the original result can be established. Preserve ambiguous evidence and let the project choose how to proceed. A file left in a directory cannot by itself prove a completed visit. Keep routine regression runs offline.
 
 ### G2 · Evaluate a provider artifact in a separate workspace
 
@@ -29,6 +23,16 @@ Use the G2 evidence for two callers with different priorities. Let a provider-ba
 **Exit** — Trace a real improvement from proposal through independent evaluation to subsequent use. Identify who selected it, what authority enabled it and how to undo it. Separate model observations from repeatable regression evidence.
 
 ## Completed executor discretion milestones
+
+### G1 · Recover a finished provider result
+
+14 December 2026 · [Recovery protocol and limits](docs/workflow-examples/activity/README.md#recovering-a-completed-invocation) · [First failed attempt](docs/workflow-examples/activity/first-attempt.json) · [Controller tests](tests/activity-recovery.t)
+
+The original F3 input, program and explanation were retrieved by ref and matched the retained files. The original visit had no pinned verifier and remains unchanged. New visits store an attempt-specific completion record after successful exit and artifact storage. The existing recovery provider and verifier interfaces let the project check the pinned inputs and retrieve the original artifacts. No controller change, session continuation or fresh inference was necessary.
+
+With an offline provider, noisy and absent replies each produced one transition from one invocation. Missing, partial, mismatched and unavailable evidence stayed blocked. A crash before publishing the receipt can still leave ambiguous work. The receipt only establishes invocation completion. G2 addresses independent evaluation.
+
+Verification passed 153 top-level tests across activity-recovery, activity-adapter, activity, executor, executor-contract, workflow-recovery, servitor-recovery, recovery-disposition and provider-sessions.
 
 ### F3 · Let an executor construct its own improvement
 

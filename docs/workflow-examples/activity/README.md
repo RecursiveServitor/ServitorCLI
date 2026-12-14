@@ -27,7 +27,7 @@ One separate case illustrates why comparing only with the baseline can mislead. 
 ## Run it
 
 ```sh
-prove -v tests/activity.t tests/activity-adapter.t
+prove -v tests/activity.t tests/activity-adapter.t tests/activity-recovery.t
 ACTIVITY_BENCH=1 prove -v tests/activity.t
 ```
 
@@ -44,6 +44,23 @@ The [driver](live) prints the retained temporary directory, baseline cost and tr
 - The prompt specified the counting contract, batch priority, small-report tradeoff and standalone Perl interface. The model chose algorithms, diagnostics, extra tools and recommendation.
 - The project generated the sample, timed the baseline, and dispatched a [local executor](propose) through a normal brief and controller steps. The adapter invoked Codex directly. This did not exercise the scheduled provider path. The terminal transition records the before, program and explanation refs. It supplies no deployment permission.
 - The host gave the model a temporary writable work directory with no repository, used workspace-write with extra temporary roots excluded, disabled approvals and requested an ephemeral session. The provider needs model service access. The sandbox limits writes and does not guarantee read secrecy. The withheld workload was absent from the model's project. The independent replay ran separately after inspection. There was no publication or installation in a live project.
-- An earlier attempt generated code but failed to commit a workflow transition. Provider prose shared stdout with the adapter JSON. The adapter now redirects the child process's stdout separately. A fresh visit used a clarified timestamp range and tiny-report deployment tradeoff. The earlier visit remains unrecovered. The measurements above refer only to the recorded candidate.
+- An earlier attempt generated code but failed to commit a workflow transition. Provider prose shared stdout with the adapter JSON. The adapter now redirects the child process's stdout separately. A fresh visit used a clarified timestamp range and tiny-report deployment tradeoff. The original artifacts have since been retrieved. The failed visit remains in its original state. The measurements above refer only to the recorded candidate.
 
 The [recorded transition and provider response](receipt.json) include the original temporary paths as historical evidence. The offline test verifies the exact program, baseline and UTF-8 response against all three recorded SHA-256 refs.
+
+## Recovering a completed invocation
+
+The [first attempt](first-attempt.json) preserves the failed launch ID, request digest, exact mixed stdout and retrieved program. The process exited successfully, but its response failed JSON parsing. The final line pointed to three artifacts. Reading those refs through `executor get` returned the exact original input, candidate and explanation retained in the trial. The [offline test](../../../tests/activity-recovery.t) verifies the archived bytes against the original digests. The old visit had no pinned verifier. No transition was manufactured from that log.
+
+For new visits the brief pins the prompt, original program ref and sample ref. The [project adapter](propose) reserves a directory per launch outside the provider's writable work directory. It checks the starting inputs, waits for successful provider exit, checks that the sample survived and stores the nonempty program and explanation. It then atomically renames a pending file to `completed.json` before emitting the workflow response. An unchanged program can be a valid result.
+
+On an unusable reply, Servitor's ordinary recovery path schedules the [project investigator](recover) in the evidence directory. The same script serves as a separately invoked, pinned verifier in the project directory. It checks the attempt and exact input refs again, compares the finding with the recorded result and retrieves the sample, baseline, program and explanation by digest. Servitor still checks the original outcome contract. Neither role starts Codex, continues a model session or asks the controller to retry the work.
+
+| Injected condition | Observed disposition |
+| --- | --- |
+| Prose before JSON | Original refs committed once |
+| Missing reply, later workspace edit and removed local answer | Original refs committed once from stored evidence |
+| Missing explanation, interrupted program write or pending receipt only | Blocked before any workflow transition |
+| Different request or unavailable explanation artifact | Blocked with the original evidence retained |
+
+The tests use a synchronous scheduler fixture and a stand-in provider. Each scenario invokes the stand-in once, including after a fresh controller step. Live recovery uses the normal scheduler and requires its configured host dependencies. The experiment assumes a trusted project adapter, verifier and receipt directory. A receipt records completion of the invocation. It does not evaluate the program or authorize execution. A crash before the rename can leave completed work ambiguous. The project keeps that evidence for investigation. Atomic rename covers process interruption here, with no power-loss durability claim.

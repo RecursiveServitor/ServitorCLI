@@ -9,25 +9,41 @@ use Cwd qw(getcwd);
 
 my $request = decode_json(<STDIN>);
 my $root = getcwd();
-my $prompt = $request->{refs}{brief};
-my $before = store_bytes(read_bytes('work/activity'));
+my $input = decode_json($request->{refs}{brief});
+my $prompt = $input->{prompt};
+my $attempt = $request->{launch_id};
+die 'invalid attempt' unless $attempt =~ /\A[0-9a-f-]{36}\z/;
+my $dir = "$root/.servitor/attempts/$attempt";
+mkdir $dir or die "reserve attempt: $!";
+die 'different starting program' unless store_bytes(read_bytes('work/activity')) eq $input->{before};
+die 'different sample' unless store_bytes(read_bytes('work/sample.tsv')) eq $input->{sample};
 chdir 'work' or die $!;
 {
     local %ENV = map { $_=>$ENV{$_} } grep { defined $ENV{$_} } qw(HOME USER PATH CODEX_HOME LANG);
     my $pid = open my $in,'|-';
     die $! unless defined $pid;
     unless ($pid) {
-        open STDOUT,'>',"$root/provider.log" or die $!;
+        open STDOUT,'>',"$dir/provider.log" or die $!;
         exec 'timeout','300','codex','-a','never','exec','--ignore-user-config',
             '--ephemeral','--sandbox','workspace-write','--skip-git-repo-check',
             '-c','sandbox_workspace_write.exclude_slash_tmp=true',
             '-c','sandbox_workspace_write.exclude_tmpdir_env_var=true',
             '-m','gpt-6.2-sol','-c','model_reasoning_effort="low"',
-            '-o',"$root/answer",'-' or die $!;
+            '-o',"$dir/answer",'-' or die $!;
     }
     print {$in} $prompt or die $!;
     close $in or die "provider failed: $?";
 }
 chdir $root or die $!;
-emit('proposed',{before=>$before,program=>store_bytes(read_bytes('work/activity')),
-    explanation=>store_bytes(read_bytes('answer'))});
+my $answer = read_bytes("$dir/answer");
+die 'missing explanation' unless $answer =~ /\S/;
+die 'sample changed' unless store_bytes(read_bytes('work/sample.tsv')) eq $input->{sample};
+my $program = read_bytes('work/activity');
+die 'empty program' unless $program =~ /\S/;
+my $refs = {before=>$input->{before},program=>store_bytes($program),explanation=>store_bytes($answer)};
+# Record a completed invocation outside the editable workspace, only
+# after provider exit and artifact storage, before the fallible reply.
+save_bytes("$dir/pending",encode_json({attempt=>$attempt,inputs=>$request->{refs},
+    result=>{outcome=>'proposed',refs=>$refs}}));
+rename "$dir/pending","$dir/completed.json" or die $!;
+emit('proposed',$refs);

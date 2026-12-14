@@ -1,0 +1,53 @@
+#!/usr/bin/env perl
+use strict;
+use warnings;
+use FindBin;
+use JSON::PP;
+use Digest::SHA qw(sha256_hex);
+
+my $json = JSON::PP->new->canonical->utf8;
+sub read_json {
+    open my $fh,'<:raw',$_[0] or die "missing $_[0]\n";
+    local $/;
+    return decode_json(<$fh>);
+}
+sub completion {
+    my ($request) = @_;
+    my $id = $request->{attempt};
+    die "invalid attempt\n" unless defined $id && $id =~ /\A[0-9a-f-]{36}\z/;
+    my $record = read_json("$FindBin::Bin/../attempts/$id/completed.json");
+    die "different attempt\n" unless $record->{attempt} eq $id;
+    die "different inputs\n" unless $json->encode($record->{inputs}) eq $json->encode($request->{refs});
+    return $record->{result};
+}
+
+if (@ARGV && $ARGV[0] eq 'verify') {
+    # Servitor invokes this pinned executable from the original project.
+    my $request = decode_json(do { local $/; <STDIN> });
+    my $result = completion($request);
+    die "finding changed\n" unless $json->encode($result) eq $request->{finding}{refs}{result};
+    my $input = decode_json($request->{refs}{brief});
+    my $refs = $result->{refs};
+    die "wrong starting program\n" unless $refs->{before} eq $input->{before};
+    for my $ref ($input->{sample},@$refs{qw(before program explanation)}) {
+        die "missing artifact ref\n" unless defined $ref && $ref =~ /\Asha256:[a-f0-9]{64}\z/;
+        open my $pipe,'-|',($ENV{SERVITOR_CLI} // 'servitor'),qw(executor get),$ref or die $!;
+        local $/;
+        my $bytes = <$pipe>;
+        close $pipe or die "unavailable artifact $ref\n";
+        die "invalid artifact $ref\n" unless $bytes =~ /\S/ && 'sha256:'.sha256_hex($bytes) eq $ref;
+    }
+    print encode_json({verified=>'completed',result=>$result}),"\n";
+    exit;
+}
+
+# The scheduled investigator runs in the controller's evidence directory.
+die "expected recovery dispatch" unless $ENV{SERVITOR_RECOVERY};
+my $evidence = read_json('evidence.json');
+my $result = eval { completion($evidence) };
+my $finding = $result
+    ? {outcome=>'completed',refs=>{report=>'Matched recorded activity invocation',result=>$json->encode($result)}}
+    : {outcome=>'unknown',refs=>{report=>"Cannot establish completion: $@"}};
+open my $out,'>:raw',$ENV{SERVITOR_RESULT_FILE} or die $!;
+print {$out} encode_json($finding) or die $!;
+close $out or die $!;

@@ -20,6 +20,10 @@ local $ENV{XDG_STATE_HOME} = "$dir/state";
 mkdir 'work' or die $!;
 mkdir '.servitor' or die $!;
 copy("$FindBin::Bin/../improvement/Project.pm",'Project.pm') or die $!;
+mkdir '.servitor/providers' or die $!;
+mkdir '.servitor/attempts' or die $!;
+copy("$FindBin::Bin/recover",'.servitor/providers/activity-recovery') or die $!;
+chmod 0700,'.servitor/providers/activity-recovery' or die $!;
 copy("$FindBin::Bin/propose",'propose') or die $!;
 chmod 0700,'propose' or die $!;
 copy("$FindBin::Bin/activity",'work/activity') or die $!;
@@ -30,24 +34,27 @@ system('sh','-c','perl work/activity < work/sample.tsv > baseline') == 0 or die 
 my $cost = sprintf("Observed baseline on 4000 rows: %.6f seconds wall time including startup.\n",time-$start);
 print $cost;
 my $prompt = read_bytes("$FindBin::Bin/prompt")."\n".$cost;
-save_bytes('.servitor/workflows.json',encode_json({version=>1,entry_points=>{brief=>'experiment'},
+save_bytes('.servitor/workflows.json',encode_json({version=>1,recovery=>{provider=>'activity-recovery'},entry_points=>{brief=>'experiment'},
     workflows=>{experiment=>'.servitor/experiment.json'}}));
 save_bytes('.servitor/experiment.json',encode_json({version=>1,id=>'experiment',
     definition=>{initial=>'investigate',states=>[qw(investigate recorded)],terminal=>['recorded'],
         transitions=>[{name=>'file',from=>'investigate',to=>'recorded',requires=>[qw(before program explanation)]}]},
-    policy=>{states=>{investigate=>{executor=>'propose',outcomes=>{proposed=>'file'}}}}}));
-save_bytes('brief',encode_json({id=>'experiment',title=>'Active users',brief=>$prompt}));
+    policy=>{states=>{investigate=>{executor=>'propose',
+        recovery=>{verify=>"$dir/.servitor/providers/activity-recovery"},outcomes=>{proposed=>'file'}}}}}));
+my $input = encode_json({prompt=>$prompt,before=>store_bytes(read_bytes('work/activity')),
+    sample=>store_bytes($sample)});
+save_bytes('brief',encode_json({id=>'experiment',title=>'Active users',brief=>$input}));
 api(qw(project brief --file brief));
 my $end = time+340;
 while (time < $end) {
     my $step = api('step');
-    die encode_json($step) if ($step->{event}//'') =~ /blocked|failed|recovery/;
+    die encode_json($step) if ($step->{event}//'') =~ /blocked|failed|recovery_unresolved/;
     my $trace = api(qw(executor trace experiment));
     if ($trace->{instance}{terminal}) {
         die 'sample changed' unless read_bytes('work/sample.tsv') eq $sample;
         print encode_json($trace->{history}[0]{refs}),"\n";
         exit;
     }
-    sleep 1 if $step->{status} || ($step->{state}//'') eq 'running';
+    sleep 1 if $step->{status} || ($step->{state}//'') =~ /running$/;
 }
 die "trial timed out\n";
