@@ -18,11 +18,14 @@ my $registry = decode_json($bytes);
 my $receipt = $registry->{receipt} // {};
 my $next = $q->{inputs}{next};
 my $state = 'absent';
+my $detail = '';
 if (($receipt->{operation}//'') eq $q->{operation_id} && ($receipt->{decision}//'') eq $q->{candidate}) {
     $state = 'present';
 } elsif ($q->{inputs}{expected} ne sha256_hex($bytes) || $next !~ /\A(?:full|selective)\z/
     || $q->{target} ne 'preview' || !-f 'allow-preview-edit') {
     $state = 'conflict';
+    $detail = $q->{inputs}{expected} ne sha256_hex($bytes) ? 'registry changed'
+        : !-f 'allow-preview-edit' ? 'preview grant missing' : 'unsupported selection';
 } elsif ($ARGV[0] eq 'apply') {
     open my $log,'>>','applications' or die $!;
     print {$log} "$q->{operation_id}\n";
@@ -35,4 +38,4 @@ if (($receipt->{operation}//'') eq $q->{operation_id} && ($receipt->{decision}//
     rename $tmp,$path or die $!;
     $state = 'present';
 }
-print encode_json({state=>$state,target=>$q->{target},candidate=>$q->{candidate},release=>$q->{operation_id}});
+print encode_json({state=>$state,detail=>$detail,target=>$q->{target},candidate=>$q->{candidate},release=>$q->{operation_id}});

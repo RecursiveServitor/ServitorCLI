@@ -4,17 +4,11 @@
 
 **Goal** — The operator describes an intent. Machine intelligence works out how to realize it, resolves obstacles and learns from outcomes. Ask the operator when a genuine conflict between objectives survives the available context. Continue safe independent work and make reversible assumptions visible. Respect actual limits on authority.
 
-**Current milestone — E2.** Resolve competing recommendations within the mandate. Start by changing the registry after the two judgments in E1 but before the editor applies a selection. Preserve both recommendations and inspect what the project can do with the stale request.
+**Current milestone — E3.** Check portability outside delivery and the formatter. Start with a project that compares search methods on a small route network, measures explored nodes and checks route cost. Let the project decide when it has enough evidence. Trace what can be reused unchanged.
 
 **Change of direction.** M1–M4 delivered working defaults. M5 delivered optional proposal, comparison and assessment tools. Further dedicated M5 development is paused. The audit found the same problem across the controller. A project can change a workflow and still be bound by state names, prescribed next actions or a built-in scoring rule. The sequence below supersedes the earlier M5 queue. Reversible improvement remains a goal.
 
 ## Active execution order
-
-### E2 · Resolve competing recommendations within the mandate
-
-Use E1's observations to exercise two incompatible recommendations, a changed baseline and revoked edit authority. Let the project decide who may select a method and how to reconcile evidence. Reuse an existing approval or correction when it establishes precedence. Include one real unresolved conflict between operator objectives.
-
-**Exit** — No stale edit wins, evidence from both observers remains accessible and unrelated work proceeds. Only the unresolved preference needs a question. Silence and a successful terminal label convey no grant.
 
 ### E3 · Check portability beyond delivery
 
@@ -23,6 +17,16 @@ Repeat the useful parts of E1 in a different domain such as document transformat
 **Exit** — The second project can use its own method, evidence and stopping rule. Document what transferred unchanged, what belongs in project tools and which shared API gaps have concrete callers.
 
 ## Completed executor discretion milestones
+
+### E2 · Resolve competing recommendations within the mandate
+
+14 December 2026 · [Project policy and limits](docs/workflow-examples/improvement/README.md#who-chooses-and-who-may-write) · [Mandate test](tests/improvement-mandate.t)
+
+The example now distinguishes a preference for fewer calls from permission to change the preview. Changing the registry or withdrawing the grant after apply intent blocked the edit before a write. Both judgments remained readable and independent work finished. The conflicting action stays blocked for reconciliation.
+
+With equal priority between fewer calls and checking every output, the project asked about the specific measured alternatives. A second brief completed during the wait. The observer reused the simulated operator answer for an identical comparison. Expanded evidence required a fresh choice under this example's narrow scope. Choosing savings after withdrawal changed the recommendation without granting an edit. All judgment and answer reuse live in the example. Servitor's existing decision and effect contracts sufficed.
+
+Verification passed 320 top-level tests across improvement-mandate, improvement-loop, workflow-selection, observer-judgment, quiescence, effect-recovery and project-workflows.
 
 ### E1 · Close the improvement loop in an ordinary project
 

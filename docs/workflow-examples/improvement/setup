@@ -19,11 +19,14 @@ for my $method (qw(full selective)) {
         transitions=>[{from=>$method,to=>'done',name=>'finish',requires=>['measurement']}]},
         {$method=>{executor=>'format',outcomes=>{built=>'finish'}}});
 }
-workflow('learn',{initial=>'compare',states=>[qw(compare economy coverage choose edit done)],
+workflow('learn',{initial=>'compare',states=>[qw(compare economy coverage choose priority edit done)],
     terminal=>['done'],terminal_outcomes=>{done=>'observed'},transitions=>[
         {from=>'compare',to=>'economy',name=>'compare_methods',requires=>['trial']},
         {from=>'economy',to=>'coverage',name=>'save_economy',requires=>['economy']},
         {from=>'coverage',to=>'choose',name=>'save_coverage',requires=>['coverage']},
+        {from=>'choose',to=>'priority',name=>'ask',requires=>['tradeoff']},
+        {from=>'priority',to=>'choose',name=>'prefer_checks',requires=>[]},
+        {from=>'priority',to=>'choose',name=>'prefer_savings',requires=>[]},
         {from=>'choose',to=>'edit',name=>'change',requires=>[qw(candidate expected next)]},
         {from=>'choose',to=>'done',name=>'retain',requires=>[qw(candidate expected next)]},
         {from=>'edit',to=>'done',name=>'published',requires=>[qw(candidate release)]},
@@ -31,8 +34,14 @@ workflow('learn',{initial=>'compare',states=>[qw(compare economy coverage choose
         compare=>{executor=>'observe',outcomes=>{compared=>'compare_methods'}},
         economy=>{executor=>'observe',outcomes=>{judged=>'save_economy'}},
         coverage=>{executor=>'observe',outcomes=>{judged=>'save_coverage'}},
-        choose=>{executor=>'observe',outcomes=>{change=>'change',retain=>'retain'}},
+        choose=>{executor=>'observe',outcomes=>{ask=>'ask',change=>'change',retain=>'retain'}},
+        priority=>{decision=>{subject_ref=>'tradeoff',
+            prompt=>'For this preview comparison, minimize checker calls or verify every output including unseen titles?',
+            choices=>[
+                {id=>'coverage',label=>'Verify every output',edge=>'prefer_checks'},
+                {id=>'economy',label=>'Minimize calls on matching trials',edge=>'prefer_savings'},
+            ]}},
         edit=>{effect=>{adapter=>'edit',target=>'preview',inputs=>{expected=>'expected',next=>'next'}},
             outcomes=>{published=>'published'}},
     },{id=>'quiet',event=>'project.quiescent',version=>1,inputs=>{basis=>'snapshot'}});
-save_bytes('.servitor/workflows.json',encode_json({version=>1,workflows=>\%files,entry_points=>{brief=>'full'}}));
+save_bytes('.servitor/workflows.json',encode_json({version=>1,priority=>'economy',workflows=>\%files,entry_points=>{brief=>'full'}}));

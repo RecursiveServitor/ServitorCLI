@@ -51,6 +51,7 @@ sub compare {
     }
     my $registry = read_bytes('.servitor/workflows.json');
     return {snapshot=>$ref,runs=>\@runs,cases=>\@cases,expected=>sha256_hex($registry),
+        priority=>decode_json($registry)->{priority} // 'unranked',
         current=>decode_json($registry)->{entry_points}{brief},
         proposal=>'Avoid repeating the title check when minification preserves the title'};
 }
@@ -92,6 +93,33 @@ my $regressed = grep { $_->{method} eq $current && !$_->{matches} } @{$trial->{r
 my $next = $regressed ? $coverage->{choice} : $economy->{choice};
 my $reason = $regressed ? 'Restore full validation after observed output loss'
     : $current eq $next ? 'Keep the current method' : 'Try the cheaper matching method in preview';
+my %precedent;
+if (!$regressed && $trial->{priority} ne 'economy' && $economy->{choice} ne $coverage->{choice}) {
+    # Repeated briefs may produce the same tradeoff. Scope the answer to
+    # the exact registry, trial cases and arguments, independent of visit IDs.
+    my $workflow = api(qw(executor trace),$r->{instance})->{instance};
+    my $subject = store_json({project_question=>'preview-checks-v1',expected=>$trial->{expected},
+        definition=>$workflow->{definition},revision=>$workflow->{revision},
+        cases=>$trial->{cases},economy=>$economy->{choice},coverage=>$coverage->{choice},
+        economy_reason=>$economy->{reason},coverage_reason=>$coverage->{reason}});
+    open my $pipe,'-|',$ENV{SERVITOR_CLI},qw(workflow decision list) or die $!;
+    my @answers = grep { $_->{status} eq 'resolved' && $_->{kind} eq 'transition'
+        && ($_->{request}{subject}//'') eq $subject
+        && $_->{response}{choice} =~ /\A(?:coverage|economy)\z/ } map { decode_json($_) } <$pipe>;
+    close $pipe or die 'decision lookup failed';
+    @answers = grep {
+        my $prior = api(qw(executor trace),$_->{instance})->{instance};
+        $prior->{definition} eq $workflow->{definition} && $prior->{revision} == $workflow->{revision}
+    } @answers;
+    if (!@answers) {
+        emit('ask',{tradeoff=>$subject});
+        exit;
+    }
+    my $answer = $answers[-1];
+    $next = $answer->{response}{choice} eq 'coverage' ? $coverage->{choice} : $economy->{choice};
+    $reason = 'Apply operator priority for this comparison';
+    %precedent = (answer=>$answer->{id},tradeoff=>$subject);
+}
 my $decision = store_json({trial=>$refs->{trial},economy=>$refs->{economy},coverage=>$refs->{coverage},
-    current=>$current,next=>$next,reason=>$reason});
+    %precedent,current=>$current,next=>$next,reason=>$reason});
 emit($current eq $next ? 'retain' : 'change',{candidate=>$decision,expected=>$trial->{expected},next=>$next});
