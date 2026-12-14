@@ -827,6 +827,11 @@ function nodeStatus(n, running) {
   else if (n.change && n.state === "publishing") status = "Publishing";
   if (n.kind === "draft") status = proposalDisposition(n);
   const facts = n.workflow_status;
+  if (facts?.lifecycle === "terminal") {
+    if (facts.outcome === "unknown") status = "Unknown outcome · " + readable(facts.state);
+    else if (facts.declared && facts.outcome !== facts.state)
+      status = readable(facts.outcome) + " · " + readable(facts.state);
+  }
   if (facts?.lifecycle === "active" && !running.has(n.key) && completedStates.has(facts.state))
     status = "Pending · " + readable(facts.state);
   const recoveryState = facts

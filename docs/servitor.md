@@ -496,6 +496,39 @@ Inspect publications with `servitor telos event list` and subscription outcomes 
 
 The [bundled delivery artifact](../workflows/telos-delivery.json) uses the same start mechanism. Its subscription binds the published spec revision and admission to the `telos.delivery` preparation operation. That operation checks the approval and target lane and supplies the source commit and gaps before the instance starts. The selected artifact supplies the parent and child definitions and stage policies. The subscription receipt links the publication to the batch even if the controller restarts between recording intent and acknowledging the start.
 
+### Observing a quiet project
+
+Two workflows can subscribe to the same `project.quiescent` event. Include this entry in each artifact's `subscriptions` array.
+
+```json
+{"id":"quiet","event":"project.quiescent","version":1,"inputs":{"basis":"snapshot"}}
+```
+
+A local executor can read `refs.basis` from its request and run `"$SERVITOR_CLI" project snapshot --ref "$basis"`. The snapshot contains the facts at the offer, including ordinary workflow visits, initial inputs and transition results. A result tuple is `["result", instance, sequence, name, value]`. Use the snapshot for a repeatable comparison. A fresh [executor trace](executor.md) can contain later transitions.
+
+The [two-observer example](../tests/observer-judgment.t) records costs, repeated failures and operator questions as project-defined measurements on successful runs. Two project executors weigh them differently and record their own recommendations. No failure, recovery grant or built-in scoring rule is required. Inspect `servitor project subscriptions` for the shared snapshot ref and the separate instance IDs. Observer visits and their ordinary reports do not wake each other. A new measurement changes the snapshot. Advice on its own starts no follow-up.
+
+### Declaring terminal outcomes
+
+A workflow definition may give terminal states an explicit meaning for the CLI and canvas.
+
+```json
+{
+  "initial": "checking",
+  "states": ["checking", "sealed", "shelved"],
+  "terminal": ["sealed", "shelved"],
+  "terminal_outcomes": {"sealed": "succeeded", "shelved": "blocked"},
+  "transitions": [
+    {"name": "finish", "from": "checking", "to": "sealed", "requires": []},
+    {"name": "defer", "from": "checking", "to": "shelved", "requires": []}
+  ]
+}
+```
+
+Keys must be declared terminal states. Values can be project-specific names. `workflow instance show`, `workflow instance list` and `executor trace` expose the terminal `outcome` alongside the original state. The graph exposes `workflow_status.outcome`. The canvas groups `failed`, `blocked` and `rejected` under Blocked, `cancelled` under Cancelled and other terminal outcomes under Completed. An unrecognized state without a declaration displays **Unknown outcome**. Existing state-name conventions still apply where the mapping is omitted.
+
+The definition revision pins this mapping. Only the terminal list determines whether execution ends. A reported success cannot grant access, supply missing evidence or satisfy a child join that required a different state or result. Workflow commands upgrade the local workflow database to schema 8. Older instances keep their prior interpretation.
+
 ## Check a workflow before submission
 
 ```sh

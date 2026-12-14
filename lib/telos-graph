@@ -67,7 +67,13 @@ if (($controller_schema->{user_version} // 0) >= 7) {
             (defined $r->{error} ? (composer_error=>$r->{error}) : ()));
     }
 }
+# Graph reads can precede the first workflow command that upgrades a v7 store.
+my ($workflow_schema) = rows('workflow','PRAGMA user_version;');
+my $declared = ($workflow_schema->{user_version} // 0) >= 8
+    ? '(SELECT outcome FROM terminal_outcomes WHERE project=i.project AND definition=i.definition
+        AND revision=i.revision AND state=i.state)' : 'NULL';
 for my $r (rows('workflow',"SELECT i.id,i.definition,i.revision,i.sequence,i.state,s.terminal,i.started_at,
+    $declared AS declared_outcome,
     coalesce((SELECT applied_at FROM transitions WHERE project=i.project AND instance=i.id
         AND sequence=i.sequence),i.started_at) AS stage_started_at,
     (SELECT substr(ref,1,100) FROM instance_refs WHERE project=i.project AND instance=i.id AND name='title') title,
@@ -84,7 +90,7 @@ for my $r (rows('workflow',"SELECT i.id,i.definition,i.revision,i.sequence,i.sta
     $state='blocked' if ($r->{definition} eq 'telos-planned-work' || ($r->{delivery_role}//'') eq 'work')
         && Actualization::awaiting_verification_decision($state);
     my $key=node("$kind:$id",$kind,$r->{title}//$r->{definition},$state,id=>$id,sequence=>$r->{sequence},
-        visit_state=>$r->{state},terminal=>$r->{terminal} ? JSON::PP::true : JSON::PP::false,
+        visit_state=>$r->{state},declared_outcome=>$r->{declared_outcome},terminal=>$r->{terminal} ? JSON::PP::true : JSON::PP::false,
         definition=>$r->{definition},started_at=>$r->{started_at},stage_started_at=>$r->{stage_started_at},
         (defined $r->{candidate} ? (candidate=>$r->{candidate}) : ()),
         (defined $r->{delivery_role} ? (delivery_role=>$r->{delivery_role}) : ()));
@@ -343,7 +349,7 @@ delete @nodes{keys %recovery_runs};
 for my $key (values %instances) {
     my $node = $nodes{$key};
     $node->{workflow_status} = WorkflowStatus::project($node);
-    delete $node->{visit_state};
+    delete @$node{qw(visit_state declared_outcome)};
 }
 # Walk only through visits that are waiting for inputs. Keep each root once,
 # even when several recorded prerequisite paths lead to it.

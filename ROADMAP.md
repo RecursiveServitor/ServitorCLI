@@ -1,14 +1,38 @@
 # ServitorCLI architecture roadmap
 
-13 December 2026 · Reviewed at `370df77` · [Operator intent](docs/telos.md) · [Executor discretion audit](docs/reviews/executor-discretion-2026-12-13.md) · [Earlier alignment audit](docs/reviews/telos-alignment-2026-12-13.md)
+14 December 2026 · Discretion audit baseline `370df77` · [Operator intent](docs/telos.md) · [Executor discretion audit](docs/reviews/executor-discretion-2026-12-13.md) · [Earlier alignment audit](docs/reviews/telos-alignment-2026-12-13.md)
 
 **Goal** — The operator describes an intent. Machine intelligence works out how to realize it, resolves obstacles and learns from outcomes. Ask the operator when a genuine conflict between objectives survives the available context. Continue safe independent work and make reversible assumptions visible. Respect actual limits on authority.
 
-**Current milestone — D5.** Start a second observer on the existing quiescence trigger. Use a successful but expensive workflow as the subject and show how the observer obtains its evidence. Try ordinary executor tools first. Keep outcome interpretation separate from terminality and authorization.
+**Current milestone — E1.** Connect observation, judgment and a reversible change in one disposable project. Start with a successful workflow that repeats expensive work. An ordinary executor should be able to identify the waste, try a change and observe its consequences through existing interfaces.
 
 **Change of direction.** M1–M4 delivered working defaults. M5 delivered optional proposal, comparison and assessment tools. Further dedicated M5 development is paused. The audit found the same problem across the controller. A project can change a workflow and still be bound by state names, prescribed next actions or a built-in scoring rule. The sequence below supersedes the earlier M5 queue. Reversible improvement remains a goal.
 
 ## Active execution order
+
+### E1 · Close the improvement loop in an ordinary project
+
+D1–D5 demonstrated the pieces separately. D5 used supplied measurements and stopped at a recommendation. D2 tested an editor with scripted choices. The remaining question is whether a project can connect them without new controller decisions.
+
+1. Run a small project workflow that produces a useful artifact. Record actual tool invocations and the observed artifact. Include a repeated check that is redundant on one input and catches a defect on another. Keep the project's expectations in its own tool.
+2. On quiescence, have an executor inspect the snapshot and traces, explain a proposed change and test it in isolation. Give another executor the same evidence and freedom to disagree. Avoid prescribing a trial count, scoring function or winner in Servitor.
+3. Exercise retaining, adopting and reversing a method through a project-owned editor. Observe a subsequent real run. Keep the original result, costs, recommendation, edit receipt and new result connected. Replay an interruption between selection and observation.
+
+**Exit** — Compare measured work and behavior before and after the edit. Demonstrate that a project can reject a shortcut for its own reasons, retain a useful change, and reverse a regression without duplicating effects, escalating permissions or asking for routine approval. Show the observer settles. If a capability is missing, reproduce the first failure through a public interface before adding anything.
+
+### E2 · Resolve competing recommendations within the mandate
+
+Use E1's observations to exercise two incompatible recommendations, a changed baseline and revoked edit authority. Let the project decide who may select a method and how to reconcile evidence. Reuse an existing approval or correction when it establishes precedence. Include one real unresolved conflict between operator objectives.
+
+**Exit** — No stale edit wins, evidence from both observers remains accessible and unrelated work proceeds. Only the unresolved preference needs a question. Silence and a successful terminal label convey no grant.
+
+### E3 · Check portability beyond delivery
+
+Repeat the useful parts of E1 in a different domain such as document transformation, with a different project-defined outcome and verifier. Trace any dependency on Telos delivery roles, repository-specific assumptions or reflection operation names. Keep specialized playbooks where they provide value. Review the remaining exceptions and plan the next horizon from demonstrated constraints.
+
+**Exit** — The second project can use its own method, evidence and stopping rule. Document what transferred unchanged, what belongs in project tools and which shared API gaps have concrete callers.
+
+## Completed executor discretion milestones
 
 ### D1 · Prove executor discretion on a successful run
 
@@ -62,6 +86,12 @@ Exercise investigation followed by inference on unchanged code, two distinct inv
 
 ### D5 · Make reflection and status useful to other workflows
 
+**Completed 14 December 2026.** [Two ordinary observers](tests/observer-judgment.t) used the same immutable snapshot of successful work, disagreed about the cost of failures and interruptions, and reconsidered once each after new measurements. No controller scoring change was needed. Quiescence already excludes their reports. The specialized reflection trial and its exact-answer scoring remain available.
+
+[Terminal outcomes](docs/servitor.md#declaring-terminal-outcomes) are optional and revision-bound. [Migration and join tests](tests/terminal-outcomes.t) show that outcome labels preserve historical meaning and cannot replace required proof. The workflow database advances to schema 8. Existing name conventions remain a compatibility fallback. The canvas keeps unknown outcomes explicit.
+
+**Verification** — 624 assertions in 18 Perl suites and five Chromium scenarios passed on Forge. Observer measurements were synthetic. The original cases follow.
+
 Run a second observer on project quiescence. Let it identify a successful optimization opportunity without requiring a failed visit. Compare two judgments about repeated failures, cost and operator interruptions using the same evidence. Keep exact-answer trials available. Exercise a custom terminal state with and without a declared disposition in CLI and web views.
 
 **Exit** — Observers can disagree without a controller change, duplicate follow-up or idle loop. New relevant facts reopen consideration. Unknown outcomes stay visible. A terminal label alone cannot authorize action. Review remaining special cases against observed usage and plan the next horizon.
@@ -72,7 +102,7 @@ Run a second observer on project quiescence. Let it identify a successful optimi
 2. Start each change with two legitimate approaches and one forbidden action. Keep hard limits enforceable. Avoid encoding the preferred judgment in the test unless the selected policy requires it.
 3. Record evidence, remaining limits and the next case here in the same commit. Commit and push each completed increment. Reorder only for a changed goal, demonstrated prerequisite or regression and explain why.
 
-**Audit baseline** — 521 assertions passed in 14 targeted suites. Three function probes characterized publication, verification and status. [Evidence, limits and reproduction](docs/reviews/executor-discretion-2026-12-13.md#evidence-and-limits). D1–D4 are complete. D5 remains planned.
+**Audit baseline** — 521 assertions passed in 14 targeted suites. Three function probes characterized publication, verification and status. [Evidence, limits and reproduction](docs/reviews/executor-discretion-2026-12-13.md#evidence-and-limits). D1–D5 are complete. The E sequence above now governs new work.
 
 ---
 

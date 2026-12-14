@@ -1950,12 +1950,13 @@ scenario("pinned-workflow-lifecycle", async ({ ctx, dir, env, start }) => {
   const wf = (...args) => execFileSync(cli, ["workflow", ...args], { cwd: dir, env });
   const definition = join(dir, "lifecycle.json");
   writeFileSync(definition, JSON.stringify({
-    initial: "done", states: ["done", "closed", "failed", "cancelled"],
-    terminal: ["closed", "failed", "cancelled"],
-    transitions: ["closed", "failed", "cancelled"].map(to => ({ name: to, from: "done", to, requires: [] })),
+    initial: "done", states: ["done", "closed", "shelved", "failed", "cancelled"],
+    terminal: ["closed", "shelved", "failed", "cancelled"],
+    terminal_outcomes: { shelved: "blocked" },
+    transitions: ["closed", "shelved", "failed", "cancelled"].map(to => ({ name: to, from: "done", to, requires: [] })),
   }));
   wf("definition", "publish", "--id", "status", "--expected", "0", "--file", definition);
-  for (const id of ["active", "closed", "failed", "cancelled"]) {
+  for (const id of ["active", "closed", "shelved", "failed", "cancelled"]) {
     wf("instance", "start", "--id", id, "--definition", "status", "--revision", "1", "--ref", "title=" + id);
     if (id !== "active")
       wf("transition", "apply", "--id", id, "--expected", "0", "--name", id, "--operation-id", "finish-" + id);
@@ -1966,10 +1967,13 @@ scenario("pinned-workflow-lifecycle", async ({ ctx, dir, env, start }) => {
   await node("active").waitFor();
   assert.match(await node("active").innerText(), /Pending · Done/i);
   await openCanvas(page);
+  assert.match(await node("closed").innerText(), /Unknown outcome · Closed/i);
+  assert.match(await node("shelved").innerText(), /Blocked · Shelved/i);
   for (const [label, id] of [["Completed", "closed"], ["Blocked", "failed"], ["Cancelled", "cancelled"]]) {
     await node(id).waitFor();
     await page.getByLabel(label, { exact: true }).uncheck();
     await node(id).waitFor({ state: "detached" });
+    if (label === "Blocked") await node("shelved").waitFor({ state: "detached" });
     await node("active").waitFor();
   }
 });

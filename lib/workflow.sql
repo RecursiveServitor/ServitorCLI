@@ -111,4 +111,10 @@ CREATE TABLE IF NOT EXISTS workflow_recovery_decisions (
     PRIMARY KEY(project,id),
     FOREIGN KEY(project,instance) REFERENCES instances(project,id)
 );
-PRAGMA user_version=7;
+CREATE TABLE IF NOT EXISTS terminal_outcomes (
+    project TEXT NOT NULL, definition TEXT NOT NULL, revision INTEGER NOT NULL,
+    state TEXT NOT NULL, outcome TEXT NOT NULL,
+    PRIMARY KEY (project,definition,revision,state),
+    FOREIGN KEY (project,definition,revision,state) REFERENCES states(project,definition,revision,name)
+);
+PRAGMA user_version=8;

@@ -14,6 +14,7 @@ sub terminal {
 sub outcome {
     my ($visit) = @_;
     return undef unless terminal($visit);
+    return $visit->{declared_outcome} if defined $visit->{declared_outcome};
     my $state = $visit->{state};
     return 'cancelled' if $state =~ /\A(?:cancelled|stopped|superseded)\z/;
     return $state if $state =~ /\A(?:failed|rejected|blocked|observed)\z/;
@@ -24,11 +25,12 @@ sub outcome {
 sub project {
     my ($node) = @_;
     my $state = $node->{visit_state};
-    my $visit = {state=>$state,terminal=>$node->{terminal}};
+    my $visit = {state=>$state,terminal=>$node->{terminal},declared_outcome=>$node->{declared_outcome}};
     my $terminal = terminal($visit);
     my $status = {state=>$state,lifecycle=>$terminal ? 'terminal' : 'active'};
     if ($terminal) {
         $status->{outcome} = outcome($visit);
+        $status->{declared} = 1 if defined $visit->{declared_outcome};
         return $status;
     }
     my $phase = $node->{recovery_state} // '';

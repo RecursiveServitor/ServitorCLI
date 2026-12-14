@@ -5,6 +5,7 @@ use FindBin;
 use lib "$FindBin::Bin/lib";
 use Runs;
 use WorkflowStore ();
+use WorkflowStatus ();
 use StateDB;
 use Encode qw(decode encode encode_utf8 FB_CROAK LEAVE_SRC);
 use Getopt::Long qw(GetOptionsFromArray :config no_auto_abbrev no_ignore_case);
@@ -131,6 +132,8 @@ sub definition_rows {
             WHERE project=d.project AND definition=d.id AND revision=d.revision ORDER BY name)) AS states,
         (SELECT json_group_array(name) FROM (SELECT name FROM states
             WHERE project=d.project AND definition=d.id AND revision=d.revision AND terminal=1 ORDER BY name)) AS terminal,
+        (SELECT json_group_object(state,outcome) FROM terminal_outcomes
+            WHERE project=d.project AND definition=d.id AND revision=d.revision) AS terminal_outcomes,
         (SELECT json_group_array(json_object('name',e.name,'from',e.source,'to',e.destination,
             'requires',json((SELECT json_group_array(name) FROM (SELECT name FROM required_refs
                 WHERE project=e.project AND definition=e.definition AND revision=e.revision
@@ -155,7 +158,7 @@ sub publish_definition {
     }
     local $/;
     my $body = decode_json(<$fh> // '');
-    fields($body, qw(initial states terminal transitions));
+    fields($body, qw(initial states terminal terminal_outcomes transitions));
     my $initial = name($body->{initial});
     my @states = names($body->{states});
     my %states = map { $_ => 1 } @states;
@@ -170,6 +173,12 @@ sub publish_definition {
     $sql .= "INSERT INTO definitions VALUES($scope," . qsql($initial) . ",unixepoch());";
     for my $state (@states) {
         $sql .= "INSERT INTO states VALUES($scope," . qsql($state) . "," . ($terminal{$state} // 0) . ");";
+    }
+    my $outcomes = exists $body->{terminal_outcomes} ? $body->{terminal_outcomes} : {};
+    die "Expected terminal_outcomes keyed by terminal state\n" unless ref($outcomes) eq 'HASH';
+    for my $state (sort keys %$outcomes) {
+        die "Outcome requires a declared terminal state\n" unless $terminal{$state};
+        $sql .= "INSERT INTO terminal_outcomes VALUES($scope," . qsql($state) . "," . qsql(name($outcomes->{$state})) . ");";
     }
     my %edges;
     for my $edge (@{$body->{transitions}}) {
@@ -219,6 +228,8 @@ sub instance_rows {
     my $state = $start_receipt ? 'd.initial' : 'i.state';
     my $sequence = $start_receipt ? '0' : 'i.sequence';
     return "SELECT i.id,i.definition,i.revision,$state AS state,$sequence AS sequence,i.started_at,s.terminal,
+            (SELECT outcome FROM terminal_outcomes WHERE project=i.project AND definition=i.definition
+                AND revision=i.revision AND state=$state) AS declared_outcome,
             (SELECT json_group_object(name,ref) FROM instance_refs
                 WHERE project=i.project AND instance=i.id) AS refs
         FROM instances i JOIN definitions d
@@ -650,7 +661,11 @@ for my $row (@$rows) {
         $row->{request} = $json->decode($row->{request});
         $row->{response} = $json->decode($row->{response}) if defined $row->{response};
     }
-    for my $field (qw(states terminal transitions refs requires tags prerequisites conditions)) {
+    if (exists $row->{declared_outcome}) {
+        $row->{outcome} = WorkflowStatus::outcome($row) if $row->{terminal};
+        delete $row->{declared_outcome};
+    }
+    for my $field (qw(states terminal terminal_outcomes transitions refs requires tags prerequisites conditions)) {
         next unless exists $row->{$field};
         next if $field eq 'terminal' && $command !~ /\Adefinition /;
         $row->{$field} = $json->decode($row->{$field});
