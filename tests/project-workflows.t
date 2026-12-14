@@ -229,4 +229,27 @@ is(one(qw(workflow instance show --id),$queued->{id})->{refs}{brief},$text,'the 
 is(system($sqlite,$servitor_db,"UPDATE workflow_composer_starts SET state='queued';"),0,'simulate losing the completion receipt after workflow creation');
 is(one('step')->{instance},$queued->{id},'controller can replay the workflow start');
 is(scalar rows(qw(workflow instance list)),$prior_count+1,'replay after workflow creation cannot start a second instance');
+# Project briefs share the same authorization resolution as composer submissions.
+put('.servitor/resources.json',encode_json({version=>1,providers=>{alpha=>'plan'},resources=>{plan=>{}}}));
+my $defaults='.servitor/run-defaults.json';
+put($defaults,encode_json({version=>1,grants=>{plan=>{access=>'subscription'}}}));
+my $input={id=>'with-defaults',title=>'Intake',brief=>'Use a subscription.'};
+put('brief.json',encode_json($input));
+my $auto=one(@start);
+ok($auto->{authorization_id},'built-in brief inherits a measured Run');
+put('.servitor/workflows.json',encode_json({version=>1,entry_points=>{brief=>'publisher'},
+    workflows=>{publisher=>'.servitor/workflows/publish.json'}}));
+unlink $defaults or die $!;
+is(one(@start)->{authorization_id},$auto->{authorization_id},'built-in replay preserves the Run after defaults removal');
+$input->{id}='custom-defaults';
+$input->{run_overrides}={plan=>{access=>'subscription',limits=>{credits=>1}}};
+put('brief.json',encode_json($input));
+my $custom=one(@start);
+ok($custom->{authorization_id} && $custom->{authorization_id} ne $auto->{authorization_id},'custom brief receives its own Run');
+is(one(@start)->{authorization_id},$custom->{authorization_id},'custom replay preserves the Run');
+is(one(qw(authorization balance --id),$custom->{authorization_id})->{resources}{plan}{units}{credits}{allocated},
+    1,'override applies to the custom Run');
+$input->{run_overrides}{plan}{limits}{credits}=2;
+put('brief.json',encode_json($input));
+ok(reject(@start),'changed override cannot modify a recorded brief');
 done_testing();

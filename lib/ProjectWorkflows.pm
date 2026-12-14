@@ -193,19 +193,22 @@ sub pin_policy {
 }
 
 sub start_brief {
-    my ($id,$refs,$validate,$shadow) = @_;
+    my ($brief,$refs,$validate) = @_;
+    my $id = $brief->{id};
     my $project = project();
     my $instance = quote($id);
     my $inputs = payload($refs);
     my ($receipt) = @{StateDB::query($db,"SELECT * FROM workflow_brief_starts
         WHERE project=$project AND instance=$instance;",1)};
+    my ($existing) = $receipt ? () : TelosInterview::rows('workflow','instance','list','--id',$id);
+    Authorization::bind_submission('brief',$brief,$receipt // $existing);
+    my $shadow = Authorization::binding_id($brief);
     if ($receipt && (JSON::PP->new->canonical->encode($refs) ne $receipt->{inputs}
         || ($receipt->{shadow_authorization_id}//'') ne ($shadow//''))) {
         exit 49 if $ENV{SERVITOR_API_ERRORS};
         die "Brief start was already recorded with different inputs\n";
     }
     unless ($receipt) {
-        my ($existing) = TelosInterview::rows('workflow','instance','list','--id',$id);
         return if $existing && TelosInterview::is_interview($existing);
         my $registry = runtime_configuration();
         my $selection = $registry->{entry_points}{brief};
@@ -294,7 +297,9 @@ sub submit_composer {
     my $operation = quote($request->{operation_id});
     my $where = "project=$project AND operation=$operation";
     my $record = composer_record($where);
-    unless ($record) {
+    if ($record) {
+        Authorization::bind_submission('composer',$request,JSON::PP->new->decode($record->{request}));
+    } else {
         my ($registry,$entries);
         unless (eval { $registry = runtime_configuration(); (undef,$entries) = composer_configuration($registry); 1 }) {
             my $error = $@;
@@ -328,6 +333,7 @@ sub submit_composer {
         my %definitions;
         my $policy = configured_policy($entry->{artifact},$validate,\%definitions);
         my $instance = quote('composer-' . sha256_hex($json->encode($request->{operation_id})));
+        Authorization::bind_submission('composer',$request);
         my $values = join(',', $project, $operation, $instance, quote($policy->{definition}),
             payload($request), payload(\%refs), payload(\%definitions));
         StateDB::transaction($db,"INSERT INTO workflow_composer_starts(project,operation,instance,definition,request,inputs,definitions)

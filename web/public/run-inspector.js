@@ -7,6 +7,7 @@ const short = (id) => id.slice(0, 8);
 const states = { active: "Active", paused: "Paused", closed: "Closed" };
 const reasons = {
   run_paused: "Run paused", run_closed: "Run closed", exhausted: "Allocation exhausted",
+  provider_not_granted: "Provider outside the original Run grant",
   unallocated: "No allocation", unsupported: "Provider does not report this counter",
   unmapped: "Provider has no resource", wrong_provider_root: "Use the original provider checkout",
   run_interrupted: "Reconcile interrupted usage", run_unknown: "Reconcile missing usage",
@@ -219,6 +220,11 @@ export function createRunInspector({ request, btn, fold, signature, getGraph, op
       const heading = el("div", null, "run-heading");
       heading.append(el("strong", resource), el("span", pool.attempts + (pool.attempts === 1 ? " attempt" : " attempts") + " · " + pool.pending + " pending"));
       group.append(heading);
+      if (pool.grant) {
+        const { access, origin, providers } = pool.grant;
+        group.append(el("small", (access === "subscription" ? "Subscription" : "Metered") +
+          " · " + (origin === "project" ? "Project default" : "Run override") + " · " + providers.join(", ")));
+      }
       for (const [unit, counter] of Object.entries(pool.units)) {
         const { allocated, reported, remaining, overrun, unknown } = counter;
         const row = el("div", null, "run-counter");

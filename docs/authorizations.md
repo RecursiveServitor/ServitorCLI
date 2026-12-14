@@ -2,7 +2,7 @@
 
 An operator Run gives an objective a durable identity and a history of operator decisions. You can create one before an interview or pin it to a published Telos Spec revision. Two Runs can use the same Spec and have independent lifecycles.
 
-Choose the mode when you create the Run. Creation alone starts no work. Bind the brief or scheduled launch to the returned ID to use the Run.
+[Project defaults](#set-project-run-defaults) can create and bind a Run when you submit a brief. You can also create a Run separately, choose its mode and bind work to the returned ID. Creation alone starts no work.
 
 | Mode | Binding on a brief | Effect on scheduled provider calls |
 | --- | --- | --- |
@@ -28,6 +28,48 @@ In the provider project, map each provider to a resource in `.servitor/resources
 
 Merge these fields into any existing [resource configuration](resources.md). The declaration describes the provider's [usage report](resources.md#report-usage-from-an-executable). It does not collect usage or convert tokens into currency or subscription credits.
 
+## Set project Run defaults
+
+To give each new objective its own measured Run, add `.servitor/run-defaults.json` in the provider project. With the resource mapping above, the following file authorizes use of the available subscription quota.
+
+```json
+{
+  "version": 1,
+  "grants": {
+    "personal": {"access": "subscription"}
+  }
+}
+```
+
+A subscription needs no counter limit or usage report for Run admission. Servitor still records reported usage and enforces project resource controls. The balance shows no remaining amount for an uncapped counter. It does not estimate the provider's available quota.
+
+For a paid resource, use a grant such as `{"access":"metered","limits":{"credits":20}}`. Metered grants require at least one limit. A subscription may also have limits. Each limit is a positive whole number of up to 15 digits, measured over this Run. Map the providers to that resource in `resources.json` and declare all required counters. Keep subscriptions and paid routes on separate resources. Every provider mapped to a granted resource at creation shares that grant.
+
+The canvas, `servitor project composer` and `servitor project brief` resolve defaults before starting work. A measured `authorization create` request without explicit allocations uses the same defaults. Without a defaults file or overrides, ordinary submissions stay unbound. Direct scheduling and low-level workflow starts still require an explicit binding to use a Run. Shadow Runs keep their observational behavior.
+
+### Override a single Run
+
+Supply `run_overrides` on a brief, composer submission or measured creation request. For example, to cap this brief at 5,000 reported output tokens on the subscription above, run
+
+```sh
+servitor project brief --file - <<'JSON'
+{
+  "id": "duplicates-trial",
+  "title": "Duplicate file report",
+  "brief": "Report duplicate files under a directory without modifying them.",
+  "run_overrides": {
+    "personal": {"access": "subscription", "limits": {"output_tokens": 5000}}
+  }
+}
+JSON
+```
+
+An override replaces the entire grant for its resource. Other resources retain their defaults. Set a resource to `null` to remove its grant for this Run. An empty set of grants authorizes no provider calls. An explicit `allocations` array, including a budget set in the canvas, supplies the entire budget. An existing Run ID uses that Run's authority. Neither can be combined with `run_overrides`.
+
+Inspect `source.grants` in `authorization show` for the original access, provider names, limits and origin (`project` or `run`). Use `authorization balance` for current totals after increases. Project edits affect new Runs. At each attempt the live provider mapping must still match a grant. Newly mapped providers cannot spend an existing grant.
+
+Retry with the same brief ID or composer operation ID and identical input after an interruption. If the Run was saved before the workflow submission, the retry reuses it. Changing the objective or overrides requires a new submission ID.
+
 ## Set a budget on the canvas
 
 Configure provider reports first. Enter a brief in the composer, or attach a Spec revision and describe the change. Choose **Budget** beside the workflow selector.
@@ -36,7 +78,7 @@ Configure provider reports first. Enter a brief in the composer, or attach a Spe
 2. Choose **Set budget**. Check the amounts, workflow and attached revision in the composer. This selection follows the draft when you attach or detach a Spec. Use **×** on the budget summary to remove it. Replies and decisions use their existing workflow.
 3. Choose **Send** to authorize a new measured Run and queue the brief. The exact text and any attached Spec revision identify the objective. **Notices** records the Run ID. Use **Runs** to inspect it or pass its ID to the [balance and lifecycle commands](#inspect-usage-and-increase-an-allocation) below.
 
-The budget applies to this submission and the work it starts. Sending without a budget leaves the submission unbound. Ordinary project controls still apply and providers can incur costs.
+The budget applies to this submission and the work it starts. Sending without a budget uses the project defaults when configured. Otherwise the submission is unbound. Ordinary project controls still apply and providers can incur costs.
 
 If the connection drops, reopen **Notices** and choose **Retry submission** in the same tab. The tab saves the original requests before sending. If the workflow rejects the brief after authorization, the editor retains the Run. Restore the original text and attachment and correct the workflow selection to reuse the grant. Removing an authorized Run from the draft leaves it open. Use `authorization close` to retire it.
 
@@ -82,7 +124,7 @@ For a published Spec, supply `spec` with the exact reference, optionally alongsi
 }
 ```
 
-The revision must exist in this project. A later publication leaves the source unchanged. The reference identifies the objective and conveys no delivery approval. A measured Run without allocations will wait until you add one. Each entry names one resource and one provider counter, with a positive integer amount of up to 15 digits. Each pair can appear once per creation request. Use the names from the [project meter](resources.md). The ledger accepts names independently of current configuration. Check the actual provider reports before relying on them.
+The revision must exist in this project. A later publication leaves the source unchanged. The reference identifies the objective and conveys no delivery approval. A measured Run without a subscription grant or allocations waits until you add funding. Each entry names one resource and one provider counter, with a positive integer amount of up to 15 digits. Each pair can appear once per creation request. Use the names from the [project meter](resources.md). The ledger accepts names independently of current configuration. Check the actual provider reports before relying on them.
 
 The example tracks 500,000 output tokens over the lifetime of this Run. Another Run using `personal` has its own balance. Both compete for any slots configured on that resource. Even a single invocation can exceed the remaining amount.
 
@@ -113,13 +155,14 @@ Direct `telos interview start`, `workflow instance start` and `schedule` accept 
 
 ## When a measured Run waits
 
-Each attempt needs an active Run, the original provider project root, a mapped provider, and an allocation for the selected resource. Every allocated unit on that resource must be supported, have known settled usage and have some allocation left. A fallback or recovery provider can use another resource with its own grant. A refusal consumes no attempt or resource slot.
+Each attempt needs an active Run, the original provider project root, a mapped provider and subscription access or an allocation for the selected resource. Every allocated unit on that resource must be supported, have known settled usage and have some allocation left. A fallback or recovery provider can use another resource with its own grant. A refusal consumes no attempt or resource slot.
 
 Use `servitor status` for controller work and `servitor resource usage --run LAUNCH_ID` for the recorded reasons. Fix the cause before resuming.
 
 | Reason | Next action |
 | --- | --- |
 | `unmapped`, `unsupported`, `wrong_provider_root` | Check the provider mapping, declared counters and original provider checkout. |
+| `provider_not_granted` | Restore the original mapping or start a new Run that includes this provider. |
 | `unallocated`, `exhausted` | Add an allocation for that resource or increase the exhausted counter. |
 | `run_paused`, `run_closed` | Resume a paused Run when appropriate. A closed Run cannot spend again. |
 | `run_unknown`, `run_interrupted` | Check the original attempt and [reconcile missing usage](resources.md#reconcile-a-gap) from evidence. A top-up alone cannot resolve uncertainty. |

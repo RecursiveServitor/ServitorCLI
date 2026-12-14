@@ -379,7 +379,7 @@ sub read_project_input {
 }
 sub submit_project_composer {
     my $request = read_project_input($opt{file});
-    my %allowed = map { $_=>1 } qw(operation_id selection trigger revision text spec authorization_id shadow_authorization_id);
+    my %allowed = map { $_=>1 } qw(operation_id selection trigger revision text spec authorization_id shadow_authorization_id run_overrides);
     ProjectWorkflows::composer_error(68,'Invalid composer submission.') unless ref($request) eq 'HASH'
         && !(grep { !$allowed{$_} } keys %$request)
         && TelosObligations::token($request->{operation_id}) && TelosObligations::token($request->{trigger})
@@ -419,7 +419,7 @@ sub start_project_brief {
         $refs{title} = $brief->{title};
         @target = ('--title',$refs{title});
     }
-    my $receipt = ProjectWorkflows::start_brief($brief->{id},\%refs,\&selected_policy,Authorization::binding_id($brief));
+    my $receipt = ProjectWorkflows::start_brief($brief,\%refs,\&selected_policy);
     return $receipt if $receipt;
     my $body = File::Temp->new;
     binmode $body, ':raw';

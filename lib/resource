@@ -109,7 +109,7 @@ sub labels {
 sub decision {
     my ($run,$provider,$id) = @_;
     my $pool = defined($id) && length($id) ? summary($id) : {reasons=>[{code=>'unmapped'}]};
-    my $grant = RunAccounting::admission($run,$root,$id,$cfg->{reports}{$provider} // []);
+    my $grant = RunAccounting::admission($run,$root,$id,$cfg->{reports}{$provider} // [],$provider);
     if ($grant) {
         $pool->{grant} = $grant;
         push @{$pool->{reasons}}, @{$grant->{reasons}};

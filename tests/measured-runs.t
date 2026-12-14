@@ -292,6 +292,87 @@ resume(one(qw(run show),$parked)->{admission_entry});
 check_wait($parked,'run_paused');
 delete $ENV{SERVITOR_ALPHA_FALLBACK};
 
+# A subscription authorizes entry without promising that any particular
+# counter exists. Explicit limits still require supported, settled reports.
+my $defaults='.servitor/run-defaults.json';
+my $routes={version=>1,providers=>{alpha=>'shared',beta=>'paid'},resources=>{shared=>{},paid=>{}}};
+put('.servitor/resources.json',encode_json($routes));
+my $subscription={access=>'subscription'};
+my $paid={access=>'metered',limits=>{credits=>6}};
+sub defaults { put($defaults,encode_json({version=>1,grants=>$_[0]})) }
+sub inherited {
+    my ($key,@args)=@_;
+    put('grant',encode_json({mode=>'measured',objective=>'Trial',operation_id=>$key,@args}));
+    return one(qw(authorization create --file grant));
+}
+defaults({shared=>$subscription});
+my $auto=inherited('automatic');
+my $sub=$auto->{authorization_id};
+is_deeply($auto->{source}{grants},{shared=>{access=>'subscription',origin=>'project',providers=>['alpha']}},
+    'snapshot contains the allowed subscription providers');
+ok(!exists $auto->{allocations},'no artificial counters');
+my $free=schedule($sub);
+is(one(qw(run show),$free)->{state},'finished','subscription without declared reports can enter');
+is_deeply(one(qw(resource usage --run),$free)->{entries}[0]{units},[],'meter records empty set of required units');
+is(counter($sub)->{reported},3,'subscription consumption visible');
+is(counter($sub)->{overrun},0,'unlimited counter has no overrun');
+ok(!defined counter($sub)->{remaining},'Run makes no quota claim');
+put('missing','');
+schedule($sub);
+unlink 'missing';
+is(one(qw(run show),schedule($sub))->{state},'finished','no invented report obligation');
+edit($sub,1,'pause');
+my $held=check_wait(schedule($sub),'run_paused');
+edit($sub,2,'resume');
+resume($held);
+is(counter($sub)->{reported},9,'pause and resume apply without limits');
+
+my $small={access=>'subscription',limits=>{credits=>2}};
+my $limited=inherited('smaller',run_overrides=>{shared=>$small});
+my $small_id=$limited->{authorization_id};
+is($limited->{source}{grants}{shared}{origin},'run','override records its origin');
+my $unsupported=check_wait(schedule($small_id),'unsupported credits');
+$routes->{reports}={alpha=>['credits'],beta=>['credits']};
+put('.servitor/resources.json',encode_json($routes));
+resume($unsupported);
+is(counter($small_id)->{overrun},1,'per-Run limit uses measured settlement');
+check_wait(schedule($small_id),'exhausted credits');
+is(one(qw(run show),schedule($sub))->{state},'finished','other Run unaffected');
+defaults({shared=>$subscription,paid=>$paid});
+is_deeply(inherited('automatic'),$auto,'edits cannot widen the original creation receipt');
+is_deeply(inherited('smaller',run_overrides=>{shared=>$small}),$limited,'replay keeps the exact narrower grant');
+my $new=inherited('expanded');
+is($new->{source}{grants}{paid}{origin},'project','future Runs see the paid default');
+my $removed=inherited('removed',run_overrides=>{paid=>undef});
+ok(!exists $removed->{source}{grants}{paid},'explicit null removes a default');
+is_deeply($removed->{source}{grants}{shared},$auto->{source}{grants}{shared},'unrelated grants inherited');
+{
+    local $ENV{SERVITOR_ALPHA_FALLBACK}='beta';
+    put('fail','');
+    my $count=@{calls()};
+    my $declined=schedule($sub);
+    check_wait($declined,'unallocated');
+    is(scalar @{calls()},$count+1,'unapproved paid fallback never entered');
+    $routes->{providers}{beta}='shared';
+    put('.servitor/resources.json',encode_json($routes));
+    check_wait(schedule($sub),'provider_not_granted');
+    is(scalar @{calls()},$count+2,'live remapping cannot add a provider to subscription access');
+    $routes->{providers}{beta}='paid';
+    put('.servitor/resources.json',encode_json($routes));
+    my $authorized=schedule($new->{authorization_id});
+    is((calls()->[-1]),"$authorized beta $new->{authorization_id}",'explicit paid grant funds fallback');
+    is(one(qw(authorization balance --id),$new->{authorization_id})->{resources}{paid}{units}{credits}{remaining},3,
+        'paid fallback settled under its own counter');
+    unlink 'fail';
+}
+edit($sub,3,'close');
+check_wait(schedule($sub),'run_closed');
+put($defaults,'malformed');
+is_deeply(inherited('automatic'),$auto,'replay does not parse edited files');
+my $legacy=create('legacy-explicit',4);
+is(counter($legacy)->{allocated},4,'explicit allocations remain independent of defaults');
+unlink $defaults;
+
 # Linked checkouts share a project identity but may map the same provider
 # name to different executables. Only the original checkout may spend.
 system('git','init','-q',"$dir/main")==0 or die;

@@ -59,22 +59,23 @@ sub snapshot {
             EXISTS(SELECT 1 FROM sqlite_master WHERE name='resource_usage') AS usage
          FROM pragma_schema_version",1)->[0];
     my $delta = $schema->{current_ledger} ? 'allocations' : "'[]'";
-    my $sql = "SELECT revision,state,$delta AS data,NULL AS resource,NULL AS attempt
+    my $sql = "SELECT revision,state,$delta AS data,NULL AS resource,NULL AS attempt,
+            json_extract(source,'\$.grants') AS grants
         FROM authorization_events WHERE project=$project AND authorization_id=$key";
     if ($schema->{launches}) {
         my $filter = "l.authorization_id=$key";
         if ($schema->{usage}) {
-            $sql .= " UNION ALL SELECT NULL,u.state,u.metrics,u.resource,u.attempt
+            $sql .= " UNION ALL SELECT NULL,u.state,u.metrics,u.resource,u.attempt,NULL
                 FROM launch_attribution l JOIN resource_usage u ON u.run=l.run_id WHERE $filter";
             $filter .= " AND NOT EXISTS (SELECT 1 FROM resource_usage u
                 WHERE u.attempt=a.attempt_id AND u.run=l.run_id)";
         }
-        $sql .= " UNION ALL SELECT NULL,NULL,NULL,NULL,a.attempt_id
+        $sql .= " UNION ALL SELECT NULL,NULL,NULL,NULL,a.attempt_id,NULL
             FROM launch_attribution l JOIN provider_attempts a ON a.run_id=l.run_id WHERE $filter";
     }
     # The scheduler and meter initialize their tables lazily. Retry if
     # discovery raced the first launch, report or R1 upgrade.
-    $sql .= " UNION ALL SELECT NULL,NULL,NULL,NULL,NULL FROM pragma_schema_version
+    $sql .= " UNION ALL SELECT NULL,NULL,NULL,NULL,NULL,NULL FROM pragma_schema_version
               WHERE schema_version<>$schema->{schema_version}";
     my $rows = StateDB::query($Runs::db,$sql,1);
     return if grep { !defined $_->{revision} && !defined $_->{attempt} } @$rows;
@@ -87,6 +88,10 @@ sub balance {
     for my $row (@$rows) {
         if (defined $row->{revision}) {
             ($revision,$state) = @$row{qw(revision state)} if $row->{revision} > ($revision // 0);
+            if (defined $row->{grants}) {
+                my $grants = decode_json($row->{grants});
+                $pools{$_}{grant} = $grants->{$_} for keys %$grants;
+            }
             for my $grant (@{decode_json($row->{data})}) {
                 $pools{$grant->{resource}}{units}{$grant->{unit}}{allocated} += $grant->{amount};
             }
@@ -116,6 +121,11 @@ sub balance {
             $counter->{unknown} = $unknown;
             $counter->{remaining} = $unknown || $pool->{pending} ? undef : $net > 0 ? $net : 0;
             $counter->{overrun} = $net < 0 ? -$net : 0;
+            if ($pool->{grant} && !$counter->{allocated}) {
+                # Observed counters without a Run ceiling are informational.
+                $counter->{remaining} = undef;
+                $counter->{overrun} = 0;
+            }
         }
     }
     return {revision=>$revision,state=>$state,resources=>\%pools,
@@ -125,7 +135,7 @@ sub balance {
 # Called under usage.lock at both readiness and actual entry. Resolve the
 # recorded launch, never a provider's environment or its result references.
 sub admission {
-    my ($launch,$root,$resource,$reports) = @_;
+    my ($launch,$root,$resource,$reports,$provider) = @_;
     my $run = Runs::quote_sql($launch);
     return unless @{Runs::query(1,"SELECT 1 FROM sqlite_master WHERE name='launch_attribution'")};
     my $link = Runs::query(1,"SELECT authorization_id FROM launch_attribution WHERE run_id=$run")->[0];
@@ -147,7 +157,9 @@ sub admission {
         my $pool = $balance->{resources}{$resource} // {};
         my $counters = $pool->{units} // {};
         @units = sort grep { $counters->{$_}{allocated} } keys %$counters;
-        push @blocked,{code=>'unallocated'} unless @units;
+        my $grant = $pool->{grant};
+        push @blocked,{code=>'unallocated'} unless @units || ($grant && $grant->{access} eq 'subscription');
+        push @blocked,{code=>'provider_not_granted'} if $grant && !grep { $_ eq $provider } @{$grant->{providers}};
         my %supported = map { $_=>1 } @$reports;
         for my $unit (@units) {
             my $c = $counters->{$unit};

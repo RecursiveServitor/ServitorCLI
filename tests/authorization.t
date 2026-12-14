@@ -213,4 +213,37 @@ for my $order (qw(authorization-first scheduler-first)) {
     like(error_for('run','show',$key),qr/Unknown run/,'operator ID is not a launch');
     like(reject('show','--id',$launch),qr/Unknown authorization/,'launch ID is not an authorization');
 }
+my $default_file='.servitor/run-defaults.json';
+write_file('.servitor/resources.json',encode_json({version=>1,providers=>{demo=>'plan'},resources=>{plan=>{}}}));
+my $request={objective=>'Scoped',mode=>'measured',operation_id=>'defaults-test'};
+my $subscription={access=>'subscription'};
+my $before_invalid=scalar rows(qw(authorization list));
+for my $invalid (
+    {version=>2,grants=>{}},{version=>'1',grants=>{}},{version=>1,grants=>{},other=>{}},
+    map { +{version=>1,grants=>$_} } (
+        [],{plan=>undef},{plan=>{}},{plan=>{access=>'metered'}},{plan=>{access=>'all'}},
+        {plan=>{%$subscription,limit=>{credits=>1}}},{unmapped=>$subscription},
+        map { +{plan=>{%$subscription,limits=>{credits=>$_}}} } (0,-1,'1',JSON::PP::true,1.5)
+    )
+) {
+    write_file($default_file,encode_json($invalid));
+    ok(reject(request($request)),'invalid defaults cannot issue a Run');
+}
+write_file($default_file,encode_json({version=>1,grants=>{plan=>$subscription}}));
+for my $override (undef,[],{plan=>{access=>'metered',limits=>{}}},{plan=>{access=>'subscription',providers=>['demo']}}) {
+    ok(reject(request({%$request,run_overrides=>$override})),'invalid override cannot issue a Run');
+}
+like(reject(request({%$request,mode=>'shadow',run_overrides=>{}})),qr/measured/,'shadow rejects grants');
+like(reject(request({%$request,allocations=>[$grant],run_overrides=>{}})),qr/without allocations/,'explicit funding is exclusive');
+is(scalar rows(qw(authorization list)),$before_invalid,'no side effects from rejected grants');
+my @submit=request($request);
+my @receipts=race(\@submit,\@submit);
+is(scalar @receipts,2,'concurrent default resolution returns twice');
+is_deeply($receipts[0],$receipts[1],'one immutable grant');
+is($receipts[0]{source}{grants}{plan}{access},'subscription','allowed subscription persisted');
+like(reject(request({%$request,run_overrides=>{plan=>$subscription}})),qr/operation_conflict/,
+    'same effective grant with a different origin changes replay intent');
+ok(!exists auth(request({objective=>'Observe',operation_id=>'observe-defaults'}))->{source}{grants},
+    'shadow creation ignores defaults');
+unlink $default_file or die $!;
 done_testing;

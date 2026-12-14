@@ -1995,6 +1995,25 @@ function configureBudget(dir) {
   }));
 }
 
+scenario("inherited-subscription-brief-shows-the-run-and-grant", async ({ ctx, dir, start }) => {
+  configureBudget(dir);
+  writeFileSync(join(dir, ".servitor/run-defaults.json"), JSON.stringify({
+    version: 1, grants: { personal: { access: "subscription" } },
+  }));
+  const url = await start();
+  const page = await ctx.newPage();
+  await page.goto(url);
+  await page.locator("#brief").fill("Use the configured subscription");
+  await page.getByRole("button", { name: "Submit brief", exact: true }).click();
+  await page.waitForFunction(() => location.hash.startsWith("#workflow"));
+  const [run] = await (await page.request.get(url + "/api/authorizations")).json();
+  assert.ok((await page.locator("#notice-text").textContent()).includes(run.authorization_id));
+  await page.locator("#runs-open").click();
+  const usage = page.locator("#runs-dialog .run-pool");
+  await usage.getByText("Subscription · Project default · alpha, beta").waitFor();
+  assert.equal(await usage.locator("progress").count(), 0);
+});
+
 scenario("budgeted-brief-replays-both-lost-receipts", async ({ ctx, dir, start }) => {
   configureBudget(dir);
   const url = await start();

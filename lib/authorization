@@ -17,7 +17,8 @@ Usage: servitor authorization create --file FILE
 Create from a JSON object with operation_id and objective or spec (telos:spec:UUID:REV).
 Use --file - for stdin. Creation alone starts no work.
 Mode "shadow" (default) tracks usage. Mode "measured" checks spending at provider
-entry. Each allocation names a resource, unit and amount. Configure provider
+entry. Measured Runs inherit .servitor/run-defaults.json unless allocations are
+explicit. Use run_overrides to replace individual grants. Configure provider
 reports in .servitor/resources.json and bind work with --authorization-id.
 Running calls can exceed the remaining amount. Pause and close block new entries.
 HELP

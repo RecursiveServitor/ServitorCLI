@@ -6,6 +6,7 @@ use JSON::PP;
 use Runs;
 use Fcntl qw(LOCK_EX);
 use RunAccounting ();
+use RunGrants ();
 use StateDB;
 use ProjectScope;
 use Digest::SHA qw(sha256_hex);
@@ -245,11 +246,45 @@ sub launches {
     return $rows;
 }
 
+# The submission and scheduler ledgers can commit independently. Name the
+# creation operation from the submission key and pin the original request,
+# so a lost acknowledgement cannot broaden a grant or create a second Run.
+sub bind_submission {
+    my ($kind,$input,$existing) = @_;
+    if (defined binding_id($input)) {
+        RunAccounting::request_error("Cannot override a bound Run\n") if exists $input->{run_overrides};
+        return;
+    }
+    my $digest = sha256_hex($json->encode($input));
+    if ($existing) {
+        # Only restore an implicit binding for the identical submission.
+        # Legacy unbound receipts stay unbound after project opt-in.
+        my $id = binding_id($existing);
+        my $saved = defined $id ? inspect('show',$id)->[0]{source}{submission} : undef;
+        if (defined $saved) {
+            RunAccounting::request_error("Submission differs from the original Run request\n",73)
+                unless $saved eq $digest;
+            $input->{authorization_id} = $id;
+        } elsif (exists $input->{run_overrides}) {
+            RunAccounting::request_error("Cannot override a recorded submission\n",49);
+        }
+        return;
+    }
+    my ($key,$objective) = $kind eq 'brief' ? @$input{qw(id brief)} : @$input{qw(operation_id text)};
+    my $request = {mode=>'measured',objective=>$objective,
+        operation_id=>"submission.$kind.".sha256_hex($json->encode($key))};
+    $request->{spec} = $input->{spec} if $kind eq 'composer' && defined $input->{spec};
+    $request->{spec} = "telos:spec:$input->{spec_id}:$input->{expected_revision}" if defined $input->{spec_id};
+    $request->{run_overrides} = $input->{run_overrides} if exists $input->{run_overrides};
+    my $receipt = create($request,$digest);
+    $input->{authorization_id} = $receipt->[0]{authorization_id} if $receipt;
+}
+
 sub create {
-    my ($request) = @_;
+    my ($request,$submission) = @_;
     RunAccounting::request_error("Expected a JSON object\n") unless ref($request) eq 'HASH';
     for (keys %$request) {
-        RunAccounting::request_error("Unknown creation field: $_\n") unless /\A(?:operation_id|objective|spec|allocations|mode)\z/;
+        RunAccounting::request_error("Unknown creation field: $_\n") unless /\A(?:operation_id|objective|spec|allocations|mode|run_overrides)\z/;
     }
     RunAccounting::request_error("Expected operation_id string\n") unless $json->encode($request->{operation_id}) =~ /^"/;
     my $op = operation($request->{operation_id});
@@ -261,14 +296,45 @@ sub create {
         $source->{objective} = $text;
     }
     my $project = project();
+    my $prior = exists_ledger() && StateDB::query($Runs::db,
+        "SELECT * FROM authorization_events WHERE project=$project AND operation_id=$op",1)->[0];
+    if (exists $request->{mode}) {
+        RunAccounting::request_error("Expected mode measured or shadow\n") unless ($request->{mode}//'') =~ /\A(?:measured|shadow)\z/;
+        $source->{mode} = 'measured' if $request->{mode} eq 'measured';
+    }
+    my $root = ProviderAdapter::project_root();
+    my $delta = exists $request->{allocations} ? RunAccounting::allocations($request->{allocations}) : [];
+    if (exists $request->{run_overrides}) {
+        RunAccounting::request_error("Run overrides require measured mode without allocations\n")
+            unless $source->{mode} && !@$delta;
+        $source->{run_overrides} = $request->{run_overrides};
+    }
+    $source->{submission} = $submission if $submission;
+    if ($source->{mode} && !@$delta) {
+        if ($prior) {
+            # Replay against the recorded resolution even if the project
+            # configuration has since changed, disappeared or become invalid.
+            my $saved = decode_json($prior->{source} // '{}');
+            if (exists $saved->{grants}) {
+                $source->{grants} = $saved->{grants};
+                $delta = decode_json($prior->{allocations});
+            }
+        } else {
+            my $plan = eval { RunGrants::resolve($root,$request) };
+            RunAccounting::request_error($@) if $@;
+            return if $submission && !$plan;
+            if ($plan) {
+                $source->{grants} = $plan->{grants};
+                $delta = $plan->{allocations};
+            }
+        }
+    }
     if (exists $request->{spec}) {
         my $ref = $request->{spec};
         RunAccounting::request_error("Expected telos:spec:UUID:REVISION\n") unless defined($ref) && !ref($ref)
             && $ref =~ /\Atelos:spec:($uuid_pattern):([1-9][0-9]{0,17})\z/;
         my ($id,$rev) = ($1,$2);
         # A replay returns its original receipt even after Telos advances.
-        my $prior = exists_ledger() && @{StateDB::query($Runs::db,
-            "SELECT 1 FROM authorization_events WHERE project=$project AND operation_id=$op",1)};
         unless ($prior) {
             open my $pipe,'-|',dirname(__FILE__)."/../telos",qw(spec show --id),$id,'--revision',$rev or die $!;
             local $/;
@@ -282,17 +348,12 @@ sub create {
         }
         $source->{spec} = $ref;
     }
-    RunAccounting::request_error("Provide an objective or a pinned Spec\n") unless keys %$source;
-    if (exists $request->{mode}) {
-        RunAccounting::request_error("Expected mode measured or shadow\n") unless ($request->{mode}//'') =~ /\A(?:measured|shadow)\z/;
-        $source->{mode} = 'measured' if $request->{mode} eq 'measured';
-    }
+    RunAccounting::request_error("Provide an objective or a pinned Spec\n") unless exists $source->{objective} || exists $source->{spec};
     open my $fh,'<','/proc/sys/kernel/random/uuid' or die $!;
     chomp(my $uuid = <$fh>);
     my $id = valid_id($uuid);
     my $data = quote($json->encode($source));
-    my $delta = exists $request->{allocations} ? RunAccounting::allocations($request->{allocations}) : [];
-    return append_event($project,$op,'create',$id,1,$data,"source=$data",$delta);
+    return append_event($project,$op,'create',$id,1,$data,"source=$data",$delta,$root);
 }
 
 sub transition {
@@ -306,8 +367,8 @@ sub transition {
 }
 
 sub append_event {
-    my ($project,$op,$action,$id,$revision,$source,$same,$delta) = @_;
-    my $root = $action eq 'create' ? quote(ProviderAdapter::project_root()) : 'NULL';
+    my ($project,$op,$action,$id,$revision,$source,$same,$delta,$provider_root) = @_;
+    my $root = $action eq 'create' ? quote($provider_root) : 'NULL';
     my $lock = RunAccounting::usage_lock();
     upgrade_ledger();
     my $grants = quote($json->encode($delta // []));

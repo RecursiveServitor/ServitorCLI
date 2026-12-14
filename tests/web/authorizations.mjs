@@ -209,6 +209,52 @@ test("replay between authorization and composer submission preserves the measure
   assert.deepEqual(await request("authorizations/" + authorization_id + "/launches"), []);
 });
 
+test("composer resolves defaults once across interruptions, replay and project edits", async (t) => {
+  const { request, cwd, env, configure } = await fixture(t)();
+  const { triggers: [{ selection, trigger, revision }] } = await request("composer");
+  const submission = { selection, trigger, revision, text: trial.objective, operation_id: "inherit" };
+  const path = join(cwd, ".servitor/run-defaults.json");
+  const db = join(env.XDG_STATE_HOME, "servitor/servitor.sqlite3");
+  const sql = (statement) => execFileSync("sqlite3", [db, statement]);
+  const legacy = { ...submission, operation_id: "old" };
+  const original = await request("composer", legacy);
+  assert.equal(original.authorization_id, undefined);
+  configure(routes);
+  writeFileSync(path, JSON.stringify({ version: 1, grants: { pool: { access: "subscription" } } }));
+  assert.deepEqual(await request("composer", legacy), original);
+  sql("CREATE TRIGGER cut BEFORE INSERT ON workflow_composer_starts BEGIN SELECT RAISE(ABORT,'cut'); END;");
+  await request("composer", submission, 500);
+  sql("DROP TRIGGER cut;");
+  const [created] = await request("authorizations");
+  assert.equal(created.mode, "measured");
+  assert.equal(created.source.objective, trial.objective);
+  assert.equal(created.source.grants.pool.origin, "project");
+  writeFileSync(path, "broken");
+  const receipt = await request("composer", submission);
+  assert.equal(receipt.authorization_id, created.authorization_id);
+  assert.deepEqual(await request("composer", submission), receipt);
+  await request("composer", { ...submission, text: "different" }, 409);
+  await request("composer", { ...submission, operation_id: "new" }, 400);
+  assert.deepEqual(await request("authorizations"), [created]);
+  rmSync(path);
+  const grant = { access: "metered", limits: { credits: 2 } };
+  const custom = { ...submission, operation_id: "custom", run_overrides: { pool: grant } };
+  const other = await request("composer", custom);
+  assert.notEqual(other.authorization_id, created.authorization_id);
+  assert.deepEqual(await request("composer", custom), other);
+  const balance = await request("authorizations/" + other.authorization_id + "/balance");
+  assert.equal(balance.resources.pool.grant.origin, "run");
+  assert.equal(balance.resources.pool.units.credits.remaining, 2);
+  await request("composer", { ...custom, run_overrides: { pool: null } }, 409);
+  await request("composer", { ...custom, authorization_id: other.authorization_id }, 400);
+  assert.equal((await request("authorizations")).length, 2);
+  const step = () => JSON.parse(execFileSync(cli, ["step"], { cwd, env, encoding: "utf8" }));
+  step();
+  assert.equal(step().instance, receipt.id);
+  const node = (await request("graph")).nodes.find(n => n.key === "workflow:" + receipt.id);
+  assert.equal(node.authorization_id, created.authorization_id);
+});
+
 test("Run links follow direct evidence even when Runs share a Spec and Work", () => {
   const nodes = [
     { key: "shared", kind: "spec" }, { key: "published", kind: "spec" },

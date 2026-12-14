@@ -1202,7 +1202,7 @@ function updateComposer() {
     const verb = draftBudget && !draftBudget.authorization_id ? "Authorize and submit" : "Submit";
     const label = verb + (composerSpec(target) ? " revision brief" : " brief");
     send.setAttribute("aria-label", label);
-    send.title = draftBudget ? label : label + " without a Run budget";
+    send.title = draftBudget ? label : label + " using project defaults";
   }
   $("composer-send").disabled = !!mismatch || !!pendingBudget || !!stale || !!submitting || !!acknowledged || !!composerRouteProblem(target) ||
     (decision && (!target.choice || target.choice.text === "none" ||
@@ -2118,10 +2118,9 @@ async function submit(item) {
       if (item.anchor) briefAnchor = { key, ...item.anchor };
       remember();
     }
-    if (item.budget) {
-      runs.select(body.authorization_id);
-      changeBudget(null);
-    }
+    const submittedRun = item.url === "composer" && receipt.authorization_id;
+    if (submittedRun) runs.select(submittedRun);
+    if (item.budget) changeBudget(null);
     save(sessionStorage, "pending", null);
     const submittedText = item.body.brief ?? item.body.answer ?? item.body.changes ?? item.body.text;
     const sameTrigger = item.url !== "composer" || composerChoice === item.composerChoice;
@@ -2138,7 +2137,7 @@ async function submit(item) {
       : item.url === "composer" && receipt.state === "queued" ? "Submission queued."
       : item.url === "composer" && receipt.state === "blocked" ? "Workflow start blocked."
       : prior || item.budget ? "Submission confirmed." : "";
-    notice(item.budget ? confirmation + " Run " + body.authorization_id : confirmation);
+    notice(submittedRun ? confirmation + " Run " + submittedRun : confirmation);
     // The write is acknowledged. A slow read should never hold the submit lock.
     releaseSubmission(item);
     if (busy) await busy;
