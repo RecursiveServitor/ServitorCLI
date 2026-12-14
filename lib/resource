@@ -77,7 +77,7 @@ sub config {
     return $cfg;
 }
 
-my $help = "Usage: servitor resource list | usage [--run ID] | reconcile ATTEMPT --file FILE | resume ENTRY\n";
+my $help = "Usage: servitor resource catalog | list | usage [--run ID] | reconcile ATTEMPT --file FILE | resume ENTRY\n";
 my $op = shift // '';
 if ($op eq '--help') { print $help; exit }
 if ($op eq '_prepare') { AdmissionWait::prepare(@ARGV); exit }
@@ -85,6 +85,26 @@ if ($op eq 'resume' && @ARGV==1) { AdmissionWait::resume(ProviderAdapter::projec
 my $internal = $op eq '_begin' || $op eq '_finish';
 my $root = $internal ? shift : ProviderAdapter::project_root();
 my $project = quote($root);
+# Discovery reads only the configured routes. Opening the composer should
+# neither initialize the accounting database nor contend with settlement.
+if ($op eq 'catalog' && !@ARGV) {
+    my $cfg = eval { config("$root/.servitor/resources.json") };
+    if (!$cfg) {
+        exit 76 if $ENV{SERVITOR_API_ERRORS};
+        die $@;
+    }
+    my %routes;
+    for my $name (sort keys %{$cfg->{providers}}) {
+        push @{$routes{$cfg->{providers}{$name}}}, {
+            provider=>$name, reports=>$cfg->{reports}{$name} // [],
+        };
+    }
+    for my $id (sort keys %{$cfg->{resources}}) {
+        print $json->encode({resource=>$id,controls=>$cfg->{resources}{$id},
+            providers=>$routes{$id} // []}),"\n";
+    }
+    exit;
+}
 umask 0077;
 my $lock = RunAccounting::usage_lock();
 my $cfg = $op eq '_finish' || $op eq 'usage' || $op eq 'reconcile'

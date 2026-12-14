@@ -8,6 +8,7 @@ use Fcntl qw(LOCK_EX);
 use RunAccounting ();
 use StateDB;
 use ProjectScope;
+use Digest::SHA qw(sha256_hex);
 use ProviderAdapter;
 
 my $json = JSON::PP->new->canonical->ascii;
@@ -33,7 +34,13 @@ CREATE INDEX IF NOT EXISTS authorization_by_id ON authorization_events(authoriza
 SQL
 
 sub quote { Runs::quote_sql($_[0]) }
-sub project { quote(ProjectScope::key()) }
+sub project {
+    my $scope = ProjectScope::key();
+    # A running web server can outlive a change of Git identity in its cwd.
+    exit 77 if $ENV{SERVITOR_API_ERRORS} && defined $ENV{SERVITOR_API_PROJECT}
+        && sha256_hex($scope) ne $ENV{SERVITOR_API_PROJECT};
+    return quote($scope);
+}
 sub exists_ledger {
     return -f $Runs::db && @{StateDB::query($Runs::db,
         "SELECT 1 FROM sqlite_master WHERE name='authorization_events'",1)};
@@ -60,19 +67,19 @@ sub upgrade_ledger {
 sub balance {
     my ($id) = @_;
     my $key = valid_id($id);
-    die "Unknown authorization\n" unless exists_ledger();
+    RunAccounting::request_error("Unknown authorization\n",44) unless exists_ledger();
     my $row = RunAccounting::balance(project(),$key);
     apply_mode($row,mode($id));
     return [{%$row,authorization_id=>$id}];
 }
 
 sub valid_id {
-    die "Expected authorization UUID\n" unless defined($_[0]) && $_[0] =~ /\A$uuid_pattern\z/;
+    RunAccounting::request_error("Expected authorization UUID\n") unless defined($_[0]) && $_[0] =~ /\A$uuid_pattern\z/;
     return quote($_[0]);
 }
 sub operation {
     my ($id) = @_;
-    die "Expected operation_id\n" unless defined($id) && !ref($id)
+    RunAccounting::request_error("Expected operation_id\n") unless defined($id) && !ref($id)
         && $id =~ /\A[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}\z/;
     return quote($id);
 }
@@ -116,7 +123,7 @@ sub inspect {
         $rows = StateDB::query($Runs::db,select_rows(project(),$where,1),1)
             if !$current && has_allocations();
     }
-    die "Unknown authorization\n" if !@$rows && $action ne 'list';
+    RunAccounting::request_error("Unknown authorization\n",44) if !@$rows && $action ne 'list';
     return receipts($rows);
 }
 
@@ -128,7 +135,7 @@ sub mode {
     my $row = exists_ledger() && StateDB::query($Runs::db,
         "SELECT source FROM authorization_events WHERE project=".project()."
          AND authorization_id=$key AND revision=1",1)->[0];
-    die "Unknown authorization\n" unless $row;
+    RunAccounting::request_error("Unknown authorization\n",44) unless $row;
     return decode_json($row->{source})->{mode} // 'shadow';
 }
 
@@ -222,23 +229,23 @@ sub launches {
 
 sub create {
     my ($request) = @_;
-    die "Expected a JSON object\n" unless ref($request) eq 'HASH';
+    RunAccounting::request_error("Expected a JSON object\n") unless ref($request) eq 'HASH';
     for (keys %$request) {
-        die "Unknown creation field: $_\n" unless /\A(?:operation_id|objective|spec|allocations|mode)\z/;
+        RunAccounting::request_error("Unknown creation field: $_\n") unless /\A(?:operation_id|objective|spec|allocations|mode)\z/;
     }
-    die "Expected operation_id string\n" unless $json->encode($request->{operation_id}) =~ /^"/;
+    RunAccounting::request_error("Expected operation_id string\n") unless $json->encode($request->{operation_id}) =~ /^"/;
     my $op = operation($request->{operation_id});
     my $source = {};
     if (exists $request->{objective}) {
         my $text = $request->{objective};
-        die "Expected nonempty objective text\n" unless defined($text) && !ref($text)
+        RunAccounting::request_error("Expected nonempty objective text\n") unless defined($text) && !ref($text)
             && $json->encode($text) =~ /^"/ && $text =~ /\S/ && index($text,"\0") < 0;
         $source->{objective} = $text;
     }
     my $project = project();
     if (exists $request->{spec}) {
         my $ref = $request->{spec};
-        die "Expected telos:spec:UUID:REVISION\n" unless defined($ref) && !ref($ref)
+        RunAccounting::request_error("Expected telos:spec:UUID:REVISION\n") unless defined($ref) && !ref($ref)
             && $ref =~ /\Atelos:spec:($uuid_pattern):([1-9][0-9]{0,17})\z/;
         my ($id,$rev) = ($1,$2);
         # A replay returns its original receipt even after Telos advances.
@@ -248,15 +255,18 @@ sub create {
             open my $pipe,'-|',dirname(__FILE__)."/../telos",qw(spec show --id),$id,'--revision',$rev or die $!;
             local $/;
             my $body = <$pipe>;
-            close $pipe or die "Spec revision unavailable in this project\n";
+            unless (close $pipe) {
+                exit 44 if $ENV{SERVITOR_API_ERRORS} && $? == (44 << 8);
+                die "Spec revision unavailable in this project\n";
+            }
             my $spec = decode_json($body);
             die "Spec revision mismatch\n" unless $spec->{id} eq $id && $spec->{revision} == $rev;
         }
         $source->{spec} = $ref;
     }
-    die "Provide an objective or a pinned Spec\n" unless keys %$source;
+    RunAccounting::request_error("Provide an objective or a pinned Spec\n") unless keys %$source;
     if (exists $request->{mode}) {
-        die "Expected mode measured or shadow\n" unless ($request->{mode}//'') =~ /\A(?:measured|shadow)\z/;
+        RunAccounting::request_error("Expected mode measured or shadow\n") unless ($request->{mode}//'') =~ /\A(?:measured|shadow)\z/;
         $source->{mode} = 'measured' if $request->{mode} eq 'measured';
     }
     open my $fh,'<','/proc/sys/kernel/random/uuid' or die $!;
@@ -271,7 +281,7 @@ sub transition {
     my ($action,$authorization,$expected,$operation,$delta) = @_;
     my $id = valid_id($authorization);
     my $op = operation($operation);
-    die "Expected a positive revision\n" unless defined($expected) && $expected =~ /\A[1-9][0-9]{0,17}\z/;
+    RunAccounting::request_error("Expected a positive revision\n") unless defined($expected) && $expected =~ /\A[1-9][0-9]{0,17}\z/;
     my $revision = $expected+1;
     return append_event(project(),$op,$action,$id,$revision,'NULL',
         "authorization_id=$id AND revision=$revision",$delta);
@@ -293,6 +303,7 @@ sub append_event {
     my $sql = $schema . StateDB::guard('authorization_operation_conflict',
         "$fresh OR EXISTS(SELECT 1 FROM authorization_events WHERE $key AND action='$action' AND $same)");
     if ($action ne 'create') {
+        $sql .= StateDB::guard('authorization_missing',"EXISTS(SELECT 1 FROM authorization_events WHERE $run)");
         my $allowed = ($action eq 'close' || $action eq 'increase') ? "state IN ('active','paused')"
             : $action eq 'pause' ? "state='active'" : "state='paused'";
         $sql .= StateDB::guard('authorization_revision_conflict',

@@ -20,19 +20,30 @@ sub usage_lock {
     return $lock;
 }
 
+# Preserve command-line diagnostics. API callers distinguish invalid input
+# and absent records from failures to read or commit the ledger.
+sub request_error {
+    my ($message,$code) = @_;
+    if ($ENV{SERVITOR_API_ERRORS}) {
+        print STDERR $message;
+        exit($code // 64);
+    }
+    die $message;
+}
+
 # Parse the same resource names and counter units as the project meter.
 # Routes may change independently. No current configuration is required
 # to describe a grant or to account for a historical attempt.
 sub allocations {
     my ($items) = @_;
-    die "Expected nonempty allocations array\n" unless ref($items) eq 'ARRAY' && @$items;
+    request_error("Expected nonempty allocations array\n") unless ref($items) eq 'ARRAY' && @$items;
     my %seen;
     for my $item (@$items) {
-        die "Expected resource, unit and amount\n" unless ref($item) eq 'HASH' && keys(%$item)==3
+        request_error("Expected resource, unit and amount\n") unless ref($item) eq 'HASH' && keys(%$item)==3
             && $json->encode($item->{resource}) =~ /\A"[a-z0-9][a-z0-9_.-]*"\z/
             && $json->encode($item->{unit}) =~ /\A"[a-z][a-z0-9_]{0,63}"\z/
             && $json->encode($item->{amount}) =~ /\A[1-9][0-9]{0,14}\z/;
-        die "Duplicate allocation\n" if $seen{$item->{resource}}{$item->{unit}}++;
+        request_error("Duplicate allocation\n") if $seen{$item->{resource}}{$item->{unit}}++;
     }
     return $items;
 }
@@ -94,7 +105,7 @@ sub balance {
             push @unmetered,$row->{attempt};
         }
     }
-    die "Unknown authorization\n" unless $revision;
+    request_error("Unknown authorization\n",44) unless $revision;
     for my $pool (values %pools) {
         $pool->{$_} //= 0 for qw(attempts pending reconciled);
         $pool->{units} //= {};

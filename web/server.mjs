@@ -34,11 +34,15 @@ class ApiError extends Error {
     this.code = code;
   }
 }
+const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 const invalid = (message) => new ApiError(400, "invalid_input", message);
 function call(args, input = "") {
   return new Promise((resolve, reject) => {
     const child = spawn(cli, args, {
-      env: { ...process.env, SERVITOR_API_ERRORS: "1" },
+      env: {
+        ...process.env, SERVITOR_API_ERRORS: "1",
+        ...(args[0] === "authorization" ? { SERVITOR_API_PROJECT: projectId } : {}),
+      },
       stdio: ["pipe", "pipe", "pipe"],
     });
     const chunks = [];
@@ -65,17 +69,23 @@ function call(args, input = "") {
       if (code !== 0) {
         const known = {
           44: [404, "not_found", "This record does not exist in this project."],
-          49: args[0] === "resume" ? [409, "controller_draining", errors.trim()] : [
+          49: args[0] === "authorization"
+            ? [409, "authorization_conflict", "This Run has changed or the requested action is unavailable. Refresh its state."]
+            : args[0] === "resume" ? [409, "controller_draining", errors.trim()] : [
             409,
             "conflict",
             "The decision conflicts with the recorded visit.",
           ],
+          64: [400, "invalid_input", errors.trim() || "Invalid Run request."],
           65: [422, "git_required", "Implementation requires a Git checkout with an existing commit."],
           66: [422, "actualization_enabled", "Servitor plans work for this spec automatically from its obligations."],
           67: [409, "planning_retry_conflict", errors.trim() || "This planning attempt can no longer be retried."],
           68: [422, "invalid_decision_response", errors.trim() || "Invalid decision response."],
           69: [409, "composer_conflict", errors.trim() || "The composer destination changed."],
+          73: [409, "operation_conflict", "This operation ID already identifies a different Run request."],
           75: [503, "busy", "Project storage is busy. Retry this request."],
+          76: [422, "invalid_resources", "Check the project's .servitor/resources.json configuration."],
+          77: [409, "project_changed", "The project changed. Restart the web server and reload."],
           78: [
             503,
             "project_unavailable",
@@ -123,6 +133,42 @@ async function body(req) {
   } catch {}
   throw invalid("Expected a JSON object");
 }
+// Operator Runs use their own namespace. /runs identifies scheduler launches.
+async function authorizations(parts, input) {
+  const [, id, op] = parts;
+  if (parts.length === 1) {
+    if (!input) return call(["authorization", "list"]);
+    const [receipt] = await call(["authorization", "create", "--file", "-"], JSON.stringify(input));
+    return receipt;
+  }
+  if (!uuid.test(id)) throw invalid("Expected an authorization UUID.");
+  if (!input) {
+    if (parts.length === 2 || (parts.length === 3 && ["balance", "history", "launches"].includes(op))) {
+      const rows = await call(["authorization", op ?? "show", "--id", id]);
+      return op === "history" || op === "launches" ? rows : rows[0];
+    }
+  } else if (parts.length === 3 && ["pause", "resume", "increase", "close"].includes(op)) {
+    const fields = ["operation_id", "expected"];
+    const operation = string(input.operation_id, "operation ID");
+    if (operation.length > 128) throw invalid("Invalid operation ID.");
+    const args = ["authorization", op, "--id", id, "--expected", number(input.expected, 1),
+      "--operation-id=" + operation];
+    if (op === "increase") {
+      fields.push("resource", "unit", "amount");
+      const resource = string(input.resource, "resource");
+      const unit = string(input.unit, "unit");
+      if (resource.length > 65536 || unit.length > 64 ||
+          !Number.isSafeInteger(input.amount) || input.amount < 1 || input.amount > 999999999999999)
+        throw invalid("Expected a resource, unit and positive amount of up to 15 digits.");
+      args.push("--resource=" + resource, "--unit=" + unit, "--amount", String(input.amount));
+    }
+    if (Object.keys(input).some((key) => !fields.includes(key)))
+      throw invalid("Unknown Run action field.");
+    return (await call(args))[0];
+  }
+  throw new ApiError(404, "not_found", "Unknown route.");
+}
+
 async function api(req, url) {
   let parts;
   try {
@@ -133,6 +179,8 @@ async function api(req, url) {
   const [resource, id, op, rev] = parts;
   const one = async (...args) => (await call(args))[0];
   if (req.method === "GET") {
+    if (resource === "resources" && parts.length === 1) return call(["resource", "catalog"]);
+    if (resource === "authorizations") return authorizations(parts);
     if (resource === "graph" && parts.length === 1)
       return one("telos", "graph");
     if (resource === "composer" && parts.length === 1)
@@ -140,7 +188,6 @@ async function api(req, url) {
     if (resource === "nodes" && parts.length === 2)
       return one("telos", "graph", "--node", id);
     if (resource === "runs" && op === "progress" && parts.length === 3) {
-      const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
       const attempt = url.searchParams.get("attempt") ?? "latest";
       const cursor = url.searchParams.get("after") ?? "0";
       if (!uuid.test(id) || (attempt !== "latest" && !uuid.test(attempt)) ||
@@ -173,7 +220,7 @@ async function api(req, url) {
         "--revision",
         number(Number(rev), 1),
       );
-  } else if (req.method === "POST" && ["composer", "controller", "interviews", "implementations", "actualizations", "decisions", "workflow"].includes(resource)) {
+  } else if (req.method === "POST" && ["authorizations", "composer", "controller", "interviews", "implementations", "actualizations", "decisions", "workflow"].includes(resource)) {
     if (req.headers.origin !== "http://" + req.headers.host)
       throw new ApiError(403, "origin", "Unexpected request origin.");
     if (req.headers["content-type"]?.split(";")[0] !== "application/json")
@@ -185,6 +232,7 @@ async function api(req, url) {
         "This server now serves a different project.",
       );
     const b = await body(req);
+    if (resource === "authorizations") return authorizations(parts, b);
     if (resource === "controller" && parts.length === 1) {
       if (typeof b.paused !== "boolean" || Object.keys(b).length !== 1)
         throw invalid("Expected a boolean paused state.");
@@ -210,7 +258,6 @@ async function api(req, url) {
       const [, collection, action, verb] = parts;
       if (parts.length !== 4 || collection !== "nodes" || verb !== "retry")
         throw new ApiError(404, "not_found", "Unknown route.");
-      const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
       if (![action, b.attempt, b.operation_id].every((field) => typeof field === "string" && uuid.test(field)) ||
           Object.keys(b).some((field) => !["attempt", "expected", "operation_id"].includes(field)))
         throw invalid("Expected an action ID, attempt ID, visit, and operation ID.");

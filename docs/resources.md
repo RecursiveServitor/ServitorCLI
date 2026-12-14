@@ -72,10 +72,13 @@ Measured Runs always enable these checks, even when `wait_on_refusal` is false. 
 ## Inspect
 
 ```sh
+servitor resource catalog
 servitor resource list
 servitor resource usage
 servitor resource usage --run "$RUN_ID"
 ```
+
+`catalog` reads the current configuration without initializing the meter. Each JSON line contains `resource`, `controls` and a `providers` array. Each provider has a `provider` name and its declared `reports` array. An empty array indicates no declaration. Two providers on the same resource may support different units. An unconfigured project produces no rows. The web server returns these rows as an array at `GET /api/resources`.
 
 `list` emits one JSON line per configured resource with its controls, attempts, pending reservations, reported totals, report counts by metric and reasons for blocking. `unknown` counts missing or invalid reports. Compare each metric's report count with completed attempts to detect partial coverage. `usage` shows admitted attempts in `entries` and denied entries in `refusals`. Each refusal records the candidate `entry` ID, launch (`run`), provider, resource, time (`refused`), and `previous_attempt` within this launch (null before first entry). For project controls, the `reasons` array uses the same codes as `list` — `paused`, `max_parallel`, `max_attempts`, `interrupted`, `unknown` or `limit`. The last two include `unit`. Refusals consume no slots or attempts and survive configuration changes. Configuration errors produce no refusal receipt. With `--wait-resource`, a missing route gives `unmapped` with a null resource. Measured entries include the `authorization_id`, the `authorization_revision` in effect at admission and the `units` checked then. Filtering by run also returns totals grouped by resource, so unrelated units stay separate. Use the attempt IDs to correlate entries with `servitor run sessions`.
 

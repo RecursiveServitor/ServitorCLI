@@ -49,6 +49,19 @@ Use same-origin JSON requests under `/api`. IDs are opaque and URL-encoded as pa
 | --- | --- | --- |
 | GET /api/graph | — | telos graph |
 | GET /api/nodes/{key} | — | telos graph --node KEY |
+| GET /api/resources | — | resource catalog |
+| GET /api/authorizations | — | authorization list |
+| POST /api/authorizations | operation_id, objective or pinned spec, optional mode and allocations | authorization create --file - |
+| GET /api/authorizations/{id} | — | authorization show |
+| GET /api/authorizations/{id}/balance | — | authorization balance |
+| GET /api/authorizations/{id}/history | — | authorization history |
+| GET /api/authorizations/{id}/launches | — | authorization launches |
+| POST /api/authorizations/{id}/pause | expected, operation_id | authorization pause |
+| POST /api/authorizations/{id}/resume | expected, operation_id | authorization resume |
+| POST /api/authorizations/{id}/increase | expected, operation_id, resource, unit, amount | authorization increase |
+| POST /api/authorizations/{id}/close | expected, operation_id | authorization close |
+| GET /api/composer | — | project composer |
+| POST /api/composer | operation_id, selection, trigger, revision, text, optional spec and Run binding | project composer --file - |
 | GET /api/runs/{id}/progress | Optional attempt ID or latest and byte cursor after | run progress RUN_ID [ATTEMPT_ID [CURSOR]] |
 | POST /api/interviews | id, brief, and either title or spec_id + expected_revision | project brief --file - |
 | GET /api/interviews/{id} | Optional history=1 | telos interview show, optionally --history |
@@ -63,6 +76,12 @@ Use same-origin JSON requests under `/api`. IDs are opaque and URL-encoded as pa
 | POST /api/decisions/{id}/response | expected, choice, operation_id, and subject or text when required | workflow decision respond --id ID --file - |
 | POST /api/workflow/nodes/{action}/retry | expected, attempt, operation_id | workflow retry --id ACTION --expected VISIT --attempt ATTEMPT --operation-id UUID |
 | POST /api/actualizations/{id}/retry | Empty JSON object for the compatibility planning action | actualization retry --instance ID |
+
+Use the [operator Run contract](authorizations.md) for request bodies and balances. `/api/authorizations` identifies an objective and its spending authority. `/api/runs/{id}/progress` takes the scheduled launch ID from the launches list. List, history, launches and resource discovery return arrays. Resource discovery returns [configured provider counters](resources.md#inspect) even before the first attempt.
+
+For a budgeted brief, create a Run with `"mode": "measured"` and pass the returned `authorization_id` in the composer request. Use a separate operation ID for each request. Preserve both payloads through reconnects. A replay of Run creation returns the original receipt. A composer replay returns the same workflow identity with the current submission state. Creating the Run alone starts no workflow. Omitting the mode selects shadow accounting.
+
+For a Run edit, send the revision currently displayed as `expected` and an operation ID. A stale revision or disallowed lifecycle change returns HTTP 409 with `authorization_conflict`. Reusing an operation ID with different inputs returns 409 with `operation_conflict`. Refresh the current receipt after a conflict. An ambiguous response can be retried with the identical request. A missing Run or Spec revision returns 404. Invalid resource configuration returns 422 on discovery. The [HTTP tests](../tests/web/authorizations.mjs) exercise these paths with the actual CLI.
 
 `project brief` starts the workflow configured at `entry_points.brief` or the default Telos interview when that entry is absent. For a workflow retry, take the action UUID, expected visit, and attempt UUID from the graph’s `retry` descriptor and supply a new operation UUID. The **Notices** menu in the header records every banner for this project in the browser, including errors and confirmations. The banners fade automatically. If acknowledgement is lost, **Retry submission** stays in **Notices** and replays the same request until the outcome is confirmed. A stale visit or attempt returns HTTP 409.
 

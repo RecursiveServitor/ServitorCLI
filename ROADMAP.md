@@ -33,7 +33,9 @@ The existing scheduler meters individual provider attempts against project total
 
 [Meter tests](tests/measured-runs.t) cover lifecycle races, linked worktrees, a lost attribution row, remapping, interrupted settlement and fallback after reconciliation. [Controller tests](tests/controller-admission.t) cover replenishment while paused. [Recovery tests](tests/workflow-recovery.t) follow a separate investigator allocation through suspension without repeating the original effect. On Forge, 1,153 checks passed across 36 suites. The expanded meter suite also passed all 82 checks, including four added for the linked checkout. These tests used scripted providers.
 
-**R5 next.** Follow the [operator experience sequence](docs/plans/budgeted-runs.md#r5-sequence). Start with project-scoped resource discovery and authorization endpoints. Then bind the composer, expose balances and controls, and run a reconnect and replenishment walkthrough with scripted providers. Cross-project budgets remain deferred.
+**R5 in progress, 14 December 2026.** The [project API](docs/telos-interview-web.md) exposes the [resource catalog](docs/resources.md#inspect), Run receipts, balances, launches and lifecycle operations. [HTTP tests](tests/web/authorizations.mjs) cover a dropped acknowledgement between authorization and composer submission, concurrent top-ups and project isolation. On Forge, 559 checks across 11 CLI suites, six HTTP scenarios and all 15 existing web tests passed. No live provider was used.
+
+**Next, authorize from the composer.** Follow the [R5 sequence](docs/plans/budgeted-runs.md#r5-sequence). Let the operator choose an allocation before the interview or from an attached Spec. Keep the grant and submission operations stable across retries. The canvas controls and trial walkthrough are still pending. Cross-project budgets remain deferred.
 
 ## Deferred experiments
 

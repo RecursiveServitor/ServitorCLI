@@ -33,6 +33,11 @@ sub query {
             print STDERR "$db: database is busy\n";
             exit 75;
         }
+        if ($ENV{SERVITOR_API_ERRORS} && $error =~ /CHECK constraint failed: authorization_(missing|operation_conflict|revision_conflict)\b/) {
+            exit 44 if $1 eq 'missing';
+            exit 73 if $1 eq 'operation_conflict';
+            exit 49;
+        }
         if ($ENV{SERVITOR_API_ERRORS} && $error =~ /CHECK constraint failed: (?:instance_start_conflict|transition_replay_conflict|transition_state_or_reference_conflict|decision_request_conflict|decision_response_conflict)\b/) {
             print STDERR $error; exit 49;
         }
