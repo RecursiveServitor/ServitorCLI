@@ -4,17 +4,11 @@
 
 **Goal** — The operator describes an intent. Machine intelligence works out how to realize it, resolves obstacles and learns from outcomes. Ask the operator when a genuine conflict between objectives survives the available context. Continue safe independent work and make reversible assumptions visible. Respect actual limits on authority.
 
-**Current milestone — F2.** Change the route search tool under its existing path between benchmark and advice reuse. Check what the executor can establish about which implementation ran. Compare rerunning with an explicit project judgment of compatibility.
+**Current milestone — F3.** Give a provider-backed executor a measured workload in a disposable project. Start with a baseline, a withheld input and a way to restore the starting state. Leave the improvement method open.
 
 **Change of direction.** M1–M4 delivered working defaults. M5 delivered optional proposal, comparison and assessment tools. Further dedicated M5 development is paused. The audit found the same problem across the controller. A project can change a workflow and still be bound by state names, prescribed next actions or a built-in scoring rule. The sequence below supersedes the earlier M5 queue. Reversible improvement remains a goal.
 
 ## Active execution order
-
-### F2 · Reconsider evidence when a project tool changes
-
-The route example keys advice to the map. The formatter scopes answers to a comparison and workflow revision. Neither exercise changes an executable under a stable path. Change the checker or search tool between trials and reuse. Try two policies, one that reruns a trial and one that accepts compatible prior evidence. Preserve the observed bytes and original judgment. Exercise replacement while a visit is in flight.
-
-**Exit** — Executors can explain which implementation produced a result and why they reused or reconsidered it. Distinguish tool identity from permission to execute or edit. Reproduce any missing identity information through a real caller before extending the runtime.
 
 ### F3 · Let an executor construct its own improvement
 
@@ -23,6 +17,16 @@ E1–E3 supply every alternative in advance. Give a provider-backed executor a u
 **Exit** — Show what an executor can discover, build and reuse under its mandate, including a reasoned decision to retain the original. Separate observations from scripted regression coverage. Review the next priorities from the resulting evidence.
 
 ## Completed executor discretion milestones
+
+### F2 · Reconsider evidence when a project tool changes
+
+14 December 2026 · [Module capture and policy](docs/workflow-examples/routes/README.md#when-the-search-implementation-changes) · [Replacement test](tests/route-tool-change.t)
+
+At `a0dddef`, a public brief reused advice after a same-path module replacement. Both assertions for reconsideration failed. The route project now stores and loads the same source buffer. A changed implementation triggers a fresh comparison unless the project explicitly accepts the prior report for those replacement bytes. During a controlled replacement, the active trip kept its captured implementation. The next survey detected suboptimal A* output and chose Dijkstra. Earlier source, evidence and judgment stayed readable.
+
+The executor API already supported this. Capturing the module costs one additional CLI call per visit. Source identity covers only that module. The interpreter, dependencies and authorization to install or edit code remain outside this evidence. The test uses trusted local code and scripted changes.
+
+Verification passed 403 top-level tests across route-tool-change, route-search, improvement-loop, improvement-mandate, executor, executor-contract, quiescence, project-workflows, observer-judgment and terminal-outcomes.
 
 ### F1 · Measure and reduce repeated observation work
 

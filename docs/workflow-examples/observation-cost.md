@@ -10,8 +10,10 @@ One run on Forge, 14 December 2026. Totals cover four formatter observations and
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Formatter, full | 38 | 14,430 | 2,695 | 30 | 74 |
 | Formatter, reuse | 23 | 12,723 | 2,695 | 9 | 22 |
-| Routes, full | 50 | 23,419 | 4,325 | 10 | 0 |
-| Routes, reuse | 41 | 19,275 | 4,325 | 5 | 0 |
+| Routes, full | 55 | 25,488 | 4,325 | 10 | 0 |
+| Routes, reuse | 46 | 21,101 | 4,325 | 5 | 0 |
+
+The [module capture](routes/README.md#when-the-search-implementation-changes) added one source put per survey. The original F1 totals at `a0dddef` were 50 and 41 route CLI calls.
 
 CLI calls include the previous report fetch, if any, and the final artifact put. Bytes count CLI replies, including put receipts. They exclude payloads sent to the CLI, local files, database reads and trial output. Each formatter trial launches one process plus one checker per recorded invocation. Route trials are in-process searches. The workload itself, later judgments, controller internals and test harness are outside the counts. These measurements do not establish elapsed time savings.
 
@@ -34,7 +36,7 @@ Each observer still fetches the assigned snapshot and builds a new report from i
 - The [formatter](improvement/observe) carries forward the observed title comparison for each matching measurement. It reuses trials by exact input. An unseen title adds three trials. The registry digest, priority and selection are read again, so a change of mandate is visible even with no new trial.
 - The [route observer](routes/routes) carries forward matching trips on the same map. It checks origin coverage again before reusing a complete trial. A changed map discards the previous comparison. Trips outside the current map are filtered after reading them and may be fetched again.
 
-The examples assume trusted project files, immutable retained evidence, deterministic trials and fixed tools during an observation. They hash selected source files as a conservative local invalidation hint. This does not pin a running executable, identify its interpreter and libraries or authenticate a caller's advice. Reuse does not recheck physical availability of every historical artifact. Full replay is available when that matters.
+The examples assume trusted project files, immutable retained evidence, deterministic trials and stable dependencies. The route executor captures the search module bytes. The remaining source hashes are local invalidation hints. They do not identify the full execution environment or authenticate a caller's advice. Reuse does not recheck physical availability of every historical artifact. Full replay is available when that matters.
 
 ## What still grows
 

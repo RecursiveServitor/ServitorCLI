@@ -33,4 +33,24 @@ The registry still uses [ProjectWorkflows](../../../lib/ProjectWorkflows.pm), wh
 
 The five surveys still read 1, 2, 3, 4 and 5 trip facts. With [report reuse](../observation-cost.md), the observer checks new trips against their traces and reuses matching origin records from its prior report. The fourth survey skips all five trial searches. The changed map forces a new comparison from scratch when coverage returns. Fewer node visits describe search work alone.
 
-The scripts are trusted and run serially. The survey reads the current map and filters evidence by map digest. Advice is a hint, and a matching digest alone says nothing about who made it or which version of the search code ran. The example keeps code fixed. A failed independent check stops the journey. This is a demonstration of composition with scripted executors and a small network.
+## When the search implementation changes
+
+Run `prove -v tests/route-tool-change.t` for the [replacement test](../../../tests/route-tool-change.t). Before this change, replacing `Search.pm` at the same path left an old recommendation eligible whenever the map matched. The checkpoint's dependency hash only affected the next survey. A trip could use stale advice first.
+
+Each visit now reads the trusted local module once. The executor sends those bytes to `executor put` and supplies the same buffer to Perl's module loader. The trip and survey cite the resulting `tool` ref. To inspect it, follow a trip or advice ref with `servitor executor get REF`, then retrieve the source using its `tool` value. The observer includes that ref in its checkpoint dependencies.
+
+For a matching map and a usable recommendation, the project chooses among three cases.
+
+| Evidence | What the trip records |
+| --- | --- |
+| Same module | The original advice ref and the reason for reuse. |
+| Changed module with a matching project judgment | The advice ref, reason and a stored copy of the judgment. |
+| Changed or unknown module without that judgment | The recommendation considered, the reason for reconsideration and a fresh comparison under the current module. |
+
+The optional project file `.servitor/compatibility.json` contains `advice` (the specific previous report ref), `replacement` (the new module ref) and `reason` (the project's explanation). The example treats adding diagnostics as compatible. The rule only affects the trip's choice of method. The trip still checks its resulting path, and the next survey benchmarks new code once coverage permits. A changed map always starts with the default method.
+
+The test installs a hook that replaces the file during compilation. The active visit returns the earlier module's diagnostic field. The next survey runs the replacement, which deliberately breaks A*. Its trial rejects the direct route and selects Dijkstra. The earlier judgment does not apply to these new bytes.
+
+### Scope of the evidence
+
+This is a trusted local project. The source ref identifies the search and verification module supplied to Perl. It does not identify the interpreter, dependencies or surrounding executor. The checker uses a different algorithm but shares the same module. A malicious replacement could change both. The host controls who can install code, edit the compatibility file and access stored source. The executor loads only its configured local module. Neither a brief nor an artifact ref grants permission to run arbitrary stored code.

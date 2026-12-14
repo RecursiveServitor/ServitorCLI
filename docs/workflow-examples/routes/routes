@@ -5,29 +5,62 @@ use FindBin;
 use lib $FindBin::Bin;
 use JSON::PP;
 use Project;
-use Search;
 use Digest::SHA qw(sha256_hex);
 
 my $request = api(qw(executor context));
+# Capture the trusted local module once. The bytes supplied to require
+# are exactly the bytes recorded, even if the path changes during a visit.
+my $source = read_bytes("$FindBin::Bin/Search.pm");
+my $tool = store_bytes($source);
+{
+    die "Search already loaded" if exists $INC{'Search.pm'};
+    local @INC = (sub { return \$source if $_[1] eq 'Search.pm'; return }, @INC);
+    require Search;
+}
 my $network = decode_json(read_bytes('network.json'));
 my $map = store_json($network);
 sub artifact { api(qw(executor get),$_[0]) }
+
+# The project can record a judgment about one prior report and one
+# replacement. Neither a brief nor the stored source selects code to load.
+sub compatible {
+    my ($advice) = @_;
+    my $file = '.servitor/compatibility.json';
+    return unless -f $file;
+    my $rule = decode_json(read_bytes($file));
+    return unless ($rule->{advice}//'') eq $advice && ($rule->{replacement}//'') eq $tool
+        && ($rule->{reason}//'') =~ /\S/;
+    return $rule;
+}
 
 sub navigate {
     my ($input) = @_;
     my $origin = $input->{origin};
     die 'unknown origin' unless grep { $_ eq $origin } @{$network->{origins}};
     my $method = 'dijkstra';
-    my $trip = {map=>$map,origin=>$origin};
+    my $trip = {map=>$map,tool=>$tool,origin=>$origin};
     if (my $ref = $input->{advice}) {
         my $prior = artifact($ref);
-        if ($prior->{map} eq $map && defined $prior->{method}) {
-            $method = $prior->{method};
+        $trip->{considered} = $ref;
+        if ($prior->{map} ne $map || !defined $prior->{method}) {
+            $trip->{reason} = 'No recommendation for this map';
+        } elsif (($prior->{tool}//'') eq $tool) {
+            $trip->{reason} = 'Same map and search module';
             $trip->{advice} = $ref;
+        } elsif (my $rule = compatible($ref)) {
+            $trip->{reason} = $rule->{reason};
+            $trip->{compatibility} = store_json($rule);
+            $trip->{advice} = $ref;
+        } else {
+            my $fresh = compare_methods();
+            $trip->{comparison} = store_json({map=>$map,tool=>$tool,%$fresh});
+            $trip->{reason} = 'Search module changed without a matching compatibility judgment';
+            $method = $fresh->{method};
         }
+        $method = $prior->{method} if exists $trip->{advice};
     }
-    my $route = search($network,$origin,$method);
-    die 'route failed independent check' unless verify($network,$origin,$route);
+    my $route = Search::search($network,$origin,$method);
+    die 'route failed independent check' unless Search::verify($network,$origin,$route);
     $trip->{route} = $route;
     return $trip;
 }
@@ -56,21 +89,25 @@ sub benchmark {
         $seen{$trip->{origin}} = 1;
     }
     my @missing = grep { !$seen{$_} } @{$network->{origins}};
-    my $report = {map=>$map,snapshot=>$snapshot,sources=>\%sources,origins=>\%origins,missing=>\@missing};
+    my $report = {map=>$map,tool=>$tool,snapshot=>$snapshot,sources=>\%sources,origins=>\%origins,missing=>\@missing};
     return $report if @missing;
     # A complete trial depends on the map and tools, never trip frequency.
     if (defined $previous->{method}) {
         return {%$report,map { $_=>$previous->{$_} } qw(trials work method)};
     }
 
+    return {%$report,%{compare_methods()}};
+}
+
+sub compare_methods {
     # Test each origin once regardless of traffic frequency. Stop a method
     # at its first counterexample. Compare only complete trials.
     my (%work,%trials);
     METHOD: for my $method (qw(dijkstra astar greedy)) {
         for my $origin (@{$network->{origins}}) {
-            my $route = search($network,$origin,$method);
+            my $route = Search::search($network,$origin,$method);
             count_trial();
-            my $valid = verify($network,$origin,$route);
+            my $valid = Search::verify($network,$origin,$route);
             $trials{$method}{$origin} = {route=>$route,valid=>$valid};
             if (!$valid) {
                 delete $work{$method};
@@ -81,15 +118,15 @@ sub benchmark {
     }
     my ($winner) = sort { $work{$a} <=> $work{$b} || $a cmp $b } keys %work;
     die 'no valid route method' unless defined $winner;
-    return {%$report,trials=>\%trials,work=>\%work,method=>$winner};
+    return {trials=>\%trials,work=>\%work,method=>$winner};
 }
 
 my $refs = $request->{refs};
 if ($request->{visit} eq 'navigate') {
     emit('ready',{trip=>store_json(navigate(decode_json($refs->{brief})))});
 } elsif ($request->{visit} eq 'benchmark') {
-    my @tools = map { sha256_hex(read_bytes($_)) } qw(routes Search.pm Project.pm);
-    my $advice = report('routes',[$map,@tools],sub { benchmark($refs->{sample},$_[0]) });
+    my @tools = map { sha256_hex(read_bytes($_)) } qw(routes Project.pm);
+    my $advice = report('routes',[$map,$tool,@tools],sub { benchmark($refs->{sample},$_[0]) });
     emit('ready',{advice=>$advice});
 } else {
     die 'unexpected visit';

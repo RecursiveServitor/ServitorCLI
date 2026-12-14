@@ -1,44 +1,23 @@
 #!/usr/bin/env perl
 use strict;
 use warnings;
-use Cwd qw(abs_path);
 use FindBin;
-use File::Copy qw(copy);
-use lib "$FindBin::Bin/../docs/workflow-examples/improvement";
-use Project;
-use lib "$FindBin::Bin/../docs/workflow-examples/routes";
-use Search;
+use lib $FindBin::Bin;
+use RouteProject;
 use File::Temp qw(tempdir);
-
 use JSON::PP;
 use Test::More;
-use lib $FindBin::Bin;
+use Project;
+use Search;
 use ObservationProbe;
-use Time::HiRes qw(time sleep);
 
-my $cli = abs_path("$FindBin::Bin/../bin/servitor");
 my $dir = tempdir(CLEANUP=>1);
 END { chdir '/' }
 local $ENV{XDG_STATE_HOME} = "$dir/state";
+local $ENV{SERVITOR_CLI};
 chdir $dir or die $!;
-local $ENV{SERVITOR_CLI} = $cli;
-my $examples = "$FindBin::Bin/../docs/workflow-examples";
-copy("$examples/improvement/Project.pm",'Project.pm') or die $!;
-for my $file (qw(Search.pm setup routes network.json)) {
-    copy("$examples/routes/$file",$file) or die $!;
-    chmod 0700,$file or die $!;
-}
-system($^X,'setup') == 0 or die "setup failed";
+install_routes();
 ObservationProbe::install(qw(survey benchmark));
-
-
-sub rows {
-    open my $pipe,'-|',$cli,@_ or die $!;
-    my @out = map { decode_json($_) } <$pipe>;
-    close $pipe or die "@_ failed\n";
-    return @out;
-}
-sub one { my ($row)=rows(@_); return $row }
 
 my $net = decode_json(read_bytes('network.json'));
 ok(!verify($net,'H',{path=>[qw(H B G)],cost=>4}),'reject nonexistent edge at optimal cost');
@@ -47,38 +26,6 @@ my $tie = decode_json(encode_json($net));
 $tie->{edges}{H}{G} = 4;
 ok(verify($tie,'H',{path=>[qw(H G)],cost=>4}),'accept a different optimal path');
 ok(verify($tie,'H',{path=>[qw(H A B G)],cost=>4}),'accept both equal-cost routes');
-
-sub artifact { api(qw(executor get),$_[0]) }
-my $round = 0;
-sub journey {
-    my ($id,$origin,$advice) = @_;
-    my $input = {origin=>$origin};
-    $input->{advice} = $advice if defined $advice;
-    save_bytes('brief',encode_json({id=>$id,title=>'Find a route',brief=>encode_json($input)}));
-    one(qw(project brief --file brief));
-    my $end = time+45;
-    while (time < $end) {
-        my $r = one('step');
-        die encode_json($r) if ($r->{event}//'') eq 'blocked';
-        last if ($r->{status}//'') eq 'idle' && !grep { !$_->{terminal} } rows(qw(workflow instance list));
-        sleep .04 if $r->{status};
-    }
-    is(one('step')->{status},'idle',"$id settles");
-    my @subscriptions = rows(qw(project subscriptions));
-    is(scalar @subscriptions,++$round,'one survey per journey');
-    my $trace = api(qw(executor trace),$id);
-    is($trace->{instance}{outcome},'arrived','custom journey outcome');
-    my $ref = $trace->{history}[0]{refs}{trip};
-    my $trip = artifact($ref);
-    ok(verify(artifact($trip->{map}),$origin,$trip->{route}),'stored route valid on its own map');
-    my $survey = api(qw(executor trace),$subscriptions[-1]{instance});
-    is($survey->{instance}{outcome},'recorded','custom survey outcome');
-    my $result = $survey->{history}[0]{refs}{advice};
-    my $report = artifact($result);
-    is($report->{snapshot},$subscriptions[-1]{snapshot},'survey cites assigned snapshot');
-    is($report->{sources}{$id},$ref,'survey links to real trip');
-    return ($trip,$report,$result);
-}
 
 my ($first,$partial) = journey('first','H');
 is($first->{route}{method},'dijkstra','default route method');
