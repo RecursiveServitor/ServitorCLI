@@ -117,7 +117,7 @@ Fallback, resume, and reassignment use the same provider names. If a resume reso
 
 ### Usage and controls
 
-Use a [measured operator Run](docs/authorizations.md) to give an objective a budget across interviews, delivery and recovery. Each scheduled provider reports its consumption. When the allowance runs out, work waits. Increase the allocation to continue from the same step. Calls already admitted can exceed the remaining amount. The default shadow mode records usage without enforcing a Run budget.
+Choose **Budget** in the composer to give an objective a [measured Run](docs/authorizations.md#set-a-budget-on-the-canvas) across interviews, delivery and recovery. Set the amounts before sending the brief. Each scheduled provider reports its consumption. When the allowance runs out, work waits. Increase the allocation to continue from the same step. Calls already admitted can exceed the remaining amount. Sending without a budget keeps the ordinary project controls. The CLI also supports shadow accounting.
 
 Map provider names to a shared project resource in `.servitor/resources.json`. Inspect consumption with `servitor resource list` and `servitor resource usage --run RUN_ID`. The [resource guide](docs/resources.md) covers provider reports, concurrency, attempt caps, usage thresholds and missing data.
 

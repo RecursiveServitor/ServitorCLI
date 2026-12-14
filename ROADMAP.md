@@ -35,7 +35,9 @@ The existing scheduler meters individual provider attempts against project total
 
 **R5 in progress, 14 December 2026.** The [project API](docs/telos-interview-web.md) exposes the [resource catalog](docs/resources.md#inspect), Run receipts, balances, launches and lifecycle operations. [HTTP tests](tests/web/authorizations.mjs) cover a dropped acknowledgement between authorization and composer submission, concurrent top-ups and project isolation. On Forge, 559 checks across 11 CLI suites, six HTTP scenarios and all 15 existing web tests passed. No live provider was used.
 
-**Next, authorize from the composer.** Follow the [R5 sequence](docs/plans/budgeted-runs.md#r5-sequence). Let the operator choose an allocation before the interview or from an attached Spec. Keep the grant and submission operations stable across retries. The canvas controls and trial walkthrough are still pending. Cross-project budgets remain deferred.
+**R5 composer complete.** The [budget editor](docs/authorizations.md#set-a-budget-on-the-canvas) lets an operator fund a brief or an attached Spec across multiple resources. The tab records both operation IDs before sending and saves the authorization ID before queuing. A rejected workflow submission can reuse the grant for the original objective. On Forge, the 15 existing web tests passed, followed by three new [budget scenarios](tests/web/canvas.mjs) and six API tests. The browser checks include a 375-pixel viewport, lost acknowledgements and a storage failure.
+
+**Next, inspect and manage Runs.** Follow the [R5 sequence](docs/plans/budgeted-runs.md#r5-sequence). Connect each objective to its Specs, Work, launches and evidence. Show balances and reasons for waiting. Expose lifecycle controls and allocation increases using the displayed revision, then exercise the complete trial with scripted providers. Cross-project budgets remain deferred.
 
 ## Deferred experiments
 

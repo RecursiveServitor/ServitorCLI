@@ -28,6 +28,18 @@ In the provider project, map each provider to a resource in `.servitor/resources
 
 Merge these fields into any existing [resource configuration](resources.md). The declaration describes the provider's [usage report](resources.md#report-usage-from-an-executable). It does not collect usage or convert tokens into currency or subscription credits.
 
+## Set a budget on the canvas
+
+Configure provider reports first. Enter a brief in the composer, or attach a Spec revision and describe the change. Choose **Budget** beside the workflow selector.
+
+1. Enter a positive whole amount for each counter to fund. Leave other counters blank. The editor groups them by resource and lists the providers that report each one. If a provider cannot report every selected counter on its resource, its calls will wait.
+2. Choose **Set budget**. Check the amounts, workflow and attached revision in the composer. This selection follows the draft when you attach or detach a Spec. Use **×** on the budget summary to remove it. Replies and decisions use their existing workflow.
+3. Choose **Send** to authorize a new measured Run and queue the brief. The exact text and any attached Spec revision identify the objective. **Notices** records the Run ID. Use it with the [balance and lifecycle commands](#inspect-usage-and-increase-an-allocation) below.
+
+The budget applies to this submission and the work it starts. Sending without a budget leaves the submission unbound. Ordinary project controls still apply and providers can incur costs.
+
+If the connection drops, reopen **Notices** and choose **Retry submission** in the same tab. The tab saves the original requests before sending. If the workflow rejects the brief after authorization, the editor retains the Run. Restore the original text and attachment and correct the workflow selection to reuse the grant. Removing an authorized Run from the draft leaves it open. Use `authorization close` to retire it.
+
 ## Start from a brief
 
 Run the following command from the project directory.

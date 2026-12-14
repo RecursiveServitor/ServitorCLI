@@ -437,13 +437,147 @@ textarea::placeholder {
 }
 #composer-workflow {
   min-width: 0;
-  max-width: min(100%, 12rem);
+  max-width: min(12rem, calc(100% - 164px));
   padding: 6px;
   color: inherit;
   background: #232e26;
   border: 1px solid #576557;
   border-radius: 6px;
   font: inherit;
+}
+#budget-open {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-right: auto;
+  padding: 6px 9px;
+  color: #c9d6cb;
+  background: transparent;
+}
+#budget-open:is(:hover, [data-set]) {
+  color: var(--green);
+  border-color: #69836a;
+  background: #2a392e;
+}
+#budget-summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+  padding: 5px 6px 5px 10px;
+  border-radius: 8px;
+  background: #18251d;
+  color: var(--green);
+  font-size: 13px;
+}
+#budget-amounts {
+  overflow-wrap: anywhere;
+  max-height: 4.5em;
+  overflow: auto;
+}
+#budget-remove, #budget-close {
+  padding: 0;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  font-size: 18px;
+  line-height: 1;
+  margin-left: auto;
+}
+#budget-dialog {
+  color: inherit;
+  background: #202a23;
+  width: min(460px, calc(100vw - 28px));
+  max-height: calc(100dvh - 32px);
+  padding: clamp(16px, 4vw, 24px);
+  border: 1px solid #536353;
+  border-radius: 16px;
+  box-shadow: 0 24px 80px #080f0b80;
+  overflow-wrap: anywhere;
+}
+#budget-dialog::backdrop {
+  background: #070e0bc4;
+}
+.budget-heading, .budget-actions, #budget-options label {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+}
+.budget-heading h2 {
+  margin: 0;
+  font-size: 1.3rem;
+}
+#budget-scope, #budget-status, #budget-options small, #budget-options fieldset p {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: normal;
+  margin: 4px 0 0;
+}
+#budget-warning {
+  padding: 12px;
+  color: #e5d6b5;
+  background: #302e22;
+  border-radius: 8px;
+  font-size: 14px;
+}
+#budget-options fieldset {
+  margin: 14px 0 10px;
+  padding: 2px 12px 8px;
+  border: 1px solid #4b5c4e;
+  border-radius: 9px;
+  min-width: 0;
+}
+#budget-options legend {
+  color: var(--green);
+  padding: 0 6px;
+  font-weight: 600;
+  max-width: 100%;
+}
+#budget-options legend small {
+  margin-left: 8px;
+}
+#budget-options label {
+  padding: 8px 0;
+  font: 14px var(--mono);
+}
+#budget-options label + label {
+  border-top: 1px solid var(--line);
+}
+#budget-options label small {
+  display: block;
+  font-family: system-ui, sans-serif;
+}
+#budget-options input {
+  background: #141c17;
+  color: inherit;
+  border: 1px solid #536353;
+  border-radius: 6px;
+  padding: 8px;
+  text-align: right;
+  font: inherit;
+  flex: 0 0 min(48%, 158px);
+  min-width: 0;
+}
+#budget-options input:invalid {
+  border-color: #dfab83;
+}
+#budget-options input:focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: 2px;
+}
+#budget-options fieldset p {
+  color: #e5d6b5;
+}
+.budget-actions {
+  flex-wrap: wrap;
+  margin-top: 18px;
+}
+#budget-apply { margin-left: auto; }
+@media (max-width: 440px) {
+  #composer:not([data-docked]) { padding-inline: 16px; }
+  #budget-open { padding-inline: 7px; }
 }
 #composer-route-status {
   margin: 0;
@@ -830,6 +964,7 @@ select {
   max-width: 100%;
 }
 #notice {
+  overflow-wrap: anywhere;
   position: fixed;
   top: calc(72px + var(--canvas-tools-height));
   right: calc(16px + var(--detail-inset));

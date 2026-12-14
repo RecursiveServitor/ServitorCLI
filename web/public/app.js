@@ -1,5 +1,6 @@
 import { el, markdown, diff } from "./document.js";
 import { createExecutionInspector, executionRelations, executionTracks } from "./execution.js";
+import { createBudgetEditor } from "./budget.js";
 const $ = (id) => document.getElementById(id);
 const canvas = $("canvas"),
   world = $("world"),
@@ -37,6 +38,8 @@ let graph = { nodes: [], edges: [] },
   composerChoice = null,
   composerCatalogError = "",
   briefAnchor = null;
+let draftBudget = null;
+const budgetEditor = createBudgetEditor(request, changeBudget);
 let controllerStatus = null;
 let changingDispatch = false;
 let index = new Map(),
@@ -88,8 +91,10 @@ function save(store, k, v) {
   try {
     if (v === null) store.removeItem(key(k));
     else store.setItem(key(k), JSON.stringify(v));
+    return true;
   } catch {
     notice("Browser storage is full or unavailable. Keep this tab open.");
+    return false;
   }
 }
 let noticeTimer, fadeTimer;
@@ -1149,6 +1154,19 @@ function moveComposer(target, detaching = false) {
   setComposer(target, true, text);
   saveDraftChoice();
 }
+function changeBudget(value) {
+  draftBudget = value;
+  save(sessionStorage, "composer_budget", value);
+  updateComposer();
+}
+function composerSpec(target) {
+  return target?.action === "revise" ? `telos:spec:${target.id}:${target.revision}` : undefined;
+}
+$("budget-open").onclick = () => {
+  const subject = composerSpec(composeTarget)
+    ? composeTarget.title + " · r" + composeTarget.revision : "New brief";
+  budgetEditor.open([selectedTrigger()?.label, subject].filter(Boolean).join(" / "), draftBudget);
+};
 function updateComposer() {
   const target = composeTarget;
   const node = target && index.get("interview:" + target.id);
@@ -1167,7 +1185,19 @@ function updateComposer() {
   }
   $("composer-stale").hidden = !stale;
   const acknowledged = decision && acknowledgedDecisions.has(signature([project, target.id]));
-  $("composer-send").disabled = !!stale || !!submitting || !!acknowledged || !!composerRouteProblem(target) ||
+  const start = isComposerStart(target);
+  const mismatch = start && draftBudget?.authorization_id &&
+    (draftBudget.objective !== $("brief").value || draftBudget.spec !== composerSpec(target));
+  const pendingBudget = read(sessionStorage, "pending", null)?.budget;
+  budgetEditor.render(draftBudget, start, !!submitting, !!pendingBudget, mismatch);
+  if (start) {
+    const send = $("composer-send");
+    const verb = draftBudget && !draftBudget.authorization_id ? "Authorize and submit" : "Submit";
+    const label = verb + (composerSpec(target) ? " revision brief" : " brief");
+    send.setAttribute("aria-label", label);
+    send.title = draftBudget ? label : label + " without a Run budget";
+  }
+  $("composer-send").disabled = !!mismatch || !!pendingBudget || !!stale || !!submitting || !!acknowledged || !!composerRouteProblem(target) ||
     (decision && (!target.choice || target.choice.text === "none" ||
       (target.choice.text === "required" && !$("brief").value.trim())));
 }
@@ -2016,15 +2046,39 @@ async function submit(item) {
   pendingRetry.disabled = true;
   const projectAtSubmit = project;
   const selectionAtSubmit = selected;
-  save(sessionStorage, "pending", item);
+  // A budgeted submission must be replayable before either write can start.
+  const stored = save(sessionStorage, "pending", item);
+  if (!stored && item.budget) {
+    notice("Cannot save the budget request for retry. Free browser storage before submitting.");
+    releaseSubmission(item);
+    return;
+  }
   updateApprovalButton();
   updateImplementationButton();
   updatePlanningRetryButton();
   updateWorkflowRetryButtons();
   updateDecisionButtons();
   updateComposer();
+  let body = item.body;
   try {
-    const receipt = await request(item.url, item.body);
+    if (item.budget && !body.authorization_id) {
+      // The pending record freezes both operation IDs and the exact brief.
+      // Replaying the first write returns its original authorization.
+      const { operation_id, allocations } = item.budget;
+      const grant = await request("authorizations", {
+        operation_id, mode: "measured", allocations, objective: body.text, spec: body.spec,
+      });
+      if (project !== projectAtSubmit) return;
+      if (!grant.authorization_id || grant.operation_id !== operation_id || grant.mode !== "measured")
+        throw new Error("Unexpected Run receipt");
+      body = { ...body, authorization_id: grant.authorization_id };
+      // Retry the composer alone after this acknowledgement. If storage is
+      // full the original pair of replayable requests is still sufficient.
+      save(sessionStorage, "pending", { ...item, body });
+    }
+    const receipt = await request(item.url, body);
+    if (item.budget && receipt.authorization_id !== body.authorization_id)
+      throw new Error("Unexpected composer binding");
     if (item.url.endsWith("/approve")) {
       acknowledgedApprovals.add(signature([projectAtSubmit, item.url, item.body.expected]));
       updateApprovalButton();
@@ -2054,6 +2108,7 @@ async function submit(item) {
       if (item.anchor) briefAnchor = { key, ...item.anchor };
       remember();
     }
+    if (item.budget) changeBudget(null);
     save(sessionStorage, "pending", null);
     const submittedText = item.body.brief ?? item.body.answer ?? item.body.changes ?? item.body.text;
     const sameTrigger = item.url !== "composer" || composerChoice === item.composerChoice;
@@ -2065,11 +2120,12 @@ async function submit(item) {
         saveDraftChoice();
       }
     }
-    notice(item.workflowRetry ? "Retry queued." : item.planningRetry ? "Planning retry queued."
+    const confirmation = item.workflowRetry ? "Retry queued." : item.planningRetry ? "Planning retry queued."
       : item.url === "implementations" ? "Implementation queued."
       : item.url === "composer" && receipt.state === "queued" ? "Submission queued."
       : item.url === "composer" && receipt.state === "blocked" ? "Workflow start blocked."
-      : prior ? "Submission confirmed." : "");
+      : prior || item.budget ? "Submission confirmed." : "";
+    notice(item.budget ? confirmation + " Run " + body.authorization_id : confirmation);
     // The write is acknowledged. A slow read should never hold the submit lock.
     releaseSubmission(item);
     if (busy) await busy;
@@ -2083,8 +2139,14 @@ async function submit(item) {
   } catch (e) {
     if (project !== projectAtSubmit) return;
     if ([400, 404, 409, 413, 422].includes(e.status)) {
+      // A definitive composer rejection can follow a committed grant.
+      // Keep that grant pinned so a corrected route cannot charge twice.
+      if (item.budget && body.authorization_id) {
+        changeBudget({ ...item.budget, authorization_id: body.authorization_id,
+          objective: body.text, spec: body.spec });
+      }
       save(sessionStorage, "pending", null);
-      notice(e.message);
+      notice(item.budget && body.authorization_id ? "Run " + body.authorization_id + " authorized. Brief not queued. " + e.message : e.message);
       if (item.url === "composer" && e.status === 409) await loadComposerCatalog();
       if (busy) await busy;
       await refresh();
@@ -2123,7 +2185,8 @@ composer.onsubmit = async (e) => {
   if (!trigger) return;
   const { selection, trigger: triggerId, revision } = trigger;
   const body = { operation_id: crypto.randomUUID(), text: brief, selection, trigger: triggerId, revision };
-  if (target?.action === "revise") body.spec = `telos:spec:${target.id}:${target.revision}`;
+  if (composerSpec(target)) body.spec = composerSpec(target);
+  if (draftBudget?.authorization_id) body.authorization_id = draftBudget.authorization_id;
   let anchor, placement;
   if (!graph.nodes.length) {
     const bounds = composer.getBoundingClientRect();
@@ -2135,6 +2198,8 @@ composer.onsubmit = async (e) => {
   }
   await submit({
     url: "composer",
+    budget: draftBudget && { allocations: draftBudget.allocations,
+      operation_id: draftBudget.operation_id ?? crypto.randomUUID() },
     body,
     placement,
     anchor,
@@ -2145,7 +2210,7 @@ composer.onsubmit = async (e) => {
 $("brief").oninput = () => {
   save(sessionStorage, draftKey(composeTarget), $("brief").value);
   saveDraftChoice();
-  if (composeTarget?.action === "decision") updateComposer();
+  if (composeTarget?.action === "decision" || draftBudget?.authorization_id) updateComposer();
 };
 $("new").onclick = () => setComposer(null, true);
 $("composer-workflow").onchange = (event) => {
@@ -2345,7 +2410,7 @@ window.addEventListener("storage", (e) => {
   renderNotices();
 });
 window.addEventListener("keydown", (e) => {
-  if (e.key !== "Escape") return;
+  if (e.key !== "Escape" || $("budget-dialog").open) return;
   if (noticesMenu.open) closeHeaderMenu(noticesMenu);
   else if (decisionListOpen && $("canvas-overview").contains(e.target)) {
     showDecisionList(false);
@@ -2416,7 +2481,9 @@ async function refresh() {
           notice("");
         }
         const startupNotices = project ? [] : notices;
+        budgetEditor.close();
         project = next.project;
+        draftBudget = read(sessionStorage, "composer_budget", null);
         composerTriggers = [];
         composerChoice = null;
         composerCatalogError = "";

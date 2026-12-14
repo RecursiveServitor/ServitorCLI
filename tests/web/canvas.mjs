@@ -1977,3 +1977,176 @@ scenario("pinned-workflow-lifecycle", async ({ ctx, dir, env, start }) => {
     await node("active").waitFor();
   }
 });
+
+function configureBudget(dir) {
+  mkdirSync(join(dir, ".servitor"), { recursive: true });
+  writeFileSync(join(dir, ".servitor/resources.json"), JSON.stringify({
+    version: 1, resources: { personal: {}, review: {} },
+    providers: { alpha: "personal", beta: "personal", audit: "review" },
+    reports: { alpha: ["credits", "tokens"], beta: ["tokens"], audit: ["minutes"] },
+  }));
+}
+
+scenario("budgeted-brief-replays-both-lost-receipts", async ({ ctx, dir, start }) => {
+  configureBudget(dir);
+  const url = await start();
+  const page = await ctx.newPage();
+  const list = async () => (await page.request.get(url + "/api/authorizations")).json();
+  const grants = [], submissions = [];
+  for (const [path, bodies] of [["authorizations", grants], ["composer", submissions]]) {
+    await page.route("**/api/" + path, async (route) => {
+      if (route.request().method() !== "POST") return route.fallback();
+      bodies.push(route.request().postDataJSON());
+      const response = await route.fetch();
+      if (response.ok() && bodies.length === 1) return route.abort("failed");
+      return route.fulfill({ response });
+    });
+  }
+  await page.goto(url);
+  const text = "Keep the original brief. ÆΩ";
+  await page.locator("#brief").fill(text);
+  await page.getByRole("button", { name: "Budget", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Run budget" });
+  await dialog.getByText(/can exceed/).waitFor();
+  const credits = dialog.getByLabel("personal credits");
+  const apply = dialog.getByRole("button", { name: "Set budget" });
+  await credits.waitFor();
+  assert.equal(await apply.isDisabled(), true);
+  assert.match(await dialog.textContent(), /alpha, beta/);
+  for (const bad of ["0", "-4", "1.5", "1e2", "1234567890123456"]) {
+    await credits.fill(bad);
+    assert.equal(await apply.isDisabled(), true);
+  }
+  await credits.fill("1200");
+  await dialog.getByText(/beta will wait .*missing credits/).waitFor();
+  await dialog.getByLabel("review minutes").fill("3");
+  await apply.click();
+  await page.reload();
+  await page.locator("#budget-summary").waitFor();
+  assert.match(await page.locator("#budget-summary").textContent(), /credits.*minutes/);
+  assert.deepEqual(await list(), []);
+  await page.getByRole("button", { name: "Authorize and submit brief" }).click();
+  await page.locator("#retry-count").waitFor();
+  assert.equal(grants.length, 1);
+  assert.equal(grants[0].objective, text);
+  assert.equal(grants[0].mode, "measured");
+  assert.deepEqual(grants[0].allocations, [
+    { resource: "personal", unit: "credits", amount: 1200 },
+    { resource: "review", unit: "minutes", amount: 3 },
+  ]);
+  assert.equal(submissions.length, 0);
+  assert.equal(await page.locator("#composer-send").isDisabled(), true);
+  await page.reload();
+  await page.locator("#retry-count").waitFor();
+  await retrySubmission(page);
+  await page.locator("#notice").getByText("Submission awaiting acknowledgement.").waitFor();
+  assert.equal(submissions.length, 1);
+  const [run] = await list();
+  assert.equal(submissions[0].authorization_id, run.authorization_id);
+  assert.notEqual(submissions[0].operation_id, grants[0].operation_id);
+  await page.reload();
+  await page.locator("#retry-count").waitFor();
+  await page.locator("#brief").fill("A newer draft");
+  await retrySubmission(page);
+  await page.waitForFunction(() => location.hash.startsWith("#workflow"));
+  assert.ok((await page.locator("#notice-text").textContent()).includes(run.authorization_id));
+  assert.deepEqual(grants, [grants[0], grants[0]]);
+  assert.deepEqual(submissions, [submissions[0], submissions[0]]);
+  assert.deepEqual(await list(), [run]);
+  assert.equal(await page.locator("#brief").inputValue(), "A newer draft");
+  assert.equal(await page.locator("#budget-summary").isVisible(), false);
+  await page.getByRole("button", { name: "Submit brief", exact: true }).click();
+  await page.waitForFunction(() => document.getElementById("brief").value === "");
+  assert.equal(submissions.length, 3);
+  assert.equal("authorization_id" in submissions[2], false);
+  assert.deepEqual(await list(), [run]);
+});
+
+scenario("budgeted-spec-restores-a-grant-after-composer-rejection", async ({ ctx, dir, env, start }) => {
+  configureBudget(dir);
+  writeFileSync(join(dir, "spec.md"), "Preserve the filters.");
+  const spec = JSON.parse(execFileSync(cli, ["telos", "spec", "publish", "--title", "Report", "--body-file", "spec.md"],
+    { cwd: dir, env, encoding: "utf8" }));
+  const ref = "telos:spec:" + spec.id + ":1";
+  const url = await start();
+  const page = await ctx.newPage();
+  await page.setViewportSize({ width: 375, height: 660 });
+  await page.goto(url);
+  await page.locator('.node[data-key="' + ref + '"]').press("Enter");
+  await page.getByRole("button", { name: "Revise specification", exact: true }).press("Enter");
+  const text = "Update only the export.";
+  await page.locator("#brief").fill(text);
+  await page.locator("#budget-open").click();
+  await page.locator("#budget-scope").getByText(/Report · r1/).waitFor();
+  await page.getByLabel("personal tokens").fill("500000");
+  assert.equal(await page.locator("#budget-dialog").evaluate((d) => d.scrollWidth <= d.clientWidth), true);
+  await page.locator("#budget-apply").click();
+  const posts = [];
+  await page.route("**/api/composer", async (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    posts.push(route.request().postDataJSON());
+    if (posts.length === 1)
+      return route.fulfill({ status: 409, json: { code: "composer_conflict", message: "Choose the destination again." } });
+    return route.continue();
+  });
+  await page.getByRole("button", { name: "Authorize and submit revision brief" }).click();
+  await page.locator("#budget-amounts").getByText(/Authorized/).waitFor();
+  await page.reload();
+  await page.locator("#budget-summary").waitFor();
+  await page.locator("#brief").fill("Different objective");
+  assert.equal(await page.locator("#composer-send").isDisabled(), true);
+  await page.locator("#brief").fill(text);
+  await page.getByRole("button", { name: "Submit revision brief", exact: true }).click();
+  await page.waitForFunction(() => location.hash.startsWith("#workflow"));
+  const runs = await (await page.request.get(url + "/api/authorizations")).json();
+  assert.equal(runs.length, 1);
+  assert.equal(runs[0].source.spec, ref);
+  assert.equal(runs[0].source.objective, text);
+  assert.equal(posts.length, 2);
+  for (const post of posts) {
+    assert.equal(post.spec, ref);
+    assert.equal(post.authorization_id, runs[0].authorization_id);
+  }
+});
+
+scenario("budget-editor-remains-optional-and-protects-unrecorded-submissions", async ({ ctx, dir, start }) => {
+  const page = await ctx.newPage();
+  const url = await start();
+  await page.setViewportSize({ width: 375, height: 660 });
+  await page.goto(url);
+  const open = page.locator("#budget-open");
+  const apply = page.locator("#budget-apply");
+  const send = page.locator("#composer-send");
+  await open.click();
+  await page.getByText(/Map providers and declare reports/).waitFor();
+  assert.equal(await apply.isDisabled(), true);
+  await page.keyboard.press("Escape");
+  assert.equal(await send.isDisabled(), false);
+  configureBudget(dir);
+  await page.locator("#brief").fill("Test the form");
+  await open.click();
+  await page.getByLabel("personal credits").fill("17");
+  await apply.click();
+  const bounds = await Promise.all([open.boundingBox(), send.boundingBox()]);
+  assert.ok(Math.abs(bounds[0].y - bounds[1].y) < 8, "submit stays on the toolbar at 375px");
+  await open.click();
+  await page.getByLabel("personal credits").fill("29");
+  await page.keyboard.press("Escape");
+  assert.match(await page.locator("#budget-summary").textContent(), /17 credits/);
+  await page.evaluate(() => {
+    const original = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, value) {
+      if (key.endsWith(":pending")) throw new DOMException("Full", "QuotaExceededError");
+      return original.call(this, key, value);
+    };
+  });
+  await send.click();
+  await page.getByText(/Cannot save the budget request/).first().waitFor();
+  assert.deepEqual(await (await page.request.get(url + "/api/authorizations")).json(), []);
+  assert.equal(await page.locator("#brief").inputValue(), "Test the form");
+  await page.locator("#budget-remove").click();
+  assert.equal(await send.getAttribute("aria-label"), "Submit brief");
+  await page.reload();
+  await page.locator("#composer").waitFor();
+  assert.equal(await page.locator("#budget-summary").isVisible(), false);
+});

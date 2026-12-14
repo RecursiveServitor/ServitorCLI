@@ -69,7 +69,17 @@
         placeholder="What do you want to build?"
         required
       ></textarea>
+      <div id="budget-summary" hidden>
+        <span id="budget-amounts"></span>
+        <button id="budget-remove" type="button" aria-label="Remove budget from draft" title="Remove budget from draft">×</button>
+      </div>
       <div class="formbar">
+        <button id="budget-open" type="button" aria-haspopup="dialog" aria-controls="budget-dialog" hidden>
+          <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+            <rect x="2" y="5" width="16" height="12" rx="2.5"/>
+            <path d="M2 8V5q0-2 2-2l10-1v3m4 5h-4a1.5 1.5 0 0 0 0 3h4"/>
+          </svg>Budget
+        </button>
         <button id="restore-draft" type="button" class="quiet" hidden>Restore saved draft</button>
         <button id="new" type="button" class="quiet" hidden>New brief</button>
         <select id="composer-workflow" aria-label="Workflow" hidden></select>
@@ -82,6 +92,22 @@
         </button>
       </div>
     </form>
+    <dialog id="budget-dialog" aria-labelledby="budget-title" aria-describedby="budget-warning">
+      <form id="budget-form">
+        <div class="budget-heading">
+          <h2 id="budget-title">Run budget</h2>
+          <button type="button" class="quiet" id="budget-close" aria-label="Cancel budget changes">×</button>
+        </div>
+        <p id="budget-scope"></p>
+        <p id="budget-warning">Sending this brief authorizes the amounts below for the whole Run. Providers report after each call, so calls already started can exceed the remaining budget.</p>
+        <div id="budget-options"></div>
+        <p id="budget-status" role="status"></p>
+        <div class="budget-actions">
+          <button type="button" class="quiet" id="budget-clear">Remove budget</button>
+          <button type="submit" class="primary" id="budget-apply" disabled>Set budget</button>
+        </div>
+      </form>
+    </dialog>
     <nav id="tools" aria-label="Canvas zoom" hidden>
       <button id="minus" aria-label="Zoom out">−</button
       ><output id="zoom">100%</output
