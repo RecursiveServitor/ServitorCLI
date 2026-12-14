@@ -4,17 +4,11 @@
 
 **Goal** — The operator describes an intent. Machine intelligence works out how to realize it, resolves obstacles and learns from outcomes. Ask the operator when a genuine conflict between objectives survives the available context. Continue safe independent work and make reversible assumptions visible. Respect actual limits on authority.
 
-**Current milestone — H1.** Make the order of observations clear to a project executor. Start with the two Tiny runs that the G3 selector described in reverse order.
+**Current milestone — H2.** Move the activity selection driver into a recoverable project workflow. Start by interrupting after the provider answer is recorded and before it reaches the workflow.
 
 **Change of direction.** M1–M4 delivered working defaults. M5 delivered optional proposal, comparison and assessment tools. Further dedicated M5 development is paused. The audit found the same problem across the controller. A project can change a workflow and still be bound by state names, prescribed next actions or a built-in scoring rule. The sequence below supersedes the earlier M5 queue. Reversible improvement remains a goal.
 
 ## Active execution order
-
-### H1 · Give the executor an ordered account of later use
-
-G3's second answer reversed two observations made under one selection revision. Build a project tool that presents the same evidence in occurrence order, with stable references to the caller, assumption, input, program and result. Keep the underlying observations available. Avoid interpreting whether an outcome justifies changing the selection.
-
-**Exit** — Reconstruct the G3 timeline from records presented out of order. Distinguish repeated uses of one revision. Compare a fresh provider explanation with the observed sequence and report any remaining errors separately from deterministic tests.
 
 ### H2 · Resume a selection across interruption
 
@@ -29,6 +23,12 @@ G3 supplied the changed assumption and requested a second decision directly. Use
 **Exit** — Trace what prompted attention, what the executor chose, what ran next and whether unrelated work continued. Measure unnecessary calls and repetitive wakeups. Use the evidence to plan the next horizon.
 
 ## Completed executor discretion milestones
+
+### H1 · Give the executor an ordered account of later use
+
+14 December 2026 · [Timeline and reproduction](docs/workflow-examples/activity/README.md#ordered-observations) · [Fresh explanation](docs/workflow-examples/activity/timeline-receipt.json) · [Offline tests](tests/activity-timeline.t)
+
+The project now records occurrence numbers separately from selection revisions. The tool reconstructs G3 from its serial call order and preserves the source for each observation. Offline checks recover the order from shuffled events and reproduce the prompt without future results. A fresh model call correctly identified the latest Tiny mismatch and omitted the earlier pass. One trial leaves general reliability open. Ordering remains local to one serial driver.
 
 ### G3 · Follow an improvement into later use
 

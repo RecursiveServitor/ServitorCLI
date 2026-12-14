@@ -1,0 +1,15 @@
+{
+   "answer" : {
+      "batch" : {
+         "choice" : "candidate",
+         "reason" : "It matched the expected output in Batch\u2019s latest run and processed 6,000 tab-free rows about 77 times faster by median runtime."
+      },
+      "tiny" : {
+         "choice" : "candidate",
+         "reason" : "The original produced incorrect counts on Tiny\u2019s latest embedded-tab input. The candidate passed the embedded-tab and cutoff checks, so correctness justifies the added complexity."
+      }
+   },
+   "prompt" : "sha256:4f63447c9d30032ec3c982629453d53cd7eb6b2219d7262571f5988de4acc4de",
+   "selector" : "gpt-6.2-sol",
+   "source" : "sha256:351a61881dca8d9ca4338fcd325d5988a7ad76484ff8908692352f2a68345ad3"
+}

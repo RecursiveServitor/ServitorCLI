@@ -6,6 +6,7 @@ use lib "$FindBin::Bin/../docs/workflow-examples/improvement";
 use lib "$FindBin::Bin/../docs/workflow-examples/activity";
 use Project;
 use Selection;
+use Timeline;
 use Cwd qw(abs_path);
 use File::Temp qw(tempdir);
 use Digest::SHA qw(sha256_hex);
@@ -20,6 +21,8 @@ open my $pipe,'-|',$^X,"$example/selection",'--replay' or die $!;
 my $run = decode_json(do { local $/; <$pipe> });
 close $pipe or die 'replay failed';
 is($run->{selector},'offline replay','recorded answers only');
+is_deeply([map { $_->{observation}{sequence} } @{Timeline::events($run)}],[1..6],
+    'driver records serial occurrences');
 my ($base,$candidate) = @$proposal{qw(before program)};
 my $json = JSON::PP->new->canonical->ascii;
 sub digest { 'sha256:'.sha256_hex($json->encode($_[0])) }
@@ -36,7 +39,8 @@ for my $result ($live,$run) {
             $facts->{changed} = $result->{changed};
             is(digest($facts->{previous}{edit}),$facts->{current}{receipt},'previous selection linked');
         }
-        my $prompt = $result->{instructions}.$json->encode($facts);
+        my $prompt = $index && $result->{ordered_uses} ? Timeline::reconsider($result)
+            : $result->{instructions}.$json->encode($facts);
         is(digest({selector=>$result->{selector},prompt=>$prompt,answer=>$round->{answer}}),
             $round->{edit}{decision},'reconstructed decision matches receipt');
     }

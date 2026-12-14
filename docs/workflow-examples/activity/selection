@@ -12,6 +12,8 @@ use File::Copy qw(copy);
 use Digest::SHA qw(sha256_hex);
 use JSON::PP;
 use Selection;
+use Timeline;
+use Selector;
 use Reference;
 
 die "usage: selection --live | --replay\n" unless @ARGV == 1 && $ARGV[0] =~ /\A--(live|replay)\z/;
@@ -79,30 +81,7 @@ save_bytes('.servitor/selection-grant.json',encode_json({map { $_=>[$base,$candi
 my $model = 'gpt-6.2-sol';
 my $replay = $live ? undef : decode_json(read_bytes("$examples/activity/selection-receipt.json"));
 my $json = JSON::PP->new->canonical->ascii;
-sub choose {
-    my ($round,$prompt) = @_;
-    return $replay->{rounds}[$round]{answer} unless $live;
-    my $work = tempdir(DIR=>$dir);
-    my $item = {type=>'object',additionalProperties=>JSON::PP::false,required=>[qw(choice reason)],
-        properties=>{choice=>{type=>'string',enum=>[sort keys %refs]},reason=>{type=>'string'}}};
-    save_bytes('schema',$json->encode({type=>'object',additionalProperties=>JSON::PP::false,
-        properties=>{map { $_=>$item } @callers},required=>\@callers}));
-    local %ENV = map { $_=>$ENV{$_} } grep { defined $ENV{$_} } qw(HOME USER PATH CODEX_HOME LANG);
-    my $pid = open my $in,'|-';
-    die $! unless defined $pid;
-    unless ($pid) {
-        chdir $work or die $!;
-        open STDOUT,'>',"$dir/log" or die $!;
-        exec 'timeout','150','codex','-a','never','exec','--ignore-user-config',
-            '--ephemeral','--sandbox','read-only','--skip-git-repo-check',
-            '-m',$model,'-c','model_reasoning_effort="low"',
-            '--output-schema',"$dir/schema",'-o',"$dir/answer-$round",'-' or die $!;
-    }
-    print {$in} $prompt or die $!;
-    close $in or die "provider failed: $?";
-    return decode_json(read_bytes("answer-$round"));
-}
-
+my $sequence = 0;
 sub observe {
     my ($phase) = @_;
     my $current = decode_json(read_bytes('.servitor/current.json'));
@@ -115,7 +94,7 @@ sub observe {
             : join('',map { 8*$_ . "\t$prefix".($_%4)."\n" } 1..10);
         my $run = Isolated::run($source{$ref},$bytes);
         my $expected = Reference::reference($bytes);
-        $observations{$caller} = {program=>$ref,revision=>$current->{revision},
+        $observations{$caller} = {sequence=>++$sequence,program=>$ref,revision=>$current->{revision},
             input=>sha256_hex($bytes),expected=>sha256_hex($expected),actual=>sha256_hex($run->{output}),
             status=>$run->{status},seconds=>$run->{elapsed},
             match=>!$run->{status} && $run->{output} eq $expected ? 1 : 0};
@@ -130,19 +109,19 @@ The original scans all history and is simple. The candidate maintains more compl
 Cutoff tests expiry, opaque tests IDs containing embedded tabs, batch measures 6000 tab-free rows. Times are seconds.
 Batch routinely handles thousands of rows and values throughput. Tiny runs rarely on ten rows and values simplicity and avoiding unnecessary change. Both need accurate results for their own inputs.
 PROMPT
-my $record = {selector=>$live ? $model : 'offline replay',instructions=>$instructions,
+my $record = {ordered_uses=>1,selector=>$live ? $model : 'offline replay',instructions=>$instructions,
     evaluation=>\%evaluation,rounds=>[]};
 for my $round (0,1) {
     my $before = decode_json(read_bytes('.servitor/current.json'));
     my $assumption = $round ? 'Tiny now receives embedded tabs. Reconsider using the latest observations.'
         : 'Tiny upstream guarantees IDs without tabs.';
-    my $facts = {current=>$before,evaluation=>\%evaluation,assumption=>$assumption};
-    if ($round) {
-        $facts->{previous} = $record->{rounds}[0];
-        $facts->{changed} = $record->{changed} = observe('changed');
-    }
-    my $prompt = $instructions.$json->encode($facts);
-    my $answer = choose($round,$prompt);
+    my $stage = {assumption=>$assumption,edit=>{before=>$before}};
+    push @{$record->{rounds}},$stage;
+    $record->{changed} = observe('changed') if $round;
+    my $prompt = $round ? Timeline::reconsider($record)
+        : $instructions.$json->encode({current=>$before,evaluation=>\%evaluation,assumption=>$assumption});
+    my $answer = $live ? Selector::choose($model,$prompt,[keys %refs],\@callers)
+        : $replay->{rounds}[$round]{answer};
     my %changes;
     for my $caller (@callers) {
         my $choice = $answer->{$caller}{choice};
@@ -151,7 +130,8 @@ for my $round (0,1) {
     }
     my $decision = store_json({selector=>$record->{selector},prompt=>$prompt,answer=>$answer});
     my $edit = Selection::apply($before->{revision},\%changes,$decision);
-    push @{$record->{rounds}},{answer=>$answer,assumption=>$assumption,edit=>$edit,
-        later=>observe($round ? 'followup' : 'initial')};
+    $stage->{answer} = $answer;
+    $stage->{edit} = $edit;
+    $stage->{later} = observe($round ? 'followup' : 'initial');
 }
 print $json->pretty->encode($record);

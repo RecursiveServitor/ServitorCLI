@@ -1,0 +1,35 @@
+#!/usr/bin/env perl
+use strict;
+use warnings;
+use FindBin;
+use lib $FindBin::Bin, "$FindBin::Bin/../improvement";
+use Project;
+use Timeline;
+use Selector;
+use JSON::PP;
+
+my $json = JSON::PP->new->canonical->ascii->pretty;
+die "usage: timeline --g3 | --record | --sort | --live\n" unless @ARGV == 1;
+if ($ARGV[0] eq '--record') {
+    my $input = decode_json(do { local $/; <STDIN> });
+    die "expected a sequenced selection record\n" unless $input->{ordered_uses};
+    print $json->encode(Timeline::events($input));
+    exit;
+}
+if ($ARGV[0] eq '--sort') {
+    my $events = decode_json(do { local $/; <STDIN> });
+    print $json->encode(Timeline::ordered($events));
+    exit;
+}
+my $record = decode_json(read_bytes("$FindBin::Bin/selection-receipt.json"));
+if ($ARGV[0] eq '--g3') {
+    print $json->encode(Timeline::events($record));
+} elsif ($ARGV[0] eq '--live') {
+    my $prompt = Timeline::reconsider($record);
+    my $model = $record->{selector};
+    my $answer = Selector::choose($model,$prompt,[keys %{$record->{evaluation}}],[qw(batch tiny)]);
+    print $json->encode({selector=>$model,source=>Timeline::digest($record),
+        prompt=>Timeline::digest($prompt),answer=>$answer});
+} else {
+    die "unknown mode\n";
+}

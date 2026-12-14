@@ -117,3 +117,31 @@ To undo a selection, read the receipt referenced by the current pointer with `ex
 From the repository root on a host meeting the evaluation requirements, run `prove tests/activity-selection.t`. Alternatively run `perl docs/workflow-examples/activity/selection --replay` for JSON. Replay takes only the recorded answers and reruns the programs. The test reconstructs the report and decision digests and checks the recorded behavior. Timings can vary.
 
 Use `perl docs/workflow-examples/activity/selection --live` for two fresh authenticated Codex calls. Capture stdout for a new record. The temporary project and artifact store are removed on exit. The driver coordinates the two rounds explicitly. It has no durable resume path for an interrupted selection.
+
+## Ordered observations
+
+Two uses of the same selection can disagree. The [driver](selection) now numbers each completed use within one serial run. The [timeline tool](timeline) retains the full observation, including program, input, expected and actual output digests, status, duration and selection revision. Each event includes its caller, the assumption in effect for the project, a JSON pointer into the source record and a digest over the sequence, caller, assumption and observation. Pair the source record digest with the pointer when citing a specific run.
+
+From this directory, these commands run offline.
+
+```sh
+perl timeline --g3
+perl selection --replay | perl timeline --record
+perl timeline --sort < shuffled-events.json
+```
+
+The archived G3 record predates sequence numbers. Its importer uses the [original driver's call order](https://github.com/RecursiveServitor/ServitorCLI/blob/0c0c138/docs/workflow-examples/activity/selection). Batch ran before Tiny at each of three stages. New records carry their own order. The sorter takes a JSON array from a single stream, permits gaps for filtered views and reports missing or duplicate sequence numbers. It assumes trusted records. It cannot infer order across independent writers.
+
+### Fresh explanation
+
+On 14 December 2026, `perl timeline --live` repeated the second decision with the same model, instructions, original evaluations, prior choice and observations. It uses one authenticated, read-only Codex call. The [project tool](Timeline.pm) replaced the nested observations with a chronological array. The prompt omitted the original second answer and both follow-up runs. This command leaves the selection untouched.
+
+| Occurrence | Tiny revision | Input | Result |
+| --- | --- | --- | --- |
+| 2 | 1 | Tab-free | Matched |
+| 4 | 1 | Embedded tabs | Mismatched |
+| 6 | 2 | Same embedded tabs | Matched |
+
+The [fresh answer](timeline-receipt.json) correctly identified occurrence 4 as the latest Tiny use and recommended the candidate for both callers. It omitted occurrence 2. G3 described that earlier match as a later pass. One fresh answer cannot establish a general improvement in model reliability.
+
+The [offline tests](../../../tests/activity-timeline.t) reconstruct the prompt digest, resolve source pointers, shuffle records and check the chronology independently of the model's choices. The selection replay uses the archived answers with the new evidence layout. Its decisions are labeled offline replay.
