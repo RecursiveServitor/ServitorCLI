@@ -116,11 +116,11 @@ To undo a selection, read the receipt referenced by the current pointer with `ex
 
 From the repository root on a host meeting the evaluation requirements, run `prove tests/activity-selection.t`. Alternatively run `perl docs/workflow-examples/activity/selection --replay` for JSON. Replay takes only the recorded answers and reruns the programs. The test reconstructs the report and decision digests and checks the recorded behavior. Timings can vary.
 
-Use `perl docs/workflow-examples/activity/selection --live` for two fresh authenticated Codex calls. Capture stdout for a new record. The temporary project and artifact store are removed on exit. The driver coordinates the two rounds explicitly. It has no durable resume path for an interrupted selection.
+Use `perl docs/workflow-examples/activity/selection --live` for two fresh authenticated Codex calls. Capture stdout for a new record. The temporary project and artifact store are removed on exit unless you append `--keep`. See [recovering a selection](#recovering-a-selection).
 
 ## Ordered observations
 
-Two uses of the same selection can disagree. The [driver](selection) now numbers each completed use within one serial run. The [timeline tool](timeline) retains the full observation, including program, input, expected and actual output digests, status, duration and selection revision. Each event includes its caller, the assumption in effect for the project, a JSON pointer into the source record and a digest over the sequence, caller, assumption and observation. Pair the source record digest with the pointer when citing a specific run.
+Two uses of the same selection can disagree. The [project executor](select-stage) numbers each completed use within one serial run. The [timeline tool](timeline) retains the full observation, including program, input, expected and actual output digests, status, duration and selection revision. Each event includes its caller, the assumption in effect for the project, a JSON pointer into the source record and a digest over the sequence, caller, assumption and observation. Pair the source record digest with the pointer when citing a specific run.
 
 From this directory, these commands run offline.
 
@@ -145,3 +145,27 @@ On 14 December 2026, `perl timeline --live` repeated the second decision with th
 The [fresh answer](timeline-receipt.json) correctly identified occurrence 4 as the latest Tiny use and recommended the candidate for both callers. It omitted occurrence 2. G3 described that earlier match as a later pass. One fresh answer cannot establish a general improvement in model reliability.
 
 The [offline tests](../../../tests/activity-timeline.t) reconstruct the prompt digest, resolve source pointers, shuffle records and check the chronology independently of the model's choices. The selection replay uses the archived answers with the new evidence layout. Its decisions are labeled offline replay.
+
+## Recovering a selection
+
+The [setup](SelectionWorkflow.pm) installs a two-round project workflow. The driver stages the evaluations, grants and provider choice, then submits a single brief. The [executor](select-stage) proposes a selection, runs the selected programs after the transaction, supplies the ordered observations to the second decision and measures subsequent use. These are scripted opportunities to reconsider. The model chooses implementations.
+
+Each invocation saves the answer and proposed changes as artifacts, then atomically publishes a completion record keyed by launch ID before emitting its reply. The existing project investigator looks up the attempt. A [verifier](verify-selection) checks the original inputs, recorded result and referenced artifacts before recovery. If the invocation finished but its completion record is missing, the workflow cannot establish which result to use. It stops with the evidence intact. This leaves an uncertainty window between a provider returning and the record becoming available.
+
+The [effect adapter](select-effect) handles one conditional selection transaction. Its candidate is the immutable plan. Its release is the receipt for the outcome of that transaction. Under the project lock it checks the current revision and per-caller grant. A successful edit publishes its receipt reference with the new pointer in one rename. A stale revision or insufficient authority publishes a separate refusal receipt and leaves the pointer alone. The following executor records the conflicting observations for review. A completed transaction alone says nothing about whether the selection changed.
+
+After a lost reply, observation searches the receipt chain by operation and plan so a subsequent edit can remain in place. A missing chain link cannot prove completion. Servitor's ordinary effect recovery bounds further observations after dispatch. The example assumes cooperative writers, retained artifact storage and atomic local rename. It tests process interruption. Power-loss durability and hostile project code are outside this experiment.
+
+### Retain and inspect a run
+
+Run `perl docs/workflow-examples/activity/selection --replay --keep` from the checkout. The driver prints the retained project directory on stderr. To resume an interrupted trial after brief submission, set `SERVITOR_CLI` to the absolute path of this checkout's `bin/servitor`, enter the retained directory and run the following commands. Repeat the step command as needed while the trial advances. Scheduled recovery uses the host scheduler.
+
+```sh
+export XDG_STATE_HOME="$PWD/state"
+"$SERVITOR_CLI" step
+"$SERVITOR_CLI" executor trace trial
+```
+
+Read the final report with `"$SERVITOR_CLI" executor get REF` using the last transition's report reference. Retained projects include the answer artifacts and recovery evidence.
+
+The [fault tests](../../../tests/selection-recovery.t) instrument only disposable copies. They use archived answers, a synchronous scheduler and separate CLI processes. They interrupt after saving an answer and after each pointer update, race another selection, revoke authority and remove a completion record. No new model requests are needed.

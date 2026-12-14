@@ -4,17 +4,11 @@
 
 **Goal** — The operator describes an intent. Machine intelligence works out how to realize it, resolves obstacles and learns from outcomes. Ask the operator when a genuine conflict between objectives survives the available context. Continue safe independent work and make reversible assumptions visible. Respect actual limits on authority.
 
-**Current milestone — H2.** Move the activity selection driver into a recoverable project workflow. Start by interrupting after the provider answer is recorded and before it reaches the workflow.
+**Current milestone — H3.** Give the project executor a chance to reconsider when ordinary later work produces observations. Start with unchanged inputs and one changed caller. Track wakeups and provider calls.
 
 **Change of direction.** M1–M4 delivered working defaults. M5 delivered optional proposal, comparison and assessment tools. Further dedicated M5 development is paused. The audit found the same problem across the controller. A project can change a workflow and still be bound by state names, prescribed next actions or a built-in scoring rule. The sequence below supersedes the earlier M5 queue. Reversible improvement remains a goal.
 
 ## Active execution order
-
-### H2 · Resume a selection across interruption
-
-Move the two-round driver into a project workflow using existing executor and effect interfaces. Interrupt after a decision and after a pointer change. Exercise concurrent selection and revocation between decision and application.
-
-**Exit** — Recover a recorded answer without another model call and a committed edit without another write. Return conflicting observations to the project executor. Show what remains uncertain when a receipt is missing.
 
 ### H3 · Let the project decide when to reconsider
 
@@ -23,6 +17,12 @@ G3 supplied the changed assumption and requested a second decision directly. Use
 **Exit** — Trace what prompted attention, what the executor chose, what ran next and whether unrelated work continued. Measure unnecessary calls and repetitive wakeups. Use the evidence to plan the next horizon.
 
 ## Completed executor discretion milestones
+
+### H2 · Resume a selection across interruption
+
+14 December 2026 · [Recovery and limits](docs/workflow-examples/activity/README.md#recovering-a-selection) · [Project workflow](docs/workflow-examples/activity/SelectionWorkflow.pm) · [Fault tests](tests/selection-recovery.t)
+
+One brief now drives both decisions and subsequent use. In offline replay the first executor lost its reply after recording the answer. Both pointer writes also lost acknowledgements. Existing recovery and effect interfaces recovered the original decisions and operations with one answer and one write per round. A competing edit and a revoked grant produced refusal receipts for the following executor. A missing completion record left the invocation unresolved without repeating it. The project still stages the input change and the opportunity to reconsider.
 
 ### H1 · Give the executor an ordered account of later use
 

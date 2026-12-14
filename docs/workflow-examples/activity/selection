@@ -11,17 +11,16 @@ use File::Temp qw(tempdir);
 use File::Copy qw(copy);
 use Digest::SHA qw(sha256_hex);
 use JSON::PP;
-use Selection;
-use Timeline;
-use Selector;
-use Reference;
+use SelectionWorkflow;
 
-die "usage: selection --live | --replay\n" unless @ARGV == 1 && $ARGV[0] =~ /\A--(live|replay)\z/;
+my $keep = @ARGV && $ARGV[-1] eq '--keep' ? pop @ARGV : undef;
+die "usage: selection (--live | --replay) [--keep]\n" unless @ARGV == 1 && $ARGV[0] =~ /\A--(live|replay)\z/;
 my $live = $ARGV[0] eq '--live';
 use Time::HiRes qw(time sleep);
 
 my $examples = "$FindBin::Bin/..";
-my $dir = tempdir(CLEANUP=>1);
+my $dir = tempdir(CLEANUP=>$keep ? 0 : 1);
+warn "Selection project $dir\n" if $keep;
 END { chdir '/' }
 local $ENV{SERVITOR_CLI} = abs_path("$FindBin::Bin/../../../bin/servitor");
 local $ENV{XDG_STATE_HOME} = "$dir/state";
@@ -69,7 +68,6 @@ sub evaluate {
 
 grant($base,$candidate);
 my %refs = (original=>$base,candidate=>$candidate);
-my %source = ($base=>read_bytes("$examples/activity/activity"),$candidate=>$program);
 my %evaluation;
 for my $name (sort keys %refs) {
     my $ref = evaluate($name,$refs{$name})->[0]{refs}{first};
@@ -79,29 +77,6 @@ my @callers = qw(batch tiny);
 save_bytes('.servitor/current.json',encode_json({revision=>0,callers=>{map { $_=>$base } @callers}}));
 save_bytes('.servitor/selection-grant.json',encode_json({map { $_=>[$base,$candidate] } @callers}));
 my $model = 'gpt-6.2-sol';
-my $replay = $live ? undef : decode_json(read_bytes("$examples/activity/selection-receipt.json"));
-my $json = JSON::PP->new->canonical->ascii;
-my $sequence = 0;
-sub observe {
-    my ($phase) = @_;
-    my $current = decode_json(read_bytes('.servitor/current.json'));
-    my %observations;
-    for my $caller (@callers) {
-        my $ref = $current->{callers}{$caller};
-        my $prefix = $phase eq 'initial' ? 'member-' : "team\t";
-        my $bytes = $caller eq 'batch'
-            ? join('',map { int($_/3)."\tb".(($_*19)%211)."\n" } 1..2100)
-            : join('',map { 8*$_ . "\t$prefix".($_%4)."\n" } 1..10);
-        my $run = Isolated::run($source{$ref},$bytes);
-        my $expected = Reference::reference($bytes);
-        $observations{$caller} = {sequence=>++$sequence,program=>$ref,revision=>$current->{revision},
-            input=>sha256_hex($bytes),expected=>sha256_hex($expected),actual=>sha256_hex($run->{output}),
-            status=>$run->{status},seconds=>$run->{elapsed},
-            match=>!$run->{status} && $run->{output} eq $expected ? 1 : 0};
-    }
-    return \%observations;
-}
-
 my $instructions = <<'PROMPT';
 Use only the supplied evidence. No tools. Choose an implementation independently for each caller and give a brief reason.
 Count distinct IDs after each event over (time-60,time]. Everything after the first tab is the ID.
@@ -111,27 +86,19 @@ Batch routinely handles thousands of rows and values throughput. Tiny runs rarel
 PROMPT
 my $record = {ordered_uses=>1,selector=>$live ? $model : 'offline replay',instructions=>$instructions,
     evaluation=>\%evaluation,rounds=>[]};
-for my $round (0,1) {
-    my $before = decode_json(read_bytes('.servitor/current.json'));
-    my $assumption = $round ? 'Tiny now receives embedded tabs. Reconsider using the latest observations.'
-        : 'Tiny upstream guarantees IDs without tabs.';
-    my $stage = {assumption=>$assumption,edit=>{before=>$before}};
-    push @{$record->{rounds}},$stage;
-    $record->{changed} = observe('changed') if $round;
-    my $prompt = $round ? Timeline::reconsider($record)
-        : $instructions.$json->encode({current=>$before,evaluation=>\%evaluation,assumption=>$assumption});
-    my $answer = $live ? Selector::choose($model,$prompt,[keys %refs],\@callers)
-        : $replay->{rounds}[$round]{answer};
-    my %changes;
-    for my $caller (@callers) {
-        my $choice = $answer->{$caller}{choice};
-        die 'unknown choice' unless defined($choice) && exists $refs{$choice};
-        $changes{$caller} = $refs{$choice};
+SelectionWorkflow::install("$examples/activity",$record->{selector});
+save_bytes('brief',encode_json({id=>'trial',title=>'Select activity programs',brief=>store_json($record)}));
+api(qw(project brief --file brief));
+my $end = time+($live ? 420 : 90);
+while (time < $end) {
+    my $step = api('step');
+    die encode_json($step) if ($step->{event}//'') =~ /blocked|failed|recovery_unresolved/;
+    my $trace = api(qw(executor trace trial));
+    if ($trace->{instance}{terminal}) {
+        my $report = artifact($trace->{history}[-1]{refs}{report});
+        print JSON::PP->new->canonical->ascii->pretty->encode($report);
+        exit;
     }
-    my $decision = store_json({selector=>$record->{selector},prompt=>$prompt,answer=>$answer});
-    my $edit = Selection::apply($before->{revision},\%changes,$decision);
-    $stage->{answer} = $answer;
-    $stage->{edit} = $edit;
-    $stage->{later} = observe($round ? 'followup' : 'initial');
+    sleep .1;
 }
-print $json->pretty->encode($record);
+die 'selection timed out';

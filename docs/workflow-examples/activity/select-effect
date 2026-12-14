@@ -1,0 +1,52 @@
+#!/usr/bin/env perl
+use strict;
+use warnings;
+use FindBin;
+use lib $FindBin::Bin;
+use Selection;
+use Project;
+use JSON::PP;
+
+my $q = decode_json(do { local $/; <STDIN> });
+my ($id,$candidate) = @$q{qw(operation_id candidate)};
+die 'unexpected operation' unless $q->{target} eq 'selection' && $id =~ /\A[a-zA-Z0-9._:-]+\z/;
+my $lock = Selection::lock_selection();
+my $path = ".servitor/refusals/$id";
+my $current = decode_json(read_bytes('.servitor/current.json'));
+sub present {
+    my ($ref,$receipt) = @_;
+    die 'different intent' unless $receipt->{operation} eq $id && $receipt->{candidate} eq $candidate;
+    print encode_json({state=>'present',target=>$q->{target},candidate=>$candidate,release=>$ref});
+    exit;
+}
+if (-f $path) {
+    my $ref = read_bytes($path);
+    present($ref,api(qw(executor get),$ref));
+}
+# A newer selection may already have superseded the committed edit.
+my $plan = api(qw(executor get),$candidate);
+my $expected = $plan->{before}{revision};
+my $cursor = $current;
+while ($cursor->{revision} > $expected) {
+    my $ref = $cursor->{receipt} or die 'missing selection receipt';
+    my $receipt = api(qw(executor get),$ref);
+    die 'broken revision chain' unless $receipt->{after}{revision} == $cursor->{revision}
+        && $receipt->{before}{revision} == $cursor->{revision}-1;
+    present($ref,$receipt) if ($receipt->{operation}//'') eq $id;
+    $cursor = $receipt->{before};
+}
+if ($ARGV[0] eq 'observe') {
+    print encode_json({state=>'absent'});
+    exit;
+}
+die 'expected apply' unless $ARGV[0] eq 'apply';
+my $identity = {operation=>$id,candidate=>$candidate};
+my $edit = Selection::commit($expected,$plan->{changes},$plan->{decision},$identity);
+unless ($edit->{refused}) {
+    present(decode_json(read_bytes('.servitor/current.json'))->{receipt},$edit);
+}
+my $refusal = {%$identity,%$edit,expected=>$plan->{before},decision=>$plan->{decision}};
+my $ref = store_json($refusal);
+save_bytes("$path.tmp",$ref);
+rename "$path.tmp",$path or die $!;
+present($ref,$refusal);

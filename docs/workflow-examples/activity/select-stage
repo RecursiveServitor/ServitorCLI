@@ -1,0 +1,102 @@
+#!/usr/bin/env perl
+use strict;
+use warnings;
+use FindBin;
+use lib $FindBin::Bin;
+use Project;
+use Timeline;
+use Selector;
+use Isolated;
+use Reference;
+use Digest::SHA qw(sha256_hex);
+use JSON::PP;
+use Cwd qw(abs_path);
+
+my $request = decode_json(do { local $/; <STDIN> });
+my $refs = $request->{refs};
+my $id = $request->{launch_id};
+die 'invalid attempt' unless $id =~ /\A[0-9a-f-]{36}\z/;
+my $dir = ".servitor/attempts/$id";
+mkdir $dir or die $!;
+sub finish {
+    my ($outcome,$outputs) = @_;
+    save_bytes("$dir/pending",encode_json({attempt=>$id,inputs=>$refs,
+        result=>{outcome=>$outcome,refs=>$outputs}}));
+    rename "$dir/pending","$dir/completed.json" or die $!;
+    emit($outcome,$outputs);
+    exit;
+}
+sub source {
+    my ($ref) = @_;
+    open my $pipe,'-|',$ENV{SERVITOR_CLI},qw(executor get),$ref or die $!;
+    my $bytes = do { local $/; <$pipe> };
+    close $pipe or die 'missing source';
+    die 'unexpected program' unless 'sha256:'.sha256_hex($bytes) eq $ref;
+    return $bytes;
+}
+my $json = JSON::PP->new->canonical->ascii;
+my $before = decode_json(read_bytes('.servitor/current.json'));
+my ($record,$receipt);
+if ($refs->{release}) {
+    $receipt = api(qw(executor get),$refs->{release});
+    die 'different plan' unless $receipt->{candidate} eq $refs->{candidate};
+    my $plan = api(qw(executor get),$refs->{candidate});
+    $record = $plan->{record};
+    if ($receipt->{refused} || ($before->{receipt}//'') ne $refs->{release}) {
+        finish('review',{report=>store_json({transaction=>$receipt,observed=>$before,plan=>$refs->{candidate}})});
+    }
+    $record->{rounds}[-1]{edit} = $receipt;
+    Isolated::probe(abs_path('.servitor/withheld.tsv'));
+} else {
+    $record = api(qw(executor get),$refs->{brief});
+}
+die 'selector unavailable' unless $record->{selector} eq read_bytes('.servitor/selector');
+my @callers = qw(batch tiny);
+my %refs = map { $_=>$record->{evaluation}{$_}{report}{program} } keys %{$record->{evaluation}};
+my $sequence = $record->{changed} ? scalar(@{Timeline::events($record)}) : 0;
+sub observe {
+    my ($phase) = @_;
+    my $current = $before;
+    my %observations;
+    for my $caller (@callers) {
+        my $ref = $current->{callers}{$caller};
+        my $prefix = $phase eq 'initial' ? 'member-' : "team\t";
+        my $bytes = $caller eq 'batch'
+            ? join('',map { int($_/3)."\tb".(($_*19)%211)."\n" } 1..2100)
+            : join('',map { 8*$_ . "\t$prefix".($_%4)."\n" } 1..10);
+        my $run = Isolated::run(source($ref),$bytes);
+        my $expected = Reference::reference($bytes);
+        $observations{$caller} = {sequence=>++$sequence,program=>$ref,revision=>$current->{revision},
+            input=>sha256_hex($bytes),expected=>sha256_hex($expected),actual=>sha256_hex($run->{output}),
+            status=>$run->{status},seconds=>$run->{elapsed},
+            match=>!$run->{status} && $run->{output} eq $expected ? 1 : 0};
+    }
+    return \%observations;
+}
+
+
+if ($receipt) {
+    my $final = @{$record->{rounds}} == 2;
+    $record->{rounds}[-1]{later} = observe($final ? 'followup' : 'initial');
+    finish('file',{report=>store_json($record)}) if $final;
+}
+my $round = scalar @{$record->{rounds}};
+my $assumption = $round ? 'Tiny now receives embedded tabs. Reconsider using the latest observations.'
+    : 'Tiny upstream guarantees IDs without tabs.';
+my $stage = {assumption=>$assumption,edit=>{before=>$before}};
+push @{$record->{rounds}},$stage;
+$record->{changed} = observe('changed') if $round;
+my $prompt = $round ? Timeline::reconsider($record)
+    : $record->{instructions}.$json->encode({current=>$before,evaluation=>$record->{evaluation},assumption=>$assumption});
+my $answer = $record->{selector} ne 'offline replay' ? Selector::choose($record->{selector},$prompt,[keys %refs],\@callers)
+    : decode_json(read_bytes('selection-receipt.json'))->{rounds}[$round]{answer};
+my %changes;
+for my $caller (@callers) {
+    my $choice = $answer->{$caller}{choice};
+    die 'unknown choice' unless defined($choice) && exists $refs{$choice};
+    $changes{$caller} = $refs{$choice};
+}
+my $decision = store_json({selector=>$record->{selector},prompt=>$prompt,answer=>$answer});
+$stage->{answer} = $answer;
+my $candidate = store_json({record=>$record,changes=>\%changes,decision=>$decision,before=>$before});
+finish('selected',{candidate=>$candidate});

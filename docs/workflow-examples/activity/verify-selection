@@ -1,0 +1,27 @@
+#!/usr/bin/env perl
+use strict;
+use warnings;
+use JSON::PP;
+use FindBin;
+use lib $FindBin::Bin;
+use Project;
+
+my $q = decode_json(do { local $/; <STDIN> });
+my $id = $q->{attempt};
+die 'invalid attempt' unless $id =~ /\A[0-9a-f-]{36}\z/;
+my $saved = decode_json(read_bytes(".servitor/attempts/$id/completed.json"));
+my $json = JSON::PP->new->canonical->utf8;
+die 'different invocation' unless $id eq $saved->{attempt}
+    && $json->encode($saved->{inputs}) eq $json->encode($q->{refs});
+my $result = $saved->{result};
+die 'different finding' unless $json->encode($result) eq $q->{finding}{refs}{result};
+my $refs = $result->{refs};
+if ($result->{outcome} eq 'selected') {
+    my $plan = api(qw(executor get),$refs->{candidate});
+    my $decision = api(qw(executor get),$plan->{decision});
+    die 'answer changed' unless $json->encode($decision->{answer}) eq
+        $json->encode($plan->{record}{rounds}[-1]{answer});
+} else {
+    api(qw(executor get),$refs->{report});
+}
+print encode_json({verified=>'completed',result=>$result}),"\n";
