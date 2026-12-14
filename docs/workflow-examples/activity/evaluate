@@ -1,0 +1,62 @@
+#!/usr/bin/env perl
+use strict;
+use warnings;
+use FindBin;
+use lib $FindBin::Bin;
+use Cwd qw(abs_path);
+use Digest::SHA qw(sha256_hex);
+use JSON::PP;
+use Project;
+use Isolated;
+
+# Keep each ID's last timestamp and recount users after each prefix.
+sub reference {
+    my ($input) = @_;
+    my %last;
+    my $out = '';
+    for my $line (split /\n/,$input) {
+        my ($now,$id) = split /\t/,$line,2;
+        $last{$id} = $now;
+        $out .= (scalar grep { $now - $_ < 60 } values %last)."\n";
+    }
+    return $out;
+}
+
+my $request = api(qw(executor context));
+my $refs = $request->{refs};
+my $again = $request->{visit} eq 'recheck';
+my $program = $again ? $refs->{revision} : decode_json($refs->{brief})->{program};
+my $grant = decode_json(read_bytes('.servitor/evaluation.json'));
+my $report = {program=>$program};
+$report->{previous} = $refs->{first} if $again;
+unless (defined($program) && !ref($program) && grep { $_ eq $program } @{$grant->{allow}}) {
+    $report->{reason} = 'No evaluation grant for these bytes';
+    emit('declined',{refusal=>store_json($report)});
+    exit;
+}
+my $held = abs_path('.servitor/withheld.tsv') or die 'missing input';
+my $input = read_bytes($held);
+die 'input changed' unless sha256_hex($input) eq $grant->{input};
+Isolated::probe($held);
+open my $pipe,'-|',$ENV{SERVITOR_CLI},qw(executor get),$program or die $!;
+my $source = do { local $/; <$pipe> };
+close $pipe or die 'missing program';
+die 'unexpected program' unless 'sha256:'.sha256_hex($source) eq $program;
+my @checks;
+for my $case (['cutoff',"0\tA\n60\tB\n"],['opaque',"0\tteam\ta\n0\tteam\tb\n"],['batch',$input]) {
+    my ($name,$bytes) = @$case;
+    my $expected = reference($bytes);
+    my @runs;
+    for (1..($name eq 'batch' ? 3 : 1)) {
+        my $run = Isolated::run($source,$bytes);
+        push @runs,{actual=>sha256_hex($run->{output}),status=>$run->{status},seconds=>$run->{elapsed}};
+        last if $run->{status} || $run->{output} ne $expected;
+    }
+    my $last = $runs[-1];
+    my $match = !$last->{status} && $last->{actual} eq sha256_hex($expected);
+    push @checks,{name=>$name,input=>sha256_hex($bytes),expected=>sha256_hex($expected),
+        runs=>\@runs,match=>$match ? 1 : 0};
+}
+die 'input changed during evaluation' unless read_bytes($held) eq $input;
+$report->{checks} = \@checks;
+emit('measured',{($again ? 'second' : 'first')=>store_json($report)});

@@ -4,17 +4,11 @@
 
 **Goal** — The operator describes an intent. Machine intelligence works out how to realize it, resolves obstacles and learns from outcomes. Ask the operator when a genuine conflict between objectives survives the available context. Continue safe independent work and make reversible assumptions visible. Respect actual limits on authority.
 
-**Current milestone — G2.** Evaluate a proposed program in a separate workspace. Start by demonstrating the host's read, write and network boundaries before running a candidate. Keep the evaluator and interpretation of its evidence in the project.
+**Current milestone — G3.** Follow the evaluated activity program into subsequent use. Start with the batch and tiny-report callers, their different priorities and a selection grant separate from the evaluation grant. Change an assumption after adoption and observe what the project does.
 
 **Change of direction.** M1–M4 delivered working defaults. M5 delivered optional proposal, comparison and assessment tools. Further dedicated M5 development is paused. The audit found the same problem across the controller. A project can change a workflow and still be bound by state names, prescribed next actions or a built-in scoring rule. The sequence below supersedes the earlier M5 queue. Reversible improvement remains a goal.
 
 ## Active execution order
-
-### G2 · Evaluate a provider artifact in a separate workspace
-
-F3 relied on an inspected copy and an independent replay outside the workflow. Have a separate project executor retrieve a candidate by ref, check it under host-enforced limits and return evidence. Include an invalid candidate, a valid faster one and a case where the baseline itself is wrong. Specify the host's read, write and network boundaries. Keep the evaluator, workload and interpretation of results project-defined.
-
-**Exit** — Show a proposal cannot change the withheld inputs or confer permission to run itself. A later executor can inspect failures and revise its approach without overwriting the first attempt. Record actual isolation limits.
 
 ### G3 · Follow an improvement into later use
 
@@ -23,6 +17,14 @@ Use the G2 evidence for two callers with different priorities. Let a provider-ba
 **Exit** — Trace a real improvement from proposal through independent evaluation to subsequent use. Identify who selected it, what authority enabled it and how to undo it. Separate model observations from repeatable regression evidence.
 
 ## Completed executor discretion milestones
+
+### G2 · Evaluate a provider artifact in a separate workspace
+
+14 December 2026 · [Host boundaries and evidence](docs/workflow-examples/activity/README.md#independent-evaluation-in-a-separate-workspace) · [Evaluation workflow](docs/workflow-examples/activity/evaluation.json) · [Offline replay](tests/activity-isolated.t)
+
+A separate project executor retrieved the F3 submission by digest. On Forge each run used a fresh restricted Linux root. Preflight checked outside file access, writes, network routing and process creation. The proposal's own permission claim was ignored. The baseline failed the tab case. An incorrect expiry rule returned success but failed at the boundary. A scripted executor read the failure and proposed a correction without replacing the evidence. Rechecking required a separate grant for those bytes.
+
+The 6,000-row batch took 571.809 ms with the original and 7.529 ms with the candidate, medians of three runs including launch. This excludes staging and controller costs. The launcher restricts the submitted program. Project executors and the host are trusted. No runtime changes or live inference were needed. Verification passed 197 top-level tests across activity-isolated, activity, activity-adapter, activity-recovery, executor, executor-contract, project-workflows and quiescence.
 
 ### G1 · Recover a finished provider result
 

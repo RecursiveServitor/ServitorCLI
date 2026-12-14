@@ -1,0 +1,22 @@
+#!/usr/bin/env perl
+use strict;
+use warnings;
+use FindBin;
+use lib $FindBin::Bin;
+use Project;
+
+# A scripted project executor for one known boundary error. Preserve the
+# failed program and submit a new artifact. Evaluation grants stay separate.
+my $first = api(qw(executor context))->{refs}{first};
+my $report = api(qw(executor get),$first);
+my ($cutoff) = grep { $_->{name} eq 'cutoff' } @{$report->{checks}};
+if ($cutoff && !$cutoff->{runs}[0]{status} && !$cutoff->{match}) {
+    open my $pipe,'-|',$ENV{SERVITOR_CLI},qw(executor get),$report->{program} or die $!;
+    my $source = do { local $/; <$pipe> };
+    close $pipe or die 'missing failed program';
+    if ($source =~ s/< \$time - 60/<= \$time - 60/) {
+        emit('revised',{revision=>store_bytes($source),reason=>'Expire sightings at exactly 60 seconds'});
+        exit;
+    }
+}
+emit('file',{reason=>'No applicable cutoff correction'});

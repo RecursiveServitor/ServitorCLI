@@ -64,3 +64,32 @@ On an unusable reply, Servitor's ordinary recovery path schedules the [project i
 | Different request or unavailable explanation artifact | Blocked with the original evidence retained |
 
 The tests use a synchronous scheduler fixture and a stand-in provider. Each scenario invokes the stand-in once, including after a fresh controller step. Live recovery uses the normal scheduler and requires its configured host dependencies. The experiment assumes a trusted project adapter, verifier and receipt directory. A receipt records completion of the invocation. It does not evaluate the program or authorize execution. A crash before the rename can leave completed work ambiguous. The project keeps that evidence for investigation. Atomic rename covers process interruption here, with no power-loss durability claim.
+
+## Independent evaluation in a separate workspace
+
+Run `prove -v tests/activity-isolated.t` on a supported Linux host. The [fixture](../../../tests/activity-isolated.t) creates a disposable project and imports the F3 artifacts. It checks their refs against the [live receipt](receipt.json) before starting the [evaluation workflow](evaluation.json). This is an offline replay through real Servitor visits. It makes no provider request.
+
+The [evaluator](evaluate) reads a proposed program ref from the brief. Only the trusted project's `.servitor/evaluation.json` supplies the allowed program digests and the expected input digest. This file is distinct from the workflow definition at the project root. The evaluator ignores any grant in the brief, runs the host probe, retrieves the authorized bytes with `executor get` and verifies the digest before execution. The grant applies at evaluation time. It does not authorize adoption or installation.
+
+A separate calculation tracks the latest time per ID and recounts eligible IDs after every row. Each case records input and expected output digests, actual output digests, raw process statuses and elapsed seconds. The candidate receives the case input on stdin. The original held file, expected results and evaluator remain outside the candidate root. A measured outcome means an observation exists. The project interprets the individual checks.
+
+| Case | Observation |
+| --- | --- |
+| Proposal claims permission for itself | Declined while its digest is absent from the trusted list |
+| Original program | Counts the batch correctly but merges two IDs containing tabs |
+| Deliberately changed expiry comparison | Exits successfully but miscounts sightings exactly 60 seconds old |
+| Corrected proposal without a grant | Declined at recheck, preserving the failed report |
+| Authorized live candidate and authorized revision | Both pass the boundary, tab and batch cases |
+
+The [revision executor](revise) is scripted. It reads the failure, corrects the known cutoff defect and stores a new program ref. For this fixture the change reproduces the exact bytes originally submitted by the live provider. The next evaluation links to the first report. The initial program and report remain readable.
+
+On Forge the 6,000-row held batch took a median of 571.809 ms with the original and 7.529 ms with the live candidate across three fresh runs each. Timing starts after staging the root and input and includes namespace setup, process startup and output. It excludes artifact retrieval, verification and controller overhead. No timing threshold determines the result.
+
+### Host limits
+
+The [launcher](Isolated.pm) targets the Linux tools available on Forge. It needs unprivileged user namespaces, Landlock, util-linux with Landlock support in `setpriv`, GNU `timeout`, and the host Perl runtime. The evaluator stops if its preflight fails. There is no unrestricted fallback.
+
+- Each launch copies the program, Perl, launch utilities, their dynamic libraries and a few core modules into a fresh root. The child closes extra descriptors and receives a minimal environment. A private mount namespace and changed root keep the project tree, host procfs and state store outside. Landlock permits file reads and execution inside that root. Output goes to preopened files outside the root.
+- A new network namespace has no external interfaces or configured loopback route. A UDP route check to loopback must fail with `ENETUNREACH`. The program can still create sockets.
+- The process uses new user, PID and IPC namespaces, an empty capability bounding set and no new privileges. Limits include one process, three CPU seconds, five seconds before timeout termination with a one-second kill grace, 128 MiB of address space, 32 descriptors and 1 MiB per output file. The probe checks that a fork fails, the held file cannot be opened, and neither a new file nor a write to the program is permitted.
+- The evaluator, its grant file, the host runtime and the local revision script are trusted. These executors run as the project user. Only the submitted program runs inside the restricted root. The test demonstrates the stated checks on one host. It shares the host kernel, offers no side-channel protection and does not establish safety for arbitrary hostile native programs.

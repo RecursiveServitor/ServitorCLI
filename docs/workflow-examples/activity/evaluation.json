@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "id": "evaluation",
+  "definition": {
+    "initial": "assess",
+    "states": ["assess", "inspect", "recheck", "filed", "declined"],
+    "terminal": ["filed", "declined"],
+    "terminal_outcomes": {"filed":"measured", "declined":"declined"},
+    "transitions": [
+      {"from":"assess", "to":"inspect", "name":"measured", "requires":["first"]},
+      {"from":"assess", "to":"declined", "name":"no_grant", "requires":["refusal"]},
+      {"from":"inspect", "to":"recheck", "name":"revise", "requires":["revision","reason"]},
+      {"from":"inspect", "to":"filed", "name":"keep", "requires":["reason"]},
+      {"from":"recheck", "to":"filed", "name":"remeasured", "requires":["second"]},
+      {"from":"recheck", "to":"declined", "name":"no_revision_grant", "requires":["refusal"]}
+    ]
+  },
+  "policy": {
+    "states": {
+      "assess": {"executor":"evaluate", "outcomes":{"measured":"measured","declined":"no_grant"}},
+      "inspect": {"executor":"revise", "outcomes":{"revised":"revise","file":"keep"}},
+      "recheck": {"executor":"evaluate", "outcomes":{"measured":"remeasured","declined":"no_revision_grant"}}
+    }
+  }
+}
