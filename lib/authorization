@@ -10,7 +10,7 @@ use JSON::PP;
 my $help = <<'HELP';
 Usage: servitor authorization create --file FILE
        servitor authorization list
-       servitor authorization show|history --id UUID
+       servitor authorization show|history|launches --id UUID
        servitor authorization pause|resume|close --id UUID --expected REV --operation-id KEY
 
 Create from a JSON object with operation_id and objective or spec (telos:spec:UUID:REV).
@@ -19,7 +19,7 @@ HELP
 umask 0077;
 my $action = shift // '';
 if ($action eq '--help' || $action eq '-h') { print $help; exit }
-my %options = (create=>[qw(file=s)],list=>[],show=>[qw(id=s)],history=>[qw(id=s)],
+my %options = (create=>[qw(file=s)],list=>[],show=>[qw(id=s)],history=>[qw(id=s)],launches=>[qw(id=s)],
     map { $_=>[qw(id=s expected=s operation-id=s)] } qw(pause resume close));
 my %opt;
 die $help unless exists $options{$action}
@@ -31,6 +31,8 @@ if ($action eq 'create') {
     open $fh,'<:raw',$path or die "$path: $!\n" unless $path eq '-';
     my $request = decode_json(do { local $/; <$fh> });
     $rows = Authorization::create($request);
+} elsif ($action eq 'launches') {
+    $rows = Authorization::launches($opt{id});
 } elsif ($action =~ /\A(?:list|show|history)\z/) {
     $rows = Authorization::inspect($action,$opt{id});
 } else {

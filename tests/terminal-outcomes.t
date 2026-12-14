@@ -60,7 +60,7 @@ my ($old) = grep { $_->{key} eq 'workflow:old' } @{one(qw(telos graph))->{nodes}
 is($old->{workflow_status}{outcome},'unknown','graph overview works before migration');
 is(sqlite('PRAGMA user_version;'),"7\n",'overview does not migrate state');
 is(one(qw(workflow instance show --id old))->{outcome},'unknown','CLI preserves the original outcome');
-is(sqlite('PRAGMA user_version;'),"8\n",'existing workflow database upgraded');
+is(sqlite('PRAGMA user_version;'),"9\n",'existing workflow database upgraded');
 for my $invalid ({working=>'succeeded'},{missing=>'failed'},{sealed=>[]},[]) {
     put('invalid',encode_json({%$definition,terminal_outcomes=>$invalid}));
     isnt(system($cli,qw(workflow definition publish --id batch --file invalid --expected 1)),0,

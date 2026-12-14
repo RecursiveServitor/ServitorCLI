@@ -52,9 +52,11 @@ sub retry_args {
     return (qw(workflow retry --id),$a->{id},'--expected',$a->{sequence},
         '--attempt',$a->{data}{recovery}{id} // $a->{data}{launch_id},'--operation-id',uuid());
 }
+put('trial',encode_json({operation_id=>'trial',objective=>'Recover'}));
+my $shadow=one(qw(authorization create --file trial))->{authorization_id};
 sub start {
     my ($id,$brief) = @_;
-    put('brief',encode_json({id=>$id,title=>$id,brief=>$brief}));
+    put('brief',encode_json({id=>$id,title=>$id,brief=>$brief,shadow_authorization_id=>$shadow}));
     return one(qw(project brief --file brief));
 }
 sub config {
@@ -93,6 +95,7 @@ put('.servitor/providers/investigator',<<'INVESTIGATOR',1);
 #!/bin/sh
 set -eu
 test "$SERVITOR_RECOVERY" = 1
+"$SERVITOR_CLI" executor context > "$FIXTURE/recovery-context"
 "$SERVITOR_PROGRESS" "Checking the retained evidence"
 prompt=$(cat)
 case "$prompt" in
@@ -147,6 +150,9 @@ $competing[-1] = uuid();
 ok(system($cli,@competing) != 0,'competing request cannot launch another attempt');
 put('safe-ready','');
 my $done = until_state('safe-node','applied');
+for my $launch ($fail->{data}{launch_id},$receipt->{attempt}) {
+    is(one(qw(run show),$launch)->{shadow_authorization_id},$shadow,'original and Retry use the same Run');
+}
 is($done->{data}{refs}{brief},'SAFE_MARKER','retry preserves pinned inputs');
 is(scalar @{$done->{data}{previous_attempts}},1,'retry retains the previous failure');
 
@@ -164,6 +170,10 @@ for my $selection (qw(original copy)) {
     is($applied->{data}{provider},'stage','original execution provider is independent');
     is($applied->{data}{result}{refs}{report},'Recovered','verified recovery finishes the original visit');
     my $recovery_run = $applied->{data}{recovery}{id};
+    is(one(qw(run sessions),$recovery_run)->{shadow_authorization_id},$shadow,'recovery attempt inherits original Run');
+    open my $context,'<','recovery-context' or die $!;
+    is(decode_json(scalar <$context>)->{shadow_authorization_id},$shadow,'investigator can inspect its own Run');
+    close $context;
     my $progress = one(qw(run progress),$recovery_run);
     is($progress->{events}[0]{text},'Checking the retained evidence','recovery output is readable from the owning project');
     my $canvas = one(qw(telos graph));

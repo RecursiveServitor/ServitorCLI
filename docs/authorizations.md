@@ -2,7 +2,7 @@
 
 An operator Run gives an objective a durable identity and a history of operator decisions. You can create one before an interview or pin it to a published Telos Spec revision. Two Runs can use the same Spec and have independent lifecycles.
 
-**R1 records decisions only.** Every receipt has `spending_enabled: false`, even when the Run is active. Creating one starts no workflow and calls no provider. Pausing or closing one leaves existing scheduled work alone. Use [project controls](resources.md) for today's provider limits.
+**Run budgets are not enforced yet.** Every lifecycle receipt has `spending_enabled: false`, even when the Run is active. Creating one starts no workflow and calls no provider. Pausing or closing one leaves existing scheduled work alone. Use [project controls](resources.md) for today's provider limits.
 
 ## Start from a brief
 
@@ -28,9 +28,34 @@ For a published Spec, supply `spec` with the exact reference, optionally alongsi
 
 The revision must exist in this project. A later publication leaves the source unchanged. The reference identifies the objective and conveys no delivery approval. Allocations and concurrency settings are not accepted by this command.
 
+## Trace a workflow through provider attempts
+
+Save the returned `authorization_id` as `ID`. Add `shadow_authorization_id` to the JSON for `project brief` or `project composer`. The example starts an ordinary workflow. **Its provider calls can cost money under the existing project controls**, even if this Run is paused or closed. The label only records which objective the work serves.
+
+```sh
+servitor project brief --file - <<JSON
+{
+  "id": "creator-trial",
+  "title": "Workflow creator",
+  "brief": "Design a replaceable workflow creator for approved Specs.",
+  "shadow_authorization_id": "$ID"
+}
+JSON
+servitor workflow instance show --id creator-trial
+servitor authorization launches --id "$ID"
+```
+
+The launch query prints one JSON line per provider attempt, including failed attempts. A launch with no attempts has a null `attempt_id`. Use the returned `launch_id` with `servitor run show` or `servitor run sessions`. An empty result means no recorded launches for this Run.
+
+Direct `telos interview start`, `workflow instance start` and `schedule` accept `--shadow-authorization-id "$ID"`. Replay with the same binding. Changing or removing it conflicts. Each project validates its own IDs.
+
+- A published Spec carries the association through its producing instance. Subscribers and children keep it through retry and recovery. A Spec reference alone or a project-wide quiescence event selects no Run.
+- Workflow executors can read `shadow_authorization_id` in `servitor executor context` and on the instance in `servitor executor trace INSTANCE`. Returning a reference with that name cannot change the binding.
+- Scheduled providers receive `SERVITOR_SHADOW_AUTHORIZATION_ID`. Recursive scheduling and attempt resume look up the recorded parent or source attempt. Conflicting IDs fail before submission. An independent launch from a local tool must supply the ID explicitly. Direct calls outside the scheduler are invisible to this trace.
+
 ## Inspect and change state
 
-Save the returned `authorization_id` as `ID`. The following example assumes a new Run at revision 1.
+The following example assumes a new Run at revision 1.
 
 ```sh
 servitor authorization list

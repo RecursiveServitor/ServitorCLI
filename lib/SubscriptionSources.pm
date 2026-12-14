@@ -15,6 +15,7 @@ my %sources = (
             my ($event) = TelosObligations::publication_events($row->{cursor},$row->{through_sequence},1);
             return $event;
         },
+        origin_instance=>'instance',
         replay_history=>1,
         preparers=>{'telos.delivery'=>1},
     },

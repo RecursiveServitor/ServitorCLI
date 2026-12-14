@@ -26,7 +26,7 @@ unless (-f $Runs::db) {
     exit 44;
 }
 my %tables = map { $_->{name} => 1 } @{Runs::query(1,
-    "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('runs','provider_attempts','run_continuations','provider_resume_modes','run_results')")};
+    "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('runs','provider_attempts','run_continuations','provider_resume_modes','run_results','launch_attribution')")};
 if ($progress) {
     unless ($tables{runs}) { print STDERR $unknown; exit 44 }
     my ($attempt, $cursor) = @ARGV[2,3];
@@ -67,6 +67,8 @@ if ($progress) {
     exit;
 }
 die $unknown unless $tables{runs} && @{Runs::query(1,"SELECT id FROM runs WHERE id=$id")};
+my $binding = $tables{launch_attribution} ? Runs::query(1,
+    "SELECT authorization_id FROM launch_attribution WHERE run_id=$id")->[0] : undef;
 if ($ARGV[0] eq 'show') {
     my $query = $tables{run_results}
         ? "SELECT r.id AS run_id,r.state,r.detail,r.pid,r.identity,x.body,x.attempt_id,a.provider
@@ -74,6 +76,7 @@ if ($ARGV[0] eq 'show') {
            LEFT JOIN provider_attempts a ON a.attempt_id=x.attempt_id WHERE r.id=$id"
         : "SELECT id AS run_id,state,detail,pid,identity FROM runs WHERE id=$id";
     my $row = Runs::query(1,$query)->[0];
+    $row->{shadow_authorization_id} = $binding->{authorization_id} if $binding;
     my $body = delete $row->{body};
     $row->{result} = JSON::PP->new->decode($body) if defined $body;
     $row->{runner_lost} = JSON::PP::true if $row->{pid} && $row->{identity}
@@ -89,5 +92,6 @@ my $mode = $tables{provider_resume_modes}
 for my $row (@{Runs::query(1,"SELECT run_id,attempt_id,provider,started_at,session_handle,captured_at,
     ended_at,exit_status,$source AS source_attempt_id,$mode AS session_mode
     FROM provider_attempts a WHERE run_id=$id ORDER BY rowid")}) {
+    $row->{shadow_authorization_id} = $binding->{authorization_id} if $binding;
     print encode_json($row), "\n";
 }

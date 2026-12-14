@@ -116,4 +116,7 @@ $schemas->{12}="$FindBin::Bin/../lib/servitor-v12.sql";
 StateDB::init($db,$schemas,12,1) for 1..2;
 is(head('PRAGMA user_version')->{user_version},12,'assessment migration is repeatable');
 is(head('SELECT count(*) AS n FROM workflow_assessments')->{n},0,'no retroactive judgments');
+$schemas->{13}="$FindBin::Bin/../lib/servitor-v13.sql";
+StateDB::init($db,$schemas,13,1) for 1..2;
+is(head('PRAGMA user_version')->{user_version},13,'brief attribution migration is repeatable');
 done_testing();

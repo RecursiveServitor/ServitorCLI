@@ -136,4 +136,17 @@ is(step(),'idle','unresolved writer defers pending start');
 system($sqlite,$controller,'DELETE FROM task_workspaces') == 0 or die;
 is(step(),'subscription_started','released writer permits dispatch');
 is(step(),'idle','waiting for operator does not cause a loop');
+put('done.json',encode_json($artifact->{definition}));
+one(qw(workflow definition publish --id independent --expected 0 --file done.json));
+for my $name (qw(first second)) {
+    put('trial',encode_json({operation_id=>$name,objective=>$name}));
+    my $run=one(qw(authorization create --file trial))->{authorization_id};
+    one(qw(workflow instance start --definition independent --revision 1 --id),$name,
+        '--shadow-authorization-id',$run);
+}
+is(step(),'quiescence_offered','independent Runs contribute to the project snapshot');
+my $observer=one('step');
+is($observer->{event},'subscription_started','mixed snapshot starts observer');
+ok(!exists one(qw(workflow instance show --id),$observer->{instance})->{shadow_authorization_id},
+    'project-wide observation inherits neither Run');
 done_testing();

@@ -342,7 +342,9 @@ sub configure {
         mode=>'approved-specs',target=>"refs/heads/$branch",providers=>\%providers,parallel=>2,%overrides,
     }));
 }
-my @start = (qw(telos interview start --id intent --title Output --brief-file),"$dir/brief");
+put("$dir/auth",encode_json({operation_id=>'trial',objective=>'Output'}));
+my $shadow=one(qw(authorization create --file),"$dir/auth")->{authorization_id};
+my @start = (qw(telos interview start --id intent --title Output --brief-file),"$dir/brief",'--shadow-authorization-id',$shadow);
 unless ($renamed) {
     configure('delivery',providers=>{%providers,review=>'missing-adapter'});
     ok(reject(@start),'unknown adapter in a stage is rejected before starting an interview');
@@ -634,6 +636,12 @@ my $done=until_step(sub {
     die $d->{reason} if $d && $d->{state} eq 'blocked';
     return;
 });
+my @bound=rows(qw(workflow instance list));
+ok(@bound>=3 && !grep({ ($_->{shadow_authorization_id}//'') ne $shadow } @bound),
+    'interview, published delivery and child workflows retain attribution');
+my @attempts=rows(qw(authorization launches --id),$shadow);
+my %seen=map { ($_->{provider}//'')=>1 } @attempts;
+ok($seen{prioritizer} && $seen{implementer} && $seen{$renamed ? 'copied-reviewer' : 'reviewer'},'provider attempts trace back to the interview');
 if ($diagnosis) {
     my ($alpha)=grep { ($_->{refs}{title}//'') eq 'alpha' } rows(qw(workflow instance list));
     my @edges=rows(qw(workflow transition history --id),$alpha->{id});

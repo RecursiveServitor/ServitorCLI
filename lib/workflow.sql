@@ -117,4 +117,9 @@ CREATE TABLE IF NOT EXISTS terminal_outcomes (
     PRIMARY KEY (project,definition,revision,state),
     FOREIGN KEY (project,definition,revision,state) REFERENCES states(project,definition,revision,name)
 );
-PRAGMA user_version=8;
+CREATE TABLE IF NOT EXISTS instance_attribution (
+    project TEXT NOT NULL, instance TEXT NOT NULL, authorization_id TEXT NOT NULL,
+    PRIMARY KEY(project,instance),
+    FOREIGN KEY(project,instance) REFERENCES instances(project,id)
+);
+PRAGMA user_version=9;

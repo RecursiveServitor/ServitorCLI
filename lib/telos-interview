@@ -4,6 +4,7 @@ use warnings;
 use FindBin;
 use lib $FindBin::Bin;
 use TelosInterview;
+use Authorization ();
 use Actualization ();
 use ProviderAdapter ();
 use TelosObligations ();
@@ -13,7 +14,7 @@ use JSON::PP;
 
 my $help = <<'HELP';
 Usage: servitor telos interview COMMAND [options]
-  start --brief-file PATH (--title TITLE | --spec-id SPEC --expected REV) [--id ID] [--provider NAME]
+  start --brief-file PATH (--title TITLE | --spec-id SPEC --expected REV) [--id ID] [--provider NAME] [--shadow-authorization-id UUID]
   show --id ID [--history]
   archive --id ID --expected SEQ
   answer --id ID --expected SEQ --operation-id OP --answer-file PATH
@@ -25,7 +26,7 @@ HELP
 my $cmd = shift // '';
 if ($cmd eq '--help' || $cmd eq '-h' || grep { $_ eq '--help' } @ARGV) { print $help; exit }
 my %options = (
-    start=>[qw(brief-file=s title=s spec-id=s expected=s id=s provider=s)],
+    start=>[qw(brief-file=s title=s spec-id=s expected=s id=s provider=s shadow-authorization-id=s)],
     show=>[qw(id=s history)],
     archive=>[qw(id=s expected=s)],
     answer=>[qw(id=s expected=s operation-id=s answer-file=s)],
@@ -85,7 +86,7 @@ sub start {
     TelosInterview::install($revision);
     my $file = TelosInterview::refs_file($refs);
     my ($receipt) = TelosInterview::rows('workflow','instance','start','--id',need('id'),'--definition',$TelosInterview::definition,
-        '--revision',$revision,'--refs-file',$file->filename);
+        '--revision',$revision,'--refs-file',$file->filename,Authorization::shadow_args($o{'shadow-authorization-id'}));
     delete $receipt->{refs};
     return $receipt;
 }

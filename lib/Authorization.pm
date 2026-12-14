@@ -73,6 +73,53 @@ sub inspect {
     return receipts($rows);
 }
 
+# Observational only. A matching ID never grants provider entry.
+sub shadow_args {
+    my ($id) = @_;
+    return () unless defined $id;
+    return ('--shadow-authorization-id',$id);
+}
+sub check_shadow {
+    my ($id) = @_;
+    return unless defined $id;
+    my $key = valid_id($id);
+    die "Unknown authorization\n" unless exists_ledger() && @{StateDB::query($Runs::db,
+        "SELECT 1 FROM authorization_events WHERE project=".project()." AND authorization_id=$key AND revision=1",1)};
+    return $id;
+}
+
+sub has_launches {
+    return -f $Runs::db && @{StateDB::query($Runs::db,
+        "SELECT 1 FROM sqlite_master WHERE name='launch_attribution'",1)};
+}
+
+sub launch_shadow {
+    my ($explicit,$parent,$attempt) = @_;
+    my %ids;
+    $ids{$explicit}=1 if defined $explicit;
+    if ((length($parent) || length($attempt)) && has_launches()) {
+        my $rows = StateDB::query($Runs::db,
+            "SELECT authorization_id FROM launch_attribution WHERE run_id=".quote($parent).
+            " OR run_id=(SELECT run_id FROM provider_attempts WHERE attempt_id=".quote($attempt).")",1);
+        $ids{$_->{authorization_id}}=1 for @$rows;
+    }
+    die "Conflicting launch attribution\n" if keys(%ids)>1;
+    return check_shadow((keys %ids)[0]) // '';
+}
+
+sub launches {
+    my ($id) = @_;
+    my $key = valid_id($id);
+    check_shadow($id);
+    return [] unless has_launches();
+    return StateDB::query($Runs::db,
+        "SELECT l.authorization_id AS shadow_authorization_id,l.run_id AS launch_id,r.parent,r.state,
+                a.attempt_id,a.provider,a.started_at,a.ended_at,a.exit_status
+         FROM launch_attribution l JOIN runs r ON r.id=l.run_id
+         LEFT JOIN provider_attempts a ON a.run_id=l.run_id
+         WHERE l.authorization_id=$key ORDER BY r.rowid,a.rowid",1);
+}
+
 sub create {
     my ($request) = @_;
     die "Expected a JSON object\n" unless ref($request) eq 'HASH';

@@ -130,11 +130,17 @@ put('.servitor/workflows/publish.json',encode_json($publisher));
 put('.servitor/workflows.json',encode_json({version=>1,entry_points=>{brief=>'publisher'},workflows=>{
     copy=>'.servitor/workflows/copy.json',publisher=>'.servitor/workflows/publish.json',
 }}));
-my $brief = {id=>'custom-brief',title=>'Custom draft',brief=>"Content to publish.\n"};
+put('trial.json',encode_json({operation_id=>'trial',objective=>'Publish'}));
+my $shadow=one(qw(authorization create --file trial.json))->{authorization_id};
+my $brief = {shadow_authorization_id=>$shadow,id=>'custom-brief',title=>'Custom draft',brief=>"Content to publish.\n"};
 put('brief.json',encode_json($brief));
 my @start = qw(project brief --file brief.json);
 is(one(@start)->{node},'workflow:custom-brief','project entry point starts a custom publisher');
 is(one(@start)->{node},'workflow:custom-brief','brief replay recovers the configured instance');
+my %changed=%$brief;
+delete $changed{shadow_authorization_id};
+put('brief.json',encode_json(\%changed));
+ok(reject(@start),'brief replay cannot remove attribution');
 is(one('step')->{event},'decision_requested','publisher requests operator approval');
 my $approval = one(qw(workflow decision list --id custom-brief --open));
 put('approval.json',encode_json({expected=>0,subject=>$brief->{brief},choice=>'approve',operation_id=>'approve-brief'}));
@@ -149,7 +155,9 @@ my @events = rows(qw(telos event list));
 is(scalar @events,3,'custom workflow publishes an event exactly once');
 is($events[-1]{instance},'custom-brief','publication records the producing workflow');
 is($events[-1]{approval},$approval->{id},'publication records approval of its exact body');
-is(one('step')->{event},'subscription_started','its publication started the selected subscriber');
+my $subscribed=one('step');
+is($subscribed->{event},'subscription_started','its publication started the selected subscriber');
+is(one(qw(workflow instance show --id),$subscribed->{instance})->{shadow_authorization_id},$shadow,'publication inherits from publisher');
 is(one('step')->{event},'decision_requested','the downstream workflow requests another decision');
 
 put('.servitor/workflows.json',encode_json({version=>1,entry_points=>{brief=>'interview'},workflows=>{
@@ -179,6 +187,7 @@ is(one(qw(workflow instance show --id intake))->{state},'published','bundled int
 my $catalog = one(qw(project composer));
 my ($trigger) = @{$catalog->{triggers}};
 my %submission = map { $_=>$trigger->{$_} } qw(selection trigger revision);
+$submission{shadow_authorization_id}=$shadow;
 one('pause');
 my $lock_dir = "$dir/state/servitor/servitor/" . sha256_hex("dir:$dir");
 open my $lock, '>>', "$lock_dir/controller.lock" or die $!;
@@ -192,6 +201,10 @@ is($queued->{state},'queued','a paused project accepts a submission while the co
 is_deeply(one(@submit),$queued,'duplicate submission returns the same queued receipt');
 is(scalar rows(qw(workflow instance list)),$prior_count,'acceptance does not create an instance');
 close $lock or die $!;
+put('other.json',encode_json({operation_id=>'other',objective=>'Another trial'}));
+my $other=one(qw(authorization create --file other.json))->{authorization_id};
+put('conflict.json',encode_json({%submission,operation_id=>'interrupted-start',text=>$text,shadow_authorization_id=>$other}));
+ok(reject(qw(project composer --file conflict.json)),'queued operation cannot move to another Run');
 
 my $workflow_db = "$dir/state/servitor/workflow.sqlite3";
 my $servitor_db = "$dir/state/servitor/servitor.sqlite3";
@@ -206,6 +219,7 @@ is(system($sqlite,$servitor_db,"UPDATE workflow_composer_starts SET retry_at=0;"
 my $started_composer = one('step');
 is($started_composer->{event},'composer_started','step creates the pinned workflow after its selection is removed');
 is($started_composer->{instance},$queued->{id},'step uses the acknowledged instance ID');
+is(one(qw(workflow instance show --id),$queued->{id})->{shadow_authorization_id},$shadow,'queued composer retains attribution across restart');
 is(one('status')->{paused},1,'creating the workflow preserves the dispatch pause');
 is(scalar rows(qw(action list --instance),$queued->{id}),0,'a paused step creates the instance without dispatching it');
 is_deeply(one(@submit),{%$queued,state=>'started'},'retry observes the same receipt after the controller starts the workflow');

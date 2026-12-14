@@ -5,6 +5,7 @@ use FindBin;
 use lib "$FindBin::Bin/lib";
 use Runs;
 use WorkflowStore ();
+use Authorization ();
 use WorkflowStatus ();
 use StateDB;
 use Encode qw(decode encode encode_utf8 FB_CROAK LEAVE_SRC);
@@ -17,7 +18,7 @@ Usage: servitor workflow COMMAND [options]
   definition publish --id ID --expected REV --file PATH
   definition list
   definition show --id ID [--revision REV]
-  instance start --id ID --definition ID --revision REV [--ref NAME=VALUE ...]
+  instance start --id ID --definition ID --revision REV [--shadow-authorization-id UUID] [--ref NAME=VALUE ...]
   instance list [--active] [--id ID]
   instance show --id ID
   transition list --id INSTANCE
@@ -49,7 +50,7 @@ my %options = (
     'definition publish' => [qw(id=s expected=s file=s)],
     'definition list' => [],
     'definition show' => [qw(id=s revision=s)],
-    'instance start' => [qw(id=s definition=s revision=s ref=s@ refs-file=s)],
+    'instance start' => [qw(id=s definition=s revision=s shadow-authorization-id=s ref=s@ refs-file=s)],
     'instance list' => [qw(active id=s)],
     'instance show' => [qw(id=s)],
     'transition list' => [qw(id=s)],
@@ -227,7 +228,8 @@ sub instance_rows {
     my ($where, $start_receipt) = @_;
     my $state = $start_receipt ? 'd.initial' : 'i.state';
     my $sequence = $start_receipt ? '0' : 'i.sequence';
-    return "SELECT i.id,i.definition,i.revision,$state AS state,$sequence AS sequence,i.started_at,s.terminal,
+    return "SELECT i.id,i.definition,i.revision,$state AS state,
+            (SELECT authorization_id FROM instance_attribution WHERE project=i.project AND instance=i.id) AS shadow_authorization_id,$sequence AS sequence,i.started_at,s.terminal,
             (SELECT outcome FROM terminal_outcomes WHERE project=i.project AND definition=i.definition
                 AND revision=i.revision AND state=$state) AS declared_outcome,
             (SELECT json_group_object(name,ref) FROM instance_refs
@@ -240,6 +242,9 @@ sub instance_rows {
 
 sub start_instance {
     my ($child_mode) = @_;
+    my $binding = $child_mode
+        ? "(SELECT authorization_id FROM instance_attribution WHERE project=$project AND instance=$child_mode)"
+        : Runs::quote_sql(Authorization::check_shadow($opt{'shadow-authorization-id'}));
     my ($id, $def, $rev) = (value('id'), value('definition'), number('revision', 1));
     my $instance = "project=$project AND id=$id";
     my $refs = "SELECT name,ref FROM instance_refs WHERE project=$project AND instance=$id";
@@ -249,9 +254,12 @@ sub start_instance {
                   AND NOT EXISTS (SELECT 1 FROM instances WHERE $instance);
            INSERT INTO instances(project,id,definition,revision,state,started_at)
            SELECT project,$id,id,revision,initial,unixepoch() FROM new_instance;
-           INSERT INTO instance_refs SELECT n.project,$id,r.name,r.ref FROM new_instance n CROSS JOIN request_refs r;"
+           INSERT INTO instance_refs SELECT n.project,$id,r.name,r.ref FROM new_instance n CROSS JOIN request_refs r;
+           INSERT INTO instance_attribution SELECT project,$id,$binding FROM new_instance WHERE $binding IS NOT NULL;"
         . StateDB::guard('instance_start_conflict', "EXISTS (SELECT 1 FROM instances WHERE $instance
-            AND definition=$def AND revision=$rev) AND " . same_refs($refs))
+            AND definition=$def AND revision=$rev)
+            AND (SELECT authorization_id FROM instance_attribution WHERE project=$project AND instance=$id) IS $binding
+            AND " . same_refs($refs))
         . ($child_mode ? "" : instance_rows("i.id=$id", 1));
 }
 
@@ -510,7 +518,7 @@ sub start_child {
         . StateDB::guard('child_condition_conflict',"NOT $existing OR
             (NOT EXISTS ($stored EXCEPT $requested) AND NOT EXISTS ($requested EXCEPT $stored))");
     local $opt{id} = $opt{child};
-    return $sql . start_instance(1)
+    return $sql . start_instance($parent)
         . "INSERT INTO child_requests SELECT $project,$parent,$visit,$child,$until WHERE NOT $existing;
             INSERT OR IGNORE INTO child_conditions SELECT $project,$child,name,ref FROM requested_conditions;"
         . children_query($parent,$visit) . " AND c.child=$child;";
@@ -661,6 +669,7 @@ for my $row (@$rows) {
         $row->{request} = $json->decode($row->{request});
         $row->{response} = $json->decode($row->{response}) if defined $row->{response};
     }
+    delete $row->{shadow_authorization_id} unless defined $row->{shadow_authorization_id};
     if (exists $row->{declared_outcome}) {
         $row->{outcome} = WorkflowStatus::outcome($row) if $row->{terminal};
         delete $row->{declared_outcome};

@@ -114,7 +114,15 @@ define('study',[qw(collect complete)],[
 define('reading',[qw(ready reading reported)],[
     {from=>'ready',name=>'read',to=>'reading',requires=>['inputs']},
     {from=>'reading',name=>'report',to=>'reported',requires=>['observation']}]);
-one(qw(instance start --id round --definition study --revision 1));
+open my $input,'>','trial' or die $!;
+print {$input} encode_json({operation_id=>'compose',objective=>'Read'});
+close $input;
+open my $auth_pipe,'-|',$cli,qw(authorization create --file trial) or die $!;
+my $shadow=decode_json(scalar <$auth_pipe>)->{authorization_id};
+close $auth_pipe or die;
+my @parent=qw(instance start --id round --definition study --revision 1);
+one(@parent,'--shadow-authorization-id',$shadow);
+ok(system($cli,'workflow',@parent)!=0,'replay cannot remove attribution');
 sub children { return map { $_->{child}=>$_ } rows(qw(child list --id round --expected 0)) }
 for my $expected ($left,$right,$compare) {
     my %existing = children();
@@ -123,6 +131,7 @@ for my $expected ($left,$right,$compare) {
     my @create = (qw(child start --id round --expected 0 --definition reading --revision 1 --until reported --child),
         $expected,'--ref','dependencies='.encode_json($op->{dependencies}));
     my $receipt = one(@create);
+    is(one(qw(instance show --id),$expected)->{shadow_authorization_id},$shadow,'child inherits parent attribution');
     is_deeply(one(@create),$receipt,'lost child receipt replays exactly');
 }
 my %existing = children();
