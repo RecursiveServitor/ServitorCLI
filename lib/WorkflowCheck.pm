@@ -12,6 +12,7 @@ use JSON::PP;
 use POSIX qw(_exit);
 use ProjectWorkflows ();
 use ProviderAdapter ();
+use ExecutorProfiles ();
 use Runs ();
 
 my $json = JSON::PP->new->canonical->utf8;
@@ -35,7 +36,7 @@ sub prepare {
     }
 
     my @stages;
-    validate_stages($artifact,$policy,$selection,\@stages);
+    validate_stages($artifact,$policy,$selection,\@stages,{});
     return ({source=>$source,artifact=>$artifact,policy=>$policy},\@stages);
 }
 
@@ -62,7 +63,7 @@ sub checked {
 }
 
 sub validate_stages {
-    my ($artifact,$policy,$label,$report) = @_;
+    my ($artifact,$policy,$label,$report,$context) = @_;
     my %states = map { $_=>1 } @{$artifact->{definition}{states}};
     my %terminal = map { $_=>1 } @{$artifact->{definition}{terminal} // []};
     my %edges = map { ("$_->{from}\0$_->{name}" => $_) } @{$artifact->{definition}{transitions}};
@@ -70,6 +71,7 @@ sub validate_stages {
         die "$label/$visit: policy stage must name a nonterminal workflow state\n"
             unless $states{$visit} && !$terminal{$visit};
         my $stage = $policy->{states}{$visit};
+        my $entry = {workflow=>$label,stage=>$visit,validation=>'validated',startup=>'not_exercised'};
         if (my $decision = $stage->{decision}) {
             die "$label/$visit: expected decision choices\n"
                 unless ref($decision->{choices}) eq 'ARRAY' && @{$decision->{choices}};
@@ -86,7 +88,19 @@ sub validate_stages {
                 }
             }
         } else {
-            if (!grep { defined $stage->{$_} } qw(executor effect publish_ref publish_ref_input)) {
+            if (exists $stage->{executor_profile}) {
+                my $name = $stage->{executor_profile};
+                my $catalog = $context->{profiles} //= ExecutorProfiles::catalog();
+                my ($routes,$blocked) = ExecutorProfiles::inspect($catalog,$name);
+                # Validate every declared adapter, including unused fallbacks.
+                for my $route (@$routes) {
+                    my $provider = $route->{provider};
+                    die "$label/$visit: provider '$provider' in executor profile '$name' is unavailable\n"
+                        if $blocked->{providers}{$provider};
+                }
+                $entry->{executor_profile} = $name;
+                $entry->{routes} = $routes;
+            } elsif (!grep { defined $stage->{$_} } qw(executor effect publish_ref publish_ref_input)) {
                 die "$label/$visit: provider '$stage->{provider}' is unavailable\n"
                     unless ProviderAdapter::available($stage->{provider});
             }
@@ -110,10 +124,10 @@ sub validate_stages {
                 }
             }
         }
-        push @$report, {workflow=>$label,stage=>$visit,validation=>'validated',startup=>'not_exercised'};
+        push @$report, $entry;
     }
     for my $child (sort keys %{$artifact->{children} // {}}) {
-        validate_stages($artifact->{children}{$child},$policy->{children}{$child},"$label/$child",$report);
+        validate_stages($artifact->{children}{$child},$policy->{children}{$child},"$label/$child",$report,$context);
     }
 }
 

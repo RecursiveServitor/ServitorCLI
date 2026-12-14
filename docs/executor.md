@@ -4,12 +4,64 @@ A workflow executor can invoke the CLI from any language. Servitor sets `SERVITO
 
 | Command | Input | Successful stdout |
 | --- | --- | --- |
+| `servitor executor resolve NAME` | Project profile and resource configuration | A read-only [route preview](#preview-an-executor-profile) with `selected` and `excluded` |
 | `servitor executor context` | Current dispatch environment | The same JSON request supplied to the visit |
 | `servitor executor trace INSTANCE` | Workflow instance ID | One JSON object with `instance`, `definition` and `history` |
 | `servitor executor put` | Bytes on stdin | One JSON object with `ref` and `bytes` |
 | `servitor executor get REF` | A ref returned by put | Exact bytes, including any original final newline |
 
 Failures exit nonzero and report diagnostics on stderr. Only `context` requires a dispatch. A separately scheduled child job has its own inputs and does not inherit the parent's visit request. Outside dispatch, use the CLI from the project directory.
+
+## Preview an executor profile
+
+Use a profile to describe an ordered set of provider configurations. A provider name identifies a project or bundled executable. Multiple profiles may choose different settings for the same provider. This release supports preview and static workflow checks only. Keep running workflows on their existing provider or local executor until profile dispatch is available.
+
+Save the following as `.servitor/executors.json` in the project.
+
+```json
+{
+  "version": 1,
+  "executors": {
+    "developer": {
+      "providers": [
+        {"provider": "alpha", "model": "fast", "effort": "medium"},
+        {"provider": "beta", "model": "general"},
+        {"provider": "gamma"}
+      ]
+    }
+  }
+}
+```
+
+Replace the example provider names with installed adapters. Profile and provider names use lowercase letters and digits with single hyphens or underscores between groups. Each profile needs at least one route. Each route requires `provider` and accepts optional nonblank strings `model` and `effort`. Values are provider-specific. Static checks validate structure and executable availability only. Keep credentials outside profiles. Preview output includes the settings.
+
+Use [resources.json](resources.md#configure) for shared resources. For example, with the following mapping a pause on `personal` affects both `alpha` and `beta`.
+
+```json
+{
+  "version": 1,
+  "providers": {"alpha": "personal", "beta": "personal", "gamma": "other"},
+  "resources": {"personal": {"paused": true}, "other": {}}
+}
+```
+
+```sh
+servitor executor resolve developer
+```
+
+The preview chooses the first installed route whose resource is unpaused. For the example with all three installed, `selected` is the route for `gamma` and `excluded` contains the first two routes with reason `paused`. A missing executable contributes reason `unavailable`. Selection stops at the first eligible route. If every route is excluded, the command succeeds with `selected: null` and explains each exclusion. Invalid configuration or an unknown profile fails.
+
+The preview reads project files and checks executables without invoking providers or creating controller state. An unmapped route has no resource field. The preview makes no claim about quota, available slots, Run authorization or successful provider startup.
+
+### Check a profile in a workflow
+
+Use this form for a stage under `policy.states`, with `finish` declared as a transition from that state.
+
+```json
+{"executor_profile": "developer", "outcomes": {"ok": "finish"}}
+```
+
+Use [`servitor workflow check SELECTION`](servitor.md#check-a-workflow-before-submission) to validate **every** referenced adapter, including fallback routes and profiles on child workflows. The stage report includes `executor_profile` and ordered `routes`. A paused resource is valid. Do not mix the profile with a direct provider, provider reference, local executor, decision, effect or publication on the same stage. The existing `executor` field still names a local executable. Only local executables support `--probe`.
 
 ## Write a tool and hand its output to another visit
 

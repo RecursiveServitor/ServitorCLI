@@ -278,6 +278,13 @@ sub policy {
         $config->{role_root} = abs_path(Runs::project());
     }
     for my $stage (values %{$config->{states}}) {
+        if (ref($stage) eq 'HASH' && exists $stage->{executor_profile}) {
+            require ExecutorProfiles;
+            ExecutorProfiles::validate_stage($stage);
+            # Never silently dispatch the default provider for a profile.
+            die "Executor profile dispatch is not enabled. Use workflow check to inspect profiles.\n"
+                unless $command eq 'workflow check';
+        }
         ReflectionFollowup::validate($stage) if ref($stage) eq 'HASH' && exists $stage->{followups};
         WorkflowResult::validate_stage($stage) if ref($stage) eq 'HASH';
         if (ref($stage) eq 'HASH' && exists $stage->{verification_ref}) {
@@ -293,7 +300,7 @@ sub policy {
             die "Invalid recovery observation policy\n"
                 if grep { exists $r->{$_} && !JSON::PP::is_bool($r->{$_}) } qw(read_only resume reflect);
             die "Reflection recovery requires a read-only scheduled provider\n" if $r->{reflect}
-                && (!$r->{read_only} || !$stage->{provider} || $stage->{executor} || $stage->{effect} || $stage->{publish_ref});
+                && (!$r->{read_only} || !($stage->{provider} || exists $stage->{executor_profile}) || $stage->{executor} || $stage->{effect} || $stage->{publish_ref});
             die "Invalid recovery instructions\n" if exists $r->{instructions} && !TelosObligations::text($r->{instructions});
             die "Invalid recovery decision choices\n" if exists $r->{decision}
                 && (ref($r->{decision}) ne 'HASH' || ref($r->{decision}{choices}) ne 'ARRAY');
@@ -308,10 +315,10 @@ sub policy {
                     && !grep { exists $stage->{$_} } qw(provider executor publish_ref publish_ref_input effect);
             next;
         }
-        die "Each stage requires outcomes and a provider, executor, publish_ref, or effect\n"
+        die "Each stage requires outcomes and a provider, executor_profile, executor, publish_ref, or effect\n"
             unless ref($stage) eq 'HASH' && ref($stage->{outcomes}) eq 'HASH'
                 && (grep { defined $stage->{$_} } qw(executor publish_ref publish_ref_input effect)) <= 1
-                && (grep { defined $stage->{$_} } qw(provider executor publish_ref publish_ref_input effect));
+                && (grep { defined $stage->{$_} } qw(provider executor_profile executor publish_ref publish_ref_input effect));
         if (exists $stage->{publish_ref_input}) {
             die "Invalid publication input ref\n" unless TelosObligations::token($stage->{publish_ref_input});
         }

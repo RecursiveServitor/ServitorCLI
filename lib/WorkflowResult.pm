@@ -49,7 +49,8 @@ sub validate_stage {
                 if defined $verification && $verification ne $name;
             $verification = $name;
             die "Verification diagnosis requires a read-only scheduled provider and history\n"
-                unless $stage->{provider} && $stage->{include_history} && $stage->{recovery}{read_only};
+                unless ($stage->{provider} || exists $stage->{executor_profile})
+                    && $stage->{include_history} && $stage->{recovery}{read_only};
         }
     }
     if (ref($stage->{decision}) eq 'HASH' && exists $stage->{decision}{preview_refs}) {

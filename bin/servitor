@@ -8,7 +8,7 @@ case ${1:-} in
     cat <<'HELP'
 Usage: servitor COMMAND [arguments...]
 
-  executor               Read visit context and traces, store or load artifacts
+  executor               Preview profiles, read visit context and traces, manage artifacts
   web                    Open the Telos project canvas server
   run                    Run the project controller
   step | status          Advance or inspect the controller

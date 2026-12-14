@@ -542,6 +542,11 @@ Pass a selection from `.servitor/workflows.json` or a bundled workflow name such
 policy stages, transition bindings, required reference names, and adapter availability.
 It emits one JSON report and exits nonzero when a check fails.
 
+For a stage with [`executor_profile`](executor.md#preview-an-executor-profile), the report
+lists all configured routes in order. Static validation checks even the last
+fallback. Profile dispatch is still pending. Use `servitor executor resolve NAME`
+to inspect the first installed route outside paused resources.
+
 The optional startup probe runs one local executor with a synthetic visit in a
 disposable snapshot of a Git checkout. It requires Bubblewrap, Linux namespaces,
 and Node.js. The probe includes tracked and unignored working files, uses isolated
