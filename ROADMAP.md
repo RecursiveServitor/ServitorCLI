@@ -4,7 +4,7 @@
 
 **Goal** — The operator describes an intent. Machine intelligence works out how to realize it, resolves obstacles and learns from outcomes. Ask the operator when a genuine conflict between objectives survives the available context. Continue safe independent work and make reversible assumptions visible. Respect actual limits on authority.
 
-**Current priority — basic autonomous Servitor usage.** The [14 December interview](docs/basic-usage.md) supersedes R6 as the immediate objective. Continue with **U02** in the [implementation plan](docs/plans/basic-usage.md). R1–R5 remain the foundation for authorization and accounting. I1–I3 remain paused.
+**Current priority — basic autonomous Servitor usage.** The [14 December interview](docs/basic-usage.md) supersedes R6 as the immediate objective. Continue with **U03** in the [implementation plan](docs/plans/basic-usage.md). R1–R5 remain the foundation for authorization and accounting. I1–I3 remain paused.
 
 **Change of direction.** M1–M4 delivered working defaults. M5 delivered optional proposal, comparison and assessment tools. Further dedicated M5 development is paused. The audit found the same problem across the controller. A project can change a workflow and still be bound by state names, prescribed next actions or a built-in scoring rule. The sequence below supersedes the earlier M5 queue. Reversible improvement remains a goal.
 
@@ -23,7 +23,9 @@ The operator starts a fresh or existing project with `servitor init`, `servitor 
 
 **U01 complete, 15 December 2026.** [Executor profiles](docs/executor.md#preview-an-executor-profile) support ordered route inspection and static workflow checks. A provider outage excludes that adapter, while a resource pause excludes every route sharing the pool. On Forge, 772 checks across 19 suites passed, including [83 profile checks](tests/executor-profiles.t). No provider calls were needed to inspect the profiles.
 
-**Next, U02.** Carry the chosen profile and invocation settings through scheduled dispatch, recovery and session handling. The current controller refuses profile stages before dispatch. The preview checks installation and configured pauses only. Quota observations and automatic fallback follow in U04 and U05.
+**U02 complete, 15 December 2026.** [Profile dispatch](docs/executor.md#dispatch-an-executor-profile) pins the provider, model and effort across restarts, retries and admission waits. Recovery selects its own profile. Traces expose the selected routes and session reuse requires compatible settings. On Forge, 858 checks passed across 21 suites using scripted providers.
+
+**Next, U03.** Resolve project defaults and explicit overrides into a durable grant for each Run. Allow subscriptions to use available quota without an artificial token ceiling. Quota observations and automatic fallback follow in U04 and U05.
 
 ## Budgeted Runs before self-development
 
