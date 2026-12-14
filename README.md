@@ -115,6 +115,10 @@ Servitor discovers providers before each submission and lists them in delegation
 
 Fallback, resume, and reassignment use the same provider names. If a resume resolves to a different executable path, Servitor starts a fresh provider session with the supplied context.
 
+### Usage and controls
+
+Map provider names to a shared project resource in `.servitor/resources.json`. Inspect consumption with `servitor resource list` and `servitor resource usage --run RUN_ID`. The [resource guide](docs/resources.md) covers provider reports, concurrency, attempt caps, usage thresholds and missing data.
+
 ### Bundled examples
 
 See the [example adapters](providers/) for Codex and GitHub Copilot. The [provider examples](docs/cli-reference.md#bundled-examples) show how to expose several model and reasoning settings under different names.

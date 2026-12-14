@@ -1,0 +1,168 @@
+#!/usr/bin/env perl
+use strict;
+use warnings;
+use FindBin;
+use lib $FindBin::Bin;
+use Runs;
+use ProviderAdapter;
+use Fcntl qw(:flock);
+use File::Path qw(make_path);
+use JSON::PP;
+
+my $json = JSON::PP->new->canonical->ascii;
+sub sql { Runs::query(0,$_[0]) }
+sub quote { Runs::quote_sql($_[0]) }
+sub read_object {
+    my ($path) = @_;
+    die "Expected regular file $path\n" unless -f $path;
+    open my $fh,'<:raw',$path or die "Cannot open $path: $!\n";
+    my $length = read $fh,my $bytes,65537;
+    die "Cannot read $path\n" unless defined $length && $length <= 65536;
+    my $data = decode_json($bytes);
+    die "Expected object in $path\n" unless ref($data) eq 'HASH';
+    return $data;
+}
+sub amount {
+    my ($value) = @_;
+    die "Expected nonnegative integer (up to 15 digits)\n"
+        unless $json->encode($value) =~ /\A[0-9]{1,15}\z/;
+}
+sub counters {
+    my ($data) = @_;
+    die "Expected metric object\n" unless ref($data) eq 'HASH';
+    for my $name (keys %$data) {
+        die "Invalid metric name\n" unless $name =~ /\A[a-z][a-z0-9_]{0,63}\z/;
+        amount($data->{$name});
+    }
+    return $data;
+}
+sub config {
+    my ($path) = @_;
+    return {providers=>{},resources=>{}} unless -e $path || -l $path;
+    my $cfg = read_object($path);
+    for my $key (keys %$cfg) {
+        die "Unknown resources.json field $key\n" unless $key =~ /\A(?:providers|resources|version)\z/;
+    }
+    die "Expected resources.json version 1 with resources and providers\n"
+        unless ($cfg->{version}//'') eq '1' && ref($cfg->{resources}) eq 'HASH'
+            && ref($cfg->{providers}) eq 'HASH';
+    for my $id (keys %{$cfg->{resources}}) {
+        my $r = $cfg->{resources}{$id};
+        die "Invalid resource $id\n" unless $id =~ /\A[a-z0-9][a-z0-9_.-]*\z/ && ref($r) eq 'HASH';
+        for my $key (keys %$r) {
+            if ($key eq 'limits') { counters($r->{$key}) }
+            elsif ($key eq 'paused') { die "Expected boolean paused\n" unless JSON::PP::is_bool($r->{$key}) }
+            elsif ($key eq 'max_parallel' || $key eq 'max_attempts') { amount($r->{$key}) }
+            else { die "Unknown resource control $key\n" }
+        }
+    }
+    for my $provider (keys %{$cfg->{providers}}) {
+        my $id = $cfg->{providers}{$provider};
+        die "Invalid resource binding for $provider\n" unless defined($id) && !ref($id)
+            && exists $cfg->{resources}{$id} && $provider =~ /\A[a-z0-9]+(?:[-_][a-z0-9]+)*\z/;
+    }
+    return $cfg;
+}
+
+my $help = "Usage: servitor resource list | usage [--run ID] | reconcile ATTEMPT --file FILE\n";
+my $op = shift // '';
+if ($op eq '--help') { print $help; exit }
+my $internal = $op eq '_begin' || $op eq '_finish';
+my $root = $internal ? shift : ProviderAdapter::project_root();
+my $project = quote($root);
+my $cfg = $op eq '_finish' || $op eq 'usage' || $op eq 'reconcile'
+    ? undef : config("$root/.servitor/resources.json");
+my $resource;
+if ($op eq '_begin') {
+    $resource = $cfg->{providers}{$ARGV[0]};
+    exit unless defined $resource;
+}
+umask 0077;
+make_path($Runs::dir);
+# Serialize the check and reservation across controllers and scheduled workers.
+open my $lock,'>>',"$Runs::dir/usage.lock" or die $!;
+flock $lock,LOCK_EX or die $!;
+sql("CREATE TABLE IF NOT EXISTS resource_usage(
+    attempt TEXT PRIMARY KEY, project TEXT NOT NULL, resource TEXT NOT NULL,
+    run TEXT NOT NULL, provider TEXT NOT NULL, started INTEGER NOT NULL,
+    state TEXT NOT NULL, metrics TEXT NOT NULL, pid INTEGER, identity TEXT);
+    CREATE INDEX IF NOT EXISTS resource_project ON resource_usage(project,resource);");
+
+sub totals {
+    my ($where) = @_;
+    my $row = sql("SELECT count(*) attempts,count(*) FILTER(WHERE state='pending') pending,
+        count(*) FILTER(WHERE state IN ('missing','invalid')) unknown
+        FROM resource_usage WHERE $where")->[0];
+    my $values = sql("SELECT j.key metric,sum(j.value) used,count(*) reports
+        FROM resource_usage u,json_each(u.metrics) j WHERE $where GROUP BY j.key");
+    $row->{used} = {map { $_->{metric}=>$_->{used} } @$values};
+    $row->{reports} = {map { $_->{metric}=>$_->{reports} } @$values};
+    return $row;
+}
+sub summary {
+    my ($id) = @_;
+    my $r = $cfg->{resources}{$id};
+    my $where = "project=$project AND resource=".quote($id);
+    my $t = totals($where);
+    my $pending = sql("SELECT pid,identity FROM resource_usage WHERE $where AND state='pending'");
+    $t->{interrupted} = scalar grep { !length($_->{identity}) || Runs::identity($_->{pid}) ne $_->{identity} } @$pending;
+    my @blocked;
+    push @blocked,'unresolved attempt' if $t->{interrupted} && keys %{$r->{limits}//{}};
+    push @blocked,'paused' if $r->{paused};
+    push @blocked,'max_parallel' if defined $r->{max_parallel} && $t->{pending} >= $r->{max_parallel};
+    push @blocked,'max_attempts' if defined $r->{max_attempts} && $t->{attempts} >= $r->{max_attempts};
+    for my $key (sort keys %{$r->{limits}//{}}) {
+        push @blocked,"unknown $key" if ($t->{reports}{$key}//0) < $t->{attempts} - $t->{pending};
+        push @blocked,"limit $key" if ($t->{used}{$key}//0) >= $r->{limits}{$key};
+    }
+    return {resource=>$id,controls=>$r,%$t,blocked=>\@blocked};
+}
+
+if ($op eq '_begin') {
+    my ($provider,$run,$attempt,$pid) = @ARGV;
+    my $reasons = summary($resource)->{blocked};
+    die "Resource $resource blocked: @$reasons\n" if @$reasons;
+    my $values = join ',',map { quote($_) } ($attempt,$root,$resource,$run,$provider);
+    my $identity = Runs::identity($pid) or die "Cannot identify usage reservation owner\n";
+    my $runner = quote($pid).','.quote($identity);
+    sql("INSERT INTO resource_usage VALUES($values,unixepoch(),'pending','{}',$runner)");
+    print $resource;
+} elsif ($op eq '_finish') {
+    my ($attempt,$path) = @ARGV;
+    my $metrics = -f $path ? eval { counters(read_object($path)) } : undef;
+    my $state = !-f $path ? 'missing' : $metrics && keys %$metrics ? 'reported' : 'invalid';
+    my $data = quote($json->encode($metrics // {}));
+    sql("UPDATE resource_usage SET state='$state',metrics=$data
+        WHERE project=$project AND attempt=".quote($attempt)." AND state='pending'");
+} elsif ($op eq 'list' && !@ARGV) {
+    print $json->encode(summary($_)),"\n" for sort keys %{$cfg->{resources}};
+} elsif ($op eq 'usage' && (!@ARGV || (@ARGV==2 && $ARGV[0] eq '--run'))) {
+    my $where = "project=$project";
+    $where .= ' AND run='.quote($ARGV[1]) if @ARGV;
+    my $rows = sql("SELECT attempt,resource,run,provider,started,state,metrics
+        FROM resource_usage WHERE $where ORDER BY rowid");
+    $_->{metrics} = decode_json($_->{metrics}) for @$rows;
+    print $json->encode({entries=>$rows}),"\n" unless @ARGV;
+    if (@ARGV) {
+        my %by_resource;
+        for my $row (@$rows) {
+            my $id = $row->{resource};
+            $by_resource{$id} //= totals("$where AND resource=".quote($id));
+        }
+        print $json->encode({run=>$ARGV[1],entries=>$rows,resources=>\%by_resource}),"\n";
+    }
+} elsif ($op eq 'reconcile' && @ARGV==3 && $ARGV[1] eq '--file') {
+    my $where = "project=$project AND attempt=".quote($ARGV[0]);
+    my $old = sql("SELECT state,pid,identity,metrics FROM resource_usage WHERE $where")->[0] or die "Unknown attempt\n";
+    die "Attempt still active\n" if $old->{state} eq 'pending'
+        && Runs::identity($old->{pid}) eq $old->{identity};
+    my $metrics = decode_json($old->{metrics});
+    my $extra = counters(read_object($ARGV[2]));
+    die "No metrics supplied\n" unless keys %$extra;
+    for my $key (keys %$extra) {
+        die "Already reported: $key\n" if exists $metrics->{$key};
+        $metrics->{$key} = $extra->{$key};
+    }
+    sql("UPDATE resource_usage SET state='reconciled',metrics=".quote($json->encode($metrics))." WHERE $where");
+    print $json->encode({attempt=>$ARGV[0],metrics=>$metrics}),"\n";
+} else { die $help }

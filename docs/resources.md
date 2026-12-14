@@ -1,0 +1,76 @@
+# Project resources
+
+Use a resource to share a budget between scheduled providers in one project. The project assigns the resource ID. Each executable reports what one invocation consumed. Different models, reasoning settings and fallback providers can share the same resource.
+
+## Configure
+
+Create `.servitor/resources.json` in the project root. The following numbers are examples. For measurement alone, use an empty object for the resource settings.
+
+```json
+{
+  "version": 1,
+  "providers": {
+    "codex": "personal",
+    "codex-sol-low": "personal",
+    "codex-sol-medium": "personal"
+  },
+  "resources": {
+    "personal": {
+      "paused": false,
+      "max_parallel": 1,
+      "max_attempts": 50,
+      "limits": {"output_tokens": 100000}
+    }
+  }
+}
+```
+
+Each provider name maps to one resource. Map all aliases and fallbacks that should count against it. Unmapped providers run without metering. Servitor reads the configuration at provider entry, including each retry, resume and fallback. An invalid mapping stops entry. Replace the file atomically when changing a running project.
+
+| Control | Effect on new attempts |
+| --- | --- |
+| `paused` | Refuses entry while true. Running attempts can finish. |
+| `max_parallel` | Caps simultaneous reservations across scheduled workers. |
+| `max_attempts` | Caps total reservations including failed attempts. |
+| `limits` | Refuses entry once any named counter reaches its threshold or an earlier completed attempt lacks a limited counter. |
+
+All controls are optional. A denied entry records a failed run with the reason. It does not queue a waiter or automatically choose a different provider. Inspect the run and resolve the limit before retrying. The scheduling receipt can precede this decision.
+
+**Reported usage sets a threshold for the next invocation.** A running invocation can exceed the remaining allowance. Concurrent attempts can each consume it. Use `max_parallel` to bound overlap. A strict spending cap requires a provider that can enforce a bound during execution.
+
+Totals are cumulative per project root and resource ID in the local Servitor state directory. Task workspaces inherit the provider project's identity. Raising a limit preserves history. A new ID starts a separate accounting period. There is no automatic reset, subscription balance lookup or cross-project coordination. These controls cover Servitor's scheduled providers. Local workflow executors, direct subprocesses and external account activity are outside this meter. Project files and provider reports are trusted.
+
+## Inspect
+
+```sh
+servitor resource list
+servitor resource usage
+servitor resource usage --run "$RUN_ID"
+```
+
+`list` emits one JSON line per configured resource with its controls, attempts, pending reservations, reported totals, report counts by metric and reasons for blocking. `unknown` counts missing or invalid reports. Compare each metric's report count with completed attempts to detect partial coverage. `usage` shows individual entries. Filtering by run also returns totals grouped by resource, so unrelated units stay separate. Use the attempt IDs to correlate entries with `servitor run sessions`.
+
+## Report usage from an executable
+
+For a mapped invocation Servitor supplies `SERVITOR_RESOURCE_ID`, `SERVITOR_USAGE_FILE`, `SERVITOR_RUN_ID` and `SERVITOR_ATTEMPT_ID`. Write a single JSON object to the usage file before exiting, including on failure when usage is known. Report just this attempt's consumption, excluding earlier session history. Keep workflow output on its normal channel. For example, a provider that consumed 17 credits could write
+
+```sh
+if [ -n "${SERVITOR_USAGE_FILE:-}" ]; then
+  printf '%s\n' '{"credits":17}' > "$SERVITOR_USAGE_FILE"
+fi
+```
+
+Use a nonempty object of nonnegative integer counters up to 15 digits each. Use lowercase metric names beginning with a letter, followed by letters, digits or underscores, up to 64 characters. Use fixed units such as microcredits for fractional costs. The file limit is 64 KiB. Zero means known zero. Omit unknown metrics.
+
+The bundled Codex session adapter sums integer counters ending in `_tokens` from `turn.completed` usage events. Input, cached input and output are separate counters and can overlap. Servitor assigns no exchange rate between them and subscription credits. Other adapters must supply their own usage report. Missing usage leaves the provider's original result intact.
+
+## Reconcile a gap
+
+A failed or interrupted invocation may have consumed resources. An interrupted reservation remains pending and holds its slot. Check the process and account evidence before supplying missing values. If an operator establishes that the attempt consumed 17 credits, they can run
+
+```sh
+printf '%s\n' '{"credits":17}' > usage.json
+servitor resource reconcile "$ATTEMPT_ID" --file usage.json
+```
+
+Reconciliation records supplied counters as operator input. It cannot replace existing values or release a pending reservation while the scheduler process is alive. If a counter is still unknown, leave it unresolved. The [resource tests](../tests/resources.t) use scripted providers and a simulated scheduler.

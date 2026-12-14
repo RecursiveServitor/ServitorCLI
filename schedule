@@ -106,6 +106,8 @@ at_time=${at_time:-now + 1 minute}
 scheduler=$(realpath -- "$0")
 export SERVITOR_BUILTIN_PROVIDERS=${scheduler%/*}/providers
 source "${scheduler%/*}/lib/provider-adapters"
+IFS= read -r -d '' SERVITOR_USAGE_PROJECT < <(provider_project_root)
+export SERVITOR_USAGE_PROJECT
 providers=()
 declare -A provider_paths=()
 while IFS= read -r -d '' adapter; do
@@ -557,6 +559,21 @@ while :; do
     fi
   fi
   read -r attempt < /proc/sys/kernel/random/uuid
+  meter=${SERVITOR_RECORDER%/*}/resource
+  usage_file="$SERVITOR_RUN_DIR/usage-$attempt.json"
+  resource=
+  config="$SERVITOR_USAGE_PROJECT/.servitor/resources.json"
+  if [ -e "$config" ] || [ -L "$config" ]; then
+    if ! resource=$(perl "$meter" _begin "$SERVITOR_USAGE_PROJECT" "${worker##*/}" "$SERVITOR_RUN_ID" "$attempt" "$$" 2>&1); then
+      printf '%s\n' "$resource" >&2
+      record failed "$resource"
+      exit 1
+    fi
+  fi
+  unset SERVITOR_USAGE_FILE SERVITOR_RESOURCE_ID
+  if [ -n "$resource" ]; then
+    export SERVITOR_USAGE_FILE="$usage_file" SERVITOR_RESOURCE_ID="$resource"
+  fi
   record provider "${worker##*/}" "$output" 0 "$$" "$attempt" "$worker"
   status=0
   result_file=
@@ -585,6 +602,10 @@ while :; do
     cat "$output.stderr" >> "$output"
   else
     invoke_provider > "$output" 2>&1 || status=$?
+  fi
+  if [ -n "$resource" ]; then
+    perl "$meter" _finish "$SERVITOR_USAGE_PROJECT" "$attempt" "$usage_file" ||
+      printf 'Usage pending for attempt %s\n' "$attempt" >&2
   fi
   record attempt_exit "$attempt" "$status"
   if [ "$status" -eq 0 ]; then

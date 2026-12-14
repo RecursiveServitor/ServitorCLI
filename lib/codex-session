@@ -72,6 +72,7 @@ if ($resume) {
 STDOUT->autoflush(1);
 
 my ($recorded, $saw_output, $resumed);
+my (%usage,$bad_usage);
 while (my $line = <$events>) {
     $saw_output = 1;
     my $event = eval { decode_json($line) };
@@ -80,7 +81,22 @@ while (my $line = <$events>) {
         next;
     }
     my $type = $event->{type};
-    if ($type eq 'thread.started') {
+    if ($type eq 'turn.completed' && $ENV{SERVITOR_USAGE_FILE}) {
+        my $counts = $event->{usage};
+        if (ref($counts) ne 'HASH' || !keys %$counts) {
+            $bad_usage = 1;
+            next;
+        }
+        for my $metric (keys %$counts) {
+            next unless $metric =~ /\A[a-z][a-z0-9_]*_tokens\z/;
+            my $value = $counts->{$metric};
+            if (JSON::PP->new->encode($value) !~ /\A[0-9]{1,15}\z/) {
+                $bad_usage = 1;
+                next;
+            }
+            $usage{$metric} += $value;
+        }
+    } elsif ($type eq 'thread.started') {
         my $id = $event->{thread_id};
         next unless defined($id) && !ref($id) && length($id) && $id !~ /[[:cntrl:]]/;
         if ($resume && $id eq $requested && !$resumed) {
@@ -116,6 +132,15 @@ while (my $line = <$events>) {
 }
 my $closed = close $events;
 my $status = $?;
+if ($ENV{SERVITOR_USAGE_FILE} && keys(%usage) && !$bad_usage) {
+    my $path = $ENV{SERVITOR_USAGE_FILE};
+    eval {
+        open my $report,'>:raw',"$path.tmp" or die $!;
+        print {$report} JSON::PP::encode_json(\%usage) or die $!;
+        close $report or die $!;
+        rename "$path.tmp",$path or die $!;
+    } or warn "Cannot report Codex usage: $@";
+}
 if ($resume) {
     seek($errors, 0, 0) or die "Codex stderr: $!\n";
     my @diagnostics = <$errors>;

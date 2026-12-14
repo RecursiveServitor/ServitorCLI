@@ -4,11 +4,19 @@
 
 **Goal** — The operator describes an intent. Machine intelligence works out how to realize it, resolves obstacles and learns from outcomes. Ask the operator when a genuine conflict between objectives survives the available context. Continue safe independent work and make reversible assumptions visible. Respect actual limits on authority.
 
-**Current milestone — I1.** Distinguish an earlier judgment from its consequences. Start with the repeated mismatch after deliberate retention and the same mismatch after a refused change.
+**Current priority — project usage controls before self-development.** The [resource contract](docs/resources.md) maps scheduled providers to project-local budgets. The operator deferred shared accounting across projects. The I1–I3 experiments are paused.
 
 **Change of direction.** M1–M4 delivered working defaults. M5 delivered optional proposal, comparison and assessment tools. Further dedicated M5 development is paused. The audit found the same problem across the controller. A project can change a workflow and still be bound by state names, prescribed next actions or a built-in scoring rule. The sequence below supersedes the earlier M5 queue. Reversible improvement remains a goal.
 
-## Active execution order
+## Project resources and self-development
+
+14 December 2026 · [Provider contract](docs/resources.md) · [Scripted tests](tests/resources.t)
+
+The scheduler now reserves capacity per attempt. Usage reports roll up by run and resource, including failures and fallbacks. Recorded consumption controls later entry. The tests exercise token events with a simulated Codex adapter. A live subscription balance and a hard cap inside an invocation remain outside this contract.
+
+Before starting a self-development trial, check what the chosen provider actually reports in a scoped run and select the project's limits. The intended first objective is a replaceable workflow creator that receives a published Spec. Keep the operator's intent separate from implementation history.
+
+## Deferred experiments
 
 ### I1 · Give the project executor the outcome of prior decisions
 
@@ -196,11 +204,11 @@ Run a second observer on project quiescence. Let it identify a successful optimi
 
 ## How to continue
 
-1. Resume the first unmet case above. Read the corresponding audit finding and trace the public path at the current revision. Preserve earlier grants, historical data and in-flight behavior during migration.
+1. Follow the current priority above. Read the corresponding audit finding and trace the public path at the current revision. Preserve earlier grants, historical data and in-flight behavior during migration.
 2. Start each change with two legitimate approaches and one forbidden action. Keep hard limits enforceable. Avoid encoding the preferred judgment in the test unless the selected policy requires it.
 3. Record evidence, remaining limits and the next case here in the same commit. Commit and push each completed increment. Reorder only for a changed goal, demonstrated prerequisite or regression and explain why.
 
-**Audit baseline** — 521 assertions passed in 14 targeted suites. Three function probes characterized publication, verification and status. [Evidence, limits and reproduction](docs/reviews/executor-discretion-2026-12-13.md#evidence-and-limits). D1–D5 are complete. E1–E3 are complete. F1–F3 are complete. G1–G3 are complete. H1–H3 are complete. The I sequence above now governs new work.
+**Audit baseline** — 521 assertions passed in 14 targeted suites. Three function probes characterized publication, verification and status. [Evidence, limits and reproduction](docs/reviews/executor-discretion-2026-12-13.md#evidence-and-limits). D1–D5 are complete. E1–E3 are complete. F1–F3 are complete. G1–G3 are complete. H1–H3 are complete. The I sequence is deferred in favor of project usage controls and self-development.
 
 ---
 
