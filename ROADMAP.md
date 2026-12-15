@@ -4,7 +4,7 @@
 
 **Goal** — The operator describes an intent. Machine intelligence works out how to realize it, resolves obstacles and learns from outcomes. Ask the operator when a genuine conflict between objectives survives the available context. Continue safe independent work and make reversible assumptions visible. Respect actual limits on authority.
 
-**Current priority — basic autonomous Servitor usage.** The [14 December interview](docs/basic-usage.md) supersedes R6 as the immediate objective. Continue with **U06** in the [implementation plan](docs/plans/basic-usage.md). R1–R5 remain the foundation for authorization and accounting. I1–I3 remain paused.
+**Current priority — basic autonomous Servitor usage.** The [14 December interview](docs/basic-usage.md) supersedes R6 as the immediate objective. Continue with **U07** in the [implementation plan](docs/plans/basic-usage.md). R1–R5 remain the foundation for authorization and accounting. I1–I3 remain paused.
 
 **Change of direction.** M1–M4 delivered working defaults. M5 delivered optional proposal, comparison and assessment tools. Further dedicated M5 development is paused. The audit found the same problem across the controller. A project can change a workflow and still be bound by state names, prescribed next actions or a built-in scoring rule. The sequence below supersedes the earlier M5 queue. Reversible improvement remains a goal.
 
@@ -31,7 +31,9 @@ The operator starts a fresh or existing project with `servitor init`, `servitor 
 
 **U05 complete, 15 December 2026.** [Executor profiles](docs/executor.md#dispatch-an-executor-profile) check routes in order at each attempt. A visit with no eligible route releases its queue claim and waits for the controller to resume it. Ambiguous writable failures go through recovery. [Controller tests](tests/profile-admission.t) verify that restart preserves the visit, route history and usage.
 
-**Next, U06.** Emit replayable executor exhaustion and recovery events. Surface them on the canvas and show inherited Run settings with per-Run overrides in the composer.
+**U06 complete, 15 December 2026.** [Replayable availability events](docs/executor.md#follow-executor-availability) drive one active notice per affected executor. The controller rechecks evidence independently of the browser. The [composer](docs/authorizations.md#set-a-budget-on-the-canvas) shows inherited settings and lets the operator replace or remove individual grants for one Run.
+
+**Next, U07.** Add `servitor init` and `servitor start`. Verify repeatable initialization and recovery from interrupted copies with a fixture bundle. Preserve project edits and reuse the existing controller and loopback web interface.
 
 ## Budgeted Runs before self-development
 

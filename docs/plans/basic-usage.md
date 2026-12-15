@@ -2,7 +2,7 @@
 
 14 December 2026 · [Milestone specification](../basic-usage.md) · [Roadmap](../../ROADMAP.md) · Baseline `afbb86a`
 
-**Next task is U06.** Work in dependency order. Each checkbox represents a reviewable change with its own acceptance check. Record the commit and evidence here when closing a task. Keep incomplete phases opt-in so an existing project can keep running throughout the migration.
+**Next task is U07.** Work in dependency order. Each checkbox represents a reviewable change with its own acceptance check. Record the commit and evidence here when closing a task. Keep incomplete phases opt-in so an existing project can keep running throughout the migration.
 
 ## Architecture findings that affect the order
 
@@ -38,8 +38,9 @@
   - **Pass when** an exhausted first route selects the second, shared exhausted aliases are skipped and a newly refused alternative incurs no attempt. If all quotas are exhausted, the visit parks, unrelated work advances and a recheck after restart resumes once. Exercise a quota error after entry, a multi-step fallback, a paused Run and a lost acknowledgement in [controller tests](../../tests/controller-admission.t).
   - **Completed 15 December 2026** in [3330f63](https://github.com/RecursiveServitor/ServitorCLI/commit/3330f63d8d56416d458754d74a9b6d2f7db7a718). [Profile admission tests](../../tests/profile-admission.t) cover shared quota, ordered fallback, a newly blocked alternative, lost suspension acknowledgement, concurrent independent work, a Run pause and one resumption after restart. Each attempt retains its settings and usage. [Quota reports](../resources.md#report-quota-from-an-invocation) can confirm work never started. Ambiguous writable failures enter recovery. On Forge, 1,189 checks across 30 suites passed with scripted providers. The expanded 31-check profile suite also passed with three additional checks for a removed mapping and adapter availability.
 
-- [ ] **U06 — Emit availability events and expose them on the canvas.** Needs U05. Record exhaustion and recovery transitions with project, executor, cause, affected work and next check when known. Expose a replayable consumer hook. Use the web interface as its first consumer. Support rechecking without a browser. Show inherited Run settings and allow overrides in the composer.
+- [x] **U06 — Emit availability events and expose them on the canvas.** Needs U05. Record exhaustion and recovery transitions with project, executor, cause, affected work and next check when known. Expose a replayable consumer hook. Use the web interface as its first consumer. Support rechecking without a browser. Show inherited Run settings and allow overrides in the composer.
   - **Pass when** repeated polls, simultaneous waiting visits and reconnects yield one exhaustion notification per executor per outage. Recovery clears the active notice and a later outage emits again. A budget hold, busy slot or individual failed route does not claim that all quotas are exhausted. Verify with a second test consumer and [Chromium](../../tests/web/canvas.mjs).
+  - **Completed 15 December 2026** in [0e1bde1](https://github.com/RecursiveServitor/ServitorCLI/commit/0e1bde14b2af97479ed480bc762e8fc30dd38f94). [Availability events](../executor.md#follow-executor-availability) group waiting visits by executor, distinguish confirmed recovery from expiry and support independent replay cursors. [Controller tests](../../tests/profile-admission.t) cover two waiting visits, a separate recovery executor, repeated rechecks, a new outage and mixed refusal causes. [Chromium checks](../../tests/web/canvas.mjs) exercised persistent notices across reloads, inherited settings and [per-Run overrides](../authorizations.md#set-a-budget-on-the-canvas) at narrow width. On Forge, 1,258 checks across 31 Perl suites and 31 web tests including 22 Chromium scenarios passed without live provider calls.
 
 ## B. Establish intent and approval
 
