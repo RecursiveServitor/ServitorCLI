@@ -57,7 +57,9 @@ The operator starts a fresh or existing project with `servitor init`, `servitor 
 
 **U18 scripted acceptance passed, 15 December 2026.** The [duplicate-file regression](tests/acceptance/duplicates.mjs) delivered two approved revisions through the CLI and web API. It covered ordered fallback, work during a quota outage, restart, repair, Setup reuse and Improvement. Both commits passed independent command checks. All 22 attempts reconciled with usage and Run history.
 
-**U18 independent recovery passed, 15 December 2026.** [Sol](docs/reviews/basic-usage-2026-12-15.md#independent-recovery-with-sol) reproduced the first candidate's failure, isolated the cause, tested a correction in memory and returned the repaired executable. The adapter committed it unchanged. The other visits remained scripted. A fully live project run would require separate authorization.
+**U18 independent recovery passed, 15 December 2026.** [Sol](docs/reviews/basic-usage-2026-12-15.md#independent-recovery-with-sol) reproduced the first candidate's failure, isolated the cause, tested a correction in memory and returned the repaired executable. The adapter committed it unchanged. The other visits remained scripted. The next trial used live executors throughout.
+
+**Live project trial, 15 December 2026.** [The Markdown link checker](docs/reviews/live-markdown-link-checker-2026-12-15.md) reached verified delivery with Sol on every visit. Improvement installed a new workflow after the repair limit. A stalled read-only visit needed manual stop, usage reconciliation and an explicit retest. [0e9191e](https://github.com/RecursiveServitor/ServitorCLI/commit/0e9191e80a0e09afe18e39e6a8c358b3889822ca) addresses profile cleanup and the blocked Retry path. Unattended recovery remains open. The next accounting task is to correct cumulative Codex usage on resumed sessions and test missing baselines before relying on those counters for limits.
 
 ## Budgeted Runs before self-development
 
