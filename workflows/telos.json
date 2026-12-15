@@ -1,0 +1,70 @@
+{
+  "version": 1,
+  "id": "telos",
+  "triggers": [{
+    "id": "intake",
+    "event": "composer.submitted",
+    "version": 1,
+    "label": "Telos",
+    "prompt": "What do you want to achieve or change?",
+    "attachments": ["spec"],
+    "inputs": {
+      "brief": "text", "title": "title", "spec_id": "spec.id",
+      "base_revision": "spec.revision", "base_body": "spec.body",
+      "base_obligations": "spec.obligations"
+    }
+  }],
+  "definition": {
+    "initial": "interpret",
+    "states": ["interpret", "clarify", "handoff", "sent", "stopped"],
+    "terminal": ["sent", "stopped"],
+    "terminal_outcomes": {"sent": "succeeded", "stopped": "cancelled"},
+    "transitions": [
+      {"from": "interpret", "name": "ask", "to": "clarify", "requires": ["intent", "basis", "question"]},
+      {"from": "clarify", "name": "answer", "to": "interpret", "requires": ["answer"]},
+      {"from": "clarify", "name": "correct", "to": "interpret", "requires": ["correction"]},
+      {"from": "clarify", "name": "stop", "to": "stopped", "requires": []},
+      {"from": "interpret", "name": "ready", "to": "handoff", "requires": ["intent", "basis", "deliverables"]},
+      {"from": "handoff", "name": "send", "to": "sent", "requires": ["successor"]}
+    ]
+  },
+  "policy": {
+    "role_bindings": {"common": [".servitor/roles/telos-interpreter.md"]},
+    "states": {
+      "interpret": {
+        "executor_profile": "default",
+        "include_history": true,
+        "recovery": {"read_only": true},
+        "prompt": "Reconcile the brief and latest operator input with project evidence. Return ask for a consequential unresolved choice or ready for drafting. Follow the Interpreter role for the contents of each reference.",
+        "outcomes": {"ask": "ask", "ready": "ready"}
+      },
+      "clarify": {
+        "decision": {
+          "prompt_ref": "question",
+          "subject_digest_ref": "question",
+          "preview_refs": ["intent", "basis"],
+          "choices": [
+            {"id": "answer", "label": "Answer", "edge": "answer", "text": "required", "text_ref": "answer"},
+            {"id": "correct", "label": "Correct the premise", "edge": "correct", "text": "required", "text_ref": "correction"},
+            {"id": "stop", "label": "End without drafting", "edge": "stop"}
+          ]
+        }
+      },
+      "handoff": {
+        "handoff": {
+          "selection": "spec",
+          "transition": "send",
+          "inputs": {
+            "brief": "initial.brief", "title": "initial.title",
+            "intent": "result.intent", "basis": "result.basis", "deliverables": "result.deliverables"
+          },
+          "optional_inputs": {
+            "spec_id": "initial.spec_id", "base_revision": "initial.base_revision",
+            "base_body": "initial.base_body", "base_obligations": "initial.base_obligations",
+            "previous_draft": "initial.previous_draft", "feedback": "initial.feedback"
+          }
+        }
+      }
+    }
+  }
+}

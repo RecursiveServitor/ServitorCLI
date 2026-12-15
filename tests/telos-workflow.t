@@ -1,0 +1,227 @@
+#!/usr/bin/env perl
+use strict;
+use warnings;
+use Cwd qw(abs_path);
+use Digest::SHA qw(sha256_hex);
+use File::Copy qw(copy);
+use File::Path qw(make_path);
+use File::Temp qw(tempdir);
+use FindBin;
+use JSON::PP;
+use Test::More;
+use Time::HiRes qw(sleep);
+
+my $root = abs_path("$FindBin::Bin/..");
+my $cli = "$root/bin/servitor";
+my $dir = tempdir(CLEANUP=>1);
+END { chdir '/' }
+chdir $dir or die $!;
+delete @ENV{grep { /^SERVITOR_/ } keys %ENV};
+local $ENV{XDG_STATE_HOME} = "$dir/state";
+local $ENV{FIXTURE} = $dir;
+local $ENV{PATH} = "$dir:$ENV{PATH}";
+make_path(qw(.servitor/providers .servitor/roles .servitor/workflows));
+
+sub put {
+    my ($path,$body,$executable) = @_;
+    open my $fh,'>:raw',$path or die $!;
+    print {$fh} ref($body) ? encode_json($body) : $body;
+    close $fh or die $!;
+    chmod 0700,$path or die $! if $executable;
+}
+sub read_file {
+    open my $fh,'<:raw',$_[0] or die "$_[0]: $!";
+    local $/;
+    return <$fh>;
+}
+sub rows {
+    open my $fh,'-|',$cli,@_ or die $!;
+    my @out = map { decode_json($_) } <$fh>;
+    close $fh or die "@_ failed\n";
+    return @out;
+}
+sub one { return (rows(@_))[0] }
+sub until_event {
+    my ($event) = @_;
+    for (1..55) {
+        my $step = one('step');
+        my $got = $step->{event} // '';
+        return $step if $got eq $event;
+        die encode_json($step) if $got =~ /blocked|failed|recovery/;
+        sleep .03 if $step->{status};
+    }
+    die "Never reached $event\n";
+}
+sub submit {
+    my ($id,$brief,$spec) = @_;
+    my ($trigger) = @{one(qw(project composer))->{triggers}};
+    put('submission',{(map { $_=>$trigger->{$_} } qw(selection trigger revision)),
+        operation_id=>$id,text=>$brief,defined($spec) ? (spec=>$spec) : ()});
+    my $queued = one(qw(project composer --file submission));
+    is($queued->{state},'queued','accepted in the composer');
+    is(until_event('composer_started')->{instance},$queued->{id},'starts the selected workflow');
+    return $queued->{id};
+}
+sub question {
+    my ($id) = @_;
+    until_event('decision_requested');
+    return one(qw(workflow decision list --id),$id,'--open');
+}
+sub reply {
+    my ($q,$choice,$text) = @_;
+    put('response',{expected=>$q->{visit},subject=>$q->{request}{subject},operation_id=>"$choice-$q->{id}",
+        choice=>$choice,defined($text) ? (text=>$text) : ()});
+    return one(qw(workflow decision respond --id),$q->{id},qw(--file response));
+}
+sub context { decode_json(read_file("$_[0]-$_[1].json")) }
+sub draft {
+    my ($id) = @_;
+    my $step = until_event('successor_started');
+    my $dest = $step->{detail};
+    my $head = one(qw(workflow instance show --id),$dest);
+    is($head->{predecessor}{instance},$id,'draft links to the interview');
+    is($head->{predecessor}{selection},'spec','project chooses the drafting workflow');
+    is($head->{state},'draft','reaches drafting');
+    until_event('transition_receipt');
+    return context($dest,0);
+}
+
+# Deterministic adapter tests the information available at each invocation.
+# No live inference or session memory. Each step runs in a new process.
+put('at',<<'AT',1);
+#!/bin/sh
+sh || :
+echo 'job 1 at now' >&2
+AT
+put('.servitor/providers/scripted',<<'PROVIDER',1);
+#!/usr/bin/env perl
+use strict;
+use warnings;
+use JSON::PP;
+my $root = $ENV{FIXTURE};
+my $prompt = do { local $/; <STDIN> };
+open my $pipe,'-|',$ENV{SERVITOR_CLI},qw(executor context) or die $!;
+my $request = decode_json(<$pipe>);
+close $pipe or die $!;
+my ($id,$seq,$initial,$history) = @$request{qw(instance sequence initial_refs history)};
+open my $out,'>',"$root/$id-$seq.json" or die $!;
+print {$out} encode_json({%$request,prompt=>$prompt,read_only=>$ENV{SERVITOR_READ_ONLY}});
+close $out or die $!;
+sub result {
+    my ($outcome,%refs) = @_;
+    open my $result,'>',$ENV{SERVITOR_RESULT_FILE} or die $!;
+    print {$result} encode_json({outcome=>$outcome,refs=>\%refs});
+    close $result or die $!;
+    exit;
+}
+result('written',draft=>'Fixture received the interview.') if $request->{visit} eq 'draft';
+if ($initial->{brief} =~ /duplicates/) {
+    open my $file,'<',"$root/USAGE" or die $!;
+    chomp(my $command = <$file>);
+    result('ready',intent=>'Group duplicates by content. Never modify inputs.',
+        basis=>"USAGE names $command. Grouping by name would miss identical files.",
+        deliverables=>"$command, instructions and a known-tree check of groups and recoverable bytes.");
+}
+if (!$seq) {
+    result('ask',intent=>'Publish a field guide.',basis=>'The brief requests both complete coverage and an immediate release.',
+        question=>'Publish a shorter guide now or wait for complete coverage?');
+}
+my $answer = $history->[1]{refs}{answer};
+if ($seq == 2) {
+    result('ask',intent=>'Publish the short version now.',basis=>$answer,
+        question=>'Keep the map for navigation or use its space for more descriptions?');
+}
+result('ready',intent=>$history->[3]{refs}{correction},basis=>"Earlier answer: $answer The space tradeoff is superseded.",
+    deliverables=>'Short guide with a separate map. Check that each entry links to it.');
+PROVIDER
+
+my $role = '.servitor/roles/telos-interpreter.md';
+copy("$root/workflows/telos-interpreter-v2.md",$role) or die $!;
+copy("$root/workflows/telos.json",'.servitor/workflows/intake.json') or die $!;
+put('.servitor/workflows.json',{version=>1,entry_points=>{brief=>'discovery'},workflows=>{
+    discovery=>'.servitor/workflows/intake.json',spec=>'draft.json'}});
+put('.servitor/executors.json',{version=>1,executors=>{default=>{providers=>[{provider=>'scripted'}]}}});
+put('.servitor/resources.json',{version=>1,providers=>{scripted=>'plan'},resources=>{plan=>{}}});
+put('.servitor/run-defaults.json',{version=>1,grants=>{plan=>{access=>'subscription'}}});
+put('draft.json',{version=>1,id=>'independent-writer',
+    definition=>{initial=>'draft',states=>[qw(draft done)],terminal=>['done'],transitions=>[
+        {name=>'finish',from=>'draft',to=>'done',requires=>['draft']}]},
+    policy=>{states=>{draft=>{executor_profile=>'default',include_history=>JSON::PP::true,
+        recovery=>{read_only=>JSON::PP::true},outcomes=>{written=>'finish'}}}}});
+ok(one(qw(workflow check discovery))->{ok},'Telos validates under a project selection');
+my $brief = 'Recursively group duplicates by content, report recoverable bytes and never modify files. Use the existing command.';
+put('USAGE',"scan-identical-$$\n");
+my $first = submit('complete',$brief);
+until_event('prepare');
+my $instructions = read_file($role);
+put($role,"Later role revision\n");
+my $draft = draft($first);
+put($role,$instructions);
+my $initial = context($first,0);
+is($initial->{initial_refs}{brief},$brief,'brief arrives intact');
+is_deeply($initial->{history},[],'starts without invented history');
+is($initial->{read_only},1,'adapter receives read-only request');
+is($initial->{role_binding}{files}[0]{sha256},sha256_hex($instructions),'pins the Interpreter role');
+like($initial->{prompt},qr/\Q$instructions\E/,'pinned role reaches the executor despite later edits');
+is_deeply([rows(qw(workflow decision list --id),$first)],[],'complete brief needs no question');
+is($draft->{initial_refs}{brief},$brief,'draft receives original brief');
+like($draft->{initial_refs}{basis},qr/USAGE names scan-identical-$$/,'discoverable fact inspected and attributed');
+like($draft->{initial_refs}{deliverables},qr/known-tree/,'expected evidence accompanies deliverables');
+ok($initial->{authorization_id},'composer starts a measured Run');
+is($draft->{authorization_id},$initial->{authorization_id},'draft receives the same Run');
+is_deeply([rows(qw(telos spec list))],[],'interpretation never publishes a Spec');
+
+# Pin an attached revision, then advance the live Spec before interpretation.
+put('guide.md',"Keep every species name in the index.\n");
+my $base = one(qw(telos spec publish --title Guide --body-file guide.md));
+my $change = 'Release the entire field guide immediately even though some sections are unfinished.';
+my $guide = submit('amend',$change,"telos:spec:$base->{id}:1");
+put('guide.md',"Unrelated later edit.\n");
+one(qw(telos spec publish --id),$base->{id},qw(--expected 1 --body-file guide.md));
+my $q = question($guide);
+my $req = $q->{request};
+is($req->{prompt},'Publish a shorter guide now or wait for complete coverage?','one tradeoff with consequences');
+is($req->{subject},'sha256:'.sha256_hex($req->{prompt}),'decision binds the exact question');
+like($req->{preview},qr/Publish a field guide.*coverage/s,'operator sees current understanding and basis');
+my $trace = one(qw(executor trace),$guide);
+my $round = $trace->{history}[0]{refs};
+is($round->{question},$req->{prompt},'question is persisted separately');
+unlike($round->{intent},qr/shorter|wait/,'no provisional option becomes a commitment');
+is(one('step')->{status},'idle','no worker stays busy during a decision');
+is_deeply(one(qw(workflow decision list --open --id),$guide),$q,'reconnecting recovers the open decision exactly');
+my $reason = 'A short edition now because the migration season starts tomorrow.';
+is(reply($q,'answer',$reason)->{status},'resolved','answer recorded');
+my $next = question($guide);
+isnt($next->{id},$q->{id},'new question has its own visit');
+my $reconnected = context($guide,2);
+is_deeply($reconnected->{history}[0]{refs},$round,'earlier interview snapshot available on restart');
+is($reconnected->{history}[1]{refs}{answer},$reason,'answer and rationale available on restart');
+is($reconnected->{initial_refs}{base_body},"Keep every species name in the index.\n",'interpreter sees the attached revision');
+my $correction = 'Publish now. The map is a separate insert and takes no page space.';
+my $receipt = reply($next,'correct',$correction);
+is_deeply(reply($next,'correct',$correction),$receipt,'response replay is idempotent');
+is_deeply([rows(qw(workflow decision list --open --id),$guide)],[],'correction immediately closes the stale question');
+put('response',{expected=>$next->{visit},subject=>$next->{request}{subject},operation_id=>'stale',
+    choice=>'answer',text=>'Omit the map.'});
+ok(system($cli,qw(workflow decision respond --id),$next->{id},qw(--file response)) != 0,'late answer cannot revive a corrected premise');
+my $amended = draft($guide);
+my $refs = $amended->{initial_refs};
+is($refs->{intent},$correction,'latest interpretation supersedes the obsolete choice');
+like($refs->{basis},qr/\Q$reason\E.*superseded/,'handoff preserves earlier rationale and supersession');
+is($refs->{brief},$change,'original change request remains distinct');
+is_deeply([@$refs{qw(spec_id title base_revision base_body base_obligations)}],
+    [$base->{id},'Guide','1',"Keep every species name in the index.\n",'[]'],'same pinned base reaches drafting');
+ok(!exists($refs->{question}) && !exists($refs->{answer}),'pending fields do not leak into drafting inputs');
+is_deeply([map { $_->{name} } @{one(qw(executor trace),$guide)->{history}}],
+    [qw(ask answer ask correct ready send)],'trace preserves both rounds and the handoff');
+is($amended->{authorization_id},$reconnected->{authorization_id},'same Run through both rounds and handoff');
+is(one(qw(telos spec show --id),$base->{id})->{revision},2,'no approval or publication by the Interpreter');
+
+my $partial = submit('partial',$change);
+my $paused = question($partial);
+reply($paused,'stop');
+is(one('step')->{status},'idle','operator can stop without drafting');
+my $stopped = one(qw(executor trace),$partial);
+is($stopped->{instance}{outcome},'cancelled','partial interview does not declare success');
+is_deeply([map { $_->{name} } @{$stopped->{history}}],[qw(ask stop)],'partial understanding remains available');
+done_testing;
