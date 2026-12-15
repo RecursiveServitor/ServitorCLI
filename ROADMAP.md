@@ -2,7 +2,7 @@
 
 14 December 2026 · Discretion audit baseline `370df77` · [Operator intent](docs/telos.md) · [Executor discretion audit](docs/reviews/executor-discretion-2026-12-13.md) · [Earlier alignment audit](docs/reviews/telos-alignment-2026-12-13.md)
 
-**Goal** — The operator describes an intent. Machine intelligence works out how to realize it, resolves obstacles and learns from outcomes. Ask the operator when a genuine conflict between objectives survives the available context. Continue safe independent work and make reversible assumptions visible. Respect actual limits on authority.
+**Goal** — The operator describes an intent. Machine intelligence works out how to realize it, resolves obstacles and learns from outcomes. Workflows can invite participation throughout delivery, including repeated prototype feedback. Escalate unresolved conflicts between objectives when the available context cannot settle them. Continue safe independent work and make reversible assumptions visible. Respect actual limits on authority.
 
 **Basic autonomous Servitor usage completed 15 December 2026.** The [implementation plan](docs/plans/basic-usage.md) for the [14 December interview](docs/basic-usage.md) is complete. [U18 evidence](docs/reviews/basic-usage-2026-12-15.md) covers two scripted deliveries and a separate live repair visit. R1–R5 remain the foundation for authorization and accounting. R6 is deferred and I1–I3 remain paused.
 
@@ -61,7 +61,15 @@ The operator starts a fresh or existing project with `servitor init`, `servitor 
 
 **Live project trial, 15 December 2026.** [The Markdown link checker](docs/reviews/live-markdown-link-checker-2026-12-15.md) reached verified delivery with Sol on every visit. Improvement installed a new workflow after the repair limit. A stalled read-only visit needed manual stop, usage reconciliation and an explicit retest. [0e9191e](https://github.com/RecursiveServitor/ServitorCLI/commit/0e9191e80a0e09afe18e39e6a8c358b3889822ca) addresses profile cleanup and the blocked Retry path. Unattended recovery remains open.
 
-**Codex session accounting, 15 December 2026.** The [adapter](docs/resources.md#codex-session-accounting) reports increments on resume. A [scripted replay](tests/codex-usage.t) of the live trial's two repairs matched the final session totals. Missing baselines leave usage unknown. Historical entries are unchanged. Next, surface long visits and their latest activity, then exercise safe repeat checks after an interrupted read-only visit and verify worktree cleanup after delivery.
+**Codex session accounting, 15 December 2026.** The [adapter](docs/resources.md#codex-session-accounting) reports increments on resume. A [scripted replay](tests/codex-usage.t) of the live trial's two repairs matched the final session totals. Missing baselines leave usage unknown. Historical entries are unchanged.
+
+**Operator participation, 15 December 2026.** The [prototype feedback case](docs/telos-workflow.md#ask-for-prototype-feedback) takes two rounds of input after approval. The workflow retains each draft, spends no quota during the wait and independently verifies the chosen version. Count deliberate participation separately from technical intervention.
+
+**Interrupted verification, 15 December 2026.** The [canvas](docs/servitor.md#workflow-retry-and-recovery) shows long attempts and recent activity. Confirmed stops release active reservations and keep unreported usage unknown. The [delivery regression](tests/spec-delivery.t) exercises a workflow-defined [attempt deadline](docs/servitor.md#define-a-delivery-check), rejection of a premature result and a fresh check on the same candidate. A timeout is opt-in. The [two-revision acceptance test](tests/acceptance/duplicates.mjs) verifies that the scripted executor removes private checkouts, preserves the original checkout and retains every candidate on a branch.
+
+**Regression evidence on Forge.** The recovery changes through [72a4084](https://github.com/RecursiveServitor/ServitorCLI/commit/72a4084) passed 1,117 checks across 17 Perl suites and 13 checks across two shell suites. The web run passed 36 tests. The two-revision acceptance scenario also passed. Providers were scripted. The deadline scenario deliberately wrote a passing report before hanging. Servitor discarded that report, preserved missing usage and launched a fresh check for the same commit under the same Run.
+
+**Next live validation.** Use Sol throughout a fresh project on Forge. Record the approved revision, Run, all operator interactions and provider attempts, then independently verify the delivered commit. Compare worktrees and retained references before and after delivery. Report whether Setup chose a deadline and whether any recovery actually ran. A normal completion alone cannot establish recovery from an interruption.
 
 ## Budgeted Runs before self-development
 
