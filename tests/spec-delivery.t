@@ -5,6 +5,7 @@ use File::Temp qw(tempdir);
 use File::Path qw(make_path);
 use File::Copy qw(copy);
 use FindBin;
+use lib "$FindBin::Bin/../lib";
 use JSON::PP;
 use Test::More;
 use IPC::Open2;
@@ -172,7 +173,9 @@ if ($visit eq 'implement') {
     system(qw(git add greet)) == 0 or die;
     system(qw(git commit -qm candidate)) == 0 or die;
     chomp(my $oid = read_cmd(qw(git rev-parse HEAD)));
-    result('submitted',candidate=>$oid);
+    my $output = read_cmd('./greet');
+    result('submitted',candidate=>$oid,test_run=>encode_json({
+        candidate=>$oid,command=>'./greet',status=>0,stdout=>$output}));
 }
 die unless $ENV{SERVITOR_READ_ONLY};
 my $candidate = $r->{refs}{candidate};
@@ -183,6 +186,10 @@ if ($kind eq 'document') {
 } else {
     die unless read_cmd(qw(git rev-parse HEAD)) eq "$candidate\n";
     $proof = read_cmd('./greet');
+    my ($submission) = reverse grep { $_->{source} eq 'implement' } @{$r->{history}};
+    my $run = decode_json($submission->{refs}{test_run});
+    die "Run does not match the candidate" unless $run->{candidate} eq $candidate
+        && $run->{command} eq './greet' && $run->{status} == 0 && $run->{stdout} eq $proof;
 }
 my $pass = $kind eq 'software' ? $proof eq "hello\n" : $proof =~ /Look north/;
 my $report = {version=>1,candidate=>$candidate,spec=>$r->{initial_refs}{spec},
@@ -361,7 +368,10 @@ for my $kind (qw(document software)) {
             'investigation, change and rationale recorded');
         is(one('step')->{status},'idle','stable snapshot stays idle');
         my ($hash) = $delivery->{candidate} =~ /^sha256:(.*)/;
-        my ($path) = glob "$dir/state/servitor/servitor/*/artifacts/$hash";
+        # The feedback project stored identical bytes. Corrupt only this copy.
+        require ExecutorArtifact;
+        my $path = ExecutorArtifact::directory() . "/$hash";
+        ok(-f $path,'artifact belongs to the current project');
         put($path,'changed');
         is(one(@status)->{status},'incomplete','corrupt output is no longer available');
         is(one(@status)->{workflows}[0]{checks}[-1]{status},'verified','original evidence survives corruption');

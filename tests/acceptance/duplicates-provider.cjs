@@ -64,11 +64,29 @@ if (visit === "assess") {
 }
 const revised = initial.spec_body.includes("--min-bytes");
 const git = (...args) => run("git", ...args).trim();
+// Only an authorized producer can extract the tree and run the test that
+// creates temporary files. Reuse an existing commit on a strategy change.
+function submit(candidate) {
+  assert.notEqual(env.SERVITOR_READ_ONLY, "1");
+  const cwd = file("verify-" + attempt.attempt);
+  fs.mkdirSync(cwd);
+  let report;
+  try {
+    const input = execFileSync("git", ["archive", candidate]);
+    execFileSync("tar", ["-x", "-C", cwd], { input });
+    const { status, stdout, stderr, error } = spawnSync("sh", ["check.sh"], { cwd, encoding: "utf8" });
+    assert.ifError(error);
+    report = { candidate, command: "sh check.sh", status, stdout, stderr };
+  } finally {
+    fs.rmSync(cwd, { recursive: true });
+  }
+  result("submitted", { candidate, test_run: JSON.stringify(report) });
+}
 if (visit === "implement") {
   if (initial.previous) {
     const { candidate } = JSON.parse(initial.evidence).checks.at(-1);
     assert.equal(candidate, git("rev-parse", "fixture-build"));
-    result("submitted", { candidate });
+    submit(candidate);
   }
   // Match a private implementation checkout. Retain each submission on
   // the fixture's branch and retire only this attempt's clean worktree.
@@ -93,7 +111,7 @@ if (visit === "implement") {
     "JSON savings counts logical bytes for all but one copy per group.\n" +
     (revised ? "Include files at least N bytes long. Default 0.\n" : ""));
   fs.writeFileSync("check.sh", '#!/bin/sh\nset -eu\nd=$(mktemp -d)\ntrap \'rm -rf "$d"\' EXIT\n' +
-    "printf abc > \"$d/a\"\ncp \"$d/a\" \"$d/b\"\n./dupes \"$d\" | grep -q '\"savings\":3'\n");
+    "printf abc > \"$d/a\"\ncp \"$d/a\" \"$d/b\"\n./dupes \"$d\" | grep '\"savings\":3'\n");
   git("add", "dupes", "USAGE.md", "check.sh");
   git("commit", "-qm", revised ? "Support a minimum size" :
     ctx.refs.gap ? "Remove unavailable index helper" : "Submit initial scanner");
@@ -102,41 +120,40 @@ if (visit === "implement") {
   process.chdir(project);
   assert.equal(git("rev-parse", branch), candidate);
   git("worktree", "remove", worktree);
-  result("submitted", { candidate });
+  submit(candidate);
 }
 assert.equal(env.SERVITOR_READ_ONLY, "1");
 const { candidate } = ctx.refs;
 assert.equal(candidate, git("rev-parse", "fixture-build"));
-// Read-only verification needs no worktree entry or change to the project.
-const snapshot = file("verify-" + attempt.attempt);
-fs.mkdirSync(snapshot);
-const archive = execFileSync("git", ["archive", candidate]);
-execFileSync("tar", ["-x", "-C", snapshot], { input: archive });
-const control = process.cwd();
-process.on("exit", () => {
-  process.chdir(control);
-  fs.rmSync(snapshot, {recursive: true});
-});
+// No checkout, extraction or temporary files during either read-only check.
+const submitted = ctx.history.findLast(step => step.source === "implement");
+const report = JSON.parse(submitted.refs.test_run);
+assert.equal(report.candidate, candidate);
+assert.equal(report.command, "sh check.sh");
 const readCandidate = path => git("show", candidate + ":" + path);
 const usage = readCandidate("USAGE.md"), executable = readCandidate("dupes");
-process.chdir(snapshot);
+// Run the committed Node source in memory with the same argument positions.
+const probeArgs = ["-e", executable, "--", "dupes"];
 const { obligations } = ctx.delivery_check;
 let detail;
 if (visit === "test") {
-  const probe = spawnSync("./dupes", [file("probe")], { encoding: "utf8" });
+  const probe = spawnSync(process.execPath, [...probeArgs, file("probe")], { encoding: "utf8" });
   if (probe.status !== 0) {
     const failure = probe.stderr.match(/spawnSync dupes-fixture-index ENOENT/);
     assert.ok(failure, probe.stderr);
+    assert.notEqual(report.status, 0);
+    assert.ok(report.stderr.includes(failure[0]));
     result("repair", { gap: "Candidate failed with " + failure[0] });
   }
   assert.equal(JSON.parse(probe.stdout).savings, 3);
-  run("sh", "check.sh");
-  detail = "sh check.sh passed and the probe saved three bytes.";
+  assert.equal(report.status, 0);
+  assert.match(report.stdout, /"savings":3/);
+  detail = "The producer recorded sh check.sh passing. The independent probe saved three bytes.";
   if (revised) {
     if (!obligations.includes("minimum"))
       result("unresolved", { gap: "Verification policy lacks the new minimum boundary obligation." });
     for (const [minimum, savings] of [[3, 3], [4, 0]])
-      assert.equal(JSON.parse(run("./dupes", "--min-bytes", String(minimum), file("probe"))).savings, savings);
+      assert.equal(JSON.parse(run(process.execPath, ...probeArgs, "--min-bytes", String(minimum), file("probe"))).savings, savings);
     detail += " Three-byte copies count at 3 and disappear at 4.";
   }
 } else {

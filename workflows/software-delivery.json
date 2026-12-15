@@ -10,7 +10,7 @@
       "unresolved": "blocked"
     },
     "transitions": [
-      {"from": "implement", "name": "submit", "to": "test", "requires": ["candidate"]},
+      {"from": "implement", "name": "submit", "to": "test", "requires": ["candidate", "test_run"]},
       {"from": "test", "name": "accept", "to": "review", "requires": ["candidate", "delivery", "verification"]},
       {"from": "test", "name": "repeat", "to": "test", "requires": ["candidate", "delivery", "gap"]},
       {"from": "test", "name": "revise", "to": "implement", "requires": ["candidate", "delivery", "gap"]},
@@ -43,7 +43,7 @@
       "implement": {
         "executor_profile": "default",
         "include_history": true,
-        "prompt": "Implement the approved Spec as a Git commit. Inspect the repository and work on a private branch or worktree. Preserve existing work. Keep each submitted commit reachable on a private branch. Before returning, remove only clean temporary worktrees you created, after checking that the branch retains the commit. Preserve uncommitted changes and report any cleanup problem. Do not publish, merge or push. Return the full commit object ID in candidate. Use initial_refs.spec_body and the latest gap in history. On repair diagnose and correct that issue before submitting a fresh candidate.",
+        "prompt": "Implement the approved Spec as a Git commit. Inspect the repository and work on a private branch or worktree. Preserve existing work. Keep each submitted commit reachable on a private branch. Run the required tests and documented examples against the exact committed tree before cleanup. Include test_run with the full commit ID, commands, exit statuses, actual results and any gaps. Repeat for each new candidate. Before returning, remove only clean temporary worktrees you created, after checking that the branch retains the commit. Preserve uncommitted changes and report any cleanup problem. Do not publish, merge or push. Return the full commit object ID in candidate. Use initial_refs.spec_body and the latest gap in history. On repair diagnose and correct that issue before submitting a fresh candidate.",
         "outcomes": {
           "submitted": "submit"
         }
@@ -59,7 +59,7 @@
           "obligations": ["behavior", "regressions"],
           "followups": 2
         },
-        "prompt": "Test the exact submitted commit in a temporary directory, using git archive when appropriate. Clean up your own temporary files. Leave the project and its worktree registry unchanged. Exercise requested behavior, negative cases and regressions, recording commands and results. Use initial_refs.spec_body and the latest history. Do not change the deliverable. For verified, supply verification as a JSON string containing version 1, spec equal to initial_refs.spec, candidate equal to refs.candidate, and observations. Each observation contains obligations (an array of IDs from delivery_check.obligations), outcome (pass, fail or inconclusive), and detail with concrete evidence. Cover all IDs. For a defect return repair with gap. For missing evidence return incomplete with gap. For a genuine blocker return unresolved with gap.",
+        "prompt": "Assess the exact submitted commit against initial_refs.spec_body. Treat the latest submission's test_run in history as evidence to check. Match its full commit ID to refs.candidate and inspect the committed code and tests. Independently probe behavior, negative cases and regressions within read-only access. Use Git objects or a clean checkout of that exact commit. Assume no writable temporary directory. Distinguish your observations from earlier commands and results. Keep unmet execution requirements open. Leave the project and worktrees unchanged. For verified, supply verification as a JSON string containing version 1, spec equal to initial_refs.spec, candidate equal to refs.candidate, and observations. Each observation contains obligations (an array of IDs from delivery_check.obligations), outcome (pass, fail or inconclusive), and detail with concrete evidence. Cover all IDs. For a defect return repair with gap. For missing evidence return incomplete with gap. For a genuine blocker return unresolved with gap.",
         "outcomes": {
           "verified": "accept",
           "incomplete": "repeat",
