@@ -309,6 +309,14 @@ test("duplicate files from intake through two verified revisions", {timeout: 180
       [["test", ref], ["review", ref]]);
     return verifyCommit(options, root, ref, index === 1);
   });
+  // Let an independent candidate query the two settled deliveries using
+  // the stable controller's project, including the superseded workflow.
+  if (process.env.U18_HISTORY_CLI) {
+    const args = ["project", "deliveries", "--spec-id", spec.split(":")[2]];
+    const history = lines(execFileSync(process.env.U18_HISTORY_CLI, args, options));
+    assert.deepEqual(history, [one, two]);
+    assert.deepEqual(call("project", "deliveries"), [one, two]);
+  }
   if (process.env.U18_EVIDENCE) {
     const journal = events().map(({event, sequence, executor, resources, affected}) =>
       ({event, sequence, executor, resources, affected}));

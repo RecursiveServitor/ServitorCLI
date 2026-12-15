@@ -2,7 +2,7 @@
 
 14 December 2026 · [Operator guide](../authorizations.md) · [Architecture audit](../reviews/budgeted-runs-2026-12-14.md) · [Roadmap](../../ROADMAP.md) · [Existing resource controls](../resources.md)
 
-**Status after the 14 December interview.** R1–R5 are complete. [Basic autonomous usage](basic-usage.md) takes priority over R6. The next milestone extends these contracts with project defaults, subscription quota awareness and per-Run overrides. The examples below describe the R1–R5 implementation.
+**16 December 2026.** R1–R5 and [basic autonomous usage](basic-usage.md) are complete. [R6 preparation](r6/README.md) is complete. Live metering and development require separate authorizations.
 
 ## The operator's first experiment
 
@@ -68,7 +68,7 @@ The trial will use authorization before interview, multiple linked Specs when de
 | R3 · Allocations (complete) | Add grants and usage by Run, resource and unit. Replay past and scripted attempts in shadow mode. | Spending by A leaves B's balance intact. Resource capacity is shared. Duplicates, late reports, missing data and simultaneous edits reconcile correctly. |
 | R4 · Suspension (complete) | Enable enforcement with durable waiting and resumption. | A refused attempt starts no provider and causes no Work failure. Replenishment resumes exactly once. Other eligible work progresses. Exercise pause, closure, reconfiguration, crash and denial after an earlier failed attempt. |
 | R5 · Operator experience (complete) | Provide start, inspect, pause, resume, increase and close on the canvas and through the CLI. | A first-time operator completes the experiment, sees uncertainty and overrun, and can reconnect without duplicating authority. No Run-level worker count. |
-| R6 · Self-development (deferred) | Use a stable controller and a separate ServitorCLI development checkout. Verify real usage reporting with a small authorized call before the experiment. | Trace a bounded attempt to develop the workflow creator from operator intent through evidence and remaining budget. Report shortcomings even if the objective is unfinished. |
+| R6 · Self-development (prepared) | Pin the controller, isolate the checkout and verify metering with an approved probe. | Follow a bounded attempt to add Spec delivery history from brief to independently checked commit. Report gaps and remaining budget even if the trial stops early. |
 
 ### R4 sequence
 
@@ -86,10 +86,10 @@ The trial will use authorization before interview, multiple linked Specs when de
 
 ### R6 sequence
 
-**Deferred.** This is the original experiment proposal. Reassess the objective once the default Setup workflow can create workflows itself.
+The [live amendment](../reviews/live-spec-amendment-2026-12-15.md) confirmed Setup can adapt workflows. The original workflow creator objective is superseded. The [trial plan](r6/README.md) records the replacement brief, route audit, grants and acceptance checks.
 
-1. **Prepare without spending.** Pin the controller revision and identify a separate development checkout. Trace the proposed workflow creator's interview, implementation, review, recovery and fallback routes to provider executables and reported units. Identify calls outside scheduled attempts and check report parsing with recorded or synthetic fixtures.
-2. **Verify metering with operator approval.** Agree on the provider, resource, counter and amount for a small measured call. Compare its original report with the ledger. Resolve gaps before starting the development trial.
-3. **Run the authorized experiment.** Record the objective, grants and provider configuration. Follow the workflow creator through publication and execution. Report work completed, evidence, waits, unmetered activity, overrun and remaining allocation even if the trial stops early.
+1. **Prepared offline.** Pinned controller and clone at `4a5cd0e`, confirmed the missing delivery history query and [replayed usage](../../tests/codex-budget.t) through the scheduler.
+2. **Verify metering with approval.** Compare one fresh Sol completion with its measured Run and ledger. Resolve discrepancies before proceeding.
+3. **Run the separately authorized experiment.** Track grants, approvals, delivery evidence, technical interventions, missing usage, overrun and remaining allocation. Preserve any unfinished work.
 
 Keep the [audit](../reviews/budgeted-runs-2026-12-14.md) as the pre-implementation baseline. Commit each increment with its tests and update the roadmap from the evidence. R6 still requires explicit authorization for real spending.

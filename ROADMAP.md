@@ -1,16 +1,16 @@
 # ServitorCLI roadmap
 
-15 December 2026 · [Operator intent](docs/telos.md) · [Default workflows](docs/telos-workflow.md) · [Operator guide](docs/servitor.md)
+16 December 2026 · [Operator intent](docs/telos.md) · [Default workflows](docs/telos-workflow.md) · [Operator guide](docs/servitor.md)
 
-## Next up — prepare a self-development trial
+## Next up — verify Sol metering for self-development
 
-**What useful change could Servitor make to its own code within an authorized Run?** The [original R6 proposal](docs/plans/budgeted-runs.md#r6-sequence) asked for a workflow creator. Setup now designs and installs workflows, and [the second DepartureCard Spec](docs/reviews/live-spec-amendment-2026-12-15.md) exercised adaptation of an existing one.
+[R6 preparation](docs/plans/r6/README.md) is complete. Servitor's proposed first change to its own code is `project deliveries --spec-id UUID`. Compare every approved revision of one Spec in a single query, preserving the original evidence and Run bindings.
 
-- [ ] Choose a small improvement grounded in the live trials. Define the user-visible result, a failing example and independent acceptance checks.
-- [ ] Pin a stable controller and identify a separate development checkout. Trace the proposed workflow's execution, review, recovery and fallback routes. Identify calls that can bypass the Run ledger.
-- [ ] Use existing reports and synthetic fixtures to check accounting. Specify the resource, counter, proposed allowance and stop conditions for a measured trial.
+- [ ] With explicit approval for one Sol call, use a measured subscription Run with 1,000 output tokens. Compare the original event, attempt, ledger and balance. Stop on any discrepancy.
+- [ ] With a separate authorization, start the development brief in the isolated clone. The proposed allowance is 30,000 output tokens. Measure actual spend and preserve partial work if the Run stops.
+- [ ] Check the candidate against incomplete and verified deliveries using both independent fixtures. Report the result, technical interventions and remaining budget before integration.
 
-This preparation uses no new provider calls. The live self-development trial remains deferred pending explicit authorization for the spend.
+An active call can overshoot either allowance. Project defaults grant no spending in the trial checkout.
 
 ## What works today
 
@@ -29,7 +29,7 @@ This preparation uses no new provider calls. The live self-development trial rem
 
 | Work | What to investigate |
 | --- | --- |
-| [Live self-development, R6](docs/plans/budgeted-runs.md#r6-sequence) | After preparation and explicit budget approval, verify real metering before a development trial. Cross-project budgets remain deferred. |
+| Cross-project budgets | R6 uses a single project. Sharing a resource across projects will require separate admission and accounting checks. |
 | I1 · Prior decisions | After a retained choice, a refused edit or a grant change, which evidence can the executor reuse? Replay the same input and check each write against current authority. |
 | I2 · Observation cost | Can an incremental view reproduce a full history after a cold start or changed instructions? Measure processes, artifact reads and model calls before adding a shared API. |
 | I3 · Continuous workloads | When work never settles, how does scheduled reconsideration compare with waiting for quiescence? Measure delay, repeated calls and progress on unrelated work. |

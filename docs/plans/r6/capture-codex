@@ -1,0 +1,29 @@
+#!/usr/bin/env perl
+# One-shot witness for the fresh R6 metering probe. Install as "codex" in
+# a private PATH directory for that launch only. Never retain prompt or text.
+use strict;
+use warnings;
+use Fcntl qw(O_CREAT O_EXCL O_WRONLY);
+use JSON::PP;
+use IO::Handle;
+
+my $binary = $ENV{R6_CODEX} // '';
+my $receipt = $ENV{R6_RECEIPT} // '';
+my $attempt = $ENV{SERVITOR_ATTEMPT_ID} or die "No scheduled attempt\n";
+die "Expected absolute probe paths and JSON events\n"
+    unless $binary =~ m{^/} && -x $binary && $receipt =~ m{^/} && grep { $_ eq '--json' } @ARGV;
+# A retry must stop before invoking Codex even if the first stream failed.
+sysopen my $out,$receipt,O_WRONLY|O_CREAT|O_EXCL,0600 or die "Cannot claim probe receipt: $!\n";
+$out->autoflush(1);
+STDOUT->autoflush(1);
+open my $stream,'-|',$binary,@ARGV or die "Cannot start Codex: $!\n";
+while (my $line = <$stream>) {
+    print $line or die "Forwarding probe stream: $!\n";
+    my $event = eval { decode_json($line) };
+    next unless ref($event) eq 'HASH' && ($event->{type}//'') eq 'turn.completed';
+    print {$out} encode_json({attempt=>$attempt,usage=>$event->{usage}}),"\n" or die "Probe receipt: $!\n";
+}
+close $stream;
+my $status = $?;
+close $out or die "Probe receipt: $!\n";
+exit($status & 127 ? 128 + ($status & 127) : $status >> 8);
