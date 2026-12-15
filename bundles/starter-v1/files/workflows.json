@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "workflows": {"interview": ".servitor/workflows/interview.json"},
+  "entry_points": {"brief": "interview"},
+  "recovery": {"executor_profile": "default"}
+}

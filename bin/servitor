@@ -8,6 +8,8 @@ case ${1:-} in
     cat <<'HELP'
 Usage: servitor COMMAND [arguments...]
 
+  init                   Install an editable starter bundle in this project
+  start                  Start the foreground project controller
   executor               Inspect profiles and quota, read visit context and traces, manage artifacts
   web                    Open the Telos project canvas server
   run                    Run the project controller
@@ -31,6 +33,20 @@ Usage: servitor COMMAND [arguments...]
 Run servitor COMMAND --help for details.
 HELP
     ;;
+  init) shift; exec perl "$root/lib/init" "$@" ;;
+  start)
+    shift
+    case ${1:-} in
+      -h|--help)
+        echo 'Usage: servitor start [--policy PATH] [--interval SECONDS]'
+        echo 'Run the project controller in the foreground. Use servitor drain to pause and stop it.'
+        exit 0 ;;
+    esac
+    if ! command -v sqlite3 >/dev/null; then
+      echo 'servitor start requires sqlite3 on PATH.' >&2
+      exit 1
+    fi
+    exec "$root/servitor" run "$@" ;;
   authorization) shift; exec perl "$root/lib/authorization" "$@" ;;
   resource)
     shift

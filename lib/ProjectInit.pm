@@ -1,0 +1,251 @@
+package ProjectInit;
+use strict;
+use warnings;
+use Cwd qw(abs_path getcwd);
+use Fcntl qw(LOCK_EX);
+use File::Basename qw(dirname);
+use File::Copy qw(copy);
+use File::Path qw(make_path);
+use File::Temp qw(tempdir);
+use File::Compare qw(compare);
+use JSON::PP;
+use ExecutorProfiles ();
+use ProjectWorkflows ();
+use ProviderAdapter ();
+use ResourceConfig ();
+use RunGrants ();
+use Runs ();
+use WorkflowCheck ();
+
+my $json = JSON::PP->new->canonical->ascii->pretty;
+
+sub object {
+    my ($path) = @_;
+    my $value = eval { ResourceConfig::read_object($path) };
+    die "$path: $@" if $@;
+    return $value;
+}
+
+# Only relative file names inside the bundle and project configuration.
+# Refuse symlinks even when their targets happen to have identical bytes.
+sub path {
+    my ($base,$name) = @_;
+    die "Invalid bundle path\n" unless defined($name) && !ref($name)
+        && $name =~ m{\A[a-zA-Z0-9_][a-zA-Z0-9_.-]*(?:/[a-zA-Z0-9_][a-zA-Z0-9_.-]*)*\z};
+    my $file = $base;
+    for my $part (split m{/},$name) {
+        die "Expected directory $file\n" if -l $file || (-e $file && !-d _);
+        $file .= "/$part";
+    }
+    die "Expected regular file $file\n" if -l $file || (-e $file && !-f _);
+    return $file;
+}
+
+sub sources {
+    my ($source,$files,$plan) = @_;
+    die "Expected bundle file list\n" unless ref($files) eq 'ARRAY';
+    for my $name (@$files) {
+        my $file = path($source,$name);
+        die "Missing bundle file $file\n" unless -f $file;
+        die "Duplicate or reserved bundle file $name\n"
+            if exists $plan->{$name} || $name eq 'init.json' || $name eq 'executors.json';
+        $plan->{$name} = {source=>$file,executable=>-x $file};
+    }
+}
+
+sub plan {
+    my ($bundle,$dir,$options) = @_;
+    my $manifest = object(path($bundle,'manifest.json'));
+    my ($id,$profile,$presets) = @$manifest{qw(id profile presets)};
+    die "Invalid bundle manifest.json (expected version 1)\n"
+        unless encode_json($manifest->{version}) eq '1' && ExecutorProfiles::name($id)
+        && ExecutorProfiles::name($profile) && ref($presets) eq 'HASH';
+    my $file = path($dir,'init.json');
+    my $old = -e $file ? object($file) : undef;
+    if ($old) {
+        die "Conflicting installation in $file\n"
+            unless ($old->{version}//0) eq '1' && ($old->{bundle}//'') eq $id &&
+                ExecutorProfiles::name($old->{provider}) && ref($old->{files}) eq 'ARRAY';
+    }
+    my $preset = $options->{preset} // ($old && $old->{preset});
+    my $provider = $options->{provider} // ($old && $old->{provider}) // $manifest->{provider};
+    my %plan;
+    sources("$bundle/files",$manifest->{files},\%plan);
+    die "Bundle must supply workflows.json\n" unless exists $plan{'workflows.json'};
+    if (defined $preset) {
+        die "Unknown preset '$preset' in $bundle/manifest.json\n"
+            unless ExecutorProfiles::name($preset) && ref($presets->{$preset}) eq 'HASH';
+        my $config = $presets->{$preset};
+        $provider = $config->{provider};
+        die "Invalid prerequisites for preset $preset\n" unless ref($config->{requires}) eq 'ARRAY';
+        for my $command (@{$config->{requires}}) {
+            die "Preset '$preset' requires '$command' on PATH\n"
+                unless ExecutorProfiles::name($command) && WorkflowCheck::executable($command);
+        }
+        sources("$bundle/presets/$preset",$config->{files},\%plan);
+    }
+    die "Expected a provider name\n" unless ExecutorProfiles::name($provider);
+    die "Provider selection conflicts with $file. Edit .servitor/executors.json to change routes.\n"
+        if ($old && ($provider ne $old->{provider} || ($preset//'') ne ($old->{preset}//'')))
+            || (defined $options->{provider} && defined $preset);
+    my $adapter = "providers/$provider";
+    if (defined $preset && !$old && (-e "$dir/$adapter" || -l "$dir/$adapter")) {
+        die "Preset '$preset' would be shadowed by $dir/$adapter. Select the project adapter with --provider $provider.\n";
+    }
+    if (defined $options->{executable}) {
+        my $source = abs_path($options->{executable});
+        die "Expected an executable file at $options->{executable}\n" unless $source && -f $source && -x _;
+        die "Duplicate bundle file $adapter\n" if exists $plan{$adapter};
+        $plan{$adapter} = {source=>$source,executable=>1};
+    } elsif ($old && grep { $_ eq $adapter } @{$old->{files}}) {
+        my $source = path($dir,$adapter);
+        die "Missing $source. Supply --provider $provider --executable PATH to restore it.\n" unless -f $source;
+        $plan{$adapter} = {source=>$source,executable=>1};
+    }
+    $plan{'executors.json'} = {data=>{version=>1,executors=>{$profile=>{providers=>[{provider=>$provider}]}}}};
+    my $receipt = {version=>1,bundle=>$id,provider=>$provider,files=>[sort keys %plan]};
+    $receipt->{preset} = $preset if defined $preset;
+    $plan{'init.json'} = {data=>$receipt};
+    return (\%plan,$old,$receipt);
+}
+
+# Make the staged files visible to the ordinary project readers alongside
+# existing files. Unrelated paths are referenced only in the scratch view.
+sub overlay {
+    my ($from,$to) = @_;
+    opendir my $dh,$from or die "Inspect $from: $!\n";
+    for my $name (readdir $dh) {
+        next if $name eq '.' || $name eq '..' || $name eq '.git';
+        my ($src,$dst) = ("$from/$name","$to/$name");
+        if (!-e $dst && !-l $dst) {
+            symlink $src,$dst or die "Stage $src: $!\n";
+        } elsif (-d $dst && !-l $dst && -d $src && !-l $src) {
+            overlay($src,$dst);
+        }
+    }
+}
+
+sub validate {
+    my ($root,$project,$stage,$names) = @_;
+    # Keep both the checkout and all project databases out of static checks.
+    my $tmp = tempdir('servitor-check-XXXXXXXX',DIR=>'/tmp',CLEANUP=>1);
+    my $view = "$tmp/project";
+    make_path("$view/.servitor");
+    for my $name (@$names) {
+        my $file = "$view/.servitor/$name";
+        make_path(dirname($file));
+        symlink "$stage/$name",$file or die "Stage $name: $!\n";
+    }
+    overlay($project,$view);
+    local %ENV = (%ENV,XDG_STATE_HOME=>"$tmp/state",TMPDIR=>$tmp);
+    delete @ENV{qw(SERVITOR_CONTROL_PROJECT SERVITOR_PROVIDER_PROJECT SERVITOR_PROVIDER_WORKSPACE)};
+    my $cwd = getcwd();
+    chdir $view or die "Enter validation project: $!\n";
+    my $ok = eval {
+        my $registry = ProjectWorkflows::configuration();
+        ProjectWorkflows::composer_configuration($registry);
+        ProjectWorkflows::delivery_selection($registry);
+        my $catalog = ExecutorProfiles::catalog();
+        RunGrants::resolve($view,{});
+        if (my $recovery = $registry->{recovery}) {
+            if (defined(my $name = $recovery->{executor_profile})) {
+                my (undef,$blocked) = ExecutorProfiles::inspect($catalog,$name);
+                die "Recovery provider '$_' is unavailable\n" for keys %{$blocked->{providers}};
+            } elsif (!ProviderAdapter::available($recovery->{provider})) {
+                die "Recovery provider '$recovery->{provider}' is unavailable\n";
+            }
+        }
+        for my $name (sort keys %{$registry->{workflows}}) {
+            my ($status,$out,$err) = WorkflowCheck::command('',"$root/servitor",'workflow','check',$name);
+            die "Workflow '$name': ".((eval { decode_json($out)->{error} }) || $err || 'validation failed')."\n"
+                if $status;
+        }
+        1;
+    };
+    my $error = $@;
+    chdir $cwd or die "Restore directory: $!\n";
+    if (!$ok) {
+        $error =~ s/\Q$view\E/$project/g;
+        die "Staged project validation failed: $error";
+    }
+}
+
+sub materialize {
+    my ($path,$entry) = @_;
+    make_path(dirname($path));
+    if ($entry->{source}) {
+        copy($entry->{source},$path) or die "Copy $entry->{source}: $!\n";
+    } else {
+        open my $fh,'>:raw',$path or die "$path: $!\n";
+        print {$fh} $json->encode($entry->{data}) or die "$path: $!\n";
+        close $fh or die "$path: $!\n";
+    }
+    chmod($entry->{executable} ? 0700 : 0600,$path) or die "Set mode on $path: $!\n";
+}
+
+# Publish complete files only. A retry recognizes matching bytes from an
+# interrupted copy before the receipt exists. The registry goes live last.
+sub publish {
+    my ($dir,$stage,$pending) = @_;
+    unless (-e $dir || -l $dir) {
+        rename($stage,$dir) or die "Install $dir: $!\n";
+        return;
+    }
+    for my $name (@$pending) {
+        my $file = path($dir,$name);
+        make_path(dirname($file));
+        link("$stage/$name",$file) or die "Cannot install $file without replacing an existing file: $!\n";
+    }
+}
+
+sub install {
+    my ($root,$bundle,$options) = @_;
+    my $project = Runs::project();
+    my $dir = "$project/.servitor";
+    die "Expected directory $dir\n" if -l $dir || (-e $dir && !-d _);
+    die "Missing sqlite3 on PATH for workflow validation\n" unless WorkflowCheck::executable('sqlite3');
+    die "Missing git on PATH for this checkout\n" if -e "$project/.git" && !WorkflowCheck::executable('git');
+    open my $lock,'<',$project or die "Open project $project: $!\n";
+    flock($lock,LOCK_EX) or die "Lock project $project: $!\n";
+    my ($plan,$old,$receipt) = plan($bundle,$dir,$options);
+    my %managed = $old ? (map { $_=>1 } (@{$old->{files}},'init.json')) : ();
+    my $stage = tempdir('.servitor-init-XXXXXXXX',DIR=>$project,CLEANUP=>1);
+    my @names = (sort(grep { $_ ne 'init.json' && $_ ne 'workflows.json' } keys %$plan),
+        'init.json','workflows.json');
+    my (@pending,@kept,@warnings);
+    for my $name (@names) {
+        my $file = path($dir,$name);
+        my $entry = $plan->{$name};
+        if ($managed{$name}) {
+            if (-e $file) {
+                push @kept,$name;
+                next;
+            }
+            # The receipt follows all assets. Only the registry may still
+            # be pending. Never silently reinstate a deleted grant file.
+            unless ($name eq 'workflows.json' || (defined $options->{executable}
+                    && $name eq "providers/$receipt->{provider}")) {
+                push @warnings,"Previously installed $file was removed. Leaving it absent.";
+                next;
+            }
+        }
+        materialize("$stage/$name",$entry);
+        if (-e $file) {
+            die "Conflict at $file. Existing files are never replaced.\n"
+                if compare($file,"$stage/$name") || ($entry->{executable} && !-x $file);
+            push @kept,$name;
+        } else {
+            push @pending,$name;
+        }
+    }
+    validate($root,$project,$stage,\@pending);
+    publish($dir,$stage,\@pending) if @pending;
+    push @warnings,'Install at and start atd before scheduling provider calls.'
+        unless WorkflowCheck::executable('at');
+    push @warnings,'Install Node.js 22 or later to use servitor web.'
+        unless WorkflowCheck::executable('node');
+    return {project=>$project,bundle=>$receipt->{bundle},installed=>\@pending,
+        preserved=>\@kept,warnings=>\@warnings};
+}
+
+1;

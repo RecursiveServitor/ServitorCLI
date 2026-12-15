@@ -1,0 +1,211 @@
+#!/usr/bin/env perl
+use strict;
+use warnings;
+use Cwd qw(abs_path);
+use File::Path qw(make_path);
+use File::Temp qw(tempdir);
+use FindBin;
+use lib "$FindBin::Bin/../lib";
+use JSON::PP;
+use Test::More;
+use ProjectInit ();
+use WorkflowCheck ();
+
+my $root = abs_path("$FindBin::Bin/..");
+my $cli = "$root/bin/servitor";
+my $bundle = "$root/bundles/starter-v1";
+my $dir = tempdir(CLEANUP=>1);
+END { chdir '/' }
+local $ENV{XDG_STATE_HOME} = "$dir/state";
+local $ENV{PATH} = "$dir/bin:$ENV{PATH}";
+local $ENV{MARKER} = "$dir/invoked";
+my $adapter = "#!/bin/sh\ntouch \"\$MARKER\"\nexit 88\n";
+sub put {
+    my ($path,$bytes,$exec) = @_;
+    open my $fh,'>:raw',$path or die "$path: $!";
+    print {$fh} $bytes or die $!;
+    close $fh or die $!;
+    chmod 0700,$path or die $! if $exec;
+}
+sub read_file {
+    open my $fh,'<:raw',$_[0] or die "$_[0]: $!";
+    local $/;
+    return <$fh>;
+}
+sub fresh {
+    my $project = "$dir/$_[0]";
+    make_path($project);
+    chdir $project or die $!;
+    return $project;
+}
+sub run_cli {
+    my ($status,$out,$err) = WorkflowCheck::command('', $cli,@_);
+    die "@_: $err" if $status;
+    return decode_json($out);
+}
+sub reject {
+    my ($pattern,@args) = @_;
+    my ($status,undef,$err) = WorkflowCheck::command('', $cli,@args);
+    ok($status && $err =~ $pattern,"@args rejected with diagnostic") or diag $err;
+}
+
+make_path("$dir/bin");
+put("$dir/bin/codex",$adapter,1);
+my $blank = fresh('blank');
+my $created = run_cli('init');
+is($created->{project},$blank,'initialize current plain directory');
+is($created->{installed}[-1],'workflows.json','registry included');
+ok(!-e '.git' && !-e "$dir/state",'no Git or persistent controller state');
+ok(!-e '.servitor/run-defaults.json','no implicit Run grant');
+is_deeply(run_cli('init')->{installed},[],'plain reinitialization is a no-op');
+is(run_cli(qw(project composer))->{default}{selection},'interview','editable starter available in composer');
+ok(run_cli(qw(workflow check interview))->{ok},'installed workflow passes its public check');
+my $workflow='.servitor/workflows/interview.json';
+my $artifact = decode_json(read_file($workflow));
+$artifact->{triggers}[0]{label}='Edited trigger';
+put($workflow,encode_json($artifact));
+my $before = read_file($workflow);
+is_deeply(run_cli('init')->{installed},[],'leave edited artifact in place');
+is(read_file($workflow),$before,'preserve bytes');
+is(run_cli(qw(project composer))->{triggers}[0]{label},'Edited trigger','accepted edit still active');
+
+my $checkout = fresh('checkout with spaces');
+system(qw(git init -q)) == 0 or die $!;
+make_path('src','.servitor/providers');
+put('notes','untouched');
+put('.servitor/providers/custom',$adapter,1);
+chdir 'src' or die $!;
+is(run_cli(qw(init --provider custom))->{project},$checkout,'use Git root from subdirectory');
+is_deeply(run_cli('init')->{installed},[],'replay remembers custom provider');
+is(run_cli(qw(executor resolve default))->{selected}{provider},'custom','project executable selected');
+ok(!-e '.servitor' && read_file('../notes') eq 'untouched','unrelated paths untouched');
+reject(qr/selection conflicts.*init\.json/,qw(init --provider other));
+
+fresh('preset');
+run_cli(qw(init --preset codex));
+my $grant=run_cli(qw(resource defaults))->{grants}{subscription};
+is($grant->{access},'subscription','explicit preset uses available subscription quota');
+is_deeply($grant->{providers},['codex'],'only selected provider authorized');
+is_deeply(run_cli(qw(init --preset codex))->{installed},[],'repeat preset');
+put('.servitor/run-defaults.json','{"version":1,"grants":{}}');
+run_cli('init');
+is_deeply(run_cli(qw(resource defaults))->{grants},{},'operator removal of grant survives rerun');
+
+unlink '.servitor/run-defaults.json' or die $!;
+like(run_cli('init')->{warnings}[0],qr/run-defaults\.json/,'report a removed grant file');
+ok(!-e '.servitor/run-defaults.json','never restore deliberately removed authority');
+fresh('shadowed');
+make_path('.servitor/providers');
+put('.servitor/providers/codex',$adapter,1);
+reject(qr/shadowed.*providers\/codex/,qw(init --preset codex));
+ok(!-e '.servitor/run-defaults.json','preset cannot grant access to a shadowing project executable');
+
+fresh('custom installer');
+put('source provider',$adapter,1);
+run_cli(qw(init --provider writer --executable),'source provider');
+ok(-x '.servitor/providers/writer','installed executable');
+unlink 'source provider' or die $!;
+is_deeply(run_cli('init')->{installed},[],'replay independent of external source');
+is(read_file('.servitor/providers/writer'),$adapter,'standalone provider bytes intact');
+
+fresh('reject');
+reject(qr/Unknown preset/,qw(init --preset absent));
+reject(qr/expected an executable/i,qw(init --provider tool --executable missing));
+reject(qr/absent.*unavailable/,qw(init --provider absent));
+reject(qr/provider name/,qw(init --provider ../escape));
+reject(qr/Usage:/,qw(init --provider tool --preset codex));
+{
+    local $ENV{PATH}='/usr/bin:/bin';
+    my $meta=decode_json(read_file("$bundle/manifest.json"));
+    $meta->{presets}{codex}{requires}=['missing-program-123'];
+    make_path('alternate/files/workflows');
+    put('alternate/manifest.json',encode_json($meta));
+    put("alternate/files/$_",read_file("$bundle/files/$_")) for @{$meta->{files}};
+    reject(qr/missing-program-123.*PATH/,qw(init --bundle alternate --preset codex));
+    my $stage=decode_json(read_file('alternate/files/workflows/interview.json'));
+    $stage->{policy}{states}{assessing}{outcomes}{ask}='invalid';
+    put('alternate/files/workflows/interview.json',encode_json($stage));
+    reject(qr/unknown transition/,qw(init --bundle alternate));
+    push @{$meta->{files}},'../escape';
+    put('alternate/manifest.json',encode_json($meta));
+    reject(qr/Invalid bundle path/,qw(init --bundle alternate));
+    $meta->{version}=2;
+    put('alternate/manifest.json',encode_json($meta));
+    reject(qr/version 1/,qw(init --bundle alternate));
+}
+ok(!-e '.servitor','failed checks publish nothing');
+{
+    make_path('minimal');
+    for my $command (qw(realpath perl)) {
+        symlink WorkflowCheck::executable($command),"minimal/$command" or die $!;
+    }
+    local $ENV{PATH}="$dir/reject/minimal";
+    reject(qr/sqlite3.*PATH/,'init');
+    reject(qr/sqlite3.*PATH/,'start');
+}
+my ($help_status,$help)=WorkflowCheck::command('',$cli,'start','--help');
+ok(!$help_status && $help =~ /servitor start.*--interval/,'help describes foreground controller');
+
+# Names and decisions in another bundle belong entirely to its artifacts.
+fresh('renamed');
+make_path('kit/files','kit/files/documents','.servitor/providers');
+put('.servitor/providers/writer',$adapter,1);
+put('kit/manifest.json',encode_json({
+    version=>1,id=>'editorial-v1',profile=>'scribe',provider=>'writer',presets=>{},
+    files=>['workflows.json','documents/outline.json'],
+}));
+put('kit/files/workflows.json',encode_json({
+    version=>1,workflows=>{outline=>'.servitor/documents/outline.json'},entry_points=>{brief=>'outline'},
+}));
+put('kit/files/documents/outline.json',encode_json({
+    version=>1,id=>'book-outline',triggers=>[{id=>'compose',event=>'composer.submitted',version=>1,
+        label=>'Outline',prompt=>'Describe the book',inputs=>{brief=>'text'}}],
+    definition=>{initial=>'draft',states=>[qw(draft done)],terminal=>['done'],transitions=>[
+        {name=>'finish',from=>'draft',to=>'done',requires=>[]}]},
+    policy=>{states=>{draft=>{executor_profile=>'scribe',outcomes=>{ok=>'finish'}}}},
+}));
+is(run_cli(qw(init --bundle kit))->{bundle},'editorial-v1','another bundle is installable');
+is_deeply(run_cli(qw(project composer))->{default},{selection=>'outline',trigger=>'compose'},
+    'installed trigger is data');
+is(run_cli(qw(executor resolve scribe))->{selected}{provider},'writer','bundle selects a different profile');
+reject(qr/Conflicting installation.*init\.json/,'init');
+is_deeply(run_cli(qw(init --bundle kit))->{installed},[],'alternate bundle replays');
+
+fresh('conflicts');
+make_path('.servitor');
+put('.servitor/workflows.json','local registry');
+reject(qr/Conflict.*workflows\.json/,qw(init --preset codex));
+is(read_file('.servitor/workflows.json'),'local registry','existing registry preserved');
+ok(!-e '.servitor/executors.json' && !-e '.servitor/run-defaults.json','late path conflict installs nothing');
+fresh('links');
+make_path('.servitor','outside');
+symlink '../outside','.servitor/workflows' or die $!;
+reject(qr/directory.*workflows/,qw(init));
+ok(!-e 'outside/interview.json','never follow a destination directory symlink');
+
+# Interrupt actual publication in a project that already has configuration.
+# Exercise both sides of recording install metadata, without production hooks.
+for my $cut (qw(executors.json init.json)) {
+    fresh("interrupted-$cut");
+    make_path('.servitor');
+    my $publish=\&ProjectInit::publish;
+    {
+        no warnings 'redefine';
+        local *ProjectInit::publish=sub {
+            my ($dest,$stage,$names)=@_;
+            my @partial;
+            for (@$names) { push @partial,$_; last if $_ eq $cut }
+            $publish->($dest,$stage,\@partial);
+            die "interrupted\n";
+        };
+        eval { ProjectInit::install($root,$bundle,{}) };
+        is($@,"interrupted\n","cut after $cut");
+    }
+    ok(-f ".servitor/$cut" && !-e '.servitor/workflows.json','no partial workflow selection');
+    my $inode=(stat '.servitor/executors.json')[1];
+    is(run_cli('init')->{installed}[-1],'workflows.json','replay completes installation');
+    is((stat '.servitor/executors.json')[1],$inode,'never replace an already published file');
+    is_deeply(run_cli('init')->{installed},[],'lost final acknowledgement replays');
+}
+ok(!-e $ENV{MARKER},'initialization never invoked a provider');
+done_testing;

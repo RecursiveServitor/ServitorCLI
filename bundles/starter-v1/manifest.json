@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "id": "starter-v1",
+  "files": ["workflows.json", "workflows/interview.json"],
+  "profile": "default",
+  "provider": "codex",
+  "presets": {
+    "codex": {
+      "provider": "codex",
+      "requires": ["codex"],
+      "files": ["resources.json", "run-defaults.json"]
+    }
+  }
+}

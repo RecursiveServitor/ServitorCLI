@@ -10,6 +10,47 @@ publication while existing outcomes can still be recorded and applied.
 
 Use `servitor run` without `--policy` for the bundled Telos workflows. The controller resumes eligible visits and reconciles unfinished actions from durable state. An open Telos Work record needs a workflow or dispatcher to execute it. For the bundled delivery loop, see [actualization setup and recovery](actualization.md).
 
+## Initialize and start a project
+
+Run `servitor init` from the directory you want to use. Inside Git, Servitor selects the checkout root. Outside Git, it uses the current directory and leaves it outside version control.
+
+The [starter bundle](../bundles/starter-v1/manifest.json) installs an editable Interview workflow that asks questions, drafts a Spec and publishes it after approval. This is the interim bundle for the [basic usage milestone](plans/basic-usage.md). Separate Telos, Spec, Setup and Improvement workflows are still in development.
+
+Choose one form of initialization for a new project.
+
+| Command | Result |
+| --- | --- |
+| `servitor init` | Keep the starter's existing Codex adapter choice. Add no Run grants. |
+| `servitor init --preset codex` | Configure the bundled adapter, shared resource and [subscription defaults](authorizations.md#set-project-run-defaults). New Runs may use the available subscription quota. |
+| `servitor init --provider writer` | Use an existing project or bundled provider named `writer`. Add no Run grants. |
+| `servitor init --provider writer --executable ./my-adapter` | Copy a standalone [provider executable](../README.md#executable-interface) to `.servitor/providers/writer` and select it. |
+
+Initialization checks the configuration and workflow definitions without running an executor, contacting a provider or checking credentials. The preset requires `codex` on PATH. Set up authentication for subscription use before starting work. A project executable with the same name takes precedence, so the preset refuses to grant it access. With no Run defaults, submissions can be unbound and provider calls may still incur costs.
+
+Use `servitor workflow check interview` to check the installed workflow. Edit the [executor profile](executor.md#dispatch-an-executor-profile) in `.servitor/executors.json` to change providers or add alternatives.
+
+Run the foreground controller in one terminal.
+
+```sh
+servitor start
+```
+
+Open the loopback canvas in another terminal in the same project.
+
+```sh
+servitor web
+```
+
+`start` uses the same controller, options and project lock as `run`. Closing the browser or stopping the web server leaves the controller running. Use [drain](#drain-and-stop-the-controller) to stop it. Inspect scheduled launches with `servitor run show ID`, `servitor run sessions ID` or `servitor run progress ID`. See [setup](../README.md#setup) for prerequisites.
+
+### Repeat or recover initialization
+
+Repeat the original command after an interruption. Servitor validates a staged project before publishing files. A fresh configuration appears in one directory rename. In an existing `.servitor` directory, complete files are added individually, with `workflows.json` last. Initialization never replaces an existing file. Before the installation receipt exists, an identical file counts as a completed copy. A different file at that path stops initialization and names the conflict.
+
+Keep `.servitor/init.json` with the project. It records the bundle, provider choice and managed file names. Subsequent runs preserve edits, including removed grants, and validate the resulting configuration. Change the installed files directly to customize them. Use the same bundle when repeating an installation.
+
+To supply a different trusted bundle, use `servitor init --bundle DIR`. The [version 1 manifest](../bundles/starter-v1/manifest.json) identifies the bundle, initial profile and provider. Its file list uses paths relative to `files/`, installed under `.servitor/`. Each named preset can declare required commands and extra files from `presets/NAME/`. Include a workflow registry and its referenced artifacts. Servitor generates `executors.json` and `init.json`.
+
 ## Scheduling a step
 
 [ControllerSchedule](../lib/ControllerSchedule.pm) takes observations as data. It reads no clock, database, or provider. The controller holds the project lock and supplies one timestamp and action rows in insertion order. The schedule contains action IDs, so advancing an action can change its decoded payload without changing the observation.
