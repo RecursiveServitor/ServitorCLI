@@ -2,7 +2,7 @@
 
 14 December 2026 · [Milestone specification](../basic-usage.md) · [Roadmap](../../ROADMAP.md) · Baseline `afbb86a`
 
-**Next task is U07.** Work in dependency order. Each checkbox represents a reviewable change with its own acceptance check. Record the commit and evidence here when closing a task. Keep incomplete phases opt-in so an existing project can keep running throughout the migration.
+**Next task is U08.** Work in dependency order. Each checkbox represents a reviewable change with its own acceptance check. Record the commit and evidence here when closing a task. Keep incomplete phases opt-in so an existing project can keep running throughout the migration.
 
 ## Architecture findings that affect the order
 
@@ -44,8 +44,9 @@
 
 ## B. Establish intent and approval
 
-- [ ] **U07 — Add the project command foundations.** Needs U02, U03. Teach [the CLI](../../bin/servitor) to initialize a project from a versioned bundle and start the existing controller. Support optional preset configuration, custom executables and clear prerequisite diagnostics. Preserve existing files. Stage and validate before activation. Use a fixture bundle until U17 installs the complete defaults.
+- [x] **U07 — Add the project command foundations.** Needs U02, U03. Teach [the CLI](../../bin/servitor) to initialize a project from a versioned bundle and start the existing controller. Support optional preset configuration, custom executables and clear prerequisite diagnostics. Preserve existing files. Stage and validate before activation. Use a fixture bundle until U17 installs the complete defaults.
   - **Pass when** a blank directory and an existing checkout can initialize twice, recover from an interrupted copy and retain edited files. A conflict names the affected file without overwriting it. Initialization invokes no inference. `start`, existing `run` and loopback `web` operate on the same project. Scheduled launch inspection still works.
+  - **Completed 15 December 2026** in [fb603a7](https://github.com/RecursiveServitor/ServitorCLI/commit/fb603a76336162b1115fc45124872538366ba2e4). [Initialization and startup](../servitor.md#initialize-and-start-a-project) use a versioned [starter bundle](../../bundles/starter-v1/manifest.json) with an editable Interview, optional subscription preset and custom provider support. [Initialization tests](../../tests/project-init.t) exercised interrupted installation, preserved edits, conflicts, missing prerequisites and a second bundle with unrelated names. A [loopback test](../../tests/web/project-init.mjs) queued a brief, stopped the web server, ran the controller, checked launch inspection and reconnected. On Forge, 895 checks across 25 Perl suites and 32 web tests including 22 Chromium scenarios passed. The expanded initializer suite passed five additional checks for the alternate bundle. No live inference was used. U17 supplies the full workflow set.
 
 - [ ] **U08 — Hand off a workflow result durably.** Needs U02, U03. Use [composition](../workflow-composition.md), [project receipts](../../lib/ProjectWorkflows.pm) and existing effects where possible. Let policy identify a destination, bind inputs to an immutable result and retain the initiating Run and causal history. Add only missing general operations. Support returning feedback to a new visit without mutating earlier results.
   - **Pass when** two arbitrary, renamed workflows hand off a result, return a correction and continue. A crash on either side of the handoff does not lose a result, duplicate a child or change the Run. A result cannot choose new spending authority.
