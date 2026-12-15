@@ -48,7 +48,13 @@ my %sources = (
 sub source {
     my ($sub) = @_;
     my $key = ($sub->{event} // '') . '/' . ($sub->{version} // '');
-    return $sources{$key} // die "Unsupported subscription source '$key'\n";
+    my $source = $sources{$key} // die "Unsupported subscription source '$key'\n";
+    return $source unless exists $sub->{scope};
+    die "Unsupported subscription scope\n" unless $key eq 'project.quiescent/1'
+        && ($sub->{scope}//'') eq 'stalled_delivery';
+    return {%$source,origin_instance=>'instance',fields=>{
+        %{$source->{fields}},map { $_=>1 } qw(instance selection evidence spec spec_body title approval publisher publication)
+    }};
 }
 
 1;

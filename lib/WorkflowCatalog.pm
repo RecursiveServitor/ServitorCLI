@@ -179,10 +179,26 @@ sub permitted {
     fields('candidate policy',$artifact->{policy},qw(states presentation));
     my $stages = $artifact->{policy}{states};
     die "Expected candidate stages\n" unless ref($stages) eq 'HASH' && keys %$stages;
+    # Retention is safe only when every start is scoped to one delivery.
+    # An ordinary designer might otherwise be rewired to skip its gates.
+    my @subscriptions = @{$artifact->{subscriptions} // []};
+    my $scoped = @subscriptions && !@{$artifact->{triggers} // []}
+        && !grep { ($_->{scope}//'') ne 'stalled_delivery' } @subscriptions;
     my %allowed = map { $_=>1 } @{$grant->{executor_profiles}};
     for my $name (sort keys %$stages) {
         my $s = $stages->{$name};
-        fields("stage '$name'",$s,qw(executor_profile prompt outcomes include_history recovery decision delivery_check));
+        # A replacement may retain an existing catalog capability in its
+        # original slot. Never let a generated workflow mint or expand one.
+        my $old = $prior && $scoped ? $prior->{artifact}{policy}{states}{$name} : undef;
+        if ($old && ($old->{workflow_install} || $old->{workflow_select})
+            && digest($old) eq digest($s)) {
+            next;
+        }
+        fields("stage '$name'",$s,qw(executor_profile prompt outcomes include_history recovery decision delivery_check workflow_catalog));
+        if (exists $s->{workflow_catalog}) {
+            die "Installation cannot add catalog access\n"
+                unless $old && $old->{workflow_catalog} && $s->{recovery}{read_only};
+        }
         if (exists $s->{decision}) {
             decision($s);
             next;

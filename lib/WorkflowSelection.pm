@@ -31,6 +31,8 @@ sub check {
     die "Expected a nonempty selection list and rationale\n"
         unless ref($names) eq 'ARRAY' && @$names && TelosObligations::text($plan->{rationale});
     my %allowed = map { $_=>1 } @{$stage->{selections}};
+    my $continuation = $stage->{continuation};
+    die "Continue exactly one outstanding delivery\n" if $continuation && @$names != 1;
     my $registry = ProjectWorkflows::registry();
     my (@selected,%seen,%policies,%definitions);
     for my $name (@$names) {
@@ -39,6 +41,15 @@ sub check {
         my $entry = WorkflowCatalog::selected($registry,$name);
         die "Workflow selection conflict for '$name'. Inspect the current catalog.\n"
             unless $entry && ($observed->{$name} // '') eq $entry->{revision};
+        my $digest = WorkflowCatalog::digest($entry->{artifact});
+        if ($continuation) {
+            die "Choose a changed strategy for the outstanding delivery\n"
+                if $entry->{revision} eq $continuation->{revision}
+                    || $digest eq ($continuation->{artifact_digest}//'');
+            # A continuation can produce and verify new work. It cannot
+            # inherit project-defined effects or start another designer.
+            WorkflowCatalog::permitted($entry->{artifact},undef,WorkflowCatalog::grant($registry,$name));
+        }
         my $artifact = ProjectWorkflows::normalize_artifact($entry->{artifact},Runs::project(),$name);
         my %checked_definitions;
         my ($checked) = WorkflowCheck::prepare_artifact($root,$entry->{source},$name,$validate,
@@ -51,7 +62,7 @@ sub check {
             $policies{$name} = $checked->{policy};
             $definitions{$_} = $checked_definitions{$_} for keys %checked_definitions;
         }
-        push @selected,{selection=>$name,revision=>$entry->{revision},definition=>$checked->{policy}{definition}};
+        push @selected,{selection=>$name,revision=>$entry->{revision},artifact_digest=>$digest,definition=>$checked->{policy}{definition}};
     }
     my $receipt = {ok=>JSON::PP::true,workflows=>\@selected,rationale=>$plan->{rationale}};
     return ($receipt, $stage->{handoff} ? {policies=>\%policies,definitions=>\%definitions} : undef);

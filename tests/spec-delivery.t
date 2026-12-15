@@ -7,6 +7,7 @@ use File::Copy qw(copy);
 use FindBin;
 use JSON::PP;
 use Test::More;
+use IPC::Open2;
 use Time::HiRes qw(sleep);
 
 my $root = "$FindBin::Bin/..";
@@ -95,17 +96,46 @@ if ($r->{definition} =~ /^telos-/) {
 result('propose',draft=>$brief) if $visit eq 'draft';
 if ($visit eq 'design') {
     my $catalog = $r->{workflow_catalog};
+    if (my $policy = $catalog->{workflows}{improvement}) {
+        if ($policy->{artifact}{id} eq 'improvement') {
+            $policy->{artifact}{id} = 'editorial-improvement';
+            $policy->{artifact}{policy}{states}{assess}{prompt} .= ' Inspect editorial quality.';
+            result('change',proposal=>JSON::PP->new->encode({selection=>'improvement',
+                expected=>$policy->{revision},artifact=>$policy->{artifact}}));
+        }
+    }
     if (!$catalog->{workflows}{implementation}) {
         my $artifact = $catalog->{examples}{"$kind-delivery"}{artifact};
         $artifact->{id} = 'custom';
         result('change',proposal=>JSON::PP->new->encode({selection=>'implementation',
             expected=>undef,artifact=>$artifact}));
     }
+    result('ready',plan=>'{"selections":["implementation","supplement"],"rationale":"Two outputs"}') if $brief eq 'Missing';
     result('ready',plan=>'{"selections":["implementation"],"rationale":"Covers the brief"}');
 }
 die unless $r->{initial_refs}{spec_body} eq $brief;
+if ($visit =~ /^(assess|investigate|decide)$/) {
+    die unless $ENV{SERVITOR_READ_ONLY};
+    my $prior = decode_json($r->{initial_refs}{evidence});
+    die unless $prior->{instance} eq $r->{initial_refs}{previous}
+        && $prior->{checks}[-1]{status} eq 'unresolved';
+    result('rest',rationale=>'Await a decision') if $brief eq 'Rest';
+    die if grep { $_ eq 'supplement' } @{$r->{workflow_catalog}{selectable}};
+    die if exists $r->{workflow_catalog}{writable}{supplement};
+    result('investigate',question=>'Is the output available?') if $visit eq 'assess';
+    if ($visit eq 'investigate') {
+        my $entry = $r->{workflow_catalog}{workflows}{implementation};
+        $entry->{artifact}{policy}{states}{write}{prompt} .= ' Confirm storage before submitting.';
+        result('change',rationale=>'All three submissions pointed to missing content.',
+            proposal=>JSON::PP->new->encode({selection=>'implementation',
+                expected=>$entry->{revision},artifact=>$entry->{artifact}}));
+    }
+    result('ready',plan=>'{"selections":["implementation"],"rationale":"Confirm storage and recheck."}');
+}
+my $missing = ($brief eq 'Missing' || $brief eq 'Rest') && !$r->{initial_refs}{previous}
+    && $r->{definition} !~ /^sibling-/;
 if ($visit eq 'write') {
-    result('submitted',candidate=>'sha256:'.('0' x 64)) if $brief eq 'Missing';
+    result('submitted',candidate=>'sha256:'.('0' x 64)) if $missing;
     my $input = File::Temp->new;
     print {$input} "# Field guide\n\nLook north.\n";
     seek $input,0,0 or die $!;
@@ -129,7 +159,7 @@ my $candidate = $r->{refs}{candidate};
 my $proof;
 if ($kind eq 'document') {
     result('verified') if $r->{sequence} == 1 && $brief ne 'Missing';
-    $proof = $brief eq 'Missing' ? 'missing' : read_cmd($cli,'executor','get',$candidate);
+    $proof = $missing ? 'missing' : read_cmd($cli,'executor','get',$candidate);
 } else {
     die unless read_cmd(qw(git rev-parse HEAD)) eq "$candidate\n";
     $proof = read_cmd('./greet');
@@ -141,6 +171,16 @@ my $report = {version=>1,candidate=>$candidate,spec=>$r->{initial_refs}{spec},
 result('verified',verification=>JSON::PP->new->encode($report));
 SCRIPT
     is(one('step')->{status},'idle','examples are dormant');
+}
+sub quota {
+    my ($state) = @_;
+    my $pid = open2(my $out,my $observer,$cli,qw(resource observe scripted));
+    print {$observer} encode_json({version=>1,state=>$state,observed_at=>time});
+    close $observer or die $!;
+    my $receipt = decode_json(<$out>);
+    waitpid($pid,0);
+    die "quota observation failed" if $?;
+    is($receipt->{state},$state,"quota observed as $state");
 }
 sub approve {
     my ($op,$body) = @_;
@@ -202,19 +242,67 @@ for my $kind (qw(document software)) {
         is(do { local $/; <$file> },"# Field guide\n\nLook north.\n",'finished document retrievable');
         close $file or die;
         like($item->{checks}[0]{gap},qr/Missing verification/,'settled omission triggered checking again');
-        my ($missing,$who) = approve('second','Missing');
-        until_event('idle');
+        open my $reader,'<','.servitor/workflows.json' or die $!;
+        my $registry = decode_json(do { local $/; <$reader> });
+        close $reader;
+        my $sibling = one(qw(workflow catalog))->{examples}{'document-delivery'}{artifact};
+        $sibling->{id}='sibling';
+        put('sibling.json',$sibling);
+        $registry->{workflows}{supplement}='sibling.json';
+        $registry->{workflows}{improvement}='builtin:improvement';
+        put('.servitor/workflows.json',$registry);
+        ok(one(qw(workflow check improvement))->{ok},'scoped workflow validates');
+        my ($missing,$who,$affected) = approve('second','Missing');
+        isnt($affected,$run,'two objectives coexist');
+        quota('exhausted');
+        until_event('waiting');
+        is(one(qw(action list --instance),$who)->{state},'admission_wait','execution waits for quota');
+        my $usage = one(qw(resource usage))->{entries};
+        is(one('step')->{status},'waiting','quota wait stays parked') for 1..2;
+        is_deeply(one(qw(resource usage))->{entries},$usage,'no paid investigation while waiting');
+        is(scalar grep({ $_->{selection} eq 'improvement' } rows(qw(project subscriptions))),0,'no scoped offer for a wait');
+        quota('available');
+        until_event('quiescence_offered');
         is(one(qw(workflow instance show --id),$who)->{outcome},'blocked','bounded follow-ups end with an open gap');
         my $absent = one(qw(project deliveries --spec),$missing);
         is($absent->{status},'incomplete','idle is not success');
         is(scalar @{$absent->{workflows}[0]{checks}},3,'two repair opportunities');
         like($absent->{workflows}[0]{gap},qr/missing/,'missing artifact reported');
         is(one(@status)->{status},'verified','earlier result stays attributable');
+        my $observer = until_event('subscription_started')->{instance};
+        my $visit = one(qw(workflow instance show --id),$observer);
+        like($visit->{definition},qr/^editorial-improvement-/,'Setup replaced Improvement');
+        is($visit->{authorization_id},$affected,'only the affected Run funds Improvement');
+        is($visit->{refs}{previous},$who,'one stalled execution');
+        is_deeply(decode_json($visit->{refs}{evidence}),$absent->{workflows}[0],'exact evidence');
+        until_event('idle');
+        my $fixed = one(qw(project deliveries --spec),$missing);
+        is($fixed->{status},'verified','replacement discharges original obligation') or diag explain $fixed;
+        is(scalar @{$fixed->{workflows}},2,'two obligations');
+        is($absent->{workflows}[1]{status},'verified','sibling finished before investigation');
+        is_deeply($fixed->{workflows}[1],$absent->{workflows}[1],'completed sibling never repeated');
+        my $current = $fixed->{workflows}[0];
+        is($current->{source},$observer,'direct continuation without Setup');
+        is($current->{authorization_id},$affected,'same Run for resumed work');
+        isnt($current->{revision},$current->{previous}{revision},'changed selection');
+        is_deeply($current->{previous},$absent->{workflows}[0],'earlier checks and gap preserved');
+        is_deeply(one(@status),$report,'other objective unchanged');
+        my $trace = one(qw(executor trace),$observer);
+        is_deeply([map { $_->{name} } @{$trace->{history}}],[qw(inspect propose installed choose record)],
+            'investigation, change and rationale recorded');
+        is(one('step')->{status},'idle','stable snapshot stays idle');
         my ($hash) = $delivery->{candidate} =~ /^sha256:(.*)/;
         my ($path) = glob "$dir/state/servitor/servitor/*/artifacts/$hash";
         put($path,'changed');
         is(one(@status)->{status},'incomplete','corrupt output is no longer available');
         is(one(@status)->{workflows}[0]{checks}[-1]{status},'verified','original evidence survives corruption');
+        is(one('step')->{status},'idle','verified effects are not replayed for a missing artifact');
+        my ($rest) = approve('third','Rest');
+        my $resting = until_event('subscription_started')->{instance};
+        until_event('idle');
+        is(one(qw(workflow instance show --id),$resting)->{state},'resting','intentional rest');
+        is(one(qw(project deliveries --spec),$rest)->{status},'incomplete','rest leaves the gap open');
+        is(one('step')->{status},'idle','rest never loops');
     } else {
         isnt($history->[0]{refs}{candidate},$delivery->{candidate},'defect repaired on fresh commit');
         is($item->{checks}[1]{candidate},$item->{checks}[2]{candidate},'test and review cover the same revision');

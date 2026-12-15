@@ -11,7 +11,7 @@ use TelosObligations ();
 # Project the committed handoff, never the current catalog. A workflow may
 # finish successfully for its own purposes without delivering anything.
 sub member {
-    my ($child,$target,$checks,$publication) = @_;
+    my ($child,$target,$checks,$publication,$historical) = @_;
     my $item = {%$target,instance=>$child->{id},state=>$child->{state},checks=>$checks,
         Authorization::fields($child),status=>'incomplete'};
     my $last = $checks->[-1];
@@ -27,7 +27,7 @@ sub member {
         && $publication->{verification} eq $last->{verification}
         && grep { $_ eq $last->{action} } @{$publication->{basis}})) {
         $item->{gap} = 'The final transition has no matching delivery verification.';
-    } elsif (!DeliveryEvidence::available($last->{kind},$last->{candidate})) {
+    } elsif (!$historical && !DeliveryEvidence::available($last->{kind},$last->{candidate})) {
         $item->{gap} = 'The verified output is no longer available.';
     } else {
         $item->{status} = 'verified';
@@ -38,7 +38,7 @@ sub member {
 }
 
 sub reports {
-    my ($db,$project,$spec) = @_;
+    my ($db,$project,$spec,$index) = @_;
     my %by_spec;
     my @reports;
     my $after = 0;
@@ -60,6 +60,7 @@ sub reports {
              THEN json_extract(data,'\$.delivery_receipt') END AS receipt,
         json_extract(data,'\$.publication') AS publication,
         json_extract(data,'\$.transition.refs.successors') AS successors,
+        json_extract(data,'\$.workflow_select.continuation.instance') AS replaces,
         json_extract(data,'\$.transition.refs.selection') AS choice
         FROM actions WHERE project=$project AND state='applied'
         AND (json_type(data,'\$.delivery_receipt')='object' OR json_type(data,'\$.publication')='object'
@@ -76,6 +77,8 @@ sub reports {
         }
     }
     my %instances = map { $_->{id}=>$_ } TelosInterview::rows('workflow','instance','list');
+    %$index = %instances if $index;
+    my %replacements;
     for my $a (@$actions) {
         next unless $a->{successors} && $a->{choice};
         my $source = $instances{$a->{instance}} or next;
@@ -92,13 +95,28 @@ sub reports {
                 && $child->{definition} eq $target->{definition};
             my @evidence = grep { $_->{spec} eq $report->{spec} && $_->{approval} eq $report->{approval} }
                 @{$checks{$child->{id}} // []};
-            my $item = member($child,$target,\@evidence,$publication{$child->{id}});
+            # Idle observation only needs the historical result. Rechecking
+            # every older artifact on every idle tick could be expensive.
+            my $item = member($child,$target,\@evidence,$publication{$child->{id}},defined $index);
             $item->{source} = $source->{id};
-            push @{$report->{workflows}},$item;
+            if (defined $a->{replaces}) {
+                die "Duplicate continuation\n" if $replacements{$a->{replaces}};
+                $replacements{$a->{replaces}} = $item;
+            } else {
+                push @{$report->{workflows}},$item;
+            }
         }
     }
     for my $report (@reports) {
         next unless @{$report->{workflows}};
+        # A continuation discharges exactly one selected obligation. Keep
+        # the previous evidence, including gaps, behind its replacement.
+        for my $item (@{$report->{workflows}}) {
+            my $next = $replacements{$item->{instance}} or next;
+            die "Continuation changed Run\n" unless $next->{authorization_id}
+                && $next->{authorization_id} eq $item->{authorization_id};
+            $item = {%$next,previous=>$item};
+        }
         if (grep { $_->{status} ne 'verified' } @{$report->{workflows}}) {
             $report->{gap} = 'One or more selected workflows lack a verified deliverable.';
         } else {
@@ -107,6 +125,52 @@ sub reports {
         }
     }
     return @reports;
+}
+
+# Only a settled selection with a measured Run can fund an observation.
+# A wait, an external effect, or a previous continuation is never a reason
+# to replay execution. Read the original inputs, not today's Spec head.
+sub stalled {
+    my ($db,$project) = @_;
+    my %instances;
+    my @reports = reports($db,$project,undef,\%instances);
+    return unless @reports;
+    my %excluded = map { $_->{instance}=>1 } @{StateDB::query($db,"
+        SELECT instance FROM actions WHERE project=$project AND
+          (json_type(data,'\$.effect')='object' OR json_type(data,'\$.publication')='object'
+           OR json_type(data,'\$.handoff')='object' OR json_type(data,'\$.workflow_select')='object')
+        UNION SELECT json_extract(p.body,'\$.delivery.instance')
+          FROM project_snapshots p JOIN quiescence_bindings b USING(project,digest)
+          JOIN workflow_subscription_receipts r USING(subscription,sequence)
+          WHERE p.project=$project AND r.state='started' AND json_type(p.body,'\$.delivery')='object'",1)};
+    my @stalled;
+    for my $report (@reports) {
+        my @items = @{$report->{workflows}};
+        next if grep { !$instances{$_->{instance}}{terminal} } @items;
+        for my $item (@items) {
+            my $id = $item->{instance};
+            next if $item->{previous} || $excluded{$id} || $item->{status} eq 'verified';
+            my $run = $item->{authorization_id} or next;
+            next if grep { ($instances{$_}{authorization_id}//'') ne $run }
+                $report->{publisher},$item->{source};
+            my $child = $instances{$id};
+            next if ($child->{outcome}//'') =~ /\A(?:cancelled|rejected)\z/;
+            my $last = $item->{checks}[-1];
+            # Do not restart verified work if an output subsequently disappears.
+            if ($last) {
+                next unless $last->{status} eq 'unresolved' && $last->{sequence} == $child->{sequence};
+            } else {
+                next unless ($child->{outcome}//'') =~ /\A(?:blocked|succeeded)\z/;
+            }
+            my $refs = $child->{refs};
+            next if grep { ($refs->{$_}//'') ne $report->{$_} } qw(spec approval publication publisher);
+            next unless eval { DeliveryEvidence::publication($refs) };
+            my %inputs = map { $_=>$refs->{$_} } qw(spec spec_body approval publisher publication title);
+            my @siblings = sort map { $_->{selection} } grep { $_->{instance} ne $id } @items;
+            push @stalled,{version=>1,delivery=>$item,inputs=>\%inputs,siblings=>\@siblings};
+        }
+    }
+    return @stalled;
 }
 
 1;

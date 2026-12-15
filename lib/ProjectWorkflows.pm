@@ -554,6 +554,8 @@ sub receipt_sql {
         my $field = SubscriptionSources::source($sub)->{origin_instance};
         if (defined $field && defined $event->{$field}) {
             my ($origin) = TelosInterview::rows('workflow','instance','list','--id',$event->{$field});
+            die "Stalled delivery lost its Run binding\n" if $sub->{scope}
+                && (!$origin || !$origin->{authorization_id} || $origin->{authorization_id} ne $event->{authorization_id});
             $body = {%$body,Authorization::fields($origin)} if $origin;
         }
     }
@@ -572,12 +574,15 @@ sub receipt_sql {
 # event targets only bindings that have not already seen this snapshot.
 sub offer_quiescence {
     my ($snapshot) = @_;
+    my $delivery = $snapshot->{delivery};
+    my $scope = $delivery ? 'stalled_delivery' : '';
     my $project = project();
     my $digest = sha256_hex($json->encode($snapshot));
     my $key = quote($digest);
     my $sources = StateDB::query($db,"SELECT s.* FROM workflow_subscriptions s
         WHERE s.project=$project AND s.through_sequence IS NULL
           AND json_extract(s.body,'\$.subscription.event')='project.quiescent'
+          AND coalesce(json_extract(s.body,'\$.subscription.scope'),'')='$scope'
           AND NOT EXISTS (SELECT 1 FROM quiescence_bindings b WHERE b.project=s.project
             AND b.selection=s.selection AND b.name=s.subscription AND b.policy_digest=s.digest AND b.digest=$key)
         ORDER BY s.id",1);
@@ -586,12 +591,35 @@ sub offer_quiescence {
     my $next = SubscriptionSources::source($type)->{frontier}->($db,$project) + 1;
     my $event = {type=>$type->{event},version=>1,id=>"quiescence:$next",sequence=>$next,
         snapshot=>"snapshot:$digest",digest=>$digest};
+    if ($delivery) {
+        # A scoped observation has one owner even if the workflow is
+        # installed under multiple names. Keep the public event small.
+        @$sources = ($sources->[0]);
+    }
     my $sql = "INSERT INTO project_snapshots(project,digest,body) VALUES($project,$key," . payload($snapshot) . ")
         ON CONFLICT(project,digest) DO NOTHING;
         INSERT INTO quiescence_events(project,sequence,digest) VALUES($project,$next,$key);";
     for my $source (@$sources) {
         my $body = JSON::PP->new->decode($source->{body});
-        $sql .= receipt_sql($source,$body,$event);
+        my $inputs = $event;
+        if ($delivery) {
+            $inputs = {%$event,%{$snapshot->{inputs}},instance=>$delivery->{instance},
+                authorization_id=>$delivery->{authorization_id},selection=>$delivery->{selection},
+                evidence=>JSON::PP->new->canonical->encode($delivery)};
+            my %siblings = map { $_=>1 } @{$snapshot->{siblings}};
+            # Narrow the pinned authority before the observer sees a
+            # catalog. These restrictions never come from executor refs.
+            for my $stage (values %{$body->{policy}{states}}) {
+                if (my $install = $stage->{workflow_install}) {
+                    delete @{$install->{scope}}{keys %siblings};
+                }
+                if (my $select = $stage->{workflow_select}) {
+                    $select->{selections} = [grep { !$siblings{$_} } @{$select->{selections}}];
+                    $select->{continuation} = {map { $_=>$delivery->{$_} } qw(instance selection revision artifact_digest)};
+                }
+            }
+        }
+        $sql .= receipt_sql($source,$body,$inputs);
         $sql .= "INSERT INTO quiescence_bindings(project,selection,name,policy_digest,digest,subscription,sequence)
             SELECT project,selection,subscription,digest,$key,id,$next FROM workflow_subscriptions WHERE id=$source->{id};";
     }
@@ -705,17 +733,29 @@ sub quiet_pending {
 
 sub quiet_start {
     my ($pending,$snapshot) = @_;
-    my $digest = sha256_hex($json->encode($snapshot));
+    my @snapshots = ($snapshot);
+    my $project = project();
+    my $scoped = StateDB::query($db,"SELECT 1 FROM workflow_subscriptions WHERE project=$project
+        AND through_sequence IS NULL AND json_extract(body,'\$.subscription.scope')='stalled_delivery' LIMIT 1",1);
+    if (@$scoped) {
+        require ProjectDeliveries;
+        push @snapshots,ProjectDeliveries::stalled($db,$project);
+    }
+    my %current = map { sha256_hex($json->encode($_))=>1 } @snapshots;
     for my $r (@$pending) {
-        next if !defined($r->{through_sequence}) && $r->{digest} eq $digest;
+        next if !defined($r->{through_sequence}) && $current{$r->{digest}};
         my $reason = defined($r->{through_sequence}) ? 'subscription retired' : 'snapshot superseded';
         StateDB::transaction($db,"UPDATE workflow_subscription_receipts SET state='ignored',
             error='$reason',retry_at=NULL,detail=NULL
             WHERE subscription=$r->{subscription} AND sequence=$r->{sequence};");
         return {event=>'subscription_ignored',instance=>$r->{instance},detail=>$reason};
     }
-    if (my $event = offer_quiescence($snapshot)) {
-        return {event=>'quiescence_offered',%$event};
+    for my $candidate (@snapshots) {
+        # Never offer the same objective to another binding while pending.
+        next if $candidate->{delivery} && grep { $_->{digest} eq sha256_hex($json->encode($candidate)) } @$pending;
+        if (my $event = offer_quiescence($candidate)) {
+            return {event=>'quiescence_offered',%$event};
+        }
     }
     for my $r (@$pending) {
         next if ($r->{retry_at}//0) > time;

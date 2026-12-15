@@ -54,6 +54,19 @@ The designer can reuse an existing workflow immediately or [propose changes](ser
 
 The [scripted integration test](../tests/workflow-setup.t) exercises installation, reuse, a new complementary workflow, changes to Improvement, competing designs, a registry change after selection, and interruptions before and after the successor transaction. It verifies orchestration. Judging the quality of an executor's strategy requires a live trial.
 
+## Reconsider a stalled delivery
+
+[Improvement](../workflows/improvement.json) is an optional workflow alongside Setup. Copy it to `.servitor/workflows/improvement.json`, add `"improvement": ".servitor/workflows/improvement.json"` to the registry's `workflows` object, and keep the installation grants from the Setup example. Check it with `servitor workflow check improvement`. The next quiescent pass can pick up existing stalled deliveries, including ones from before activation.
+
+Improvement reads the approved text and earlier checks for one execution. It can leave the gap open with a rationale, investigate a specific question, or choose a changed or additional workflow to complete the missing work. It can propose one installation before choosing. A rejected proposal or selection ends this attempt with an inspectable error. Setup can replace the policy for future observations.
+
+The continuation receives the original approval, Spec and Run, plus `previous` (the execution instance) and `evidence` (its delivery report entry as JSON). Reuse earlier work and verify the result against the approved text. A new selection alone leaves delivery incomplete.
+
+- Use `servitor project subscriptions` and `servitor executor trace INSTANCE` to see the assessment, investigation, proposals and handoff.
+- Use `servitor project deliveries --spec "$spec"` to follow the current result. The replaced entry, including failed checks, is under `previous`. Other selections retain their own receipts.
+
+See [scoped quiescence](servitor.md#observe-one-stalled-delivery) for eligibility and replay rules.
+
 ## Follow a brief on the canvas
 
 Submit a brief and leave its panel open. The panel follows the recorded handoff to Spec review, including after a reload. Use **Needs you** to find open questions and reviews. Unsent replies stay in this browser tab. **Request a redraft** and **Return to Telos** each keep their own draft for the current review.

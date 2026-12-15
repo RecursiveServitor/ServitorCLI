@@ -14,7 +14,7 @@ Use `servitor run` without `--policy` for the bundled Telos workflows. The contr
 
 Run `servitor init` from the directory you want to use. Inside Git, Servitor selects the checkout root. Outside Git, it uses the current directory and leaves it outside version control.
 
-The [starter bundle](../bundles/starter-v1/manifest.json) installs an editable Interview workflow that asks questions, drafts a Spec and publishes it after approval. This is the interim bundle for the [basic usage milestone](plans/basic-usage.md). Separate Telos, Spec, Setup and Improvement workflows are still in development.
+The [starter bundle](../bundles/starter-v1/manifest.json) installs an editable Interview workflow that asks questions, drafts a Spec and publishes it after approval. This is the interim bundle for the [basic usage milestone](plans/basic-usage.md). The separate [Telos, Spec, Setup and Improvement workflows](telos-workflow.md) are available for opt-in installation.
 
 Choose one form of initialization for a new project.
 
@@ -720,7 +720,7 @@ The controller saves the checked definitions and policies with the selection, th
 ### Authority and recovery
 
 - The project grants named selections and profiles. A workflow can write only the subset named by its pinned installation stage. A later revocation takes effect before the write. A grant expansion cannot enlarge that stage's pinned profile list.
-- Candidates can use granted executor profiles, operator decisions, presentation fields and read-only recovery. They cannot add executable paths, direct providers, external effects, publication steps, installation authority or spending permissions. Existing composer triggers and subscriptions must remain identical. Keep privileged orchestration in project-owned workflows.
+- Candidates can use granted executor profiles, operator decisions, presentation fields and read-only recovery. They cannot add executable paths, direct providers, external effects, publication steps, installation authority or spending permissions. Existing composer triggers and subscriptions must remain identical. A replacement for a workflow triggered solely by stalled deliveries may retain the same installation and selection stages verbatim and keep existing catalog stages read-only. Adding or expanding those privileges is rejected.
 - Operator CLI access and project files remain trusted. The executor context rejects direct `workflow install` calls. Restrict filesystem and command access separately when running untrusted programs.
 - Servitor stores content-addressed artifacts in `.servitor/installed/`. The receipt's `previous` path preserves the prior artifact even if its original file later changes. To restore it, submit that artifact as a replacement against the current revision. Earlier visits keep their pinned definitions and policies.
 - Installers serialize on the `.servitor` directory lock. One rename commits the selection, `installation_heads` and `installations` receipts in `workflows.json`. Preserve these fields and the archive together. Coordinate manual edits with the same lock. A crash before the rename can leave an unselected artifact, which the retry can reuse.
@@ -736,6 +736,16 @@ servitor project deliveries --spec "$spec" | jq .
 Each report identifies the Spec, approval, publisher and publication. Its `workflows` list names the originating selection, pinned revision, execution instance and Run. Follow `checks` in order to see failed submissions, missing evidence, repairs and later verification. Each check identifies its candidate, issuing action, preceding operation, evidence or open gap. Use `servitor executor trace INSTANCE` for the whole history.
 
 A report starts as `incomplete`. It becomes `verified` when every selected workflow has succeeded with a final verified output or its authorized Git publication. A successful intermediate stage, an empty queue or a workflow without delivery checks is insufficient. Inspection checks the local objects again. If a previously verified output is missing or corrupt, the gap reopens in the report and the original evidence remains in history. This does not start new work. Legacy delivery admissions retain their existing accounting.
+
+### Observe one stalled delivery
+
+The [Improvement example](telos-workflow.md#reconsider-a-stalled-delivery) subscribes to `project.quiescent` with `"scope": "stalled_delivery"`. An ordinary project snapshot has no Run binding. The scoped form derives its authority from the selected execution, checks that the publisher and selecting workflow share that measured Run, and rechecks the approved publication. Workflow names and state names are project choices.
+
+An offer requires a settled group of selected workflows. A terminal unresolved check qualifies, as does a blocked or successful execution with no delivery checks. Waiting for quota, an active operator decision and a missing previously verified output do not qualify. Executions with recorded external effects, publications or subsequent handoffs are excluded.
+
+The scoped event exposes `instance`, `selection`, `evidence`, `spec`, `spec_body`, `title`, `approval`, `publisher` and `publication` alongside the ordinary snapshot reference and digest. Only one observer starts per original execution. Repeated idle passes, changes elsewhere and replacing the observer do not reset this allowance. If several copies subscribe, the earliest active binding gets the first offer.
+
+The controller removes sibling selections from the observer's writable and selectable lists. A continuation chooses one changed or additional workflow under the current installation grant. It cannot invoke a project-only publication stage or reuse the same artifact. A continuation that stalls remains visible for diagnosis and does not start another automatic investigation.
 
 ### Choose an execution example
 
