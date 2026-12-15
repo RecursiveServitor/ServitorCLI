@@ -1,0 +1,361 @@
+{
+  "servitor": "f271eeb5a917e25cdddb1690b331a49b4331cec8",
+  "run": "c6e77940-44ae-41a4-b774-65dc63e6f1ae",
+  "spec": "telos:spec:b80b2046-e11e-4419-88b2-47094ae5935e:1",
+  "approval": "decision:successor-50751c8f-9456-4c4e-9825-d3f069ea0e29:1",
+  "digest": "sha256:c75cc1a2afdb108b0525535c90aa4d4c37e54798b2227727550a84bd88348547",
+  "instance": "successor-e51a077e-df64-4299-ad06-d95d515bb091-0",
+  "workflow_revision": "c7241164e4b78a1041de9a6164c87a2c5d070a4b30a3276a3818977c91852a79",
+  "previews": [
+    {
+      "visit": 1,
+      "id": "decision:successor-e51a077e-df64-4299-ad06-d95d515bb091-0:1",
+      "subject": "sha256:199a1c52977b95a33580f98f9017ae44f986bafda7c60b6f72924eb658c1cecb",
+      "choice": "revise",
+      "feedback": "Move the platform column between time and destination. Use the headings Time, Plat and Destination in that order. Separate columns with aligned vertical bars on the header and every departure row. Keep North Pier on its own first line and remove the blank line below it.",
+      "bytes": 127,
+      "widths": [
+        10,
+        0,
+        28,
+        28,
+        28,
+        28
+      ]
+    },
+    {
+      "visit": 3,
+      "id": "decision:successor-e51a077e-df64-4299-ad06-d95d515bb091-0:3",
+      "subject": "sha256:98fc1c48f9b68e1e9a620eb8dc0893bea5d5ea80d31fe8b12690972daab30a26",
+      "choice": "choose",
+      "bytes": 109,
+      "widths": [
+        10,
+        26,
+        23,
+        23,
+        23
+      ]
+    }
+  ],
+  "restart": {
+    "from": "2026-12-15T21:35:40.113Z",
+    "through": "2026-12-15T21:36:28.757Z",
+    "decision": "decision:successor-e51a077e-df64-4299-ad06-d95d515bb091-0:1",
+    "pending": 0,
+    "attempts": 5,
+    "output_tokens": 7983
+  },
+  "stale": {
+    "from": "2026-12-15T21:37:02.471Z",
+    "through": "2026-12-15T21:37:08.701Z",
+    "decision": "decision:successor-e51a077e-df64-4299-ad06-d95d515bb091-0:3",
+    "pending": 0,
+    "attempts": 6,
+    "output_tokens": 8744,
+    "submitted_subject": "sha256:199a1c52977b95a33580f98f9017ae44f986bafda7c60b6f72924eb658c1cecb",
+    "http": 409,
+    "error": {
+      "code": "conflict",
+      "message": "The decision conflicts with the recorded visit."
+    }
+  },
+  "transitions": [
+    {
+      "sequence": 1,
+      "name": "present",
+      "at": "2026-12-15T21:35:33.000Z"
+    },
+    {
+      "sequence": 2,
+      "name": "request_changes",
+      "at": "2026-12-15T21:36:33.000Z"
+    },
+    {
+      "sequence": 3,
+      "name": "present",
+      "at": "2026-12-15T21:36:57.000Z"
+    },
+    {
+      "sequence": 4,
+      "name": "choose",
+      "at": "2026-12-15T21:37:14.000Z"
+    },
+    {
+      "sequence": 5,
+      "name": "submit",
+      "at": "2026-12-15T21:37:51.000Z"
+    },
+    {
+      "sequence": 6,
+      "name": "accept",
+      "at": "2026-12-15T21:39:36.000Z"
+    }
+  ],
+  "attempts": [
+    {
+      "visit": "interpret",
+      "outcome": "ready",
+      "launch": "4ab48b0f-89eb-4e80-981b-61c886694ee0",
+      "attempt": "08700b7a-3eb1-4a23-92b8-853bacd13033",
+      "session": "fresh",
+      "source_attempt": null,
+      "started": "2026-12-15T21:31:50.000Z",
+      "ended": "2026-12-15T21:32:14.000Z",
+      "exit": 0,
+      "usage": "reported",
+      "metrics": {
+        "cache_write_input_tokens": 0,
+        "cached_input_tokens": 39857,
+        "input_tokens": 63309,
+        "output_tokens": 832,
+        "reasoning_output_tokens": 0
+      }
+    },
+    {
+      "visit": "draft",
+      "outcome": "propose",
+      "launch": "e525efb9-1250-487b-a27f-2e6f6877d715",
+      "attempt": "891a9848-601e-4be7-81d0-36575d50081f",
+      "session": "fresh",
+      "source_attempt": null,
+      "started": "2026-12-15T21:32:16.000Z",
+      "ended": "2026-12-15T21:32:42.000Z",
+      "exit": 0,
+      "usage": "reported",
+      "metrics": {
+        "cache_write_input_tokens": 0,
+        "cached_input_tokens": 20293,
+        "input_tokens": 43004,
+        "output_tokens": 1063,
+        "reasoning_output_tokens": 32
+      }
+    },
+    {
+      "visit": "design",
+      "outcome": "change",
+      "launch": "c48f30e4-5cc8-4c98-b677-a2e8072f72f7",
+      "attempt": "52e73e31-3b3c-41ad-993f-0f6ce6c872a0",
+      "session": "fresh",
+      "source_attempt": null,
+      "started": "2026-12-15T21:32:58.000Z",
+      "ended": "2026-12-15T21:34:43.000Z",
+      "exit": 0,
+      "usage": "reported",
+      "metrics": {
+        "cache_write_input_tokens": 0,
+        "cached_input_tokens": 322568,
+        "input_tokens": 373266,
+        "output_tokens": 4456,
+        "reasoning_output_tokens": 1088
+      }
+    },
+    {
+      "visit": "design",
+      "outcome": "ready",
+      "launch": "e8c73728-8e98-47b9-a4aa-b6025ec056bc",
+      "attempt": "2982d81f-d531-442c-bff9-b479449cfc3b",
+      "session": "fresh",
+      "source_attempt": null,
+      "started": "2026-12-15T21:34:47.000Z",
+      "ended": "2026-12-15T21:35:10.000Z",
+      "exit": 0,
+      "usage": "reported",
+      "metrics": {
+        "cache_write_input_tokens": 0,
+        "cached_input_tokens": 67316,
+        "input_tokens": 103573,
+        "output_tokens": 856,
+        "reasoning_output_tokens": 0
+      }
+    },
+    {
+      "visit": "draft",
+      "outcome": "presented",
+      "launch": "a4f98dff-2f96-4265-8856-d64378ac2c0d",
+      "attempt": "401cbe8c-f94f-4e27-8231-a2be4609062b",
+      "session": "fresh",
+      "source_attempt": null,
+      "started": "2026-12-15T21:35:12.000Z",
+      "ended": "2026-12-15T21:35:32.000Z",
+      "exit": 0,
+      "usage": "reported",
+      "metrics": {
+        "cache_write_input_tokens": 0,
+        "cached_input_tokens": 20498,
+        "input_tokens": 41846,
+        "output_tokens": 776,
+        "reasoning_output_tokens": 0
+      }
+    },
+    {
+      "visit": "draft",
+      "outcome": "presented",
+      "launch": "64ecd699-1f86-4461-9f7d-29c096f4476e",
+      "attempt": "5f692e6f-408d-4e98-8fb0-613849cf892c",
+      "session": "fresh",
+      "source_attempt": null,
+      "started": "2026-12-15T21:36:35.000Z",
+      "ended": "2026-12-15T21:36:56.000Z",
+      "exit": 0,
+      "usage": "reported",
+      "metrics": {
+        "cache_write_input_tokens": 0,
+        "cached_input_tokens": 21144,
+        "input_tokens": 43145,
+        "output_tokens": 761,
+        "reasoning_output_tokens": 0
+      }
+    },
+    {
+      "visit": "store",
+      "outcome": "submitted",
+      "launch": "f033b76b-bef8-4c82-8bbf-ba772e41fe6f",
+      "attempt": "0675b5a1-a99a-4f14-94c9-abc5f4dda5ca",
+      "session": "fresh",
+      "source_attempt": null,
+      "started": "2026-12-15T21:37:16.000Z",
+      "ended": "2026-12-15T21:37:50.000Z",
+      "exit": 0,
+      "usage": "reported",
+      "metrics": {
+        "cache_write_input_tokens": 0,
+        "cached_input_tokens": 44854,
+        "input_tokens": 68869,
+        "output_tokens": 1397,
+        "reasoning_output_tokens": 0
+      }
+    },
+    {
+      "visit": "verify",
+      "outcome": "verified",
+      "launch": "4a920474-736d-4727-9e83-40d0052e181e",
+      "attempt": "79c78cbb-55bc-4605-9b72-9f56699d7def",
+      "session": "fresh",
+      "source_attempt": null,
+      "started": "2026-12-15T21:37:53.000Z",
+      "ended": "2026-12-15T21:39:35.000Z",
+      "exit": 0,
+      "usage": "reported",
+      "metrics": {
+        "cache_write_input_tokens": 0,
+        "cached_input_tokens": 331917,
+        "input_tokens": 364807,
+        "output_tokens": 4151,
+        "reasoning_output_tokens": 97
+      }
+    }
+  ],
+  "balance": {
+    "authorization_id": "c6e77940-44ae-41a4-b774-65dc63e6f1ae",
+    "mode": "measured",
+    "resources": {
+      "subscription": {
+        "attempts": 8,
+        "grant": {
+          "access": "subscription",
+          "origin": "project",
+          "providers": [
+            "codex-sol-medium-forge"
+          ]
+        },
+        "pending": 0,
+        "reconciled": 0,
+        "units": {
+          "cache_write_input_tokens": {
+            "allocated": 0,
+            "overrun": 0,
+            "remaining": null,
+            "reported": 0,
+            "reports": 8,
+            "unknown": 0
+          },
+          "cached_input_tokens": {
+            "allocated": 0,
+            "overrun": 0,
+            "remaining": null,
+            "reported": 868447,
+            "reports": 8,
+            "unknown": 0
+          },
+          "input_tokens": {
+            "allocated": 0,
+            "overrun": 0,
+            "remaining": null,
+            "reported": 1101819,
+            "reports": 8,
+            "unknown": 0
+          },
+          "output_tokens": {
+            "allocated": 0,
+            "overrun": 0,
+            "remaining": null,
+            "reported": 14292,
+            "reports": 8,
+            "unknown": 0
+          },
+          "reasoning_output_tokens": {
+            "allocated": 0,
+            "overrun": 0,
+            "remaining": null,
+            "reported": 1217,
+            "reports": 8,
+            "unknown": 0
+          }
+        }
+      }
+    },
+    "revision": 1,
+    "spending_enabled": true,
+    "state": "active",
+    "unmetered_attempts": []
+  },
+  "refusals": 0,
+  "delivery": {
+    "status": "verified",
+    "publication": "d9c999dc-5884-4a8f-a9c0-44a654ca4c6f",
+    "deliverable": {
+      "kind": "artifact",
+      "ref": "sha256:98fc1c48f9b68e1e9a620eb8dc0893bea5d5ea80d31fe8b12690972daab30a26"
+    },
+    "action": "4a920474-736d-4727-9e83-40d0052e181e",
+    "observations": [
+      {
+        "obligations": [
+          "operator-review"
+        ],
+        "outcome": "pass"
+      },
+      {
+        "obligations": [
+          "byte-and-width"
+        ],
+        "outcome": "pass"
+      },
+      {
+        "obligations": [
+          "departure-content"
+        ],
+        "outcome": "pass"
+      },
+      {
+        "obligations": [
+          "scanability"
+        ],
+        "outcome": "pass"
+      },
+      {
+        "obligations": [
+          "operator-feedback"
+        ],
+        "outcome": "pass"
+      },
+      {
+        "obligations": [
+          "local-delivery"
+        ],
+        "outcome": "pass"
+      }
+    ]
+  }
+}

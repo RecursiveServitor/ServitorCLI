@@ -74,6 +74,10 @@ Setup can select or create a workflow that asks the operator about a draft after
 
 Route `edit` back to the writer with `comments`. Return the revised version for another round. Route `check` to independent verification with the selected `candidate`. The [delivery test](../tests/spec-delivery.t) follows both routes. During the wait, a controller restart preserves the question, Improvement leaves it open and the Run spends no additional quota on the waiting visit.
 
+A workflow can also keep drafts in its history and store only the chosen version. In the [live departure board trial](reviews/live-prototype-feedback-2026-12-15.md), each request carried the full preview and a SHA-256 digest of the board bytes. Both choices used `bind_subject` and `bind_preview` to preserve the version the operator saw. The writer received the feedback alongside that version. After selection, a separate stage reconstructed the board, checked its digest and stored it. An independent verifier retrieved the artifact and compared its bytes with the selected preview.
+
+For a fixed-width display, put the board in a fenced code block and keep the fence outside the digest. Account for the newline before the closing fence separately so a final newline in the board survives. The [decision API](servitor.md#workflow-decisions) checks the visit and subject. The workflow must establish that the preview and digest describe the same content.
+
 ## Reconsider a stalled delivery
 
 [Improvement](../workflows/improvement.json) is installed alongside Setup in new projects. To add it manually, copy it to `.servitor/workflows/improvement.json`, add `"improvement": ".servitor/workflows/improvement.json"` to the registry's `workflows` object, and keep the installation grants from the Setup example. Check it with `servitor workflow check improvement`. The next quiescent pass can pick up existing stalled deliveries, including ones from before activation.

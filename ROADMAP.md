@@ -2,19 +2,22 @@
 
 15 December 2026 · [Operator intent](docs/telos.md) · [Default workflows](docs/telos-workflow.md) · [Operator guide](docs/servitor.md)
 
-## Next up — prototype feedback after approval
+## Next up — a second Spec in the same project
 
-**Can a live workflow ask for feedback, revise a prototype and verify the chosen version without operator help with execution?** The [scripted feedback loop](tests/spec-delivery.t) covers a requested revision and a restart. Exercise the same distinction between [participation and technical intervention](docs/telos.md) on Forge with Sol.
+**Can Setup adapt an existing workflow when the operator changes the objective?** The [basic usage acceptance case](docs/basic-usage.md#acceptance-case) calls for a second approved revision. The [scripted trial](tests/acceptance/duplicates.mjs) covered that path. Try it live with Sol in the existing DepartureCard project.
 
-- [ ] Give Setup a brief that calls for a prototype and feedback. Confirm that the workflow presents the actual candidate and keeps the question open across a controller restart.
-- [ ] Request a visible change, compare both versions and choose the revised prototype. Check that the response applies only to the version shown. Account for usage during the wait.
-- [ ] Verify the chosen output independently against the Spec and feedback. Record technical interventions separately from the review decisions. Check that the original Run, prior version and evidence remain available.
+- [ ] Attach the first Spec to a new brief. Ask for a narrower screen and a changed timetable. Preserve the approved feedback loop and agree on the new constraints in revision 2.
+- [ ] Check how Setup evaluates the installed workflow. It may reuse, adapt or replace it. Verify the revised output against the new requirements and feedback, including removal of obsolete departures.
+- [ ] Compare both delivery records, artifacts and Run balances. The first version must remain retrievable with its original evidence and usage. Charge the amendment to its own Run.
+
+Count planned participation separately from the technical interventions needed to keep execution moving.
 
 ## What works today
 
 | Capability | Evidence |
 | --- | --- |
 | [Basic autonomous usage, U01–U18](docs/plans/basic-usage.md) | [Two scripted deliveries](docs/reviews/basic-usage-2026-12-15.md) exercised Setup, repair and Improvement. [Sol independently diagnosed a defect](docs/reviews/basic-usage-2026-12-15.md#independent-recovery-with-sol). |
+| [Prototype feedback](docs/telos-workflow.md#ask-for-prototype-feedback) | The [live departure board trial](docs/reviews/live-prototype-feedback-2026-12-15.md) preserved an open review across a restart, rejected a stale selection and delivered the chosen revision byte for byte. |
 | Live delivery with Sol | The [RangeFold repeat](docs/reviews/live-rangefold-2026-12-15.md#repeat-with-the-revised-starter) passed all six obligations after Spec approval. A clean archive passed 27 shipped tests and 127 independent cases. |
 | [Run budgets and controls, R1–R5](docs/plans/budgeted-runs.md) | [Measured Runs](tests/measured-runs.t) enforce grants across launches. [Session replay](tests/codex-usage.t) checks incremental usage on resume. |
 | Verification without writable scratch space | [Software delivery](workflows/software-delivery.json) carries the test run with the candidate. The [scripted trial](tests/acceptance/duplicates-provider.cjs) tests and repairs a failed submission, then checks the exact source in memory. |
