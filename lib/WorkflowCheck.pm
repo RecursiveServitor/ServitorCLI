@@ -171,6 +171,17 @@ sub validate_stages {
                 die "$label/$visit: strategy provider '$provider' is unavailable\n"
                     unless ProviderAdapter::available($provider);
             }
+            if ($stage->{delivery_check}) {
+                require DeliveryEvidence;
+                require WorkflowStatus;
+                my @incoming = grep { $_->{to} eq $visit } values %edges;
+                die "$label/$visit: delivery check needs an incoming candidate\n"
+                    unless $visit ne $artifact->{definition}{initial} && @incoming
+                        && !grep { !(grep { $_ eq 'candidate' } @{$_->{requires} // []}) } @incoming;
+                my %ends = map { $_=>WorkflowStatus::outcome({terminal=>1,state=>$_,
+                    declared_outcome=>($artifact->{definition}{terminal_outcomes} // {})->{$_}}) } keys %terminal;
+                DeliveryEvidence::edges($stage,[grep { $_->{from} eq $visit } values %edges],\%ends);
+            }
             my @outcomes = ($stage->{outcomes});
             push @outcomes, values %$_ for values %{$stage->{outcomes_by_input} // {}};
             for my $mapping (@outcomes) {

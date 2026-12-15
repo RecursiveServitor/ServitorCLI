@@ -33,6 +33,10 @@ sub bind_context {
 
 sub validate_stage {
     my ($stage) = @_;
+    if (exists $stage->{delivery_check}) {
+        require DeliveryEvidence;
+        DeliveryEvidence::validate($stage);
+    }
     if (exists $stage->{result_interpreters}) {
         my $bindings = $stage->{result_interpreters};
         die "Expected result interpreters keyed by outcome\n"
@@ -65,10 +69,14 @@ sub validate_stage {
     }
 }
 
-# Return controller fields, never executor-supplied fields. Invalid results
-# stay on the same visit and cannot produce decision or transition intent.
+# Return controller fields, never executor-supplied fields. Delivery checks
+# have explicit follow-up edges. Other invalid results stay on the same visit.
 sub interpret {
     my ($instance,$data) = @_;
+    if ($data->{delivery_check}) {
+        require DeliveryEvidence;
+        return DeliveryEvidence::assess($data);
+    }
     my $outcome = $data->{result}{outcome};
     my $binding = $data->{result_interpreters};
     my $name = $binding ? $binding->{$outcome} : undef;
@@ -121,8 +129,9 @@ sub evidence {
     $authority = 'policy:' . $d->{policy_digest} if $d->{publication};
     $authority = 'recovery-verifier:' . $d->{recovered_by}{verifier} if $d->{recovered_by};
     return {subject=>$subject,work=>$w ? $w->{ref} : undef,
-        spec=>$w ? {id=>$w->{spec_id},revision=>$w->{spec_revision}} : undef,
-        observed_spec_revision=>$spec_head, applicability=>$w
+        spec=>$w ? {id=>$w->{spec_id},revision=>$w->{spec_revision}} : $d->{delivery_spec},
+        observed_spec_revision=>$spec_head, applicability=>$d->{delivery_spec}
+            ? "Evidence applies to the submitted output and approved Spec revision only." : $w
             ? "Evidence applies to the submitted subject under the pinned Work and spec revisions only."
             : "Evidence applies to the submitted subject under the pinned workflow policy.",
         outcome=>$d->{result}{outcome},policy=>$d->{policy_digest},

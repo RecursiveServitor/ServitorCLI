@@ -344,6 +344,10 @@ my $combined = finish($more,[qw(implementation supplement)]);
 is($combined->{workflows}[1]{revision},$additional->{revision},'new workflow included in the decision');
 is($combined->{workflows}[0]{revision},$revision,'prior work reused alongside new work');
 is(scalar rows(qw(workflow decision list --open)),0,'no additional approval after installation');
+my $report = one(qw(project deliveries --spec),$third->{subject});
+is($report->{status},'incomplete','completed workflows alone do not prove delivery');
+is_deeply([map { $_->{selection} } @{$report->{workflows}}],[qw(implementation supplement)],
+    'each selection must account for its output');
 
 # Queue two genuine approvals before the next controller pass. This small
 # independent publisher uses the same approval and reservation contracts.

@@ -7,6 +7,7 @@ use ProjectWorkflows ();
 use Authorization ();
 use TelosInterview ();
 use Runs ();
+use ServitorRunner ();
 use TelosObligations ();
 use WorkflowCheck ();
 use WorkflowStore ();
@@ -74,7 +75,7 @@ sub selected {
 
 sub catalog {
     my $registry = ProjectWorkflows::registry();
-    my $examples = $registry->{examples} // {'draft-review'=>'builtin:draft-review'};
+    my $examples = $registry->{examples} // ServitorRunner::read_record("$TelosInterview::root/bundles/examples.json");
     die "Invalid workflow examples\n" unless ref($examples) eq 'HASH';
     my $catalog = {version=>1,workflows=>{},examples=>{},installation=>{}};
     for my $name (sort keys %{$registry->{workflows}}) {
@@ -181,7 +182,7 @@ sub permitted {
     my %allowed = map { $_=>1 } @{$grant->{executor_profiles}};
     for my $name (sort keys %$stages) {
         my $s = $stages->{$name};
-        fields("stage '$name'",$s,qw(executor_profile prompt outcomes include_history recovery decision));
+        fields("stage '$name'",$s,qw(executor_profile prompt outcomes include_history recovery decision delivery_check));
         if (exists $s->{decision}) {
             decision($s);
             next;

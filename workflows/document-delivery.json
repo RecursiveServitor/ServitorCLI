@@ -1,0 +1,68 @@
+{
+  "version": 1,
+  "id": "document-delivery",
+  "definition": {
+    "initial": "write",
+    "states": ["write", "review", "delivered", "unresolved"],
+    "terminal": ["delivered", "unresolved"],
+    "terminal_outcomes": {
+      "delivered": "succeeded",
+      "unresolved": "blocked"
+    },
+    "transitions": [
+      {"from": "write", "name": "submit", "to": "review", "requires": ["candidate"]},
+      {"from": "review", "name": "accept", "to": "delivered", "requires": ["candidate", "delivery", "verification"]},
+      {"from": "review", "name": "repeat", "to": "review", "requires": ["candidate", "delivery", "gap"]},
+      {"from": "review", "name": "revise", "to": "write", "requires": ["candidate", "delivery", "gap"]},
+      {"from": "review", "name": "stop", "to": "unresolved", "requires": ["candidate", "delivery", "gap"]}
+    ]
+  },
+  "policy": {
+    "presentation": {
+      "label": "Document delivery",
+      "fields": [
+        {
+          "ref": "candidate",
+          "label": "Document"
+        },
+        {
+          "ref": "verification",
+          "label": "Verification"
+        },
+        {
+          "ref": "gap",
+          "label": "Open issue"
+        }
+      ]
+    },
+    "states": {
+      "write": {
+        "executor_profile": "default",
+        "include_history": true,
+        "prompt": "Write the finished document requested by the approved Spec. Store the complete bytes with servitor executor put and return the resulting sha256: reference in candidate. Do not modify the project checkout. Use initial_refs.spec_body and the latest gap in history. On repair diagnose and correct that issue before submitting a fresh candidate.",
+        "outcomes": {
+          "submitted": "submit"
+        }
+      },
+      "review": {
+        "executor_profile": "default",
+        "include_history": true,
+        "recovery": {
+          "read_only": true
+        },
+        "delivery_check": {
+          "kind": "artifact",
+          "obligations": ["coverage", "constraints"],
+          "followups": 2
+        },
+        "prompt": "Read the exact document using servitor executor get on refs.candidate. Check every requested deliverable, exclusion and constraint against the actual text. Cite specific passages or missing material. Use initial_refs.spec_body and the latest history. Do not change the deliverable. For verified, supply verification as a JSON string containing version 1, spec equal to initial_refs.spec, candidate equal to refs.candidate, and observations. Each observation contains obligations (an array of IDs from delivery_check.obligations), outcome (pass, fail or inconclusive), and detail with concrete evidence. Cover all IDs. For a defect return repair with gap. For missing evidence return incomplete with gap. For a genuine blocker return unresolved with gap.",
+        "outcomes": {
+          "verified": "accept",
+          "incomplete": "repeat",
+          "repair": "revise",
+          "unresolved": "stop"
+        }
+      }
+    }
+  }
+}

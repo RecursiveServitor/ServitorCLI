@@ -56,6 +56,7 @@ Usage: servitor COMMAND [options]
   project brief --file PATH
   project composer [--file PATH]
   project subscriptions
+  project deliveries [--spec REF]
   project snapshot --ref snapshot:DIGEST
   project reflections
   project followups
@@ -99,6 +100,7 @@ my %options = (
     'actualization retry' => [qw(instance=s)],
     'project brief' => [qw(file=s)],
     'project composer' => [qw(file=s json)],
+    'project deliveries' => [qw(spec=s json)],
     'project subscriptions' => [], 'project snapshot' => [qw(ref=s json)], 'project reflections' => [qw(json)],
     'project assess' => [qw(id=s assessment=s grant=s)], 'project assessments' => [qw(id=s assessment=s json)],
     'project compare' => [qw(id=s case=s grant=s)], 'project comparison' => [qw(id=s case=s json)],
@@ -651,6 +653,10 @@ sub prepare {
         my $edges = component('workflow','transition','list','--id',$instance->{id});
         my $submission = $work ? ($stage->{candidate_transition} // 'submit_candidate') : undef;
         @{$data}{qw(contracts result_contract)} = ExecutionResult::contracts($edges,$data->{outcomes},$submission);
+        if ($stage->{delivery_check}) {
+            require DeliveryEvidence;
+            DeliveryEvidence::bind($data,$stage,$edges);
+        }
         if (defined $refs{candidate} && !$dispatch->{fresh_session}) {
             my $prior = actions('instance=' . sql_text($instance->{id}) . " AND state='applied' AND sequence < " . $instance->{sequence});
             my $source = WorkflowDispatch::source_attempt($data,$prior);
@@ -915,13 +921,15 @@ sub transfer_dispatch {
 }
 
 sub recovery_failure {
-    my ($action,$reason,$settled,$result,$log) = @_;
+    my ($action,$reason,$settled,$result,$log,$run_state) = @_;
     my $d = $action->{data};
-    $result //= {outcome=>'executor_error',refs=>{failure=>$d->{launch_id}}};
+    my $missing = WorkflowRecovery::missing_verification($d,$settled,$reason,$run_state);
+    $result = $missing // $result // {outcome=>'executor_error',refs=>{failure=>$d->{launch_id}}};
     $d->{result} = $result;
     $d->{failure} = {reason=>$reason,settled=>$settled ? 1 : 0,log=>$log};
     ServitorRunner::publish("$directory/launches/$d->{launch_id}",'result.json',$result)
         if -d "$directory/launches/$d->{launch_id}";
+    return record($action,'result_recorded','verification_missing',$reason) if $missing;
     return record($action,'failed','attempt_failed',$reason) if $settled && $d->{recovery_policy}{read_only} && !$d->{task};
     return record($action,'recovery_checkpoint','recovery_checkpoint_requested',$reason)
         if $settled && $d->{task} && (task_row($d->{task})->{owner} // '') eq $action->{id};
@@ -1746,7 +1754,7 @@ sub advance {
             die "Queue claim was lost before launch\n" unless claim_is_current($action);
             make_path($run_dir);
             my $request = {map { $_ => $d->{$_} } qw(instance sequence visit definition revision refs work cwd launch_id queue_id tags prerequisites outcomes contracts task)};
-            $request->{$_} = $d->{$_} for grep { exists $d->{$_} } qw(initial_refs history workflow_catalog reflection verification successor_plan executor_route executor_plan authorization_id shadow_authorization_id);
+            $request->{$_} = $d->{$_} for grep { exists $d->{$_} } qw(initial_refs history workflow_catalog reflection verification delivery_check successor_plan executor_route executor_plan authorization_id shadow_authorization_id);
             $request->{refs} = {cases=>$d->{refs}{cases}} if $d->{trial_inputs};
             my @roles;
             if (my $binding = $d->{role_binding}) {
@@ -1794,10 +1802,14 @@ sub advance {
         my $run = component('run','show',$launch)->[0];
         if (my $entry = waiting_entry($run)) { return park_admission($action,$run,$entry) }
         if ($run->{state} eq 'finished') {
-            die "Scheduled run $launch finished without a structured result\n" unless $run->{result};
             $d->{attempt_id} = $run->{attempt_id};
             $d->{actual_provider} = $run->{provider};
             $d->{actual_executor_route} = $run->{executor_route} if $run->{executor_route};
+            unless ($run->{result}) {
+                return recovery_failure($action,'Provider finished without a structured result',1)
+                    if $d->{delivery_check} && $d->{attempt_id};
+                die "Scheduled run $launch finished without a structured result\n";
+            }
             unless (ExecutionResult::matches_outcome($d,$run->{result})) {
                 return recovery_failure($action,'Provider returned an outcome outside the workflow contract',1);
             }
@@ -1820,7 +1832,7 @@ sub advance {
                 $reason = $diagnostics =~ /^\[Rejected structured result\]/m
                     ? 'Provider returned an invalid structured result.' : 'Provider execution failed.';
             }
-            return recovery_failure($action,$reason,1,undef,$run->{detail});
+            return recovery_failure($action,$reason,1,undef,$run->{detail},$run->{state});
         } elsif ($run->{runner_lost}) {
             return recovery_failure($action,"Scheduled runner ended without a receipt",0);
         } else {
@@ -1878,7 +1890,7 @@ sub advance {
     }
     if ($state eq 'result_recorded') {
         my $refs = $d->{result}{refs};
-        if (defined $d->{refs}{candidate} && defined $refs->{candidate}
+        if (!$d->{delivery_check} && defined $d->{refs}{candidate} && defined $refs->{candidate}
             && (exists $refs->{report} || exists $refs->{verdict} || exists $refs->{findings})) {
             die "Executor returned evidence for another candidate\n" unless $d->{refs}{candidate} eq $refs->{candidate};
         }
@@ -1918,7 +1930,8 @@ sub advance {
         }
         if (defined $d->{result}{refs}{candidate}) {
             my $w = $d->{work};
-            my $spec_head = $w ? component('telos','spec','show','--id',$w->{spec_id})->[0]{current_revision} : undef;
+            my $spec_id = $w ? $w->{spec_id} : $d->{delivery_spec} ? $d->{delivery_spec}{id} : undef;
+            my $spec_head = defined($spec_id) ? component('telos','spec','show','--id',$spec_id)->[0]{current_revision} : undef;
             $d->{decision} = WorkflowResult::evidence($d,$spec_head);
         }
         unless (defined $d->{edge}) {
@@ -2229,6 +2242,9 @@ if ($command eq 'workflow catalog') {
     line($_) for Reflection::records($db,$project);
 } elsif ($command eq 'project snapshot') {
     line(Quiescence::snapshot($db,$project,$opt{ref}));
+} elsif ($command eq 'project deliveries') {
+    require ProjectDeliveries;
+    line($_) for ProjectDeliveries::reports($db,$project,$opt{spec});
 } elsif ($command eq 'project subscriptions') {
     line($_) for ProjectWorkflows::receipts();
 } elsif ($command eq 'project composer' && !defined $opt{file}) {

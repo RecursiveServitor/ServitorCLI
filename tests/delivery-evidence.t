@@ -1,0 +1,85 @@
+#!/usr/bin/env perl
+use strict;
+use warnings;
+use File::Temp qw(tempdir);
+use FindBin;
+use lib "$FindBin::Bin/../lib";
+use JSON::PP;
+use Test::More;
+
+my $tmp = tempdir(CLEANUP=>1);
+END { chdir '/' }
+chdir $tmp or die $!;
+local $ENV{XDG_STATE_HOME} = $tmp;
+delete @ENV{grep { /^SERVITOR_/ } keys %ENV};
+require DeliveryEvidence;
+require WorkflowResult;
+require ProjectDeliveries;
+
+open my $input,'>','content' or die $!;
+print {$input} "A document\n";
+close $input or die $!;
+open STDIN,'<','content' or die $!;
+open my $stored,'-|',"$FindBin::Bin/../bin/servitor",qw(executor put) or die $!;
+my $candidate = decode_json(<$stored>)->{ref};
+close $stored or die $!;
+my $spec = 'telos:spec:field:2';
+my $stage = {executor_profile=>'default',include_history=>JSON::PP::true,recovery=>{read_only=>JSON::PP::true},
+    outcomes=>{verified=>'close',incomplete=>'repeat',repair=>'return',unresolved=>'end'},
+    delivery_check=>{kind=>'artifact',obligations=>[qw(a b)],followups=>1}};
+ok(eval { WorkflowResult::validate_stage($stage); 1 },'valid declaration');
+for my $mutate (
+    sub { $_[0]{delivery_check}{kind}='path' },
+    sub { $_[0]{delivery_check}{obligations}=['a','a'] },
+    sub { $_[0]{delivery_check}{obligations}=[] },
+    sub { $_[0]{delivery_check}{followups}=-1 },
+    sub { $_[0]{delivery_check}{target}='main' },
+    sub { $_[0]{outcomes}{unresolved}='close' },
+    sub { delete $_[0]{outcomes}{incomplete} },
+    sub { delete $_[0]{recovery} },
+    sub { delete $_[0]{include_history} },
+) {
+    my $copy = decode_json(encode_json($stage));
+    $mutate->($copy);
+    eval { WorkflowResult::validate_stage($copy) };
+    ok($@,'invalid declaration rejected');
+}
+my $prior = {source=>'compose',operation_id=>'source',refs=>{candidate=>$candidate}};
+my $data = {%$stage,visit=>'inspect',history=>[$prior],initial_refs=>{spec=>$spec,approval=>'approved',
+    publication=>'issued',publisher=>'author'},refs=>{spec=>'forged',candidate=>'older'}};
+my $pass = {obligations=>['a','b'],outcome=>'pass',detail=>'Compared the sections to the outline.'};
+my $good = {version=>1,spec=>$spec,candidate=>$candidate,observations=>[$pass]};
+sub assess {
+    my ($report,%extra) = @_;
+    my $result = {outcome=>'verified',refs=>{verification=>ref($report) ? encode_json($report) : $report,%extra}};
+    return WorkflowResult::interpret({}, {%$data,result=>$result});
+}
+my $out = assess($good,delivery=>'forge',spec=>'other');
+is($out->{edge},'close','complete check succeeds');
+is($out->{delivery_receipt}{spec},$spec,'source revision wins');
+is($out->{delivery_receipt}{candidate},$candidate,'bind only the incoming candidate');
+is($out->{delivery_receipt}{basis},'source','producing visit recorded');
+ok(!exists $out->{result}{refs}{spec},'extra verifier fields do not propagate');
+for my $invalid ('{',{}, {%$good,spec=>'telos:spec:field:1'}, {%$good,candidate=>'older'},
+    {%$good,observations=>[]}, {%$good,observations=>[{%$pass,obligations=>['a']}]},
+    {%$good,observations=>[$pass,{%$pass,outcome=>'inconclusive'}]},
+    {%$good,observations=>[$pass,{%$pass,detail=>' '}]}) {
+    is(assess($invalid)->{edge},'repeat','missing or stale evidence requires another observation');
+}
+is(assess($good,candidate=>'other')->{edge},'repeat','conflicting subject rejected');
+my $fail = {%$good,observations=>[$pass,{%$pass,outcome=>'fail'}]};
+is(assess($fail)->{edge},'return','failed sibling outweighs pass');
+unshift @{$data->{history}},{source=>'inspect',name=>'return',refs=>{candidate=>'original'}};
+is(assess($fail)->{edge},'end','repair limit applies across candidates');
+is(assess($good)->{edge},'close','successful check still accepted at the limit');
+my $safe = {delivery_check=>$data->{delivery_check},recovery_policy=>{read_only=>1},attempt_id=>'one'};
+ok(WorkflowRecovery::missing_verification($safe,1,'bad result'),'settled check can be repeated');
+ok(!WorkflowRecovery::missing_verification($safe,0,'lost'),'unknown admission is not replayed');
+ok(!WorkflowRecovery::missing_verification($safe,1,'stopped','stopped'),'explicit stop is respected');
+ok(!WorkflowRecovery::missing_verification({%$safe,task=>'T'},1,'failed'),'workspace recovery left intact');
+ok(!WorkflowRecovery::missing_verification({%$safe,recovery_policy=>{}},1,'failed'),'no automatic writable replay');
+my $child = {id=>'work',terminal=>1,outcome=>'succeeded',state=>'done',sequence=>3};
+is(ProjectDeliveries::member($child,{},[],undef)->{status},'incomplete','unverified terminal success is insufficient');
+is(ProjectDeliveries::member($child,{},[{%{$out->{delivery_receipt}},sequence=>2}],undef)->{status},
+    'incomplete','a previous successful check cannot verify a later unrelated transition');
+done_testing;

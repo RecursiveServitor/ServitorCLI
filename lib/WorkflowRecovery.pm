@@ -32,6 +32,22 @@ sub descriptor {
             : $action->{blocker}};
 }
 
+# Only a settled read-only check can be repeated after a lost or invalid
+# result. Ambiguous writes and live attempts still require investigation.
+sub missing_verification {
+    my ($data,$settled,$reason,$run_state) = @_;
+    return if defined($run_state) && $run_state ne 'failed';
+    return unless $settled && $data->{delivery_check} && $data->{recovery_policy}{read_only}
+        && !$data->{task} && $data->{attempt_id};
+    return {outcome=>'incomplete',refs=>{gap=>"Missing verification result. $reason"}};
+}
+
+sub delivery_outcome {
+    my ($outcome,$prior,$limit) = @_;
+    return 'unresolved' if $outcome =~ /\A(?:incomplete|repair)\z/ && $prior >= $limit;
+    return $outcome;
+}
+
 sub contract {
     return {completed=>[qw(report result)],retry=>['report'],
         resume=>[qw(report checkpoint)],decision=>[qw(report question)],unknown=>['report']};

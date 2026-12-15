@@ -639,7 +639,7 @@ reports that it did not reach the supported boundary.
 
 ## Inspect and install workflows
 
-`servitor workflow catalog` returns the project's selections, their source paths, revision identifiers, portable artifacts, optional examples and installation grants. An example stays dormant until selected. The default [draft and review example](../workflows/draft-review.json) uses the project's `default` executor profile. Set `examples` in `.servitor/workflows.json` to a map of names to paths or bundled sources to replace the example list. An empty object hides all examples.
+`servitor workflow catalog` returns the project's selections, their source paths, revision identifiers, portable artifacts, optional examples and installation grants. An example stays dormant until selected. The [draft and review example](../workflows/draft-review.json) supports intermediate work. Use the [delivery examples](#choose-an-execution-example) for verifiable outputs. Set `examples` in `.servitor/workflows.json` to a map of names to paths or bundled sources to replace the example list. An empty object hides all examples.
 
 Installation is opt-in. Merge this grant into the registry to let Servitor install or replace the selection named `writing` using only the existing `default` profile.
 
@@ -724,6 +724,59 @@ The controller saves the checked definitions and policies with the selection, th
 - Operator CLI access and project files remain trusted. The executor context rejects direct `workflow install` calls. Restrict filesystem and command access separately when running untrusted programs.
 - Servitor stores content-addressed artifacts in `.servitor/installed/`. The receipt's `previous` path preserves the prior artifact even if its original file later changes. To restore it, submit that artifact as a replacement against the current revision. Earlier visits keep their pinned definitions and policies.
 - Installers serialize on the `.servitor` directory lock. One rename commits the selection, `installation_heads` and `installations` receipts in `workflows.json`. Preserve these fields and the archive together. Coordinate manual edits with the same lock. A crash before the rename can leave an unselected artifact, which the retry can reuse.
+
+## Inspect delivery against an approved Spec
+
+Use `servitor project deliveries` to see each approved publication on the Setup path. For a single revision, use the exact subject from `servitor telos event list`.
+
+```bash
+servitor project deliveries --spec "$spec" | jq .
+```
+
+Each report identifies the Spec, approval, publisher and publication. Its `workflows` list names the originating selection, pinned revision, execution instance and Run. Follow `checks` in order to see failed submissions, missing evidence, repairs and later verification. Each check identifies its candidate, issuing action, preceding operation, evidence or open gap. Use `servitor executor trace INSTANCE` for the whole history.
+
+A report starts as `incomplete`. It becomes `verified` when every selected workflow has succeeded with a final verified output or its authorized Git publication. A successful intermediate stage, an empty queue or a workflow without delivery checks is insufficient. Inspection checks the local objects again. If a previously verified output is missing or corrupt, the gap reopens in the report and the original evidence remains in history. This does not start new work. Legacy delivery admissions retain their existing accounting.
+
+### Choose an execution example
+
+The [bundled catalog](../bundles/examples.json) includes two optional delivery examples. Neither starts on its own. [Setup](telos-workflow.md#add-setup-after-approval) can install, adapt and choose either through the same operations as any other project workflow. Both use the project's `default` executor profile.
+
+- [Document delivery](../workflows/document-delivery.json) stores finished bytes with `servitor executor put`. The reviewer retrieves that exact artifact. To read the result, run `servitor executor get "$ref" > manuscript.md` using the returned `deliverable.ref`. No repository or build is required.
+- [Software delivery](../workflows/software-delivery.json) submits a full Git commit ID, tests it and reviews it. Inspect the result with `git show "$ref"`. The example assumes a Git project and a Spec that accepts a local commit. Keep a branch or another durable reference to the commit. The installer cannot grant publication rights.
+
+If the Spec requires branch publication, the project owner can route the review's acceptance to a stage with `publish_ref` set to the authorized branch and `verification_ref` set to `verification`. Map `integrated` to a terminal transition requiring `candidate`, `integrated_commit` and `verification`. This uses the existing checked fast-forward operation. The report records the target at publication time. See the [integration test](../tests/spec-delivery.t) for both forms of Git delivery.
+
+### Define a delivery check
+
+A scheduled read-only verifier can declare a `delivery_check` on its policy stage. The project chooses obligation IDs, verification instructions, outcome transitions and a follow-up allowance. The examples use two additional visits per check stage. Set the allowance to zero to leave the first gap unresolved. Match each obligation to concrete commitments in the approved text. When one output contains multiple files, account for every promised file.
+
+```json
+{
+  "executor_profile": "default",
+  "include_history": true,
+  "recovery": {"read_only": true},
+  "delivery_check": {"kind": "artifact", "obligations": ["coverage", "constraints"], "followups": 2},
+  "outcomes": {"verified": "accept", "incomplete": "repeat", "repair": "revise", "unresolved": "stop"}
+}
+```
+
+Use `artifact` for project-scoped SHA-256 refs or `git_commit` for full Git commit IDs. Every incoming transition must supply `candidate`. The initial `spec`, `spec_body`, `publication`, `approval` and `publisher` must match one immutable publication. The verifier receives these as `initial_refs`. For `verified`, return `refs.verification` as a JSON string containing an object of this form, substituting the actual references and observations.
+
+```json
+{
+  "version": 1,
+  "spec": "telos:spec:guide:1",
+  "candidate": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+  "observations": [
+    {"obligations": ["coverage"], "outcome": "pass", "detail": "All six requested entries appear in the index."},
+    {"obligations": ["constraints"], "outcome": "pass", "detail": "The finished guide is 940 words against a 1,000 word maximum."}
+  ]
+}
+```
+
+Each assigned ID needs an explicit passing observation. A failure requests repair. Missing, stale, malformed or inconclusive evidence requests another check. For a direct `incomplete`, `repair` or `unresolved` response, supply a concrete `refs.gap`. A settled read-only attempt that omitted its result can follow the same bounded path. Uncertain execution still needs recovery. The controller supplies `candidate` and a JSON `delivery` receipt for every check, plus `verification` on success or `gap` otherwise. Route unresolved work to a non-success terminal state.
+
+Servitor checks identity, availability and evidence coverage. The project verifier judges the content and the adequacy of the actual checks. A local artifact or commit cannot establish that an external deployment happened.
 
 ## Present a workflow on the canvas
 

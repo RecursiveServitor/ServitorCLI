@@ -1,0 +1,5 @@
+{
+  "draft-review": "builtin:draft-review",
+  "document-delivery": "builtin:document-delivery",
+  "software-delivery": "builtin:software-delivery"
+}

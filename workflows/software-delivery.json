@@ -1,0 +1,91 @@
+{
+  "version": 1,
+  "id": "software-delivery",
+  "definition": {
+    "initial": "implement",
+    "states": ["implement", "test", "review", "delivered", "unresolved"],
+    "terminal": ["delivered", "unresolved"],
+    "terminal_outcomes": {
+      "delivered": "succeeded",
+      "unresolved": "blocked"
+    },
+    "transitions": [
+      {"from": "implement", "name": "submit", "to": "test", "requires": ["candidate"]},
+      {"from": "test", "name": "accept", "to": "review", "requires": ["candidate", "delivery", "verification"]},
+      {"from": "test", "name": "repeat", "to": "test", "requires": ["candidate", "delivery", "gap"]},
+      {"from": "test", "name": "revise", "to": "implement", "requires": ["candidate", "delivery", "gap"]},
+      {"from": "test", "name": "stop", "to": "unresolved", "requires": ["candidate", "delivery", "gap"]},
+      {"from": "review", "name": "accept", "to": "delivered", "requires": ["candidate", "delivery", "verification"]},
+      {"from": "review", "name": "repeat", "to": "review", "requires": ["candidate", "delivery", "gap"]},
+      {"from": "review", "name": "revise", "to": "implement", "requires": ["candidate", "delivery", "gap"]},
+      {"from": "review", "name": "stop", "to": "unresolved", "requires": ["candidate", "delivery", "gap"]}
+    ]
+  },
+  "policy": {
+    "presentation": {
+      "label": "Software delivery",
+      "fields": [
+        {
+          "ref": "candidate",
+          "label": "Commit"
+        },
+        {
+          "ref": "verification",
+          "label": "Verification"
+        },
+        {
+          "ref": "gap",
+          "label": "Open issue"
+        }
+      ]
+    },
+    "states": {
+      "implement": {
+        "executor_profile": "default",
+        "include_history": true,
+        "prompt": "Implement the approved Spec as a Git commit. Inspect the repository and work on a private branch or worktree. Preserve existing work. Do not publish, merge or push. Return the full commit object ID in candidate. Use initial_refs.spec_body and the latest gap in history. On repair diagnose and correct that issue before submitting a fresh candidate.",
+        "outcomes": {
+          "submitted": "submit"
+        }
+      },
+      "test": {
+        "executor_profile": "default",
+        "include_history": true,
+        "recovery": {
+          "read_only": true
+        },
+        "delivery_check": {
+          "kind": "git_commit",
+          "obligations": ["behavior", "regressions"],
+          "followups": 2
+        },
+        "prompt": "Test the exact submitted commit in an isolated checkout. Exercise requested behavior, negative cases and regressions, recording commands and results. Use initial_refs.spec_body and the latest history. Do not change the deliverable. For verified, supply verification as a JSON string containing version 1, spec equal to initial_refs.spec, candidate equal to refs.candidate, and observations. Each observation contains obligations (an array of IDs from delivery_check.obligations), outcome (pass, fail or inconclusive), and detail with concrete evidence. Cover all IDs. For a defect return repair with gap. For missing evidence return incomplete with gap. For a genuine blocker return unresolved with gap.",
+        "outcomes": {
+          "verified": "accept",
+          "incomplete": "repeat",
+          "repair": "revise",
+          "unresolved": "stop"
+        }
+      },
+      "review": {
+        "executor_profile": "default",
+        "include_history": true,
+        "recovery": {
+          "read_only": true
+        },
+        "delivery_check": {
+          "kind": "git_commit",
+          "obligations": ["coverage", "constraints"],
+          "followups": 2
+        },
+        "prompt": "Review the exact commit and its latest tests independently. Check every deliverable and constraint against the Spec and identify any unverified claims. Use initial_refs.spec_body and the latest history. Do not change the deliverable. For verified, supply verification as a JSON string containing version 1, spec equal to initial_refs.spec, candidate equal to refs.candidate, and observations. Each observation contains obligations (an array of IDs from delivery_check.obligations), outcome (pass, fail or inconclusive), and detail with concrete evidence. Cover all IDs. For a defect return repair with gap. For missing evidence return incomplete with gap. For a genuine blocker return unresolved with gap.",
+        "outcomes": {
+          "verified": "accept",
+          "incomplete": "repeat",
+          "repair": "revise",
+          "unresolved": "stop"
+        }
+      }
+    }
+  }
+}
