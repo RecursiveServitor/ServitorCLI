@@ -2,24 +2,22 @@
 
 15 December 2026 · [Operator intent](docs/telos.md) · [Default workflows](docs/telos-workflow.md) · [Operator guide](docs/servitor.md)
 
-## Next up — live delivery with Sol
+## Next up — verification without writable scratch space
 
-**Can Servitor deliver a verified commit without the operator having to repair the run?** The [Markdown link checker trial](docs/reviews/live-markdown-link-checker-2026-12-15.md) met all eleven requirements. A stalled check still required a manual stop, usage reconciliation and a retest. Scripted tests cover the subsequent fixes. Live recovery remains unproven.
+**Can Servitor verify a local commit when the verifier cannot create files?** The [RangeFold trial](docs/reviews/live-rangefold-2026-12-15.md) passed independent testing. Servitor left delivery incomplete because its read-only verifier needed to extract the commit. Improvement recognized the constraint and rested.
 
-Run a fresh project on Forge with Sol on every executor visit. Let Setup choose the workflow and any [verification deadline](docs/servitor.md#define-a-delivery-check).
+- [ ] Teach Setup, Improvement and the software example to arrange tests that need writes before read-only verification. Keep each result tied to its commit. Preserve the existing permission boundary.
+- [ ] Repeat the RangeFold brief on Forge with Sol throughout. Let Setup choose the workflow. Require direct execution, the documented test command and a verified delivery report. Check the commit independently and compare worktrees and retained refs.
+- [ ] Exercise a controlled interruption of a live read-only check with a [workflow deadline](docs/servitor.md#define-a-delivery-check). Verify that Servitor discards partial results, accounts for the attempt and checks the same candidate in a fresh session within the existing grant.
 
-- [ ] Record the approved Spec revision, Run, provider attempts and reported usage. Keep missing usage explicit.
-- [ ] Record each operator interaction. Count technical interventions separately from planned participation such as [prototype feedback](docs/telos-workflow.md#ask-for-prototype-feedback).
-- [ ] Verify the delivered commit independently against the approved Spec and original intent. Compare worktrees and retained Git references before and after delivery.
-- [ ] Record whether Setup chose a deadline, whether a check was interrupted and how Servitor responded.
-
-Report delivery and recovery separately. A verified delivery without technical intervention demonstrates autonomous completion for that project. If nothing interrupted execution, recovery remains untested in that trial.
+Record the Spec revision, Run, attempts, usage gaps and operator interactions. Count planned participation such as [prototype feedback](docs/telos-workflow.md#ask-for-prototype-feedback) separately from technical intervention. Report delivery and interruption recovery separately.
 
 ## What works today
 
 | Capability | Evidence |
 | --- | --- |
 | [Basic autonomous usage, U01–U18](docs/plans/basic-usage.md) | [Two scripted deliveries](docs/reviews/basic-usage-2026-12-15.md) exercised Setup, repair and Improvement. [Sol independently diagnosed a defect](docs/reviews/basic-usage-2026-12-15.md#independent-recovery-with-sol). |
+| Live delivery with Sol | The [Markdown link checker](docs/reviews/live-markdown-link-checker-2026-12-15.md) met all eleven requirements after a manual stop, usage reconciliation and retest. |
 | [Run budgets and controls, R1–R5](docs/plans/budgeted-runs.md) | [Measured Runs](tests/measured-runs.t) enforce grants across launches. [Session replay](tests/codex-usage.t) checks incremental usage on resume. |
 | [Interrupted verification](docs/servitor.md#workflow-retry-and-recovery) | A [scripted check](tests/spec-delivery.t) wrote a passing result and then hung. Servitor discarded the result at the workflow deadline and checked the same commit in a fresh session. |
 | Private checkout cleanup | The [two-revision test](tests/acceptance/duplicates.mjs) removed temporary worktrees, preserved the original checkout and kept every reviewed commit reachable. |
