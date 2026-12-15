@@ -105,6 +105,24 @@ function save(store, k, v) {
   }
 }
 let noticeTimer, fadeTimer;
+let outages = [];
+function showOutages(rows) {
+  if (signature(rows) === signature(outages)) return;
+  outages = rows;
+  const list = $("quota-notices");
+  list.replaceChildren(...rows.map(({ executor, affected, recheck_at }) => {
+    const item = el("li");
+    item.append(el("strong", executor + " · Quota exhausted"));
+    const work = affected.map((visit) => visit.instance ?? visit.launch_id);
+    item.append(el("div", "Waiting · " + work.join(", ")));
+    if (recheck_at) item.append(el("small", "Recheck by " + new Date(recheck_at * 1000).toLocaleString()));
+    return item;
+  }));
+  list.hidden = !rows.length;
+  $("quota-count").hidden = !rows.length;
+  $("quota-count").textContent = rows.length ? "Quota " + rows.length : "";
+  renderNotices();
+}
 function renderNotices() {
   if (noticesMenu.open) $("notice-history").replaceChildren(...notices.map(({ message, at }) => {
     const item = el("li");
@@ -118,7 +136,7 @@ function renderNotices() {
   const summary = noticesMenu.querySelector("summary");
   if (pendingRetry.hidden) summary.removeAttribute("aria-describedby");
   else summary.setAttribute("aria-describedby", "retry-status");
-  noticesMenu.hidden = !notices.length && pendingRetry.hidden;
+  noticesMenu.hidden = !notices.length && pendingRetry.hidden && !outages.length;
 }
 function saveNotices() {
   try {
@@ -1089,7 +1107,11 @@ async function loadComposerCatalog(initialize = false) {
   const expectedProject = project;
   let catalog;
   try {
-    catalog = await request("composer");
+    const [routes, defaults] = await Promise.all([request("composer"),
+      request("run-defaults").catch((e) => ({ error: e.message }))]);
+    if (expectedProject !== project) return;
+    budgetEditor.showDefaults(defaults);
+    catalog = routes;
   } catch (error) {
     if (expectedProject !== project) return;
     composerCatalogError = error.message;
@@ -2074,9 +2096,9 @@ async function submit(item) {
     if (item.budget && !body.authorization_id) {
       // The pending record freezes both operation IDs and the exact brief.
       // Replaying the first write returns its original authorization.
-      const { operation_id, allocations } = item.budget;
+      const { operation_id, allocations, run_overrides } = item.budget;
       const grant = await request("authorizations", {
-        operation_id, mode: "measured", allocations, objective: body.text, spec: body.spec,
+        operation_id, mode: "measured", allocations, run_overrides, objective: body.text, spec: body.spec,
       });
       if (project !== projectAtSubmit) return;
       if (!grant.authorization_id || grant.operation_id !== operation_id || grant.mode !== "measured")
@@ -2210,7 +2232,7 @@ composer.onsubmit = async (e) => {
   }
   await submit({
     url: "composer",
-    budget: draftBudget && { allocations: draftBudget.allocations,
+    budget: draftBudget && { allocations: draftBudget.allocations, run_overrides: draftBudget.run_overrides,
       operation_id: draftBudget.operation_id ?? crypto.randomUUID() },
     body,
     placement,
@@ -2468,8 +2490,10 @@ async function refresh() {
   if (busy) return busy;
   busy = (async () => {
     try {
-      const next = await request("graph"),
-        first = next.project !== project;
+      const [next, availability] = await Promise.all([request("graph"),
+        request("availability").catch(() => null)]);
+      const first = next.project !== project;
+      if (availability || first) showOutages(availability ?? []);
       controllerStatus = next.controller ?? null;
       renderDispatchControl();
       const stamp = signature([next.project, next.project_name, next.nodes, next.edges.map(signature).sort()]);

@@ -64,7 +64,7 @@ servitor project brief --file - <<'JSON'
 JSON
 ```
 
-An override replaces the entire grant for its resource. Other resources retain their defaults. Set a resource to `null` to remove its grant for this Run. An empty set of grants authorizes no provider calls. An explicit `allocations` array, including a budget set in the canvas, supplies the entire budget. An existing Run ID uses that Run's authority. Neither can be combined with `run_overrides`.
+An override replaces the entire grant for its resource. Other resources retain their defaults. Set a resource to `null` to remove its grant for this Run. An empty set of grants authorizes no provider calls. An explicit `allocations` array supplies the entire budget. An existing Run ID uses that Run's authority. Neither can be combined with `run_overrides`.
 
 Inspect `source.grants` in `authorization show` for the original access, provider names, limits and origin (`project` or `run`). Use `authorization balance` for current totals after increases. Project edits affect new Runs. At each attempt the live provider mapping must still match a grant. Newly mapped providers cannot spend an existing grant.
 
@@ -72,9 +72,11 @@ Retry with the same brief ID or composer operation ID and identical input after 
 
 ## Set a budget on the canvas
 
-Configure provider reports first. Enter a brief in the composer, or attach a Spec revision and describe the change. Choose **Budget** beside the workflow selector.
+Enter a brief or attach a Spec revision and describe the change. The composer shows inherited project grants. Choose **Budget** beside the workflow selector to review them. The read-only command `servitor resource defaults` prints the same grants with their mapped providers, or `{}` when the project has no defaults.
 
-1. Enter a positive whole amount for each counter to fund. Leave other counters blank. The editor groups them by resource and lists the providers that report each one. If a provider cannot report every selected counter on its resource, its calls will wait.
+With project defaults, choose **Project default**, **Subscription**, **Metered** or **No access** for each resource. Subscription limits are optional. Metered access requires at least one limit. No access removes the grant. The composer lists inherited settings separately from overrides. Without a defaults file, the editor sets a complete explicit allocation.
+
+1. For each limit, [configure provider reports](#configure-provider-reports) and enter a positive whole amount. Leave other counters blank. The editor groups them by resource and lists the providers that report each one. If a provider cannot report every selected counter on its resource, its calls will wait.
 2. Choose **Set budget**. Check the amounts, workflow and attached revision in the composer. This selection follows the draft when you attach or detach a Spec. Use **×** on the budget summary to remove it. Replies and decisions use their existing workflow.
 3. Choose **Send** to authorize a new measured Run and queue the brief. The exact text and any attached Spec revision identify the objective. **Notices** records the Run ID. Use **Runs** to inspect it or pass its ID to the [balance and lifecycle commands](#inspect-usage-and-increase-an-allocation) below.
 

@@ -7,6 +7,7 @@ use Runs;
 use ResourceConfig ();
 use ProviderQuota ();
 use ProfileAdmission ();
+use ExecutorAvailability ();
 use MIME::Base64 qw(encode_base64);
 use AdmissionWait ();
 use RunAccounting ();
@@ -16,7 +17,7 @@ use JSON::PP;
 my $json = JSON::PP->new->canonical->ascii;
 sub sql { Runs::query(0,$_[0]) }
 sub quote { Runs::quote_sql($_[0]) }
-my $help = "Usage: servitor resource catalog | list | quota | observe PROVIDER < FILE | usage [--run ID] | reconcile ATTEMPT --file FILE | resume ENTRY\n";
+my $help = "Usage: servitor resource catalog | defaults | list | quota | observe PROVIDER < FILE | usage [--run ID] | reconcile ATTEMPT --file FILE | resume ENTRY\n";
 my $op = shift // '';
 if ($op eq '--help') { print $help; exit }
 if ($op eq '_prepare') { AdmissionWait::prepare(@ARGV); exit }
@@ -43,11 +44,23 @@ if ($op eq 'observe' && @ARGV==1) {
     die "Malformed quota JSON\n" if $@;
     umask 0077;
     my $lock = RunAccounting::usage_lock();
-    print $json->encode(ProviderQuota::observe($root,$provider,$resource,$input,time)),"\n";
+    my $report = ProviderQuota::observe($root,$provider,$resource,$input,time);
+    ExecutorAvailability::reconcile($root,$cfg);
+    print $json->encode($report),"\n";
     exit;
 }
 # Discovery reads only the configured routes. Opening the composer should
 # neither initialize the accounting database nor contend with settlement.
+if ($op eq 'defaults' && !@ARGV) {
+    require RunGrants;
+    my $plan = eval { RunGrants::resolve($root,{}) };
+    if ($@) {
+        exit 79 if $ENV{SERVITOR_API_ERRORS};
+        die $@;
+    }
+    print $json->encode($plan ? {grants=>$plan->{grants}} : {}),"\n";
+    exit;
+}
 if ($op eq 'catalog' && !@ARGV) {
     my $cfg = eval { ResourceConfig::config("$root/.servitor/resources.json") };
     if (!$cfg) {
@@ -153,6 +166,7 @@ sub checkpoint_decision {
     if (defined $c->{plan}) {
         my $selected = ProfileAdmission::select_route($root,$cfg,JSON::PP->new->decode($c->{plan}),
             sub { decision($launch,@_) });
+        $selected->{profile} = 1;
         $selected->{blocked} = labels($selected->{reasons});
         return $selected;
     }
@@ -182,6 +196,7 @@ if ($op eq '_begin') {
         my $insert = "INSERT INTO resource_refusals VALUES($values,unixepoch(),$prior,$reasons);";
         if ($wait) {
             AdmissionWait::decide($run,$attempt,$pid,(length($resource) ? $resource : $provider)." @{$decision->{blocked}}",$insert,$decision->{grant});
+            ExecutorAvailability::reconcile($root,$cfg) if $decision->{profile};
             print ':waiting';
             exit;
         }
@@ -211,6 +226,7 @@ if ($op eq '_begin') {
     my $receipt = sql("BEGIN IMMEDIATE; UPDATE resource_usage SET state='$state',metrics=$data
         WHERE project=$project AND attempt=$key AND state='pending';".
         ProviderQuota::settlement_sql($project,$key,$report)."SELECT changes() AS settled; COMMIT;");
+    ExecutorAvailability::reconcile($root) if $report && $receipt->[0]{settled};
     if ($report && ($report->{outcome}//'') eq 'quota_exhausted') {
         my $safe = $report->{not_started} || ($ENV{SERVITOR_READ_ONLY}//'') eq '1'
             || ($ENV{SERVITOR_RECOVERY}//'') eq '1';

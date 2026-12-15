@@ -471,7 +471,12 @@ textarea::placeholder {
   color: var(--green);
   font-size: 13px;
 }
-#budget-amounts {
+#budget-inherited {
+  margin-bottom: 8px;
+  color: var(--muted);
+  font-size: 13px;
+}
+#budget-amounts, #budget-inherited {
   overflow-wrap: anywhere;
   max-height: 4.5em;
   overflow: auto;
@@ -549,7 +554,7 @@ textarea::placeholder {
   display: block;
   font-family: system-ui, sans-serif;
 }
-#budget-options input {
+#budget-options select, #budget-options input {
   background: #141c17;
   color: inherit;
   border: 1px solid #536353;
@@ -560,7 +565,10 @@ textarea::placeholder {
   flex: 0 0 min(48%, 158px);
   min-width: 0;
 }
-#budget-options input:invalid {
+#budget-options input:disabled {
+  opacity: .55;
+}
+#budget-options select:invalid, #budget-options input:invalid {
   border-color: #dfab83;
 }
 #budget-options input:focus-visible {
@@ -875,12 +883,23 @@ aside {
   width: min(320px, calc(100vw - 24px));
   min-width: 0;
 }
-#retry-count {
+#quota-count, #retry-count {
   padding: 1px 5px;
   border-radius: 6px;
   background: #62472d;
 }
-#notice-history {
+#quota-notices li {
+  border-left: 3px solid #dfab83;
+  background: #362d22;
+  padding: 8px 10px;
+}
+#quota-notices strong {
+  color: #ffce97;
+}
+#quota-notices small {
+  color: var(--muted);
+}
+#quota-notices, #notice-history {
   display: grid;
   gap: 8px;
   margin: 4px 0;

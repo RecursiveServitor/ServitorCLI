@@ -17,6 +17,9 @@ my $help = <<'HELP';
 Usage: servitor executor COMMAND
   resolve NAME    Preview ordered routes from installed adapters and resource pauses
   quota NAME      Show cached quota evidence for each route without invoking providers
+  availability    Show active executor quota outages
+  events [--after CURSOR]  Replay up to 100 availability events in sequence
+  recheck         Refresh outages from recorded evidence and show active ones
   context         Print this dispatch's request as JSON
   trace INSTANCE  Print the instance, its pinned definition and transition history as JSON
   put             Store bytes from stdin in this project and print {ref,bytes} as JSON
@@ -24,6 +27,24 @@ Usage: servitor executor COMMAND
 HELP
 my $cmd = shift // '';
 if ($cmd eq '--help' || $cmd eq '-h') { print $help; exit }
+if ($cmd =~ /\A(?:availability|events|recheck)\z/) {
+    require ExecutorAvailability;
+    require ProviderAdapter;
+    my $root = ProviderAdapter::project_root();
+    my $after;
+    if ($cmd eq 'events') {
+        die $help if @ARGV && (@ARGV != 2 || $ARGV[0] ne '--after' || $ARGV[1] !~ /\A[0-9]{1,18}\z/);
+        $after = $ARGV[1] // 0;
+    } elsif (@ARGV) { die $help }
+    if ($cmd eq 'recheck') {
+        require RunAccounting;
+        umask 0077;
+        my $lock = RunAccounting::usage_lock();
+        ExecutorAvailability::refresh($root);
+    }
+    print encode_json($_),"\n" for @{ExecutorAvailability::read_events($root,$after)};
+    exit;
+}
 if ($cmd eq 'quota' && @ARGV == 1) {
     require ExecutorProfiles;
     require ProviderQuota;

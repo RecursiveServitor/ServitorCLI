@@ -88,6 +88,7 @@ function call(args, input = "") {
           75: [503, "busy", "Project storage is busy. Retry this request."],
           76: [422, "invalid_resources", "Check the project's .servitor/resources.json configuration."],
           77: [409, "project_changed", "The project changed. Restart the web server and reload."],
+          79: [422, "invalid_defaults", "Check Run defaults and provider mappings in .servitor."],
           78: [
             503,
             "project_unavailable",
@@ -181,6 +182,8 @@ async function api(req, url) {
   const [resource, id, op, rev] = parts;
   const one = async (...args) => (await call(args))[0];
   if (req.method === "GET") {
+    if (resource === "run-defaults" && parts.length === 1) return one("resource", "defaults");
+    if (resource === "availability" && parts.length === 1) return call(["executor", "availability"]);
     if (resource === "resources" && parts.length === 1) return call(["resource", "catalog"]);
     if (resource === "authorizations") return authorizations(parts);
     if (resource === "graph" && parts.length === 1)

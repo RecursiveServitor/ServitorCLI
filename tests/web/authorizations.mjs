@@ -55,6 +55,8 @@ test("resource discovery reads provider declarations without opening the meter",
   const p = await fixture(t)();
   const db = join(p.env.XDG_STATE_HOME, "servitor/runs.sqlite3");
   assert.deepEqual(await p.request("resources"), []);
+  assert.deepEqual(await p.request("run-defaults"), {});
+  assert.deepEqual(await p.request("availability"), []);
   assert.deepEqual(await p.request("authorizations"), []);
   p.configure(routes);
   assert.deepEqual(await p.request("resources"), [
@@ -65,6 +67,12 @@ test("resource discovery reads provider declarations without opening the meter",
     ] },
     { resource: "spare", controls: {}, providers: [] },
   ]);
+  const source = join(p.cwd, ".servitor/run-defaults.json");
+  writeFileSync(source, JSON.stringify({ version: 1, grants: { pool: { access: "subscription" } } }));
+  assert.deepEqual((await p.request("run-defaults")).grants.pool,
+    { access: "subscription", origin: "project", providers: ["alpha", "beta", "other"] });
+  writeFileSync(source, "{}");
+  assert.equal((await p.request("run-defaults", undefined, 422)).code, "invalid_defaults");
   p.configure({ ...routes, reports: { unknown: ["tokens"] } });
   assert.equal((await p.request("resources", undefined, 422)).code, "invalid_resources");
   assert.equal(existsSync(db), false);

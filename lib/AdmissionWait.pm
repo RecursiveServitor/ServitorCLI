@@ -65,13 +65,15 @@ sub prepare {
     my $identity = Runs::identity($pid) or die "Missing scheduler owner\n";
     my %env = map { $_=>$ENV{$_} } grep { defined $ENV{$_} } @context;
     my $dir = $env{SERVITOR_CALLER_PROMPT} =~ s{/prompt\z}{}r;
-    my $plan;
+    my ($plan,$instance);
     if (-f "$dir/plan") {
         open my $fh,'<:raw',"$dir/plan" or die $!;
         $plan = decode_json(do { local $/; <$fh> });
+        open my $dispatch,'<:raw',"$dir/dispatch" or die $!;
+        $instance = decode_json(do { local $/; <$dispatch> })->{instance};
     }
     my $payload = encode_json({cwd=>getcwd(),stamp=>stamp('.'),env=>\%env,
-        ($plan ? (plan=>$plan) : ()),
+        ($plan ? (plan=>$plan,instance=>$instance) : ()),
         fingerprint=>fingerprint($dir),cursor=>\@cursor});
     my $values = join ',',map { quote($_) } ($run,$entry,$root,$payload);
     change($run,'admitting',$entry,$pid,$identity,owner($pid,$identity),

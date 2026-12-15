@@ -1845,6 +1845,7 @@ sub quiet_step {
     return ProjectWorkflows::quiet_start($pending,$after->{snapshot});
 }
 
+my $check_outages = 1;
 sub step {
     my ($drain_only,$stop) = @_;
     my $not_stopping = 0;
@@ -1865,6 +1866,17 @@ sub step {
         CASE WHEN retry_at IS NULL OR retry_at <= $now THEN data END AS data
         FROM actions WHERE project=$project AND state NOT IN ('applied','superseded','recorded')
         ORDER BY rowid");
+    # Reconcile the whole project once per pass even while dispatch is
+    # paused. A final pass retires notices for superseded visits.
+    my $waiting = grep { $_->{state} eq 'admission_wait' } @$active;
+    if (($waiting || $check_outages) && -f $Runs::db) {
+        require RunAccounting;
+        require ExecutorAvailability;
+        my $root = ProviderAdapter::project_root();
+        my $meter = RunAccounting::usage_lock();
+        ExecutorAvailability::reconcile($root);
+    }
+    $check_outages = $waiting;
     my @parked = map { $_->{instance} } grep { defined($_->{data})
         && ControllerSchedule::parked($_->{state}) } @$active;
     my $heads = WorkflowStore::visit_heads(\@parked);

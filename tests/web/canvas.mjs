@@ -1995,6 +1995,98 @@ function configureBudget(dir) {
   }));
 }
 
+scenario("composer-overrides-project-grants-for-one-run", async ({ ctx, dir, start }) => {
+  configureBudget(dir);
+  const defaults = { version: 1, grants: {
+    personal: { access: "subscription" }, review: { access: "metered", limits: { minutes: 20 } },
+  } };
+  const path = join(dir, ".servitor/run-defaults.json");
+  writeFileSync(path, JSON.stringify(defaults));
+  const page = await ctx.newPage();
+  const url = await start();
+  await page.setViewportSize({ width: 375, height: 680 });
+  await page.goto(url);
+  const inherited = page.locator("#budget-inherited");
+  await inherited.getByText(/Subscription.*available quota.*20 minutes/).waitFor();
+  await page.locator("#brief").fill("Use one smaller grant");
+  await page.locator("#budget-open").click();
+  const apply = page.locator("#budget-apply");
+  const mode = page.getByLabel("personal access");
+  await mode.waitFor();
+  assert.equal(await page.getByLabel("review minutes").inputValue(), "20");
+  assert.ok(await page.getByLabel("review minutes").isDisabled());
+  assert.equal(await page.locator("#budget-dialog").evaluate(d => d.scrollWidth <= d.clientWidth), true);
+  await mode.selectOption("metered");
+  assert.ok(await apply.isDisabled());
+  await mode.selectOption("subscription");
+  assert.ok(await apply.isEnabled());
+  await page.getByLabel("personal tokens").fill("80");
+  await apply.click();
+  await page.reload();
+  await page.locator("#budget-summary").getByText(/80 tokens/).waitFor();
+  assert.doesNotMatch(await inherited.textContent(), /personal/);
+  assert.match(await inherited.textContent(), /20 minutes/);
+  await page.locator("#budget-open").click();
+  await page.getByLabel("review access").selectOption("exclude");
+  await apply.click();
+  await page.locator("#budget-summary").getByText(/review · No access/).waitFor();
+  await page.getByRole("button", { name: "Authorize and submit brief" }).click();
+  await page.waitForFunction(() => location.hash.startsWith("#workflow"));
+  const [run] = await (await page.request.get(url + "/api/authorizations")).json();
+  const record = await (await page.request.get(url + "/api/authorizations/" + run.authorization_id)).json();
+  assert.deepEqual(record.source.grants, { personal: {
+    access: "subscription", limits: { tokens: 80 }, origin: "run", providers: ["alpha", "beta"],
+  } });
+  assert.deepEqual(JSON.parse(readFileSync(path, "utf8")), defaults);
+});
+
+scenario("quota-notice-follows-controller-across-reloads", async ({ ctx, dir, env, start }) => {
+  env.PATH = dir + ":" + env.PATH;
+  configureBudget(dir);
+  mkdirSync(join(dir, ".servitor/providers"));
+  writeFileSync(join(dir, "at"), "#!/bin/sh\nsh || :\necho 'job 1 at now' >&2\n", {mode: 0o700});
+  for (const name of ["alpha", "audit"])
+    writeFileSync(join(dir, ".servitor/providers", name), "#!/bin/sh\nexit 91\n", {mode: 0o700});
+  const put = (path, value) => writeFileSync(join(dir, path), JSON.stringify(value));
+  put(".servitor/executors.json", { version: 1, executors: {
+    builder: { providers: [{ provider: "alpha" }, { provider: "audit" }] },
+  } });
+  put(".servitor/workflows.json", { version: 1, entry_points: { brief: "trial" }, workflows: { trial: "trial.json" } });
+  put("trial.json", { version: 1, id: "example",
+    definition: { initial: "working", states: ["working", "done"], terminal: ["done"],
+      transitions: [{ name: "finish", from: "working", to: "done", requires: [] }] },
+    policy: { states: { working: { executor_profile: "builder", outcomes: {ok: "finish"} } } },
+  });
+  const call = (args, data) => execFileSync(cli, args, { cwd: dir, env, encoding: "utf8",
+    input: data && JSON.stringify(data), stdio: ["pipe", "pipe", "pipe"] }).trim();
+  const observe = (provider, state) => call(["resource", "observe", provider],
+    { version: 1, state, observed_at: Math.floor(Date.now()/1000) });
+  observe("alpha", "exhausted");
+  observe("audit", "exhausted");
+  put("brief", {id: "story", title: "Story", brief: "Check availability"});
+  call(["project", "brief", "--file", "brief"]);
+  for (let i=0; i<20 && !call(["executor", "availability"]); i++) call(["step"]);
+  assert.equal(JSON.parse(call(["executor", "events"])).event, "exhausted");
+  const page = await ctx.newPage();
+  await page.goto(await start());
+  for (let i=0; i<2; i++) {
+    await page.locator("#quota-count").waitFor();
+    await openNotices(page);
+    const list = page.locator("#quota-notices li");
+    assert.equal(await list.count(), 1);
+    assert.match(await list.textContent(), /builder.*Quota exhausted.*story.*Recheck/);
+    if (!i) await page.reload();
+  }
+  observe("alpha", "available");
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await page.locator("#quota-count").waitFor({state: "hidden"});
+  assert.equal(await page.locator("#quota-notices li").count(), 0);
+  observe("alpha", "exhausted");
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await page.locator("#quota-count").waitFor();
+  assert.equal(await page.locator("#quota-notices li").count(), 1);
+});
+
 scenario("inherited-subscription-brief-shows-the-run-and-grant", async ({ ctx, dir, start }) => {
   configureBudget(dir);
   writeFileSync(join(dir, ".servitor/run-defaults.json"), JSON.stringify({

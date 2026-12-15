@@ -35,10 +35,11 @@
           </div>
         </details>
         <details id="notices" class="header-menu" hidden>
-          <summary>Notices <span id="retry-count" aria-hidden="true" hidden>1</span></summary>
+          <summary>Notices <span id="quota-count" hidden></span> <span id="retry-count" aria-hidden="true" hidden>1</span></summary>
           <div class="menu-content">
             <span id="retry-status" hidden>One submission awaiting acknowledgement</span>
             <button id="pending-retry" type="button" hidden>Retry submission</button>
+            <ul id="quota-notices" aria-label="Executor quota outages" aria-live="polite" hidden></ul>
             <ol id="notice-history" aria-label="Recent notices"></ol>
           </div>
         </details>
@@ -70,6 +71,7 @@
         placeholder="What do you want to build?"
         required
       ></textarea>
+      <div id="budget-inherited" hidden></div>
       <div id="budget-summary" hidden>
         <span id="budget-amounts"></span>
         <button id="budget-remove" type="button" aria-label="Remove budget from draft" title="Remove budget from draft">×</button>
@@ -127,7 +129,7 @@
           <button type="button" class="quiet" id="budget-close" aria-label="Cancel budget changes">×</button>
         </div>
         <p id="budget-scope"></p>
-        <p id="budget-warning">Sending this brief authorizes the amounts below for the whole Run. Providers report after each call, so calls already started can exceed the remaining budget.</p>
+        <p id="budget-warning">Sending this brief authorizes the selected access for the whole Run. Providers report after each call, so calls already started can exceed the remaining budget.</p>
         <div id="budget-options"></div>
         <p id="budget-status" role="status"></p>
         <div class="budget-actions">

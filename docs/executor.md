@@ -6,12 +6,38 @@ A workflow executor can invoke the CLI from any language. Servitor sets `SERVITO
 | --- | --- | --- |
 | `servitor executor resolve NAME` | Project profile and resource configuration | A read-only [route preview](#preview-an-executor-profile) with `selected` and `excluded` |
 | `servitor executor quota NAME` | Project profile, resource mappings and recorded observations | All routes with their [quota evidence](resources.md#observe-provider-quota) |
+| `servitor executor availability` | Provider project | One JSON line per [active quota outage](#follow-executor-availability) |
+| `servitor executor events [--after CURSOR]` | Last processed sequence, initially 0 | Up to 100 availability records, oldest first |
+| `servitor executor recheck` | Current mappings, waiting launches and local evidence | Refreshed active outages |
 | `servitor executor context` | Current dispatch environment | The same JSON request supplied to the visit |
 | `servitor executor trace INSTANCE` | Workflow instance ID | One JSON object with `instance`, `definition` and `history` |
 | `servitor executor put` | Bytes on stdin | One JSON object with `ref` and `bytes` |
 | `servitor executor get REF` | A ref returned by put | Exact bytes, including any original final newline |
 
 Failures exit nonzero and report diagnostics on stderr. Only `context` requires a dispatch. A separately scheduled child job has its own inputs and does not inherit the parent's visit request. Outside dispatch, use the CLI from the project directory.
+
+## Follow executor availability
+
+The controller records an outage when a waiting visit has fresh exhaustion evidence for every provider in its saved profile. Aliases share a resource. One exhausted route, a Run pause, a budget limit or a busy resource alone cannot establish an outage. The canvas reads the active records into **Notices**. A page reload restores one notice per affected executor.
+
+```sh
+servitor executor availability
+servitor executor events --after 0
+servitor executor recheck
+```
+
+Each event contains `sequence`, `project` (provider root), `executor`, `event`, `cause`, `at`, `resources` and `affected`. Each affected entry identifies a scheduler `launch_id` and, when available, its workflow `instance` and `authorization_id`. Times are Unix seconds.
+
+| Event | Consumer action |
+| --- | --- |
+| `exhausted` | Open one notice for the project and executor. `recheck_at` is the earliest evidence expiry. |
+| `updated` | Replace that notice's details when affected work, resources or the next check changes. |
+| `recovered` | Close the notice. Fresh positive evidence ended the outage. Other admission checks still apply. |
+| `cleared` | Close the notice because evidence expired or the wait ended. Availability may still be unknown. |
+
+For a separate consumer, persist the last successfully handled sequence per project and pass it to `--after`. Continue until the command emits no lines, then poll again later. Sequences can have gaps. Use the project and sequence to deduplicate a replay after interruption. The journal and active projection update together. Readers neither acknowledge nor remove events for other consumers.
+
+A running controller maintains the projection without an open browser. Use `recheck` to refresh it manually. It reads local evidence without calling a provider or dispatching work. To supply new evidence, [publish an observation](resources.md#supply-an-independent-observation). Expiry lets the controller reassess the route without assuming the subscription refilled.
 
 ## Preview an executor profile
 

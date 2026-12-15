@@ -90,8 +90,8 @@ sub calls {
 }
 sub providers { return [map { $_->{provider} } calls()] }
 sub observe {
-    my ($provider,$state)=@_;
-    put('sample',encode_json({version=>1,state=>$state,observed_at=>time}));
+    my ($provider,$state,%extra)=@_;
+    put('sample',encode_json({version=>1,state=>$state,observed_at=>time,%extra}));
     my $pid=fork() // die $!;
     unless ($pid) {
         open STDIN,'<','sample' or die $!;
@@ -157,7 +157,20 @@ one(qw(queue suspend --id),$launching->{data}{queue_id},'--entry',$denial->{entr
 my $wait=until_state('multi','admission_wait');
 is($wait->{data}{admission}{entry},$denial->{entry},'controller recovers lost suspension acknowledgement');
 is(one(qw(queue first --id),$wait->{data}{queue_id})->{state},'waiting','claim released');
+sub journal { return [one(qw(executor events),@_)] }
+sub active { return [one(qw(executor availability))] }
+is_deeply(journal(),[],'one exhausted subscription and a busy route do not create an outage');
 observe('gamma','exhausted');
+my $opened=journal()->[0];
+is($opened->{event},'exhausted','one outage starts when the last route exhausts');
+is($opened->{executor},'developer','pinned executor identity');
+is($opened->{project},$dir,'provider project identity');
+is_deeply($opened->{affected},[{launch_id=>$launch,instance=>'multi',authorization_id=>$auth}],'affected work and Run');
+is_deeply($opened->{resources},[qw(one three two)],'shared quota appears once');
+ok($opened->{recheck_at}>time,'earliest expiry guides recheck');
+is_deeply(active(),[$opened],'active projection survives a new reader');
+one(qw(executor recheck));
+is_deeply(journal('--after',$opened->{sequence}),[],'recheck does not redeliver');
 resources(10);
 profiles({provider=>'aux'});
 one('step');
@@ -170,6 +183,10 @@ is_deeply(providers(),[qw(beta alpha beta aux)],'unrelated work advances while p
 one(qw(authorization pause --id),$auth,qw(--expected 1 --operation-id hold));
 observe('gamma','available');
 one('step');
+is_deeply(active(),[],'Run pause alone cannot sustain an outage');
+my $next=journal('--after',$opened->{sequence});
+is_deeply([map { $_->{event} } @$next],['recovered'],'second consumer resumes at its own cursor');
+is_deeply(journal(),[$opened,@$next],'first consumer can replay after recovery');
 is(action('multi')->{state},'admission_wait','a refreshed quota cannot bypass a Run pause');
 one(qw(authorization resume --id),$auth,qw(--expected 2 --operation-id go));
 my $done=until_state('multi','applied');
@@ -228,4 +245,29 @@ like($held->{blocker},qr/beta unmapped.*gamma three unavailable/,'wait explains 
 chmod 0700,'.servitor/providers/gamma' or die $!;
 until_state('remapped','applied');
 is(providers()->[-1],'gamma','restoring an adapter permits resumption without new work');
+$mapping{beta}='two';
+resources(10);
+observe('beta','exhausted');
+observe('gamma','exhausted');
+for my $name (qw(left right)) {
+    start($name,'developer');
+    until_state($name,'admission_wait');
+}
+one('step');
+one(qw(executor recheck));
+my $later=journal('--after',$next->[0]{sequence});
+is_deeply([map { $_->{event} } grep { $_->{executor} eq 'reviewer' } @$later],
+    [qw(exhausted recovered)],'recovery executor has an independent outage');
+is_deeply([map { $_->{event} } grep { $_->{executor} eq 'developer' } @$later],
+    [qw(exhausted updated)],'two visits and repeated polls share one new outage');
+is_deeply([sort map { $_->{instance} } @{active()->[0]{affected}}],[qw(left right)],'active notice includes both visits');
+observe('gamma','exhausted',valid_until=>time);
+is_deeply(active(),[],'expired evidence clears the active notice without claiming replenishment');
+my $expired=journal()->[-1];
+is($expired->{event},'cleared','expiry is distinct from confirmed recovery');
+is($expired->{cause},'evidence_expired','consumer can distinguish why it cleared');
+ok(!exists $expired->{recheck_at},'clear has no future check');
+ok(system($cli,qw(executor events --after invalid)) != 0,'invalid cursors are rejected');
+until_state('left','applied');
+until_state('right','applied');
 done_testing;
