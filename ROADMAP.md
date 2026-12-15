@@ -2,15 +2,13 @@
 
 15 December 2026 · [Operator intent](docs/telos.md) · [Default workflows](docs/telos-workflow.md) · [Operator guide](docs/servitor.md)
 
-## Next up — recovery from interrupted verification
+## Next up — prototype feedback after approval
 
-**Can Servitor finish delivery after a live verifier stalls?** [RangeFold](docs/reviews/live-rangefold-2026-12-15.md#repeat-with-the-revised-starter) completed without technical intervention. Both live runs used untimed checks. The [Markdown link checker](docs/reviews/live-markdown-link-checker-2026-12-15.md) needed a manual stop, usage reconciliation and retest.
+**Can a live workflow ask for feedback, revise a prototype and verify the chosen version without operator help with execution?** The [scripted feedback loop](tests/spec-delivery.t) covers a requested revision and a restart. Exercise the same distinction between [participation and technical intervention](docs/telos.md) on Forge with Sol.
 
-- [ ] Exercise one controlled stall on Forge with Sol and an explicit [workflow deadline](docs/servitor.md#define-a-delivery-check) for a read-only check. Keep operator stops distinct from deadline expiry.
-- [ ] Confirm the first attempt exits and any partial result is discarded. Check that the Run releases its reservation and records reported usage or an explicit gap.
-- [ ] Verify a fresh session checks the same candidate within the existing grant and follow-up allowance. Confirm the delivery report retains both attempts. Independently test the commit and check worktree cleanup.
-
-Record the Spec revision, Run, attempts and operator interactions. Count planned participation such as [prototype feedback](docs/telos-workflow.md#ask-for-prototype-feedback) separately from technical intervention.
+- [ ] Give Setup a brief that calls for a prototype and feedback. Confirm that the workflow presents the actual candidate and keeps the question open across a controller restart.
+- [ ] Request a visible change, compare both versions and choose the revised prototype. Check that the response applies only to the version shown. Account for usage during the wait.
+- [ ] Verify the chosen output independently against the Spec and feedback. Record technical interventions separately from the review decisions. Check that the original Run, prior version and evidence remain available.
 
 ## What works today
 
@@ -20,7 +18,7 @@ Record the Spec revision, Run, attempts and operator interactions. Count planned
 | Live delivery with Sol | The [RangeFold repeat](docs/reviews/live-rangefold-2026-12-15.md#repeat-with-the-revised-starter) passed all six obligations after Spec approval. A clean archive passed 27 shipped tests and 127 independent cases. |
 | [Run budgets and controls, R1–R5](docs/plans/budgeted-runs.md) | [Measured Runs](tests/measured-runs.t) enforce grants across launches. [Session replay](tests/codex-usage.t) checks incremental usage on resume. |
 | Verification without writable scratch space | [Software delivery](workflows/software-delivery.json) carries the test run with the candidate. The [scripted trial](tests/acceptance/duplicates-provider.cjs) tests and repairs a failed submission, then checks the exact source in memory. |
-| [Interrupted verification](docs/servitor.md#workflow-retry-and-recovery) | A [scripted check](tests/spec-delivery.t) wrote a passing result and then hung. Servitor discarded the result at the workflow deadline and checked the same commit in a fresh session. |
+| [Interrupted verification](docs/servitor.md#workflow-retry-and-recovery) | In a [controlled live Sol trial](docs/reviews/live-verification-deadline-2026-12-15.md), Servitor discarded a passing result at the deadline, recorded usage and verified the same commit in a fresh session. The [scripted test](tests/spec-delivery.t) covers missing usage. |
 | Private checkout cleanup | The [two-revision test](tests/acceptance/duplicates.mjs) removed temporary worktrees, preserved the original checkout and kept every reviewed commit reachable. |
 
 ## Deferred work

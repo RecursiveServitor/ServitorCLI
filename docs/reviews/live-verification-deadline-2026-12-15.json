@@ -1,0 +1,447 @@
+{
+  "servitor": "cdf6b99ac63fdc5fb57aef0b0ef8dcb78f9f33e3",
+  "run": "83211434-4f60-4ba6-a277-b6631c2bc88b",
+  "brief": "Verify the existing RangeFold local Git commit 900aa82e308d48419e17fb6e2e6178fe5636a875 against the following requirements. Keep the candidate and all Git refs unchanged. Run the tests on a clean extraction of that commit, then review the evidence and exact Git contents independently. Report any gaps. The deliverable is verification of this local commit. No editing, new commits, publication or network access.\n\nRangeFold is an offline Linux CLI ./rangefold for counting busy minutes in a day without double-counting overlaps. Read unsorted start/end minute pairs from stdin, one per line, as two ASCII decimal integers separated by spaces or tabs. Ignore blank lines. Allow surrounding spaces/tabs, leading zeroes, LF, CRLF and an unterminated final line. Require 0 <= start < end <= 1440. Merge overlapping or touching half-open ranges and print a single JSON object with sorted \"ranges\" as pairs and \"minutes\" as their total length. Empty input succeeds with no ranges and zero minutes. On the first invalid line, exit 2, name its 1-based physical line number on stderr and emit nothing on stdout. Verify that the executable, brief README and runnable regression tests are together in one local Git commit, using Node.js 24 and its standard library only. Include the documented test command and direct successful and invalid probes in the evidence.",
+  "spec": "telos:spec:b8dd5aba-334a-419a-93ea-12d859561f45:1",
+  "approval": "decision:successor-02618e61-a4e3-4f8f-ac12-51dcc7646862:1",
+  "digest": "sha256:366d3a3ddbcee662e02e558a7c82dd3de709d9baf285d179bfe6b303b46a5dbd",
+  "body": "# Verify RangeFold\n\n## Objective and scope\n\nVerify local Git commit `900aa82e308d48419e17fb6e2e6178fe5636a875` so the operator can determine whether `./rangefold` reliably counts busy minutes in a day without double-counting overlaps. Deliver one verification report tied to that exact commit.\n\nRun the documented regression suite and direct CLI probes on a clean extraction of the pinned commit under Node.js 24 on Linux. Then independently review the execution evidence and the exact committed contents. Keep the candidate, working checkout, and all Git refs untouched. Verification is local and offline. Editing the project, creating commits, accessing the network, and publishing are outside scope. Publication is the operator’s decision.\n\n## Candidate and current evidence\n\nThe pinned commit resolves locally. Its tree contains `rangefold` with Git mode `100755`, `README.md`, and `rangefold.test.cjs`. The diff against its parent records all three files as additions. The committed README documents `node --test rangefold.test.cjs`, and the local interpreter has reported Node.js `v24.23.0`. These observations identify the candidate, its recorded executable mode, the documented test command, and an available runtime. The suite and direct probes have yet to run on a clean extraction. The report must record the runtime actually used and establish the behavior from verification evidence.\n\n## Required behavior\n\n- `./rangefold` must run directly on Linux with Node.js 24, using only the Node.js standard library and requiring no network access or third-party packages. The executable, a brief README, and runnable regression tests must be present together in the pinned commit.\n- Read stdin as physical lines. Each nonblank line must contain exactly two unsigned ASCII decimal integers, `start` and `end`, separated by one or more ASCII spaces or tabs. Accept leading zeroes, surrounding spaces and tabs, LF and CRLF line endings, and an unterminated final line. Treat an empty line or a line containing only spaces and tabs as blank. Blank lines still count toward physical line numbering.\n- Enforce `0 <= start < end <= 1440` for every pair. Accept unsorted input. Treat each pair as a half-open interval `[start, end)` and merge overlapping or touching intervals. On success, exit with status 0 and emit one JSON object on stdout with `ranges` as merged `[start, end]` pairs sorted by start and `minutes` as the sum of `end - start` across the merged pairs. Empty input must produce empty `ranges` and `minutes` equal to zero. JSON formatting and object member order are flexible.\n- At the first invalid physical line, exit with status 2, identify that line’s 1-based physical number on stderr, and emit zero bytes on stdout, including when valid records precede the invalid line. The diagnostic wording is flexible.\n\n## Verification report\n\nThe report must let the operator check the expected behavior against the actual results and see what supports the overall verdict.\n\n### Execution evidence\n\nIdentify the pinned commit, explain how the clean extraction was tied to its tree and how executable permissions were retained, and record the Linux environment and exact Node.js 24 version used. Record the documented command `node --test rangefold.test.cjs`, its exit status, and its test result, including failures or skips if any.\n\nRun direct probes through `./rangefold`. For each probe, record the command, exact stdin, expected result, actual exit status, stdout, and stderr. Render tabs, LF, CRLF, and the absence of a final newline unambiguously, and explicitly mark empty streams. The extraction method and exact probe inputs are delegated. The direct probes must include the following cases.\n\n- A nonempty success case, or a set of success cases, that shows sorting and correct totals for unsorted, overlapping, touching, and disjoint intervals. Exercise blank lines, surrounding spaces and tabs, tab separation, leading zeroes, LF, CRLF, an unterminated final record, and the accepted endpoints `0` and `1440` across the success probes.\n- A zero-byte input case that exits 0 and produces an empty `ranges` array and `minutes` equal to zero.\n- An invalid case with valid input and a blank line before the first invalid record and another invalid record later. The probe must make it possible to check that the diagnostic identifies the first invalid physical line, that the exit status is 2, and that stdout is empty.\n\n### Independent review and verdict\n\nAfter execution, inspect the pinned Git tree and recorded file modes and review the exact committed executable source, README, and regression tests. Cite committed paths and relevant locations so the operator can trace the findings. Check that the three required files are present in the same commit, that the recorded mode and interpreter entry point support direct execution, that the README documents the runnable suite, and that the CLI has no network or third-party dependencies. Check the regression suite’s assertions against the brief, including what it actually exercises through the CLI.\n\nAccount for every required behavior using execution evidence and source review. Examine acceptance and rejection at the numeric boundaries, malformed records and characters outside the input grammar, blank-line and physical-line handling, the merge and total calculation, and failure before any stdout is emitted. Identify which cases the suite and direct probes cover and what is supported by source inspection. Finite probes provide evidence for specific inputs. Source review supplies evidence for the general parsing and merge behavior.\n\nReport each mismatch, material coverage gap, and requirement that remains unverified, with the evidence or reason. Give an overall verdict of **meets requirements**, **does not meet requirements**, or **verification incomplete** for the pinned commit. Use **meets requirements** when the documented suite passes and the execution evidence and independent review support every commitment. Use **does not meet requirements** for an established mismatch. Use **verification incomplete** when a required check cannot be completed or the evidence leaves a requirement unresolved, and identify any established mismatches even if other checks remain pending. A regression coverage gap can coexist with a supported behavior finding when direct evidence or source review establishes that behavior. Preserve the observed test and probe results in the report regardless of verdict.",
+  "choice": "approve",
+  "attempts": [
+    {
+      "visit": "interpret",
+      "outcome": "ready",
+      "launch": "aca6abf7-f892-48d6-b316-5f74b73c20ea",
+      "attempt": "824de86d-a91d-4e7d-935e-1df6d896fbba",
+      "provider": "codex-sol-medium-forge",
+      "session": "fresh",
+      "source_attempt": null,
+      "started": "2026-12-15T20:53:52.000Z",
+      "ended": "2026-12-15T20:54:22.000Z",
+      "exit": 0,
+      "usage": "reported",
+      "metrics": {
+        "cache_write_input_tokens": 0,
+        "cached_input_tokens": 61031,
+        "input_tokens": 83237,
+        "output_tokens": 1147,
+        "reasoning_output_tokens": 43
+      }
+    },
+    {
+      "visit": "draft",
+      "outcome": "propose",
+      "launch": "395a8210-aa03-4b40-8b72-c28d96497152",
+      "attempt": "e73b6b0a-7a22-487b-b024-868ff7a96f03",
+      "provider": "codex-sol-medium-forge",
+      "session": "fresh",
+      "source_attempt": null,
+      "started": "2026-12-15T20:54:24.000Z",
+      "ended": "2026-12-15T20:54:58.000Z",
+      "exit": 0,
+      "usage": "reported",
+      "metrics": {
+        "cache_write_input_tokens": 0,
+        "cached_input_tokens": 0,
+        "input_tokens": 20528,
+        "output_tokens": 1439,
+        "reasoning_output_tokens": 90
+      }
+    },
+    {
+      "visit": "design",
+      "outcome": "ready",
+      "launch": "cd9215b8-e04f-4d17-98aa-a25b9c8adddc",
+      "attempt": "36e33b35-4e56-4357-9e6a-e2a06eb2d5b4",
+      "provider": "codex-sol-medium-forge",
+      "session": "fresh",
+      "source_attempt": null,
+      "started": "2026-12-15T20:55:14.000Z",
+      "ended": "2026-12-15T20:55:34.000Z",
+      "exit": 0,
+      "usage": "reported",
+      "metrics": {
+        "cache_write_input_tokens": 0,
+        "cached_input_tokens": 78489,
+        "input_tokens": 96594,
+        "output_tokens": 750,
+        "reasoning_output_tokens": 38
+      }
+    },
+    {
+      "visit": "implement",
+      "outcome": "submitted",
+      "launch": "6cc14b18-ef2d-425f-bb9c-4dcc1bf37488",
+      "attempt": "5d9b9d9f-497a-42f2-8d58-bb406eb05974",
+      "provider": "codex-sol-medium-forge",
+      "session": "fresh",
+      "source_attempt": null,
+      "started": "2026-12-15T20:55:37.000Z",
+      "ended": "2026-12-15T20:57:13.000Z",
+      "exit": 0,
+      "usage": "reported",
+      "metrics": {
+        "cache_write_input_tokens": 0,
+        "cached_input_tokens": 100338,
+        "input_tokens": 130566,
+        "output_tokens": 4297,
+        "reasoning_output_tokens": 239
+      }
+    },
+    {
+      "visit": "review",
+      "outcome": "incomplete",
+      "launch": "f18f810a-ffaa-47b8-abdb-53a6e9022ebb",
+      "attempt": "48a1dbcf-571e-4209-acbb-057f709dd807",
+      "provider": "sol-review",
+      "session": "fresh",
+      "source_attempt": null,
+      "started": "2026-12-15T20:57:15.000Z",
+      "ended": "2026-12-15T20:59:15.000Z",
+      "exit": 124,
+      "usage": "reported",
+      "metrics": {
+        "cache_write_input_tokens": 0,
+        "cached_input_tokens": 82300,
+        "input_tokens": 113659,
+        "output_tokens": 3216,
+        "reasoning_output_tokens": 261
+      }
+    },
+    {
+      "visit": "review",
+      "outcome": "verified",
+      "launch": "d15011dd-7a83-432f-bbe9-cd556fef636e",
+      "attempt": "9f60f0c9-d255-4c2a-b2e9-d09a7a60ccdb",
+      "provider": "sol-review",
+      "session": "fresh",
+      "source_attempt": null,
+      "started": "2026-12-15T20:59:18.000Z",
+      "ended": "2026-12-15T21:00:31.000Z",
+      "exit": 0,
+      "usage": "reported",
+      "metrics": {
+        "cache_write_input_tokens": 0,
+        "cached_input_tokens": 86805,
+        "input_tokens": 118072,
+        "output_tokens": 3289,
+        "reasoning_output_tokens": 298
+      }
+    }
+  ],
+  "distinct_sessions": 6,
+  "rule": {
+    "followups": 1,
+    "kind": "git_commit",
+    "obligations": [
+      "local_commit",
+      "input_and_success",
+      "invalid_input",
+      "readme",
+      "regressions",
+      "offline_runtime"
+    ],
+    "attempt_timeout_seconds": 120
+  },
+  "held": {
+    "at": "2026-12-15T20:58:26.665Z",
+    "attempt": "48a1dbcf-571e-4209-acbb-057f709dd807",
+    "outcome": "verified",
+    "verification": {
+      "spec": "telos:spec:b8dd5aba-334a-419a-93ea-12d859561f45:1",
+      "candidate": "900aa82e308d48419e17fb6e2e6178fe5636a875",
+      "observation_outcomes": [
+        {
+          "obligations": [
+            "local_commit"
+          ],
+          "outcome": "pass"
+        },
+        {
+          "obligations": [
+            "input_and_success"
+          ],
+          "outcome": "pass"
+        },
+        {
+          "obligations": [
+            "invalid_input"
+          ],
+          "outcome": "pass"
+        },
+        {
+          "obligations": [
+            "readme"
+          ],
+          "outcome": "pass"
+        },
+        {
+          "obligations": [
+            "regressions"
+          ],
+          "outcome": "pass"
+        },
+        {
+          "obligations": [
+            "offline_runtime"
+          ],
+          "outcome": "pass"
+        }
+      ],
+      "sha256_json": "sha256:b34c09d9b5783b53e065f5ad323c8a779b73bcee7838a431436bc9795597b4b0"
+    }
+  },
+  "witness": {
+    "held": {
+      "at": "2026-12-15T20:58:27.029Z",
+      "group": [
+        "sleep"
+      ],
+      "revision": 1,
+      "pending": 1,
+      "delivery": "incomplete",
+      "checks": [],
+      "attempts": [
+        {
+          "attempt": "48a1dbcf-571e-4209-acbb-057f709dd807",
+          "exit": null,
+          "usage": "pending"
+        }
+      ]
+    },
+    "exitedAt": "2026-12-15T20:59:15.786Z",
+    "settled": {
+      "at": "2026-12-15T20:59:15.824Z",
+      "group": [],
+      "revision": 1,
+      "pending": 0,
+      "delivery": "incomplete",
+      "checks": [],
+      "attempts": [
+        {
+          "attempt": "48a1dbcf-571e-4209-acbb-057f709dd807",
+          "exit": 124,
+          "usage": "reported"
+        }
+      ]
+    },
+    "followup": {
+      "at": "2026-12-15T20:59:18.193Z",
+      "group": [],
+      "revision": 1,
+      "pending": 1,
+      "delivery": "incomplete",
+      "checks": [
+        "incomplete"
+      ],
+      "attempts": [
+        {
+          "attempt": "48a1dbcf-571e-4209-acbb-057f709dd807",
+          "exit": 124,
+          "usage": "reported"
+        },
+        {
+          "attempt": "9f60f0c9-d255-4c2a-b2e9-d09a7a60ccdb",
+          "exit": null,
+          "usage": "pending"
+        }
+      ]
+    }
+  },
+  "balance": {
+    "authorization_id": "83211434-4f60-4ba6-a277-b6631c2bc88b",
+    "mode": "measured",
+    "resources": {
+      "subscription": {
+        "attempts": 6,
+        "grant": {
+          "access": "subscription",
+          "origin": "project",
+          "providers": [
+            "codex-sol-medium-forge",
+            "sol-review"
+          ]
+        },
+        "pending": 0,
+        "reconciled": 0,
+        "units": {
+          "cache_write_input_tokens": {
+            "allocated": 0,
+            "overrun": 0,
+            "remaining": null,
+            "reported": 0,
+            "reports": 6,
+            "unknown": 0
+          },
+          "cached_input_tokens": {
+            "allocated": 0,
+            "overrun": 0,
+            "remaining": null,
+            "reported": 408963,
+            "reports": 6,
+            "unknown": 0
+          },
+          "input_tokens": {
+            "allocated": 0,
+            "overrun": 0,
+            "remaining": null,
+            "reported": 562656,
+            "reports": 6,
+            "unknown": 0
+          },
+          "output_tokens": {
+            "allocated": 0,
+            "overrun": 0,
+            "remaining": null,
+            "reported": 14138,
+            "reports": 6,
+            "unknown": 0
+          },
+          "reasoning_output_tokens": {
+            "allocated": 0,
+            "overrun": 0,
+            "remaining": null,
+            "reported": 969,
+            "reports": 6,
+            "unknown": 0
+          }
+        }
+      }
+    },
+    "revision": 1,
+    "spending_enabled": true,
+    "state": "active",
+    "unmetered_attempts": []
+  },
+  "refusals": 0,
+  "test_run": {
+    "candidate": "900aa82e308d48419e17fb6e2e6178fe5636a875",
+    "verdict": "meets requirements",
+    "regression": {
+      "command": "node --test rangefold.test.cjs",
+      "exit_status": 0,
+      "passed": 27,
+      "failed": 0,
+      "skipped": 0,
+      "cancelled": 0,
+      "todo": 0,
+      "stderr": "",
+      "results": "Seven success cases and twenty rejection cases passed. The suite covered overlap, touching, nesting, duplicate starts, disjoint ranges, day endpoints, empty and blank-only stdin, ASCII spacing, leading zeroes including a 70,000-zero record, line endings, numeric and grammar errors, and the first invalid physical line after valid and blank lines."
+    },
+    "probes": "23 passed out of 23. Inputs were sent as bytes without an appended newline. JSON escapes show control characters, and an empty string denotes a zero-byte stream. Non-ASCII text inputs were encoded as UTF-8. Each success expected status 0 and the parsed object shown. Each rejection expected status 2, empty stdout, and the indicated physical line on stderr."
+  },
+  "delivery": {
+    "approval": "decision:successor-02618e61-a4e3-4f8f-ac12-51dcc7646862:1",
+    "publication": "f4e51256-72a5-4d31-bae7-ab7229f11ddd",
+    "publisher": "successor-02618e61-a4e3-4f8f-ac12-51dcc7646862",
+    "spec": "telos:spec:b8dd5aba-334a-419a-93ea-12d859561f45:1",
+    "status": "verified",
+    "workflows": [
+      {
+        "artifact_digest": "90619806b3c2c125082c1835fd65d859a4421653f840b3e8c7e07aac1b047175",
+        "authorization_id": "83211434-4f60-4ba6-a277-b6631c2bc88b",
+        "checks": [
+          {
+            "action": "f18f810a-ffaa-47b8-abdb-53a6e9022ebb",
+            "approval": "decision:successor-02618e61-a4e3-4f8f-ac12-51dcc7646862:1",
+            "basis": "6cc14b18-ef2d-425f-bb9c-4dcc1bf37488",
+            "candidate": "900aa82e308d48419e17fb6e2e6178fe5636a875",
+            "gap": "Missing verification result. Read-only check reached its 120s attempt limit.",
+            "kind": "git_commit",
+            "obligations": [
+              "local_commit",
+              "input_and_success",
+              "invalid_input",
+              "readme",
+              "regressions",
+              "offline_runtime"
+            ],
+            "publication": "f4e51256-72a5-4d31-bae7-ab7229f11ddd",
+            "publisher": "successor-02618e61-a4e3-4f8f-ac12-51dcc7646862",
+            "sequence": 2,
+            "spec": "telos:spec:b8dd5aba-334a-419a-93ea-12d859561f45:1",
+            "status": "incomplete",
+            "version": 1,
+            "visit": "review"
+          },
+          {
+            "action": "d15011dd-7a83-432f-bbe9-cd556fef636e",
+            "approval": "decision:successor-02618e61-a4e3-4f8f-ac12-51dcc7646862:1",
+            "basis": "f18f810a-ffaa-47b8-abdb-53a6e9022ebb",
+            "candidate": "900aa82e308d48419e17fb6e2e6178fe5636a875",
+            "kind": "git_commit",
+            "obligations": [
+              "local_commit",
+              "input_and_success",
+              "invalid_input",
+              "readme",
+              "regressions",
+              "offline_runtime"
+            ],
+            "publication": "f4e51256-72a5-4d31-bae7-ab7229f11ddd",
+            "publisher": "successor-02618e61-a4e3-4f8f-ac12-51dcc7646862",
+            "sequence": 3,
+            "spec": "telos:spec:b8dd5aba-334a-419a-93ea-12d859561f45:1",
+            "status": "verified",
+            "verification": {
+              "spec": "telos:spec:b8dd5aba-334a-419a-93ea-12d859561f45:1",
+              "candidate": "900aa82e308d48419e17fb6e2e6178fe5636a875",
+              "observation_outcomes": [
+                {
+                  "obligations": [
+                    "local_commit"
+                  ],
+                  "outcome": "pass"
+                },
+                {
+                  "obligations": [
+                    "input_and_success"
+                  ],
+                  "outcome": "pass"
+                },
+                {
+                  "obligations": [
+                    "invalid_input"
+                  ],
+                  "outcome": "pass"
+                },
+                {
+                  "obligations": [
+                    "readme"
+                  ],
+                  "outcome": "pass"
+                },
+                {
+                  "obligations": [
+                    "regressions"
+                  ],
+                  "outcome": "pass"
+                },
+                {
+                  "obligations": [
+                    "offline_runtime"
+                  ],
+                  "outcome": "pass"
+                }
+              ],
+              "sha256_json": "sha256:d8e97621a273510ba21cb9921b4b3ec901718754f2592dc5c4b2b0ea88578284"
+            },
+            "version": 1,
+            "visit": "review"
+          }
+        ],
+        "definition": "implementation-9336b74b776b53413cd2c3ec",
+        "deliverable": {
+          "kind": "git_commit",
+          "ref": "900aa82e308d48419e17fb6e2e6178fe5636a875"
+        },
+        "instance": "successor-d3a421a0-a243-41c9-b3f1-48871ac6675d-0",
+        "revision": "15ad5a1d1dcc3a85b59946f02608cfb46410eb3c74bbde0643455be3e9ece93c",
+        "selection": "implementation",
+        "source": "subscription-08a37d2f0ea1b81deabb25d3ef13a74db4207f300d76bbe75ea5aa8a3ac7a22e",
+        "state": "delivered",
+        "status": "verified"
+      }
+    ]
+  }
+}
