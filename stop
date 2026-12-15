@@ -115,9 +115,9 @@ sub clean_directory {
         problem("Cannot list run directory $dir: $!\n"); return;
     }
     my %known = map { $_ => 1 } qw(prompt footer job input output output.stderr manifest evidence
-        evidence.live structured source-attempt guard result-contract);
+        evidence.live structured source-attempt guard result-contract plan dispatch);
     for my $name (readdir $contents) {
-        next unless $known{$name} || $name =~ /\A(?:result|usage)-[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\.json\z/;
+        next unless $known{$name} || $name =~ /\A(?:result|usage|request|quota)-[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\.json\z/;
         unlink "$dir/$name" or $!{ENOENT} or problem("Cannot remove $dir/$name: $!\n");
     }
     closedir $contents;

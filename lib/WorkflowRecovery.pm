@@ -20,6 +20,16 @@ sub mode {
     return;
 }
 
+# A missing runner can settle during investigation or after it blocks.
+# Only an explicit Retry may replace that invocation. Never adopt the
+# investigator's proposed output in place of a fresh check.
+sub can_retest {
+    my ($d,$settled) = @_;
+    return $d->{scheduled} && $d->{run_id} && $d->{delivery_check}
+        && $d->{recovery_policy}{read_only} && !$d->{recovery_policy}{verify}
+        && !$d->{task} && !$d->{effect} && !$d->{publication} && $settled->($d);
+}
+
 sub descriptor {
     my ($action,$current) = @_;
     my ($d,$state) = @$action{qw(data state)};

@@ -73,6 +73,18 @@ unshift @{$data->{history}},{source=>'inspect',name=>'return',refs=>{candidate=>
 is(assess($fail)->{edge},'end','repair limit applies across candidates');
 is(assess($good)->{edge},'close','successful check still accepted at the limit');
 my $safe = {delivery_check=>$data->{delivery_check},recovery_policy=>{read_only=>1},attempt_id=>'one'};
+my $lost = {%$safe,scheduled=>1,run_id=>'original'};
+ok(WorkflowRecovery::can_retest($lost,sub { $_[0]{run_id} eq 'original' }),
+    'explicit Retry can retest a read-only check after the original launch settles');
+ok(!WorkflowRecovery::can_retest($lost,sub { 0 }),'live or uncertain launch cannot be replayed');
+for my $key (qw(task effect publication)) {
+    ok(!WorkflowRecovery::can_retest({%$lost,$key=>1},sub { 1 }),"no replay for $key");
+}
+for my $key (qw(scheduled run_id delivery_check recovery_policy)) {
+    ok(!WorkflowRecovery::can_retest({%$lost,$key=>undef},sub { 1 }),"requires $key");
+}
+ok(!WorkflowRecovery::can_retest({%$lost,recovery_policy=>{read_only=>1,verify=>'check'}},sub { 1 }),
+    'preserve an explicit verification policy');
 ok(WorkflowRecovery::missing_verification($safe,1,'bad result'),'settled check can be repeated');
 ok(!WorkflowRecovery::missing_verification($safe,0,'lost'),'unknown admission is not replayed');
 ok(!WorkflowRecovery::missing_verification($safe,1,'stopped','stopped'),'explicit stop is respected');

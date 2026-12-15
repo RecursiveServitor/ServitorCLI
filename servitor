@@ -1051,7 +1051,8 @@ sub retry_action {
     my $new = uuid();
     my $checkpoint = $mode eq 'investigate' && Actualization::is_child($instance) && $d->{failure}{settled}
         ? retained_checkpoint($d) : undef;
-    if (($mode eq 'retry' && $next eq 'failed') || $checkpoint) {
+    my $retest = $mode eq 'investigate' && WorkflowRecovery::can_retest($d,\&original_settled);
+    if (($mode eq 'retry' && $next eq 'failed') || $checkpoint || $retest) {
         $d->{failure}{checkpoint} = $checkpoint if $checkpoint;
         restart_attempt($action,$new);
         $next = 'prepared';

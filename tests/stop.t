@@ -84,12 +84,15 @@ for i in {1..300}; do [[ -s backing-off ]] && break; /bin/sleep .01; done
 id=$(cat backing-off)
 workdir=$(sqlite3 "$db" "SELECT workdir FROM run_resources WHERE run='$id'")
 [[ -f $workdir/input ]]
+# Profile dispatch leaves a pinned plan and per-attempt request and quota files.
+attempt=$(cat /proc/sys/kernel/random/uuid)
+touch "$workdir"/{plan,dispatch} "$workdir"/{request,quota}-$attempt.json
 servitor stop --run-id "$id"
 wait "$submission" && exit 1
 [[ ! -e $workdir ]]
 [[ $(cat attempts) = attempt ]]
 [[ $(sqlite3 "$db" "SELECT state FROM runs WHERE id='$id'") = stopped ]]
-echo 'ok 5 - stop terminates a runner during retry backoff'
+echo 'ok 5 - stop terminates a runner during retry backoff and cleans profile files'
 
 # A parent runner is stopped while its scheduler is waiting inside at.
 unset SERVITOR_RUN_ID
