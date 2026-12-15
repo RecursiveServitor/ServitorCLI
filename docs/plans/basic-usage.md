@@ -2,7 +2,7 @@
 
 14 December 2026 · [Milestone specification](../basic-usage.md) · [Roadmap](../../ROADMAP.md) · Baseline `afbb86a`
 
-**Next task is U11.** Work in dependency order. Each checkbox represents a reviewable change with its own acceptance check. Record the commit and evidence here when closing a task. Keep incomplete phases opt-in so an existing project can keep running throughout the migration.
+**Next task is U12.** Work in dependency order. Each checkbox represents a reviewable change with its own acceptance check. Record the commit and evidence here when closing a task. Keep incomplete phases opt-in so an existing project can keep running throughout the migration.
 
 ## Architecture findings that affect the order
 
@@ -60,8 +60,9 @@
   - **Pass when** rejection starts no implementation, stale approval fails, and replay publishes one approved revision. Both correction paths retain the operator's feedback. An existing [combined interview](../../tests/telos-interview.t) can still finish.
   - **Completed 15 December 2026** in [3d2fccc](https://github.com/RecursiveServitor/ServitorCLI/commit/3d2fccc0b6dd59899e106bff3d268d2d9d1c2a95). The [Spec workflow](../telos-workflow.md#review-a-spec) offers direct redrafting or a fresh Telos visit with the exact reviewed draft and feedback. The [approval check](../../lib/WorkflowPublication.pm) binds a required effect input to the preceding decision and preview. The [scripted integration](../../tests/telos-workflow.t) covers stale approval, changed bases, forged destination fields, Run continuity and an interrupted publication. On Forge, 30 suites passed with 1,331 tests reported. Six suites passed again after final checker changes. All 20 workflow checks passed separately with a temporary Bubblewrap package, including the ten startup checks skipped in the broad run and three additional validation cases. No live inference was used.
 
-- [ ] **U11 — Follow the objective across the UI.** Needs U06, U10. Connect the brief, interview record, reviewable Spec, correction and approval through the existing composer, decision UI, graph and Runs panel. Use declared relationships and capabilities to follow the handoff.
+- [x] **U11 — Follow the objective across the UI.** Needs U06, U10. Connect the brief, interview record, reviewable Spec, correction and approval through the existing composer, decision UI, graph and Runs panel. Use declared relationships and capabilities to follow the handoff.
   - **Pass when** a reload between any two decisions restores the correct revision, draft text and Run. Renaming workflow and state IDs leaves the operator interaction usable. No second routine approval appears after publication. Extend [browser tests](../../tests/web/canvas.mjs).
+  - **Completed 15 December 2026** in [fbf79f9](https://github.com/RecursiveServitor/ServitorCLI/commit/fbf79f9c3b0a59b4da1b589f796c54c5049c7ceb). The [canvas](../telos-workflow.md#follow-a-brief-on-the-canvas) follows recorded handoffs and uses pinned presentation labels and fields. The renamed-workflow scenario reloaded between decisions, kept separate correction drafts, reopened the approved preview and found one brief, four visits, one Run and one publication with no outstanding decision. On Forge, 1,106 checks across 26 Perl suites and 33 web tests passed. The interview replay and renamed-workflow scenarios also passed with the final empty-draft cleanup. Tests used scripted providers without live inference.
 
 ## C. Establish and improve execution
 
