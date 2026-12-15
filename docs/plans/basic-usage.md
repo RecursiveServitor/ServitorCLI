@@ -2,7 +2,7 @@
 
 14 December 2026 · [Milestone specification](../basic-usage.md) · [Roadmap](../../ROADMAP.md) · Baseline `afbb86a`
 
-**Next task is U12.** Work in dependency order. Each checkbox represents a reviewable change with its own acceptance check. Record the commit and evidence here when closing a task. Keep incomplete phases opt-in so an existing project can keep running throughout the migration.
+**Next task is U13.** Work in dependency order. Each checkbox represents a reviewable change with its own acceptance check. Record the commit and evidence here when closing a task. Keep incomplete phases opt-in so an existing project can keep running throughout the migration.
 
 ## Architecture findings that affect the order
 
@@ -66,8 +66,9 @@
 
 ## C. Establish and improve execution
 
-- [ ] **U12 — Expose a catalog and a safe workflow installation operation.** Needs U01, U08. Let an authorized workflow inspect installed selections and optional examples, check a candidate, and install or replace an explicitly scoped selection. Reuse [workflow checks](../../lib/WorkflowCheck.pm) and policy pinning. Bind each write to its expected prior selection, candidate content and operation ID. Preserve the prior revision. Installation cannot confer new executable, spending or external-effect permissions.
+- [x] **U12 — Expose a catalog and a safe workflow installation operation.** Needs U01, U08. Let an authorized workflow inspect installed selections and optional examples, check a candidate, and install or replace an explicitly scoped selection. Reuse [workflow checks](../../lib/WorkflowCheck.pm) and policy pinning. Bind each write to its expected prior selection, candidate content and operation ID. Preserve the prior revision. Installation cannot confer new executable, spending or external-effect permissions.
   - **Pass when** original, edited and newly authored artifacts can be installed. Invalid inputs leave the prior selection usable. A competing edit conflicts, a lost receipt replays and existing visits retain their definitions. Test interruption between artifact creation and selection change.
+  - **Completed 15 December 2026** in [f91b768](https://github.com/RecursiveServitor/ServitorCLI/commit/f91b76861faab6c695e68e65bf435a5612d70540). The [catalog and installer](../servitor.md#inspect-and-install-workflows) expose optional examples, check portable candidates and commit the receipt and selection together. A controller stage intersects pinned profile grants with current permission and routes rejections back to the workflow. The [installation tests](../../tests/workflow-install.t) cover racing writers, interrupted writes on both sides of the registry switch, mutable prior sources, retained definitions and execution of the installed example. On Forge, 1,545 checks passed across 38 suites. The final rerun of nine suites passed 422 checks including all 80 installation checks. Providers were scripted.
 
 - [ ] **U13 — Ship Setup for each approved Spec.** Needs U10, U12. Subscribe the default Setup workflow to approved publications, with durable identity per project and publication. Give its executor the exact approved revision, project context, catalog, active workflows and applicable grants. Let it reuse, install, adapt, combine or create workflows. Include the option to customize or replace Improvement.
   - **Pass when** the first Spec needs installation, a second reuses a selection unchanged and a third requires a new workflow. A direct publication without the required approval cannot authorize work. Replaying a publication produces one Setup decision. Concurrent Setup visits respect intervening project edits.
