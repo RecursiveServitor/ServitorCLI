@@ -177,6 +177,18 @@ sub configured_policy {
     return $policy;
 }
 
+sub successor_artifact {
+    my ($handoff) = @_;
+    my $selection = $handoff->{selection};
+    my $source = registry()->{workflows}{$selection};
+    die "Unknown workflow selection '$selection'\n" unless TelosObligations::text($source);
+    my $artifact = artifact($source,Runs::project());
+    my $initial = $artifact->{policy}{states}{$artifact->{definition}{initial}};
+    die "Successor '$selection' requires an initial policy stage that can run without a prior result\n"
+        unless $initial && !exists $initial->{handoff};
+    return $artifact;
+}
+
 sub pinned_policy {
     my ($id) = @_;
     return unless -f $db;

@@ -34,6 +34,7 @@ use ProviderAdapter ();
 use RoleBinding ();
 use WorkflowRecovery ();
 use WorkflowResult ();
+use WorkflowSuccessor ();
 use WorkflowPublication ();
 use GitPublication ();
 use WorkflowDispatch ();
@@ -264,6 +265,14 @@ sub policy {
     my ($instance,$selected) = @_;
     my $id = sql_text($instance->{id});
     my $saved = rows("SELECT policy FROM instance_policy WHERE project=$project AND instance=$id;")->[0];
+    if ($instance->{predecessor}) {
+        # The workflow transaction may have committed just before a crash.
+        # Only the source action can complete the destination's policy pin.
+        return unless $saved;
+        my $policy = $json->decode($saved->{policy});
+        die "Successor policy mismatch\n" unless $instance->{predecessor}{policy_digest} eq sha256_hex($utf8->encode($policy));
+        return $policy;
+    }
     return $json->decode($saved->{policy}) if $saved;
     my $config = $selected // TelosInterview::policy($instance) // TelosDelivery::policy($instance) // Actualization::policy($instance);
     unless ($config) {
@@ -279,6 +288,10 @@ sub policy {
         $config->{role_root} = abs_path(Runs::project());
     }
     for my $stage (values %{$config->{states}}) {
+        if (ref($stage) eq 'HASH' && exists $stage->{handoff}) {
+            WorkflowSuccessor::validate_stage($stage);
+            next;
+        }
         ExecutorProfiles::validate_stage($stage) if ref($stage) eq 'HASH' && exists $stage->{executor_profile};
         ReflectionFollowup::validate($stage) if ref($stage) eq 'HASH' && exists $stage->{followups};
         WorkflowResult::validate_stage($stage) if ref($stage) eq 'HASH';
@@ -492,6 +505,18 @@ sub prepare {
     return $replayed if $replayed;
     my $config = policy($instance) or return;
     my $stage = $config->{states}{$instance->{state}} or return;
+    if (my $handoff = $stage->{handoff}) {
+        die "Handoff requires an incoming result\n" unless $instance->{sequence} > 0;
+        my $id = $existing // uuid();
+        my $target = ProjectWorkflows::configured_policy(ProjectWorkflows::successor_artifact($handoff),\&selected_policy);
+        my $data = {
+            instance=>$instance->{id},sequence=>$instance->{sequence},visit=>$instance->{state},
+            definition=>$instance->{definition},revision=>$instance->{revision},policy_digest=>sha256_hex($utf8->encode($config)),
+            handoff=>$handoff,successor_policy=>$target,successor_digest=>sha256_hex($utf8->encode($target)),
+            Authorization::fields($instance),
+        };
+        return save_prepared($instance,$id,$config,$data,'');
+    }
     my $history = component('workflow','transition','history','--id',$instance->{id});
     my %refs = %{WorkflowDispatch::visit_refs($instance,$history)};
     if (defined $stage->{publish_ref_input}) {
@@ -599,6 +624,11 @@ sub prepare {
             $workspace_sql = "INSERT INTO task_workspaces(project,task,config,revision) VALUES($project,$tid," . payload($cfg) . "," . sql_text($resume) . ");";
         }
     }
+    return save_prepared($instance,$id,$config,$data,$workspace_sql);
+}
+
+sub save_prepared {
+    my ($instance,$id,$config,$data,$workspace_sql) = @_;
     my ($iid,$aid,$seq,$request,$pinned) = (sql_text($instance->{id}),sql_text($id),$instance->{sequence},
         payload($data),payload($config));
     return unless visit_current($instance);
@@ -1244,6 +1274,23 @@ sub resume_admission {
     return $receipt;
 }
 
+sub start_successor {
+    my ($action) = @_;
+    my $d = $action->{data};
+    my $file = TelosInterview::refs_file($d->{handoff});
+    my ($transition) = @{component('workflow','successor','start','--id',$action->{instance},
+        '--expected',$action->{sequence},'--operation-id',$action->{id},'--file',$file->filename,
+        '--definition',$d->{successor_policy}{definition},'--policy-digest',$d->{successor_digest})};
+    my $child = $transition->{refs}{successor};
+    my ($to,$policy) = (sql_text($child),payload($d->{successor_policy}));
+    my $sql = "INSERT INTO instance_policy VALUES($project,$to,$policy) ON CONFLICT DO NOTHING;"
+        . StateDB::guard('successor_policy_conflict',
+            "EXISTS (SELECT 1 FROM instance_policy WHERE project=$project AND instance=$to AND policy=$policy)");
+    my %receipt = (%$d,transition=>$transition);
+    delete $receipt{successor_policy};
+    return record({%$action,data=>\%receipt},'applied','successor_started',$child,undef,$sql);
+}
+
 sub advance {
     my ($action,$instance,$lock) = @_;
     my ($state,$d,$id) = @{$action}{qw(state data id)};
@@ -1274,6 +1321,15 @@ sub advance {
         die "Project no longer authorizes this delivery\n" unless Actualization::authorized($instance->{refs},$instance);
     }
 
+    if ($state eq 'prepared' && $d->{handoff}) {
+        if ($current) {
+            return if paused();
+            return start_successor($action);
+        }
+        # Replay an unacknowledged commit before retiring a stale visit.
+        my $history = component('workflow','transition','history','--id',$action->{instance});
+        return start_successor($action) if grep { $_->{operation_id} eq $id } @$history;
+    }
     if ($state eq 'release_abandoned_effect') {
         component('workflow','transition','release','--id',$action->{instance},'--expected',$action->{sequence},
             '--operation-id',$id) if $current;

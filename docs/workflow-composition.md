@@ -30,4 +30,4 @@ A retryable failure keeps its dependents pending. A terminal failure permits ind
 
 [The language comprehension fixture](../tests/workflow-composition.t) uses one parent visit and the existing `workflow child start/list/join` commands. Two independent readings feed a comparison. The fixture supplies deterministic observations in place of model calls, replays child creation and the join, and checks that the comparison sees both interpretations in declared order. Run it with `prove tests/workflow-composition.t`.
 
-This is a Perl interface for workflow adapters. The project workflow JSON format and CLI remain unchanged.
+Use this Perl interface for planning children whose results the parent will collect. When the source can finish immediately, a [handoff stage](servitor.md#hand-off-a-result-to-another-workflow) can start the next workflow under the same Run. The [correction fixture](../tests/workflow-successor.t) sends a result for review, returns feedback to a fresh visit and resumes across controller restarts.

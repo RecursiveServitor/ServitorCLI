@@ -122,4 +122,12 @@ CREATE TABLE IF NOT EXISTS instance_attribution (
     PRIMARY KEY(project,instance),
     FOREIGN KEY(project,instance) REFERENCES instances(project,id)
 );
-PRAGMA user_version=9;
+CREATE TABLE IF NOT EXISTS workflow_successors (
+    project TEXT NOT NULL, source TEXT NOT NULL, visit INTEGER NOT NULL,
+    successor TEXT NOT NULL, selection TEXT NOT NULL, policy_digest TEXT NOT NULL, bindings TEXT NOT NULL,
+    PRIMARY KEY (project,source,visit),
+    UNIQUE (project,successor),
+    FOREIGN KEY (project,source,visit) REFERENCES transitions(project,instance,sequence),
+    FOREIGN KEY (project,successor) REFERENCES instances(project,id)
+);
+PRAGMA user_version=10;

@@ -487,6 +487,33 @@ If the write acknowledgement is lost, the controller schedules up to three obser
 
 If observation is unknown and an operator has independently established success, `servitor effect confirm --id ACTION --target TARGET --candidate REV --release REF --authority REF --reason TEXT` records an attributed receipt. The target and revision must match the intent. Inspect the action for the observation, intent and receipt. If access returns during backoff, reconciliation is automatic. After the budget runs out, use Retry when access returns. To retire a blocked intent, use `servitor effect abandon` with the same ID, target, candidate, authority and reason. The controller releases the reservation and leaves the visit available for a project-specific recovery transition. The disposition makes no claim that the external operation succeeded or failed.
 
+## Hand off a result to another workflow
+
+Use a `handoff` stage when the source has finished its part and a project workflow should continue the same Run. The stage takes no worker. Place it after a result or operator decision. Its named transition must end at a terminal state and can require `successor` and `selection`.
+
+For example, the following entry in `policy.states` sends the incoming draft to the project selection `review` in `.servitor/workflows.json`.
+
+```json
+{
+  "send": {
+    "handoff": {
+      "selection": "review",
+      "transition": "sent",
+      "inputs": {"brief": "initial.brief", "candidate": "result.draft"},
+      "optional_inputs": {"notes": "result.notes"}
+    }
+  }
+}
+```
+
+Each key names an input on the new instance. `initial.NAME` reads the source's original inputs. `result.NAME` reads only the transition that entered this visit. A missing required input aborts the transaction. An absent optional input stays absent. The source's Run binding is inherited directly, including when there is no binding. Project defaults and result fields cannot grant a new budget.
+
+To request a correction, route the review decision to a handoff selecting the drafting workflow. Map `previous` to `initial.candidate`, `feedback` to the decision's `result.note`, and `brief` to `initial.brief`. This opens a fresh instance with the earlier draft and feedback. Prior reviews and drafts remain intact.
+
+Run `servitor workflow check SELECTION` on each selection. It checks the handoff edge and resolves the immediate destination. The controller pins the destination definition and policy when it prepares the handoff. Later edits can affect future handoffs. The low-level `workflow successor start` operation commits the terminal transition, input bindings, Run attribution and successor together. After interruption the controller replays the prepared action and records the destination policy before dispatch. A competing transition retires a stale request.
+
+Follow `refs.successor` on the terminal transition or inspect `instance.predecessor` in `servitor executor trace INSTANCE`. The predecessor identifies the source instance, incoming sequence and operation, input bindings, selection and destination policy digest.
+
 ## Child workflows and joins
 
 For a project-specific planning loop, register each child at the parent visit that requested it. The caller supplies a stable child ID, pinned definition, expected terminal state, optional required terminal result refs (`--require NAME=VALUE`), and initial refs. Registration and instance creation share one Workflow transaction. Retrying the identical request recovers the child. A child ID cannot be rebound to a different parent, visit, definition, inputs or condition.

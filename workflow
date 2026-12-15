@@ -5,6 +5,7 @@ use FindBin;
 use lib "$FindBin::Bin/lib";
 use Runs;
 use WorkflowStore ();
+use WorkflowSuccessor ();
 use Authorization ();
 use WorkflowStatus ();
 use StateDB;
@@ -32,6 +33,7 @@ Usage: servitor workflow COMMAND [options]
   decision list [--id INSTANCE] [--open]
   decision show --id REQUEST
   decision respond --id REQUEST --file PATH
+  successor start --id SOURCE --expected SEQ --operation-id ID --definition DEF --policy-digest SHA256 --file BINDINGS
   child start --id PARENT --expected SEQ --child CHILD --definition DEF --revision REV --until STATE [--require NAME=VALUE ...] [--ref NAME=VALUE ...]
   child list --id PARENT [--expected SEQ]
   child join --id PARENT --expected SEQ --child CHILD [--child CHILD ...] --operation-id OP --name EDGE [--ref NAME=VALUE ...]
@@ -63,6 +65,7 @@ my %options = (
     'decision list' => [qw(id=s open)],
     'decision show' => [qw(id=s)],
     'decision respond' => [qw(id=s file=s)],
+    'successor start' => [qw(id=s expected=s operation-id=s definition=s policy-digest=s file=s)],
     'child start' => [qw(id=s expected=s child=s definition=s revision=s until=s require=s@ ref=s@)],
     'child join' => [qw(id=s expected=s child=s@ operation-id=s name=s ref=s@)],
     'child list' => [qw(id=s expected=s)],
@@ -232,6 +235,11 @@ sub instance_rows {
             (SELECT authorization_id FROM instance_attribution WHERE project=i.project AND instance=i.id) AS shadow_authorization_id,$sequence AS sequence,i.started_at,s.terminal,
             (SELECT outcome FROM terminal_outcomes WHERE project=i.project AND definition=i.definition
                 AND revision=i.revision AND state=$state) AS declared_outcome,
+            (SELECT json_object('instance',w.source,'sequence',w.visit,'selection',w.selection,
+                    'policy_digest',w.policy_digest,'bindings',json(w.bindings),'operation_id',t.operation_id)
+                FROM workflow_successors w JOIN transitions t ON t.project=w.project
+                    AND t.instance=w.source AND t.sequence=w.visit
+                WHERE w.project=i.project AND w.successor=i.id) AS predecessor,
             (SELECT json_group_object(name,ref) FROM instance_refs
                 WHERE project=i.project AND instance=i.id) AS refs
         FROM instances i JOIN definitions d
@@ -241,14 +249,14 @@ sub instance_rows {
 }
 
 sub start_instance {
-    my ($child_mode) = @_;
+    my ($child_mode,$inputs) = @_;
     my $binding = $child_mode
         ? "(SELECT authorization_id FROM instance_attribution WHERE project=$project AND instance=$child_mode)"
         : Runs::quote_sql(Authorization::check_binding(@opt{qw(authorization-id shadow-authorization-id)}));
     my ($id, $def, $rev) = (value('id'), value('definition'), number('revision', 1));
     my $instance = "project=$project AND id=$id";
     my $refs = "SELECT name,ref FROM instance_refs WHERE project=$project AND instance=$id";
-    return request_refs()
+    return ($inputs // request_refs())
         . "CREATE TEMP TABLE new_instance AS SELECT * FROM definitions
             WHERE project=$project AND id=$def AND revision=$rev
                   AND NOT EXISTS (SELECT 1 FROM instances WHERE $instance);
@@ -333,7 +341,37 @@ sub apply_transition {
         . (defined $decision ? '' : transition_rows("t.instance=$id AND t.operation_id=$op"));
 }
 
-sub decision_file {
+# Commit both receipts together. A successor does not wait for a join.
+sub start_successor {
+    my $h = request_file();
+    WorkflowSuccessor::validate_stage({handoff=>$h});
+    my ($source,$visit,$digest) = (value('id'),number('expected',1),value('policy-digest'));
+    die "Invalid policy digest\n" unless $opt{'policy-digest'} =~ /\A[0-9a-f]{64}\z/;
+    my $child = 'successor-' . required('operation-id');
+    my ($dest,$selection,$bindings) = map { qsql($_) } (utf8($child),$h->{selection},$json->encode($h));
+    my $key = "project=$project AND source=$source AND visit=$visit";
+    my $replay = "EXISTS (SELECT 1 FROM workflow_successors WHERE $key AND successor=$dest
+        AND selection=$selection AND policy_digest=$digest AND bindings=$bindings)";
+    my $sql = StateDB::guard('successor_conflict',"$replay OR (
+        NOT EXISTS (SELECT 1 FROM workflow_successors WHERE $key)
+        AND NOT EXISTS (SELECT 1 FROM instances WHERE project=$project AND id=$dest)
+        AND EXISTS (SELECT 1 FROM instances WHERE project=$project AND id=$source AND sequence=$visit))");
+    {
+        local $opt{id} = $child;
+        local $opt{revision} = 1;
+        $sql .= start_instance($source,WorkflowSuccessor::input_sql($h,$project,$source,$visit));
+    }
+    $sql .= "DROP TABLE request_refs;
+        INSERT INTO workflow_successors SELECT $project,$source,$visit,$dest,$selection,$digest,$bindings WHERE NOT $replay;";
+    local $opt{name} = $h->{transition};
+    local $opt{ref} = ["successor=$child","selection=$h->{selection}"];
+    return $sql . apply_transition() . StateDB::guard('handoff_not_terminal',
+        "EXISTS (SELECT 1 FROM instances i JOIN transitions t ON t.project=i.project AND t.instance=i.id
+            JOIN states s ON s.project=i.project AND s.definition=i.definition AND s.revision=i.revision
+            AND s.name=t.destination WHERE i.project=$project AND i.id=$source AND t.sequence=$visit+1 AND s.terminal=1)");
+}
+
+sub request_file {
     my $path = required('file');
     my $fh = \*STDIN;
     open $fh,'<:raw',$path or die "$path: $!\n" if $path ne '-';
@@ -389,7 +427,7 @@ sub recovery_decision_request {
 }
 
 sub decision_request {
-    my $request = decision_file();
+    my $request = request_file();
     return recovery_decision_request($request) if defined $opt{recovery};
     fields($request,qw(prompt subject preview choices text_label));
     die "Decision requires a prompt and choices\n" unless decision_text($request->{prompt})
@@ -442,7 +480,7 @@ sub decision_respond {
         exit 44 if $ENV{SERVITOR_API_ERRORS};
         die "Unknown decision request\n";
     }
-    my $input = decision_file();
+    my $input = request_file();
     fields($input,qw(expected subject choice text operation_id));
     my $request = $json->decode($row->{request});
     my ($choice) = grep { $_->{id} eq ($input->{choice}//'') } @{$request->{choices}};
@@ -624,6 +662,7 @@ sub attach_handoff {
 my %writes = (
     'definition publish' => \&publish_definition,
     'instance start' => \&start_instance,
+    'successor start' => \&start_successor,
     'child start' => \&start_child, 'child join' => \&join_children,
     'transition reserve' => \&visit_reservation, 'transition release' => \&visit_reservation,
     'transition apply' => \&apply_transition,
@@ -675,7 +714,8 @@ for my $row (@$rows) {
         $row->{outcome} = WorkflowStatus::outcome($row) if $row->{terminal};
         delete $row->{declared_outcome};
     }
-    for my $field (qw(states terminal terminal_outcomes transitions refs requires tags prerequisites conditions)) {
+    delete $row->{predecessor} unless defined $row->{predecessor};
+    for my $field (qw(predecessor states terminal terminal_outcomes transitions refs requires tags prerequisites conditions)) {
         next unless exists $row->{$field};
         next if $field eq 'terminal' && $command !~ /\Adefinition /;
         $row->{$field} = $json->decode($row->{$field});

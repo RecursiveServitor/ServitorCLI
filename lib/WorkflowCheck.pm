@@ -72,7 +72,15 @@ sub validate_stages {
             unless $states{$visit} && !$terminal{$visit};
         my $stage = $policy->{states}{$visit};
         my $entry = {workflow=>$label,stage=>$visit,validation=>'validated',startup=>'not_exercised'};
-        if (my $decision = $stage->{decision}) {
+        if (my $h = $stage->{handoff}) {
+            my $edge = $edges{"$visit\0$h->{transition}"};
+            die "$label/$visit: handoff requires an incoming result and a terminal transition\n"
+                unless $visit ne $artifact->{definition}{initial} && $edge && $terminal{$edge->{to}}
+                    && !grep { $_ ne 'successor' && $_ ne 'selection' } @{$edge->{requires} // []};
+            # Resolve just one hop. Correction paths may point back here.
+            ProjectWorkflows::successor_artifact($h);
+            $entry->{selection} = $h->{selection};
+        } elsif (my $decision = $stage->{decision}) {
             die "$label/$visit: expected decision choices\n"
                 unless ref($decision->{choices}) eq 'ARRAY' && @{$decision->{choices}};
             for my $choice (@{$decision->{choices}}) {
