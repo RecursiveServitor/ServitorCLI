@@ -17,7 +17,8 @@ const lines = data => data.trim().split("\n").filter(Boolean).map(line => JSON.p
 function configure(root, cwd, call) {
   const script = read(new URL("./duplicates-provider.cjs", import.meta.url));
   const executable = (file, body) => fs.writeFileSync(file, body, {mode: 0o700});
-  executable(join(root, "at"), "#!/bin/sh\nsh || :\necho 'job 1 at now' >&2\n");
+  // Like atd, return a receipt without tying the worker to the submission timeout.
+  executable(join(root, "at"), "#!/bin/sh\nset -e\nsetsid -f sh <&0 >/dev/null 2>&1\necho 'job 1 at now' >&2\n");
   executable(join(root, "adapter"), script);
   fs.copyFileSync(new URL("./dupes.cjs", import.meta.url), join(root, "dupes.cjs"));
   fs.mkdirSync(join(root, "probe"));
