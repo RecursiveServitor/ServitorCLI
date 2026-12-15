@@ -4,7 +4,7 @@
 
 **Goal** — The operator describes an intent. Machine intelligence works out how to realize it, resolves obstacles and learns from outcomes. Ask the operator when a genuine conflict between objectives survives the available context. Continue safe independent work and make reversible assumptions visible. Respect actual limits on authority.
 
-**Current priority — basic autonomous Servitor usage.** The [14 December interview](docs/basic-usage.md) supersedes R6 as the immediate objective. Continue with **U14** in the [implementation plan](docs/plans/basic-usage.md). R1–R5 remain the foundation for authorization and accounting. I1–I3 remain paused.
+**Current priority — basic autonomous Servitor usage.** The [14 December interview](docs/basic-usage.md) supersedes R6 as the immediate objective. Continue with **U15** in the [implementation plan](docs/plans/basic-usage.md). R1–R5 remain the foundation for authorization and accounting. I1–I3 remain paused.
 
 **Change of direction.** M1–M4 delivered working defaults. M5 delivered optional proposal, comparison and assessment tools. Further dedicated M5 development is paused. The audit found the same problem across the controller. A project can change a workflow and still be bound by state names, prescribed next actions or a built-in scoring rule. The sequence below supersedes the earlier M5 queue. Reversible improvement remains a goal.
 
@@ -47,7 +47,9 @@ The operator starts a fresh or existing project with `servitor init`, `servitor 
 
 **U13 complete, 15 December 2026.** The opt-in [Setup workflow](docs/telos-workflow.md#add-setup-after-approval) receives each approved revision once, can reuse or change project workflows, and records the selected revisions and rationale. Stale choices return to the designer.
 
-**Next, U14.** Start the selected work for the triggering revision under the same Run. Recover interrupted starts and avoid duplicate delivery through existing subscribers.
+**U14 complete, 15 December 2026.** [Setup](docs/telos-workflow.md#add-setup-after-approval) now starts the chosen revisions together under the same Run. Recovery preserves the approved Spec and every selection across controller restarts. Publication routing keeps legacy admissions on the existing delivery path.
+
+**Next, U15.** Deliver software and a document against their approved Specs. Tie results, verification and outstanding gaps to the precise revision and recover from missing evidence or repairable failures.
 
 ## Budgeted Runs before self-development
 
