@@ -283,6 +283,19 @@ sub policy {
     die "Invalid Servitor policy\n" unless ref($config) eq 'HASH' && ref($config->{states}) eq 'HASH'
         && defined $config->{definition};
     return unless $config->{definition} eq $instance->{definition};
+    if (exists $config->{presentation}) {
+        my $view = $config->{presentation};
+        die "Expected a workflow presentation label and optional fields\n"
+            unless ref($view) eq 'HASH' && TelosObligations::text($view->{label})
+                && (!exists $view->{fields} || ref($view->{fields}) eq 'ARRAY');
+        my %seen;
+        for my $field (@{$view->{fields} // []}) {
+            die "Expected distinct workflow presentation references with labels\n"
+                unless ref($field) eq 'HASH' && TelosObligations::text($field->{label})
+                    && TelosObligations::token($field->{ref}) && !$seen{$field->{ref}}++;
+            WorkflowStore::name($field->{ref});
+        }
+    }
     if (exists $config->{role_bindings}) {
         RoleBinding::validate($config->{role_bindings});
         $config->{role_root} = abs_path(Runs::project());

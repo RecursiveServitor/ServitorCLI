@@ -27,6 +27,14 @@ Run `servitor workflow check telos` and `servitor workflow check spec`. Start th
 
 The starter bundle and `servitor telos interview` retain the [combined interview](telos-interview.md). Existing visits continue under their pinned policies.
 
+## Follow a brief on the canvas
+
+Submit a brief and leave its panel open. The panel follows the recorded handoff to Spec review, including after a reload. Use **Needs you** to find open questions and reviews. Unsent replies stay in this browser tab. **Request a redraft** and **Return to Telos** each keep their own draft for the current review.
+
+Select a numbered visit in **Workflow history** to inspect that step. Reloading keeps an explicitly selected visit open. The Telos record shows intent, decisions and evidence, and deliverables. Earlier decisions expand to show the question or draft and your response.
+
+After publication, **View approval** reopens the decision that authorized that exact revision. **View Run** opens the originating Run with links to the brief and visits in order. The canvas follows [workflow declarations](servitor.md#present-a-workflow-on-the-canvas) and recorded handoffs, so the project can rename the workflows and states.
+
 ## What survives a restart
 
 Each Interpreter visit receives the original inputs and the ordered transitions. An amendment retains its attached Spec's ID, revision, body and obligations even if the current revision changes. The Interpreter can inspect the project within its existing authority. It can proceed directly to drafting.

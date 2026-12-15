@@ -1013,6 +1013,26 @@ select {
 .neighbors button {
   margin: 3px;
 }
+.workflow-path {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin: 12px 0;
+}
+.workflow-path button {
+  max-width: 100%;
+  white-space: normal;
+  padding: 5px 9px;
+  font-size: 13px;
+}
+.workflow-path button[aria-current] {
+  border-color: var(--green);
+  color: var(--green);
+  background: #23392a;
+}
+.workflow-record summary {
+  color: var(--green);
+}
 .revision-list {
   list-style: none;
   padding: 0;

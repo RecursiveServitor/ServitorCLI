@@ -73,6 +73,22 @@ if (($controller_schema->{user_version} // 0) >= 7) {
 }
 # Graph reads can precede the first workflow command that upgrades a v7 store.
 my ($workflow_schema) = rows('workflow','PRAGMA user_version;');
+# A successor has its own identity and Run binding. Only the recorded input
+# mapping can identify a forwarded brief. Equal text is not evidence.
+my (%successors,%presentation);
+if (($workflow_schema->{user_version} // 0) >= 10) {
+    for my $r (rows('workflow',"SELECT source,successor,
+        coalesce(json_extract(bindings,'\$.inputs.brief'),json_extract(bindings,'\$.optional_inputs.brief')) AS brief
+        FROM workflow_successors WHERE project=$project")) {
+        $successors{$r->{successor}}=$r;
+    }
+}
+if (rows('servitor',"SELECT 1 FROM sqlite_master WHERE name='instance_policy'")) {
+    for my $r (rows('servitor',"SELECT instance,json_extract(policy,'\$.presentation') AS view
+        FROM instance_policy WHERE project=$project AND json_type(policy,'\$.presentation')='object'")) {
+        $presentation{$r->{instance}}=JSON::PP->new->decode($r->{view});
+    }
+}
 my $declared = ($workflow_schema->{user_version} // 0) >= 8
     ? '(SELECT outcome FROM terminal_outcomes WHERE project=i.project AND definition=i.definition
         AND revision=i.revision AND state=i.state)' : 'NULL';
@@ -105,13 +121,38 @@ for my $r (rows('workflow',"SELECT i.id,i.definition,i.revision,i.sequence,i.sta
         $nodes{$key}{brief_title}=$r->{brief}//$r->{title};
         $nodes{$key}{historical}=JSON::PP::true if $r->{terminal};
     }
-    if ($kind eq 'interview' || defined $r->{brief}) {
+    if (my $view = $presentation{$id}) {
+        $nodes{$key}{workflow_label}=$view->{label};
+    }
+    my $forwarded = $successors{$id} && ($successors{$id}{brief}//'') eq 'initial.brief';
+    if ($kind eq 'interview' || (defined $r->{brief} && !$forwarded)) {
         my $state = $r->{terminal} ? 'completed' : 'submitted';
         node("brief:$id",'brief',$r->{brief}//$r->{title},$state,id=>$id,
             ($kind eq 'workflow' ? (workflow=>1) : ()),
             ($kind eq 'interview' || $r->{terminal} ? (historical=>JSON::PP::true) : ()),
             ($r->{terminal} ? (terminal=>JSON::PP::true) : ()));
         edge("brief:$id",$key,'opened');
+    }
+}
+for my $link (values %successors) {
+    my $from=$instances{$link->{source}} or next;
+    my $to=$instances{$link->{successor}} or next;
+    edge($from,$to,'handed off');
+    $nodes{$from}{successor_key}=$to;
+    $nodes{$to}{predecessor_key}=$from;
+}
+# Each receipt starts one fresh instance. Number visits in causal order,
+# including repeat visits to the same selection after a correction.
+for my $root (values %instances) {
+    next if $nodes{$root}{predecessor_key} || !$nodes{$root}{successor_key};
+    my ($key,$step,$brief)=($root,0);
+    while ($key) {
+        my $node=$nodes{$key};
+        my $own="brief:$node->{id}";
+        $brief=$own if exists $nodes{$own};
+        $node->{origin_brief}=$brief if $brief;
+        $node->{workflow_step}=++$step;
+        $key=$node->{successor_key};
     }
 }
 # A Spec can be shared by independent Runs. Use the actual workflow binding
@@ -128,13 +169,20 @@ if (($workflow_schema->{user_version} // 0) >= 9) {
             $nodes{$k} = {%{$nodes{$k}},Authorization::fields($r)};
         }
     }
-    if (@bound && rows('telos',"SELECT 1 FROM sqlite_master WHERE name='publications'")) {
-        for my $r (rows('telos',"SELECT spec_id,revision,instance FROM publications
-            WHERE project=$project AND instance IS NOT NULL ORDER BY sequence")) {
-            my $key = $instances{$r->{instance}} or next;
-            push @{$nodes{$key}{published_specs}}, "telos:spec:$r->{spec_id}:$r->{revision}"
-                if Authorization::binding_id($nodes{$key});
-        }
+}
+
+# A publication exists even when no workflow subscribes to it.
+if (rows('telos',"SELECT 1 FROM sqlite_master WHERE name='publications'")) {
+    for my $r (rows('telos',"SELECT spec_id,revision,instance,approval FROM publications
+        WHERE project=$project AND instance IS NOT NULL ORDER BY sequence")) {
+        my $key = $instances{$r->{instance}} or next;
+        my $spec = "telos:spec:$r->{spec_id}:$r->{revision}";
+        next unless exists $nodes{$spec};
+        push @{$nodes{$key}{published_specs}}, $spec;
+        next unless $nodes{$key}{kind} eq 'workflow';
+        edge($key,$spec,'published');
+        $nodes{$spec}{publisher_key}=$key;
+        $nodes{$spec}{approval}=$r->{approval} if defined $r->{approval};
     }
 }
 for my $r (rows('workflow',"SELECT instance,name,ref FROM instance_refs WHERE project=$project AND (ref LIKE 'telos:spec:%' OR ref LIKE 'telos:work:%')")) {
@@ -257,7 +305,7 @@ for my $id (sort keys %interview_transitions) {
 for my $r (rows('workflow',"SELECT a.instance,a.ref id,b.ref rev FROM instance_refs a JOIN instance_refs b USING(project,instance) WHERE a.project=$project AND a.name='spec_id' AND b.name='base_revision'")) {
     my $base="telos:spec:$r->{id}:$r->{rev}";
     my $key=$instances{$r->{instance}};
-    $nodes{$key}{base_ref}=$base if defined $key && $nodes{$key}{change};
+    $nodes{$key}{base_ref}=$base if defined $key && ($nodes{$key}{change} || $nodes{$key}{workflow_label});
     edge($base,$key,'revises');
 }
 for my $r (rows('workflow',"SELECT parent,child FROM child_requests WHERE project=$project")) {
@@ -470,6 +518,32 @@ if (defined $selected) {
         $record->{sessions}=[TelosInterview::rows('run','sessions',$id)];
     } elsif ($kind eq 'workflow' && !$n->{composer_pending}) {
         ($record)=TelosInterview::rows('workflow','instance','show','--id',$id);
+        if (my $view = $presentation{$id}) {
+            # Only selected detail includes documents. Project one coherent
+            # result, never a mixture of fields from different visits.
+            my $instance=Runs::quote_sql(Encode::encode_utf8($id));
+            my @fields=@{$view->{fields} // []};
+            if (@fields) {
+                my $names=join(',',map { Runs::quote_sql($_->{ref}) } @fields);
+                my $where="project=$project AND instance=$instance AND sequence<=$record->{sequence} AND name IN ($names)";
+                my %refs=map { $_->{name}=>$_->{ref} } rows('workflow',"SELECT name,ref FROM transition_refs
+                    WHERE $where AND sequence=(SELECT max(sequence) FROM transition_refs WHERE $where)");
+                $record->{fields}=[map { +{label=>$_->{label},text=>$refs{$_->{ref}}} }
+                    grep { exists $refs{$_->{ref}} } @fields];
+            }
+            my @history;
+            for my $d (rows('workflow',"SELECT id,visit,request,response FROM operator_decisions
+                WHERE project=$project AND instance=$instance AND visit<$record->{sequence}
+                    AND operation_id IS NOT NULL ORDER BY visit")) {
+                my $request=JSON::PP->new->decode($d->{request});
+                my $response=JSON::PP->new->decode($d->{response});
+                my ($choice)=grep { $_->{id} eq $response->{choice} } @{$request->{choices}};
+                push @history,{id=>$d->{id},visit=>$d->{visit},prompt=>$request->{prompt},
+                    preview=>$request->{preview},choice=>$choice->{label},text=>$response->{text},
+                    subject=>$request->{subject}};
+            }
+            $record->{decision_history}=\@history;
+        }
         if (Actualization::is_parent($record) || Actualization::is_child($record)) {
             my @history = TelosInterview::rows('workflow','transition','history','--id',$id);
             $record->{progress}=Actualization::all_refs($record,\@history);

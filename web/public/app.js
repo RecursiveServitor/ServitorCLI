@@ -660,6 +660,7 @@ function nodeCategory(node, running, waiting) {
   if (needsOperator(node)) return "decision";
   if (node.workflow_status) {
     const { lifecycle, outcome, obstruction, recovery } = node.workflow_status;
+    if (node.successor_key && lifecycle === "terminal") return "completed";
     if (outcome === "cancelled") return "cancelled";
     if (["blocked", "failed", "rejected"].includes(outcome)) return "blocked";
     if (lifecycle === "terminal") return "completed";
@@ -765,7 +766,7 @@ function updateProgress(running, waiting) {
   for (const { from, to, relation } of graph.edges) {
     const parent = index.get(from), child = index.get(to);
     if (!parent || !child || parent.archived || child.archived) continue;
-    if (["planned", "started"].includes(relation) && parent.kind === "workflow" && child.kind === "workflow")
+    if (["planned", "started", "handed off"].includes(relation) && parent.kind === "workflow" && child.kind === "workflow")
       tracks.delete(from);
     if (relation === "work" && parent.kind === "work" && child.kind === "workflow") tracks.delete(from);
     if (relation === "implements through" && child.kind === "work") tracks.delete(to);
@@ -822,14 +823,14 @@ function updateDecisionList() {
   if (!decisions.length) showDecisionList(false);
   const label = "Needs you · " + decisions.length;
   if (toggle.textContent !== label) toggle.textContent = label;
-  const stamp = signature(decisions.map((n) => [n.key, n.sequence, n.state, n.decision, n.title, n.decision_prompt]));
+  const stamp = signature(decisions.map((n) => [n.key, n.sequence, n.state, n.decision, n.title, n.decision_prompt, nodeLabel(n)]));
   if (stamp === decisionListStamp) return;
   decisionListStamp = stamp;
   const list = $("decision-activity");
   const focused = list.contains(document.activeElement) && document.activeElement.dataset.node;
   const rows = new Map([...list.children].map((row) => [row.dataset.node, row]));
   for (const n of decisions) {
-    const title = n.brief_title || n.title;
+    const title = n.workflow_label ? nodeLabel(n) + " · " + n.title : n.brief_title || n.title;
     const action = n.decision_prompt || (n.decision ? "Respond to decision" :
       n.state === "awaiting_answer" ? "Answer interview" : "Review proposal");
     const row = rows.get(n.key) ?? btn(null);
@@ -847,6 +848,10 @@ const waitLabels = {
   admission_wait: "Waiting for a resource",
   queued: "Queued", prerequisites: "Waiting for prerequisites", waiting_to_start: "Waiting to start",
 };
+function nodeLabel(n) {
+  return n.workflow_label ? [n.workflow_step, n.workflow_label].filter(Boolean).join(" · ")
+    : n.change ? "Change" : kindName[n.kind];
+}
 function nodeStatus(n, running) {
   if (n.archived && n.kind !== "draft") return "Archived";
   let status = waitLabels[n.wait?.kind] ?? readable(n.state);
@@ -933,7 +938,7 @@ function draw(arrange) {
       b.dataset.positionKey = identity;
       b.dataset.kind = n.kind;
       b.append(
-        el("span", n.change ? "Change" : kindName[n.kind], "eyebrow"),
+        el("span", null, "eyebrow"),
         el("strong"),
         el("small"),
       );
@@ -950,6 +955,7 @@ function draw(arrange) {
     }
     if (b.dataset.key !== k) b.dataset.key = k;
     b.setAttribute("aria-current", String(k === selected));
+    b.children[0].textContent = nodeLabel(n);
     b.children[1].textContent = n.brief_title || n.title || kindName[n.kind];
     const active = highlighted.has(k);
     if (active && !b.lastElementChild.classList.contains("running-outline"))
@@ -1010,7 +1016,22 @@ function closePanel() {
   history.replaceState(null, "", location.pathname);
   draw();
 }
-async function openNode(k, center = false) {
+// Following is a property of the current history entry. Explicit navigation
+// always opens that exact visit, even if a later handoff already exists.
+function destination(key) {
+  const seen = new Set();
+  while (index.has(key) && !seen.has(key)) {
+    seen.add(key);
+    const n = index.get(key);
+    const next = n.successor_key ?? (n.workflow_label && n.terminal && n.published_specs?.length === 1
+      ? n.published_specs[0] : null);
+    if (!index.has(next)) break;
+    key = next;
+  }
+  return key;
+}
+async function openNode(k, center = false, follow = false) {
+  if (follow) k = destination(k);
   if (!index.has(k)) return;
   if (location.hash !== "#" + enc(k)) noticesMenu.open = false;
   if (selected !== k) {
@@ -1018,7 +1039,7 @@ async function openNode(k, center = false) {
     showDispatches.checked = false;
   }
   selected = k;
-  history.replaceState(null, "", "#" + enc(k));
+  history.replaceState({ follow }, "", "#" + enc(k));
   panel.hidden = false;
   detailSig = "";
   selectionStamp = "";
@@ -1089,7 +1110,9 @@ function briefKey(target) {
   return target?.briefKey ?? target?.key ?? "";
 }
 function draftKey(target) {
-  if (target?.action === "decision") return "decision:" + target.id;
+  if (target?.action === "decision") return target.multiple
+    ? "response:" + JSON.stringify([target.id, target.choice?.id])
+    : "decision:" + target.id;
   return isReply(target)
     ? "reply:" + target.id + ":" + target.sequence
     : "brief:" + briefKey(target);
@@ -1173,7 +1196,10 @@ function moveComposer(target, detaching = false) {
   const field = $("brief");
   const key = draftKey(target);
   const saved = read(sessionStorage, key, "");
-  const text = detaching ? field.value : field.value || saved;
+  // A redraft and a change of intent can have different unsent replies.
+  const switching = target?.action === "decision" && composeTarget?.action === "decision"
+    && key !== draftKey(composeTarget);
+  const text = switching ? saved : detaching ? field.value : field.value || saved;
   if (saved && saved !== text) {
     const recoveryKey = "saved:" + key;
     const drafts = read(sessionStorage, recoveryKey, []);
@@ -1208,7 +1234,8 @@ function updateComposer() {
   const decisionNode = decision && index.get(target.key);
   const stale = replying || (decision && (!decisionNode ||
     (decisionNode.sequence >= target.sequence && decisionNode.decision !== target.id)));
-  if (replying && node && !$("brief").value) {
+  const advanced = decision && decisionNode && decisionNode.sequence > target.sequence;
+  if (((replying && node) || advanced) && !$("brief").value) {
     setComposer(null);
     return;
   }
@@ -1273,6 +1300,7 @@ function setComposer(target, focus = false, text) {
   if (action === "decision") {
     const chip = el("div", null, "spec-attachment");
     const open = btn(target.title, () => openNode(target.key), "attachment-open");
+    if (target.multiple && target.choice) open.append(el("span", target.choice.label, "attachment-revision"));
     open.setAttribute("aria-label", "Open decision on " + target.title);
     const detach = btn("×", () => moveComposer(null, true), "attachment-remove");
     detach.setAttribute("aria-label", "Detach decision");
@@ -1474,7 +1502,7 @@ function revisionSources(revision) {
   const change = source && index.get(source.from);
   const opened = change && graph.edges.find((edge) => edge.to === change.key && edge.relation === "opened");
   return {
-    brief: opened && index.get(opened.from),
+    brief: index.get(change?.origin_brief ?? opened?.from),
     change,
     approved: links.find((edge) => edge.relation === "approved as")?.from,
   };
@@ -1813,6 +1841,7 @@ function attachDecision(node, decision, choice) {
     action: "decision", id: decision.id, key: node.key, title: node.title,
     sequence: decision.visit, subject: request.subject, prompt: request.prompt,
     textLabel: request.text_label, choice: choice ?? defaultChoice,
+    multiple: request.choices.filter((c) => c.text !== "none").length > 1,
   });
 }
 async function dropDecision(node) {
@@ -1821,7 +1850,8 @@ async function dropDecision(node) {
     const decision = await request("decisions/" + enc(node.decision));
     if (project !== projectAtDrop || decision.status !== "open") return;
     await openNode(node.key);
-    attachDecision(node, decision);
+    if (decision.request.choices.length === 1 && decision.request.choices[0].text !== "none")
+      attachDecision(node, decision);
   } catch (error) {
     notice(error.message);
   }
@@ -1843,7 +1873,8 @@ function renderDecision(node, decision) {
     else box.append(el("code", request.subject));
   }
   const actions = el("div", null, "buttons");
-  actions.append(btn("Attach decision", () => attachDecision(node, decision)));
+  if (request.choices.length === 1 && request.choices[0].text !== "none")
+    actions.append(btn("Attach decision", () => attachDecision(node, decision)));
   for (const choice of request.choices) {
     const button = btn(choice.label, () => {
       if (choice.text !== "none") attachDecision(node, decision, choice);
@@ -1856,6 +1887,65 @@ function renderDecision(node, decision) {
   detail.append(box);
   updateDecisionButtons();
 }
+// Follow only recorded links. A common title, input revision or Run does
+// not establish that two workflows belong to the same conversation.
+function workflowPath(node) {
+  let item = node;
+  if (node.publisher_key) item = index.get(node.publisher_key);
+  if (node.kind === "brief" && node.workflow) item = index.get("workflow:" + node.id);
+  if (!item || !(item.workflow_label || item.workflow_step)) return [];
+  const seen = new Set();
+  while (item.predecessor_key && index.has(item.predecessor_key) && !seen.has(item.key)) {
+    seen.add(item.key);
+    item = index.get(item.predecessor_key);
+  }
+  seen.clear();
+  const path = [];
+  const origin = index.get(item.origin_brief ?? "brief:" + item.id);
+  if (origin) path.push([origin.key, "Brief"]);
+  while (item && !seen.has(item.key)) {
+    seen.add(item.key);
+    path.push([item.key, item.workflow_label ? nodeLabel(item) : item.title]);
+    for (const key of item.published_specs ?? []) {
+      const revision = index.get(key);
+      if (revision) path.push([key, "Published r" + revision.revision]);
+    }
+    item = index.get(item.successor_key);
+  }
+  return path;
+}
+function renderPath(path) {
+  if (path.length < 2) return;
+  const nav = el("nav", null, "workflow-path");
+  nav.setAttribute("aria-label", "Workflow history");
+  for (const [key, label] of path) {
+    const link = btn(label, () => openNode(key, true));
+    link.dataset.subject = key;
+    if (key === selected) link.setAttribute("aria-current", "step");
+    nav.append(link);
+  }
+  detail.append(nav);
+}
+function workflowRecord(n, s) {
+  const box = el("section", null, "workflow-record");
+  if (!s.operator_decision) {
+    box.append(el("p", statuses.get(n.key) ?? readable(n.state), "meta"));
+    for (const field of s.fields ?? []) box.append(el("h2", field.label), markdown(field.text));
+  }
+  for (const [i, d] of (s.decision_history ?? []).entries()) {
+    const content = el("div");
+    content.append(markdown(d.prompt));
+    if (d.preview) content.append(markdown(d.preview));
+    if (d.text) content.append(el("h3", "Operator response"), markdown(d.text));
+    if (d.subject) content.append(el("code", d.subject, "meta"));
+    const drawer = fold("Decision " + (i + 1) + " · " + d.choice, content);
+    drawer.dataset.subjectHistory = "decision-" + d.visit;
+    drawer.dataset.receipt = d.id;
+    box.append(drawer);
+  }
+  box.append(fold("Record details", formatRecord(s)));
+  return box;
+}
 async function refreshDetail() {
   const n = index.get(selected);
   if (!n) return;
@@ -1866,7 +1956,11 @@ async function refreshDetail() {
     const pinnedState = [baseRevision?.key, headRevision?.key];
     const historyState = n.kind === "spec" ? specRevisions(n).map((revision) => [revision, revisionSources(revision)])
       : n.change ? graph.nodes.filter((item) => item.kind === "draft" && item.id === n.id) : null;
-    const stamp = signature([n, connectionItems(n), historyState, pinnedState]);
+    const path = workflowPath(n);
+    const publisher = index.get(n.publisher_key);
+    const runId = n.authorization_id ?? n.shadow_authorization_id ??
+      publisher?.authorization_id ?? publisher?.shadow_authorization_id;
+    const stamp = signature([n, connectionItems(n), historyState, pinnedState, path, runId]);
     if (
       stamp === selectionStamp &&
       current &&
@@ -1879,7 +1973,7 @@ async function refreshDetail() {
     if (token !== detailToken || selected !== n.key) return;
     const neighbors = connectionItems(n);
     selectionStamp = stamp;
-    const sig = signature([s, n.state, historyState, pinnedState]);
+    const sig = signature([s, n, historyState, pinnedState, path, runId]);
     const linksSig = signature(neighbors);
     const openDrawers = new Map(
       Array.from(detail.querySelectorAll("[data-connection-drawer]"),
@@ -1900,13 +1994,13 @@ async function refreshDetail() {
     const comparisonTarget = detail.querySelector('[aria-label="Compare specification revisions"]')?.value;
     detailSig = sig;
     current = s;
-    $("kind").textContent = n.change ? "Change" : kindName[n.kind];
+    $("kind").textContent = nodeLabel(n);
     $("subject-title").textContent = n.kind === "draft" ? "Proposed specification" : (n.brief_title || n.title);
     $("subject-title").hidden = false;
     detail.replaceChildren();
-    const runId = n.authorization_id ?? n.shadow_authorization_id ??
-      (n.kind === "run" ? s.authorization_id ?? s.shadow_authorization_id : null);
-    if (runId) detail.append(btn("View Run", () => runs.open(runId), "view-run"));
+    const binding = runId ?? (n.kind === "run" ? s.authorization_id ?? s.shadow_authorization_id : null);
+    if (binding) detail.append(btn("View Run", () => runs.open(binding), "view-run"));
+    renderPath(path);
     if (baseRevision) detail.append(pinnedRevisionDetails(baseRevision, headRevision));
     const wait = waitDetails(n, s);
     if (wait) detail.append(wait);
@@ -1935,10 +2029,22 @@ async function refreshDetail() {
         actions,
         markdown(s.body),
       );
+      if (n.approval && publisher?.workflow_label) {
+        detail.append(btn("View approval", async () => {
+          await openNode(publisher.key, true);
+          if (selected !== publisher.key) return;
+          const receipt = [...detail.querySelectorAll("[data-receipt]")].find((d) => d.dataset.receipt === n.approval);
+          if (receipt) {
+            receipt.open = true;
+            receipt.scrollIntoView({ block: "nearest" });
+          }
+        }));
+      }
       detail.append(revisionHistory(n, s));
       if (s.obligations) detail.append(criteriaView(s.obligations));
       if (s.delivery) detail.append(deliveryView(s.delivery));
-    } else detail.append(subjectDetail(n, s));
+    } else if (n.workflow_label) detail.append(workflowRecord(n, s));
+    else detail.append(subjectDetail(n, s));
     for (const name of expandedHistory) {
       const drawer = detail.querySelector('details[data-subject-history="' + name + '"]');
       if (drawer) drawer.open = true;
@@ -2125,6 +2231,8 @@ async function submit(item) {
     }
     if (item.decision) acknowledgedDecisions.add(signature([projectAtSubmit, item.decision]));
     if (project !== projectAtSubmit) return;
+    if (item.decision && selected === selectionAtSubmit && index.get(selected)?.id === receipt.instance)
+      history.replaceState({ follow: true }, "");
     if (item.archive) {
       save(sessionStorage, "pending", null);
       closePanel();
@@ -2165,7 +2273,7 @@ async function submit(item) {
     if (busy) await busy;
     await refresh();
     if (["interviews", "composer"].includes(item.url) && project === projectAtSubmit && selected === selectionAtSubmit)
-      await openNode(receipt.node ?? "interview:" + item.id);
+      await openNode(receipt.node ?? "interview:" + item.id, false, true);
     if (item.url === "implementations" && project === projectAtSubmit && selected === selectionAtSubmit)
       await openNode("workflow:" + receipt.id);
     if (item.planningRetry && project === projectAtSubmit && selected === selectionAtSubmit)
@@ -2556,7 +2664,9 @@ async function refresh() {
       remember();
       if (first && location.hash) {
         const k = decodeURIComponent(location.hash.slice(1));
-        if (index.has(k)) await openNode(k, true);
+        if (index.has(k)) await openNode(k, true, !!history.state?.follow);
+      } else if (selected && history.state?.follow && destination(selected) !== selected) {
+        await openNode(selected, true, true);
       } else if (selected) {
         updateExecution();
         await refreshDetail();

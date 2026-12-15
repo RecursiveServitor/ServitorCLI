@@ -29,6 +29,14 @@
     ]
   },
   "policy": {
+    "presentation": {
+      "label": "Telos",
+      "fields": [
+        {"ref": "intent", "label": "Intent"},
+        {"ref": "basis", "label": "Decisions and evidence"},
+        {"ref": "deliverables", "label": "Deliverables"}
+      ]
+    },
     "role_bindings": {"common": [".servitor/roles/telos-interpreter.md"]},
     "states": {
       "interpret": {

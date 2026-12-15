@@ -631,6 +631,26 @@ or launching Copilot. Each stage reports whether it was validated and whether it
 startup was exercised. A probe that stops early or uses a different adapter path
 reports that it did not reach the supported boundary.
 
+## Present a workflow on the canvas
+
+Add an optional `presentation` object to the workflow's `policy`. The label identifies the visit on the canvas and in Runs. Each optional field names a distinct transition output to show as Markdown in the selected detail panel.
+
+```json
+{
+  "presentation": {
+    "label": "Assessment",
+    "fields": [
+      {"ref": "findings", "label": "Findings"},
+      {"ref": "evidence", "label": "Evidence"}
+    ]
+  }
+}
+```
+
+The panel uses the pinned policy and the latest transition containing any declared field. It omits missing fields so that an earlier result cannot fill gaps in a later assessment. A label alone enables decision history. The graph overview omits the transcript.
+
+The canvas follows recorded handoffs and numbers successive visits, including returns to the same selection. Mapping the successor's `brief` to `initial.brief` preserves the original brief node. When a presented workflow finishes with one published Spec, the panel can follow it to that revision. Run membership still comes from the recorded authorization bindings.
+
 ## Workflow decisions
 
 Set `decision` on a stage to request operator input. The stage waits without allocating an executor. The request can carry a `subject_ref`, `prompt_ref`, and `preview_ref` that resolve from the workflow's pinned refs.

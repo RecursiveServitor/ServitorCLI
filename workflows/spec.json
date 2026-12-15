@@ -16,6 +16,7 @@
     ]
   },
   "policy": {
+    "presentation": {"label": "Spec review"},
     "role_bindings": {"common": [".servitor/roles/spec-writer.md"]},
     "states": {
       "draft": {

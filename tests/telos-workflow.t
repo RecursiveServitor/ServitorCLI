@@ -312,9 +312,38 @@ is_deeply(reply($final,'approve'),$accepted,'approval replay still works after p
 is(one('step')->{status},'idle','no extra launch after replay');
 is_deeply([rows(qw(telos event list))],\@events,'replay does not republish');
 
+# Project edits must not relabel an already completed visit.
+my $selection = decode_json(read_file('.servitor/workflows/intake.json'));
+$selection->{policy}{presentation} = {label=>'New intake'};
+put('.servitor/workflows/intake.json',$selection);
+my $graph = one(qw(telos graph));
+my %nodes = map { $_->{key} => $_ } @{$graph->{nodes}};
+my @chain = map { $nodes{"workflow:$_"} } ($start,$writer,$back,$new_writer);
+is_deeply([map { $_->{workflow_step} } @chain],[1..4],'visit order follows receipts');
+is_deeply([map { $_->{origin_brief} } @chain],[("brief:$start") x 4],'one original brief across corrections');
+ok(!exists $nodes{"brief:$writer"} && !exists $nodes{"brief:$back"} && !exists $nodes{"brief:$new_writer"},
+    'forwarding the brief produces no duplicate nodes');
+is($chain[0]{workflow_label},'Telos','the original label is pinned');
+ok(!exists $chain[1]{decision_history},'the overview omits transcripts');
+my $published = $nodes{$events[-1]{subject}};
+is($published->{publisher_key},"workflow:$new_writer",'revision links to its publisher without a subscriber');
+is($published->{approval},$final->{id},'revision identifies the exact approval');
+ok(!exists $published->{authorization_id},'shared revision does not inherit spending authority');
+my $record = one(qw(telos graph --node),"workflow:$writer");
+is_deeply([map { $_->{text} } @{$record->{decision_history}}],[$feedback,$change_request],
+    'the two responses stay with their respective drafts');
+is_deeply([map { $_->{preview} } @{$record->{decision_history}}],
+    [$review->{request}{preview},$revised->{request}{preview}],'decision history preserves both reviewed texts');
+my $account = one(qw(telos graph --node),"workflow:$start");
+is_deeply([map { $_->{label} } @{$account->{fields}}],['Intent','Decisions and evidence','Deliverables'],
+    'selected detail uses fields declared by the pinned policy');
+
 my $amend = submit('revise',$brief,$events[-1]{subject});
 my $amend_writer = until_event('successor_started')->{detail};
 my $amend_review = question($amend_writer);
+my %later = map { $_->{key} => $_ } @{one(qw(telos graph))->{nodes}};
+is($later{"workflow:$amend"}{workflow_label},'New intake','new visits use updated presentation');
+is($later{"workflow:$amend_writer"}{base_ref},$events[-1]{subject},'review retains the exact base revision');
 is(context($amend_writer,0)->{initial_refs}{base_body},$approved->{body},'Spec amendment sees the approved base');
 put('concurrent.md',"A newer operator revision.\n");
 one(qw(telos spec publish --id),$spec_id,qw(--expected 1 --body-file concurrent.md));

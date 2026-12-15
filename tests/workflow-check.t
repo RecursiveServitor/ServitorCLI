@@ -68,6 +68,18 @@ is_deeply($report->{stages},[{workflow=>'example',stage=>'audit',validation=>'va
     'static validation makes no claim about startup');
 ok(!-e $ENV{XDG_STATE_HOME},'static checking creates no project state');
 
+{
+    my $field = {ref=>'receipt',label=>'Evidence'};
+    local $artifact->{policy}{presentation} = {label=>'Audit',fields=>[$field,$field]};
+    put('example.json',encode_json($artifact));
+    ($status,$report) = check('example');
+    like($report->{error},qr/distinct workflow presentation references/,'duplicate fields are ambiguous');
+    $artifact->{policy}{presentation} = {label=>' ',fields=>[$field]};
+    put('example.json',encode_json($artifact));
+    ($status,$report) = check('example');
+    like($report->{error},qr/workflow presentation label/,'presentation requires a readable label');
+}
+
 $artifact->{policy}{states}{audit}{outcomes}{ok} = 'nonexistent';
 put('example.json',encode_json($artifact));
 ($status,$report) = check('example');

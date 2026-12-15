@@ -50,7 +50,17 @@ export function runSubjects(graph, run, launches) {
     const n = index.get(key);
     if (n?.kind === "work" && n.spec_ref) keys.add(n.spec_ref);
   }
-  return graph.nodes.filter((n) => keys.has(n.key));
+  // Keep the Run's existing membership. Order repeated visits by handoff,
+  // since instance identifiers do not encode creation order.
+  const groups = new Map();
+  for (const n of graph.nodes) {
+    if (!keys.has(n.key)) continue;
+    const key = n.origin_brief ?? n.key;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(n);
+  }
+  return [...groups.values()].flatMap((group) =>
+    group.sort((a, b) => (a.workflow_step ?? 0) - (b.workflow_step ?? 0)));
 }
 
 export function createRunInspector({ request, btn, fold, signature, getGraph, openNode, read, save }) {
@@ -304,8 +314,10 @@ export function createRunInspector({ request, btn, fold, signature, getGraph, op
     const links = el("div", null, "run-links");
     for (const n of subjects) {
       const rev = ["spec", "work"].includes(n.kind) ? " r" + n.revision : "";
-      const button = btn(n.kind + rev + " · " + n.title, () => jump(n.key));
-      button.append(el("small", n.state.replaceAll("_", " ")));
+      const label = n.workflow_label ? [n.workflow_step, n.workflow_label].filter(Boolean).join(" · ") : n.kind + rev;
+      const button = btn(label + " · " + n.title, () => jump(n.key));
+      button.dataset.subject = n.key;
+      button.append(el("small", n.decision ? "Waiting for you" : n.state.replaceAll("_", " ")));
       links.append(button);
     }
     if (subjects.length) details.append(el("h3", "On the canvas"), links);

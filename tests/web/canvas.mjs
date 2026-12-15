@@ -2270,6 +2270,171 @@ scenario("budget-editor-remains-optional-and-protects-unrecorded-submissions", a
   assert.equal(await page.locator("#budget-summary").isVisible(), false);
 });
 
+scenario("follow-renamed-interview-and-review-across-reloads", async ({ ctx, dir, env, start }) => {
+  env.PATH = dir + ":" + env.PATH;
+  env.FIXTURE = dir;
+  for (const name of ["providers", "roles", "workflows"]) mkdirSync(join(dir, ".servitor", name), { recursive: true });
+  const put = (path, body) => writeFileSync(join(dir, ".servitor", path), JSON.stringify(body));
+  const source = name => readFileSync(new URL("../../workflows/" + name, import.meta.url), "utf8");
+  const selections = { telos: "north", spec: "south" };
+  for (const [type, name] of Object.entries(selections)) {
+    const artifact = JSON.parse(source(type + ".json"));
+    artifact.id = "custom-" + name;
+    const def = artifact.definition;
+    const rename = Object.fromEntries(def.states.map((s, i) => [s, name + i]));
+    def.initial = rename[def.initial];
+    def.states = def.states.map(s => rename[s]);
+    def.terminal = def.terminal.map(s => rename[s]);
+    def.terminal_outcomes = Object.fromEntries(Object.entries(def.terminal_outcomes).map(([s, value]) => [rename[s], value]));
+    for (const edge of def.transitions) {
+      edge.from = rename[edge.from];
+      edge.to = rename[edge.to];
+    }
+    artifact.policy.states = Object.fromEntries(Object.entries(artifact.policy.states).map(([s, stage]) => {
+      if (stage.handoff) stage.handoff.selection = selections[stage.handoff.selection];
+      return [rename[s], stage];
+    }));
+    artifact.policy.presentation.label = type === "telos" ? "Discovery" : "Editorial";
+    put("workflows/" + name + ".json", artifact);
+  }
+  for (const [role, version] of [["telos-interpreter", "v2"], ["spec-writer", "v1"]])
+    writeFileSync(join(dir, ".servitor/roles/" + role + ".md"), source(role + "-" + version + ".md"));
+  put("workflows.json", { version: 1, entry_points: { brief: "north" },
+    workflows: { north: ".servitor/workflows/north.json", south: ".servitor/workflows/south.json" } });
+  put("executors.json", { version: 1, executors: { default: { providers: [{ provider: "scripted" }] } } });
+  put("resources.json", { version: 1, providers: { scripted: "pool" }, resources: { pool: {} } });
+  put("run-defaults.json", { version: 1, grants: { pool: { access: "subscription" } } });
+  writeFileSync(join(dir, "at"), "#!/bin/sh\nsh || :\necho 'job 1 at now' >&2\n", { mode: 0o700 });
+  writeFileSync(join(dir, ".servitor/providers/scripted"), `#!/bin/sh
+set -eu
+cat >/dev/null
+echo call >> "$FIXTURE/calls"
+cp "$FIXTURE/result-$(wc -l < "$FIXTURE/calls")" "$SERVITOR_RESULT_FILE"
+`, { mode: 0o700 });
+  const question = "Favor complete coverage or an early release?";
+  const brief = "Publish a field guide";
+  const reason = "Release before migration season.";
+  const intent = { intent: "Publish a short guide.", basis: reason, deliverables: "Pocket edition" };
+  const proposal = draft => ({ outcome: "propose", refs: { draft } });
+  const first = "A guide with twelve entries.";
+  const second = "A guide with twelve entries and an index.";
+  const final = "A guide with an index and a separate map.";
+  const outputs = [
+    { outcome: "ask", refs: { intent: brief, basis: "Publication date unresolved.", question } },
+    { outcome: "ready", refs: intent }, proposal(first), proposal(second),
+    { outcome: "ready", refs: { ...intent, deliverables: "Pocket edition and a map" } }, proposal(final),
+  ];
+  outputs.forEach((value, i) => writeFileSync(join(dir, "result-" + (i + 1)), JSON.stringify(value)));
+  const call = (...args) => execFileSync(cli, args, {
+    cwd: dir, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"],
+  }).trim().split("\n").filter(Boolean).map(line => JSON.parse(line));
+  const reach = event => {
+    for (let i = 0; i < 65; i++) {
+      const [step] = call("step");
+      assert.doesNotMatch(step.event ?? "", /blocked|failed|recovery/, JSON.stringify(step));
+      if (step.event === event) return step;
+    }
+    assert.fail("Missing " + event);
+  };
+  const page = await ctx.newPage();
+  const panel = page.locator("#panel");
+  const field = page.locator("#brief");
+  const path = panel.getByRole("navigation", { name: "Workflow history" });
+  const click = name => panel.getByRole("button", { name, exact: true }).click();
+  const send = async text => {
+    await field.fill(text);
+    await page.locator("#composer-send").click();
+    await panel.locator("[data-decision-response]").first().waitFor({ state: "hidden" });
+  };
+  const selected = () => decodeURIComponent(new URL(page.url()).hash.slice(1));
+  const review = async text => {
+    const step = reach("decision_requested");
+    if (text === second) await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    else await page.reload();
+    await panel.getByText(text, { exact: true }).first().waitFor();
+    assert.equal(selected(), "workflow:" + step.instance);
+    return selected();
+  };
+  await page.goto(await start());
+  await page.getByLabel("What do you want to achieve or change?").fill(brief);
+  await page.getByRole("button", { name: "Submit brief", exact: true }).click();
+  await page.waitForFunction(() => location.hash.startsWith("#workflow"));
+  const origin = await review(question);
+  const [run] = call("authorization", "list");
+  await click("Answer");
+  await field.fill(reason);
+  await page.reload();
+  await page.getByLabel(question).waitFor();
+  assert.equal(await field.inputValue(), reason);
+  await send(reason);
+  const originalReview = await review(first);
+  await click("Request a redraft");
+  await field.fill("Add an index.");
+  await click("Return to Telos");
+  assert.equal(await field.inputValue(), "");
+  await field.fill("A distinct unsent change.");
+  await page.reload();
+  await page.getByRole("button", { name: "Return to Telos", exact: true }).last().waitFor();
+  assert.equal(await field.inputValue(), "A distinct unsent change.");
+  await click("Request a redraft");
+  assert.equal(await field.inputValue(), "Add an index.");
+  await send("Add an index.");
+  assert.equal(await review(second), originalReview);
+  await click("Return to Telos");
+  assert.equal(await field.inputValue(), "");
+  await send("Include a separate map.");
+  const lastReview = await review(final);
+  assert.notEqual(lastReview, originalReview);
+  assert.deepEqual(await path.getByRole("button").allTextContents(),
+    ["Brief", "1 · Discovery", "2 · Editorial", "3 · Discovery", "4 · Editorial"]);
+  assert.equal((await page.locator("#flow-progress").innerText()).includes("Blocked"), false);
+  // Changing one's mind before typing should leave no stale attachment.
+  await click("Request a redraft");
+  assert.equal(await field.inputValue(), "");
+  await click("Approve and publish");
+  await panel.locator("[data-decision-response]").first().waitFor({ state: "hidden" });
+  reach("transition_receipt");
+  await page.reload();
+  await panel.getByText("Revision 1", { exact: true }).waitFor();
+  const published = selected();
+  assert.match(published, /^telos:spec:.*:1$/);
+  assert.equal(await page.getByRole("button", { name: "Detach decision" }).count(), 0);
+  assert.equal(await page.locator("#composer-stale").isVisible(), false);
+  assert.equal(await panel.locator("[data-decision-response]").count(), 0);
+  assert.equal(await page.locator("#needs-you").isVisible(), false);
+  assert.equal(call("telos", "event", "list").length, 1);
+  assert.equal(call("workflow", "decision", "list", "--open").length, 0);
+  await click("View approval");
+  await panel.locator("details[data-receipt][open]").getByText(final, { exact: true }).waitFor();
+  assert.equal(selected(), lastReview);
+  await path.getByText("2 · Editorial").click();
+  await panel.getByText("Decision 2 · Return to Telos", { exact: true }).click();
+  await panel.getByText("Include a separate map.", { exact: true }).waitFor();
+  await page.reload();
+  await panel.getByText("Decision 1 · Request a redraft", { exact: true }).waitFor();
+  assert.equal(selected(), originalReview);
+  await path.getByText("1 · Discovery").click();
+  await panel.getByText("Pocket edition", { exact: true }).waitFor();
+  assert.equal(selected(), origin);
+  await path.getByText("Brief").click();
+  await panel.locator(".doc").getByText(brief, { exact: true }).waitFor();
+  await path.getByText("Published r1").click();
+  await click("View Run");
+  const runs = page.locator("#runs-dialog");
+  await runs.locator(".run-links").waitFor();
+  assert.equal(await runs.locator("#run-picker").inputValue(), run.authorization_id);
+  assert.equal(await runs.locator('[data-subject^="brief:"]').count(), 1);
+  const visits = await runs.locator('[data-subject^="workflow:"]').allTextContents();
+  assert.deepEqual(visits.map(v => v.split(" · ").slice(0, 2).join(" · ")),
+    ["1 · Discovery", "2 · Editorial", "3 · Discovery", "4 · Editorial"]);
+  await runs.locator('[data-subject="' + originalReview + '"]').click();
+  await panel.getByText("Decision 2 · Return to Telos", { exact: true }).waitFor();
+  assert.equal(selected(), originalReview);
+  assert.equal(call("authorization", "list").length, 1);
+  assert.equal(readFileSync(join(dir, "calls"), "utf8").trim().split("\n").length, outputs.length);
+  await page.close();
+});
+
 scenario("run-inspector-resumes-one-scripted-interview", async ({ ctx, dir, env, start }) => {
   env.PATH = dir + ":" + env.PATH;
   env.FIXTURE = dir;
