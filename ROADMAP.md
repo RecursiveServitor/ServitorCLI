@@ -4,7 +4,7 @@
 
 **Goal** — The operator describes an intent. Machine intelligence works out how to realize it, resolves obstacles and learns from outcomes. Ask the operator when a genuine conflict between objectives survives the available context. Continue safe independent work and make reversible assumptions visible. Respect actual limits on authority.
 
-**Current priority — basic autonomous Servitor usage.** The [14 December interview](docs/basic-usage.md) supersedes R6 as the immediate objective. Continue with **U10** in the [implementation plan](docs/plans/basic-usage.md). R1–R5 remain the foundation for authorization and accounting. I1–I3 remain paused.
+**Current priority — basic autonomous Servitor usage.** The [14 December interview](docs/basic-usage.md) supersedes R6 as the immediate objective. Continue with **U11** in the [implementation plan](docs/plans/basic-usage.md). R1–R5 remain the foundation for authorization and accounting. I1–I3 remain paused.
 
 **Change of direction.** M1–M4 delivered working defaults. M5 delivered optional proposal, comparison and assessment tools. Further dedicated M5 development is paused. The audit found the same problem across the controller. A project can change a workflow and still be bound by state names, prescribed next actions or a built-in scoring rule. The sequence below supersedes the earlier M5 queue. Reversible improvement remains a goal.
 
@@ -39,7 +39,9 @@ The operator starts a fresh or existing project with `servitor init`, `servitor 
 
 **U09 complete, 15 December 2026.** The opt-in [Telos workflow](docs/telos-workflow.md) separates interpretation from drafting. It records commitments, evidence and rationale, can proceed without questions and preserves corrections across restarts.
 
-**Next, U10.** Draft a Spec from the Telos result, bind approval to the reviewed text and support redrafting or a return to Telos.
+**U10 complete, 15 December 2026.** The opt-in [Spec workflow](docs/telos-workflow.md#review-a-spec) keeps both correction paths under the initiating Run. Approval binds the published text to the exact review. Interrupted publication resumes from its receipt.
+
+**Next, U11.** Connect the brief, interview record, review, corrections and approved revision across the composer, graph and Runs panel. Preserve draft text and decision identity across reloads.
 
 ## Budgeted Runs before self-development
 
