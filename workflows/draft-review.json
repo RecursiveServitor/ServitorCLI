@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "id": "draft-review",
+  "definition": {
+    "initial": "draft",
+    "states": ["draft", "review", "done"],
+    "terminal": ["done"],
+    "terminal_outcomes": {"done": "succeeded"},
+    "transitions": [
+      {"from": "draft", "name": "submit", "to": "review", "requires": ["document"]},
+      {"from": "review", "name": "revise", "to": "draft", "requires": ["feedback"]},
+      {"from": "review", "name": "accept", "to": "done", "requires": ["assessment"]}
+    ]
+  },
+  "policy": {
+    "presentation": {"label": "Draft and review", "fields": [
+      {"ref": "document", "label": "Draft"}, {"ref": "assessment", "label": "Assessment"}
+    ]},
+    "states": {
+      "draft": {
+        "executor_profile": "default",
+        "include_history": true,
+        "prompt": "Write the requested document using the supplied brief, specification and any review feedback. Return the complete text in document.",
+        "outcomes": {"written": "submit"}
+      },
+      "review": {
+        "executor_profile": "default",
+        "include_history": true,
+        "prompt": "Compare the document to the requirements. Return concrete feedback for any necessary changes or an assessment with evidence of satisfaction.",
+        "outcomes": {"changes": "revise", "accepted": "accept"}
+      }
+    }
+  }
+}

@@ -90,8 +90,8 @@ sub install_definition {
     my ($stored) = rows('workflow','definition','show','--id',$definition,'--revision',$revision);
     open my $fh,'<:raw',$path or die $!;
     my $expected = decode_json(do { local $/; <$fh> });
-    for my $field (qw(states terminal)) { $expected->{$field} = [sort @{$expected->{$field}}] }
-    for my $edge (@{$expected->{transitions}}) { $edge->{requires} = [sort @{$edge->{requires}}] }
+    for my $field (qw(states terminal)) { $expected->{$field} = [sort @{$expected->{$field} // []}] }
+    for my $edge (@{$expected->{transitions}}) { $edge->{requires} = [sort @{$edge->{requires} // []}] }
     $expected->{transitions} = [sort { $a->{from} cmp $b->{from} || $a->{name} cmp $b->{name} } @{$expected->{transitions}}];
     my $json = JSON::PP->new->canonical;
     for my $key (keys %$expected) {

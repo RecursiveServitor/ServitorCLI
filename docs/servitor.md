@@ -631,6 +631,58 @@ or launching Copilot. Each stage reports whether it was validated and whether it
 startup was exercised. A probe that stops early or uses a different adapter path
 reports that it did not reach the supported boundary.
 
+## Inspect and install workflows
+
+`servitor workflow catalog` returns the project's selections, their source paths, revision identifiers, portable artifacts, optional examples and installation grants. An example stays dormant until selected. The default [draft and review example](../workflows/draft-review.json) uses the project's `default` executor profile. Set `examples` in `.servitor/workflows.json` to a map of names to paths or bundled sources to replace the example list. An empty object hides all examples.
+
+Installation is opt-in. Merge this grant into the registry to let Servitor install or replace the selection named `writing` using only the existing `default` profile.
+
+```json
+{
+  "installation": {
+    "writing": {"executor_profiles": ["default"]}
+  }
+}
+```
+
+With the default example list and a configured profile, try the following in a project where `writing` is unused. This example uses `jq` and `uuidgen`.
+
+```sh
+servitor workflow catalog | jq '.examples["draft-review"].artifact' > candidate.json
+servitor workflow check writing --file candidate.json
+jq --arg op "$(uuidgen)" '{operation_id: $op, selection: "writing", expected: null, artifact: .}' candidate.json > request.json
+servitor workflow install --file request.json
+```
+
+For a replacement, set `expected` to the exact `workflows.writing.revision` returned by the catalog you used to prepare the edit. An explicit `null` permits creation only. A candidate check compiles in scratch and checks every route without launching a provider. Installation repeats the checks. It accepts a copied, edited or newly authored artifact.
+
+Use the same request file after an interruption. Reusing an operation ID with changed inputs fails. An exact replay returns the original receipt even after another replacement. A stale selection requires reading the new version and making a new proposal with a fresh ID.
+
+### Let a workflow propose changes
+
+Set `"workflow_catalog": true` on a scheduled stage to include a snapshot in `servitor executor context`. Have the executor return a string ref named `proposal` containing the JSON request above, omitting `operation_id`. Declare that ref as required on the transition into this project-owned stage.
+
+```json
+{
+  "workflow_install": {
+    "selections": ["writing"],
+    "request_ref": "proposal",
+    "installed": "keep",
+    "rejected": "revise"
+  }
+}
+```
+
+The controller reads only the immediately preceding result and reserves the visit before writing. Its action ID supplies the operation ID. Declare both outgoing transitions. Each can require the `installation` ref, a JSON string carrying either the receipt or an error. Route `revise` back to the designer for a fresh catalog and corrected proposal. This stage uses no worker and starts no newly installed workflow. The [integration test](../tests/workflow-install.t) includes a complete example.
+
+### Authority and recovery
+
+- The project grants named selections and profiles. A workflow can write only the subset named by its pinned installation stage. A later revocation takes effect before the write. A grant expansion cannot enlarge that stage's pinned profile list.
+- Candidates can use granted executor profiles, operator decisions, presentation fields and read-only recovery. They cannot add executable paths, direct providers, external effects, publication steps, installation authority or spending permissions. Existing composer triggers and subscriptions must remain identical. Keep privileged orchestration in project-owned workflows.
+- Operator CLI access and project files remain trusted. The executor context rejects direct `workflow install` calls. Restrict filesystem and command access separately when running untrusted programs.
+- Servitor stores content-addressed artifacts in `.servitor/installed/`. The receipt's `previous` path preserves the prior artifact even if its original file later changes. To restore it, submit that artifact as a replacement against the current revision. Earlier visits keep their pinned definitions and policies.
+- Installers serialize on the `.servitor` directory lock. One rename commits the selection, `installation_heads` and `installations` receipts in `workflows.json`. Preserve these fields and the archive together. Coordinate manual edits with the same lock. A crash before the rename can leave an unselected artifact, which the retry can reuse.
+
 ## Present a workflow on the canvas
 
 Add an optional `presentation` object to the workflow's `policy`. The label identifies the visit on the canvas and in Runs. Each optional field names a distinct transition output to show as Markdown in the selected detail panel.

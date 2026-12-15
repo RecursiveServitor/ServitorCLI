@@ -22,6 +22,11 @@ sub prepare {
     my ($root,$source,$selection,$validate,$scratch) = @_;
     my $project = Runs::project();
     my $artifact = ProjectWorkflows::artifact($source,$project);
+    return prepare_artifact($root,$source,$selection,$validate,$artifact,$scratch);
+}
+
+sub prepare_artifact {
+    my ($root,$source,$selection,$validate,$artifact,$scratch) = @_;
     my %definitions;
     my $policy = ProjectWorkflows::configured_policy($artifact,$validate,\%definitions);
 
@@ -62,6 +67,18 @@ sub checked {
     return {selection=>$selection,ok=>($ok ? JSON::PP::true : JSON::PP::false),stages=>\@stages};
 }
 
+# Run this both in the static checker and against the actual visit before
+# reserving it. Manually edited project workflows may never have been checked.
+sub installation_edges {
+    my ($install,$label,$edges) = @_;
+    my %by_name = map { $_->{name}=>$_ } @$edges;
+    for my $result (qw(installed rejected)) {
+        my $edge = $by_name{$install->{$result}};
+        die "$label: expected $result transition accepting an installation receipt\n"
+            unless $edge && !grep { $_ ne 'installation' } @{$edge->{requires} // []};
+    }
+}
+
 sub validate_stages {
     my ($artifact,$policy,$label,$report,$context) = @_;
     my %states = map { $_=>1 } @{$artifact->{definition}{states}};
@@ -72,7 +89,12 @@ sub validate_stages {
             unless $states{$visit} && !$terminal{$visit};
         my $stage = $policy->{states}{$visit};
         my $entry = {workflow=>$label,stage=>$visit,validation=>'validated',startup=>'not_exercised'};
-        if (my $h = $stage->{handoff}) {
+        if (my $install = $stage->{workflow_install}) {
+            die "$label/$visit: installation requires an incoming proposal\n"
+                if $visit eq $artifact->{definition}{initial};
+            installation_edges($install,"$label/$visit",
+                [grep { $_->{from} eq $visit } @{$artifact->{definition}{transitions}}]);
+        } elsif (my $h = $stage->{handoff}) {
             my $edge = $edges{"$visit\0$h->{transition}"};
             die "$label/$visit: handoff requires an incoming result and a terminal transition\n"
                 unless $visit ne $artifact->{definition}{initial} && $edge && $terminal{$edge->{to}}

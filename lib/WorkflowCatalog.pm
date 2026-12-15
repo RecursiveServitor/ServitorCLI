@@ -1,0 +1,162 @@
+package WorkflowCatalog;
+use strict;
+use warnings;
+use JSON::PP;
+use ExecutorProfiles ();
+use ProjectWorkflows ();
+use Runs ();
+use TelosObligations ();
+use WorkflowCheck ();
+use WorkflowStore ();
+
+sub digest { TelosObligations::digest($_[0]) }
+sub fields { ExecutorProfiles::fields(@_) }
+
+sub grant {
+    my ($registry,$selection) = @_;
+    my $grants = $registry->{installation} // {};
+    die "Invalid installation grants\n" unless ref($grants) eq 'HASH';
+    my $grant = $grants->{$selection} // die "Installation is not authorized for '$selection'\n";
+    fields("installation grant for '$selection'",$grant,'executor_profiles');
+    my $profiles = $grant->{executor_profiles};
+    my %seen;
+    die "Expected distinct executor profiles for '$selection'\n" unless ref($profiles) eq 'ARRAY'
+        && !grep { !ExecutorProfiles::name($_) || $seen{$_}++ } @$profiles;
+    return $grant;
+}
+
+sub pin_stage {
+    my ($stage) = @_;
+    fields('installation stage',$stage,'workflow_install');
+    my $install = $stage->{workflow_install};
+    fields('workflow_install',$install,qw(request_ref selections installed rejected));
+    WorkflowStore::name($install->{$_}) for qw(request_ref installed rejected);
+    die "Installation requires distinct result transitions\n" if $install->{installed} eq $install->{rejected};
+    my $names = delete $install->{selections};
+    my $registry = ProjectWorkflows::registry();
+    die "Expected a list of writable selections\n" unless ref($names) eq 'ARRAY' && @$names;
+    for my $name (@$names) {
+        die "Invalid or duplicate installation selection\n"
+            unless TelosObligations::token($name) && !exists $install->{scope}{$name};
+        $install->{scope}{$name} = grant($registry,$name);
+    }
+}
+
+sub selected {
+    my ($registry,$name) = @_;
+    my $source = $registry->{workflows}{$name};
+    return unless exists $registry->{workflows}{$name};
+    die "Invalid selection '$name'\n" unless TelosObligations::text($source);
+    my $artifact = ProjectWorkflows::read_artifact($source);
+    # A replacement followed by restoration is still a new selection.
+    my $head = ($registry->{installation_heads} // {})->{$name};
+    return {source=>$source,artifact=>$artifact,revision=>digest([$source,$artifact,$head])};
+}
+
+sub catalog {
+    my $registry = ProjectWorkflows::registry();
+    my $examples = $registry->{examples} // {'draft-review'=>'builtin:draft-review'};
+    die "Invalid workflow examples\n" unless ref($examples) eq 'HASH';
+    my $catalog = {version=>1,workflows=>{},examples=>{},installation=>{}};
+    for my $name (sort keys %{$registry->{workflows}}) {
+        $catalog->{workflows}{$name} = selected($registry,$name);
+    }
+    for my $name (sort keys %$examples) {
+        my $source = $examples->{$name};
+        die "Invalid example '$name'\n" unless TelosObligations::token($name) && TelosObligations::text($source);
+        $catalog->{examples}{$name} = {source=>$source,artifact=>ProjectWorkflows::read_artifact($source)};
+    }
+    for my $name (sort keys %{$registry->{installation} // {}}) {
+        die "Invalid installation selection\n" unless TelosObligations::token($name);
+        $catalog->{installation}{$name} = grant($registry,$name);
+    }
+    return $catalog;
+}
+
+sub decision {
+    my ($s) = @_;
+    fields('decision stage',$s,'decision');
+    my $d = $s->{decision};
+    fields('decision',$d,qw(prompt prompt_ref subject subject_ref preview preview_ref preview_refs text_label choices));
+    die "Expected a decision prompt\n" unless TelosObligations::text($d->{prompt}) || TelosObligations::token($d->{prompt_ref});
+    for my $field (qw(prompt preview subject text_label)) {
+        die "Invalid decision $field\n" if exists $d->{$field} && !TelosObligations::text($d->{$field});
+        WorkflowStore::name($d->{"${field}_ref"}) if exists $d->{"${field}_ref"};
+    }
+    my %choices;
+    for my $choice (@{$d->{choices} // []}) {
+        fields('decision choice',$choice,qw(id label edge text text_ref bind_subject bind_preview));
+        my $id = WorkflowStore::name($choice->{id});
+        die "Invalid decision choice '$id'\n" if $choices{$id}++ || !TelosObligations::text($choice->{label})
+            || ($choice->{text}//'none') !~ /\A(?:none|required|optional)\z/;
+        my %bound;
+        $bound{WorkflowStore::name($choice->{text_ref})}=1 if ($choice->{text}//'none') ne 'none';
+        for my $key (qw(subject preview)) {
+            next unless exists $choice->{"bind_$key"};
+            die "Missing decision $key\n" unless grep { exists $d->{$_} }
+                ($key,$key.'_ref',($key eq 'preview' ? 'preview_refs' : ()));
+            die "Duplicate decision binding\n" if $bound{WorkflowStore::name($choice->{"bind_$key"})}++;
+        }
+    }
+}
+
+# Project-owned workflows can have privileged stages. Generated workflows
+# get a closed set of declarations. Check before path resolution or pinning.
+sub permitted {
+    my ($artifact,$prior,$grant) = @_;
+    fields('candidate',$artifact,qw(version id definition policy triggers subscriptions));
+    for my $field (qw(triggers subscriptions)) {
+        my $original = $prior ? $prior->{artifact}{$field} : undef;
+        die "Installation cannot change $field\n"
+            unless digest($artifact->{$field} // []) eq digest($original // []);
+    }
+    die "Installation cannot assume a subscription preparer\n"
+        if grep { exists $_->{prepare} } @{$artifact->{subscriptions} // []};
+    fields('candidate policy',$artifact->{policy},qw(states presentation));
+    my $stages = $artifact->{policy}{states};
+    die "Expected candidate stages\n" unless ref($stages) eq 'HASH' && keys %$stages;
+    my %allowed = map { $_=>1 } @{$grant->{executor_profiles}};
+    for my $name (sort keys %$stages) {
+        my $s = $stages->{$name};
+        fields("stage '$name'",$s,qw(executor_profile prompt outcomes include_history recovery decision));
+        if (exists $s->{decision}) {
+            decision($s);
+            next;
+        }
+        my $profile = $s->{executor_profile};
+        die "Unauthorized executor profile at '$name'\n" unless ExecutorProfiles::name($profile) && $allowed{$profile};
+        die "Expected outcomes at '$name'\n" unless ref($s->{outcomes}) eq 'HASH' && keys %{$s->{outcomes}}
+            && !grep { !defined } values %{$s->{outcomes}};
+        die "Invalid outcome at '$name'\n" if grep { $_ eq 'executor_error' || !/\A[a-zA-Z0-9_-]+\z/ } keys %{$s->{outcomes}};
+        die "Invalid stage prompt\n" if exists $s->{prompt} && !TelosObligations::text($s->{prompt});
+        die "Expected boolean include_history\n" if exists $s->{include_history} && !JSON::PP::is_bool($s->{include_history});
+        if (exists $s->{recovery}) {
+            fields('recovery',$s->{recovery},'read_only');
+            die "Recovery must be read-only\n" unless $s->{recovery}{read_only};
+        }
+    }
+}
+
+sub check {
+    my ($root,$validate,$registry,$selection,$artifact,$prior,$scope) = @_;
+    die "Invalid installation selection\n" unless TelosObligations::token($selection);
+    my $grant = grant($registry,$selection);
+    if ($scope) {
+        die "Selection outside pinned installation scope\n" unless exists $scope->{$selection};
+        my %pinned = map { $_=>1 } @{$scope->{$selection}{executor_profiles}};
+        $grant = {executor_profiles=>[grep { $pinned{$_} } @{$grant->{executor_profiles}}]};
+    }
+    permitted($artifact,$prior,$grant);
+    # Normalization resolves local paths and annotates the policy. Keep
+    # those details out of the portable artifact and its digest.
+    my $copy = ProjectWorkflows::normalize_artifact(decode_json(encode_json($artifact)),Runs::project(),$selection);
+    my ($prepared,$stages) = WorkflowCheck::prepare_artifact($root,'candidate',$selection,$validate,$copy);
+    my %terminal = map { $_=>1 } @{$copy->{definition}{terminal} // []};
+    for my $state (@{$copy->{definition}{states}}) {
+        die "No candidate stage for '$state'\n" unless $terminal{$state} || $copy->{policy}{states}{$state};
+    }
+    return {ok=>JSON::PP::true,selection=>$selection,expected=>($prior ? $prior->{revision} : undef),
+        digest=>digest($artifact),definition=>$prepared->{policy}{definition},stages=>$stages};
+}
+
+1;

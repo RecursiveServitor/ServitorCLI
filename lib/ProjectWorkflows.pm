@@ -30,7 +30,7 @@ my %preparers = (
     },
 );
 
-sub artifact {
+sub read_artifact {
     my ($source,$root) = @_;
     $root //= Runs::project();
     my $path;
@@ -41,7 +41,18 @@ sub artifact {
             if File::Spec->file_name_is_absolute($source) || $source =~ m{(?:^|/)\.\.(?:/|$)};
         $path = "$root/$source";
     }
-    return normalize_artifact(ServitorRunner::read_record($path),$root,$source);
+    my $body = ServitorRunner::read_record($path);
+    die "Invalid workflow artifact for '$source'\n" unless ref($body) eq 'HASH';
+    if ($source =~ m{\A\.servitor/installed/([a-f0-9]{64})\.json\z}) {
+        die "Installed workflow content changed\n" unless $1 eq sha256_hex($json->encode($body));
+    }
+    return $body;
+}
+
+sub artifact {
+    my ($source,$root) = @_;
+    $root //= Runs::project();
+    return normalize_artifact(read_artifact($source,$root),$root,$source);
 }
 
 sub normalize_artifact {

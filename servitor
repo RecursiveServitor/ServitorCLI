@@ -65,7 +65,9 @@ Usage: servitor COMMAND [options]
   project comparison --id OPERATION --case NAME
   project assess --id OPERATION --assessment NAME --grant PATH
   project assessments --id OPERATION [--assessment NAME]
-  workflow check SELECTION [--probe STAGE [--refs-file PATH]]
+  workflow catalog
+  workflow check SELECTION [--file CANDIDATE | --probe STAGE [--refs-file PATH]]
+  workflow install --file REQUEST
   workspace list
   decision list [--subject REV] [--work REF]
   effect abandon --id ACTION --target TARGET --candidate REV --authority REF --reason TEXT
@@ -101,7 +103,8 @@ my %options = (
     'project assess' => [qw(id=s assessment=s grant=s)], 'project assessments' => [qw(id=s assessment=s json)],
     'project compare' => [qw(id=s case=s grant=s)], 'project comparison' => [qw(id=s case=s json)],
     'project propose' => [qw(file=s)], 'project proposals' => [qw(id=s json)],
-    'project followups' => [qw(json)], 'workflow check' => [qw(probe=s refs-file=s)],
+    'project followups' => [qw(json)], 'workflow check' => [qw(file=s probe=s refs-file=s)],
+    'workflow catalog' => [], 'workflow install' => [qw(file=s)],
     'action reassign' => [qw(expected-launch=s provider=s executor=s)],
     'action show' => [qw(json)], 'action history' => [qw(json)], 'event list' => [qw(after=s json)],
 );
@@ -301,6 +304,16 @@ sub policy {
         $config->{role_root} = abs_path(Runs::project());
     }
     for my $stage (values %{$config->{states}}) {
+        if (ref($stage) eq 'HASH' && exists $stage->{workflow_install}) {
+            require WorkflowCatalog;
+            WorkflowCatalog::pin_stage($stage);
+            next;
+        }
+        if (ref($stage) eq 'HASH' && exists $stage->{workflow_catalog}) {
+            die "Workflow catalog requires a scheduled provider\n" unless JSON::PP::is_bool($stage->{workflow_catalog})
+                && ($stage->{provider} || $stage->{executor_profile})
+                && !grep { exists $stage->{$_} } qw(executor effect decision publish_ref publish_ref_input);
+        }
         if (ref($stage) eq 'HASH' && exists $stage->{handoff}) {
             WorkflowSuccessor::validate_stage($stage);
             next;
@@ -536,6 +549,19 @@ sub prepare {
         return save_prepared($instance,$id,$config,$data,'');
     }
     my $history = component('workflow','transition','history','--id',$instance->{id});
+    if (my $install = $stage->{workflow_install}) {
+        die "Workflow installation requires an incoming result\n" unless @$history;
+        require WorkflowCheck;
+        WorkflowCheck::installation_edges($install,$instance->{state},
+            component('workflow','transition','list','--id',$instance->{id}));
+        my $data = {
+            instance=>$instance->{id},sequence=>$instance->{sequence},visit=>$instance->{state},
+            definition=>$instance->{definition},revision=>$instance->{revision},policy_digest=>sha256_hex($utf8->encode($config)),
+            workflow_install=>$install,proposal=>$history->[-1]{refs}{$install->{request_ref}},
+            Authorization::fields($instance),
+        };
+        return save_prepared($instance,$existing // uuid(),$config,$data,'');
+    }
     my %refs = %{WorkflowDispatch::visit_refs($instance,$history)};
     if (defined $stage->{publish_ref_input}) {
         my $ref = $stage->{publish_ref_input};
@@ -601,6 +627,10 @@ sub prepare {
     $data->{prompt} = $stage->{prompt} if defined($stage->{prompt}) && ($scheduled || $data->{role_binding});
     if ($scheduled) {
         $data->{scheduled} = 1;
+        if ($stage->{workflow_catalog}) {
+            require WorkflowCatalog;
+            $data->{workflow_catalog} = WorkflowCatalog::catalog();
+        }
         $data->{trial_inputs} = 1 if $stage->{trial_inputs};
         $data->{followups} = $stage->{followups} if $stage->{followups};
         if ($stage->{include_history}) {
@@ -1350,6 +1380,31 @@ sub advance {
         my $history = component('workflow','transition','history','--id',$action->{instance});
         return start_successor($action) if grep { $_->{operation_id} eq $id } @$history;
     }
+    if ($current && $d->{workflow_install}) {
+        my $install = $d->{workflow_install};
+        if ($state eq 'prepared') {
+            return if paused();
+            component('workflow','transition','reserve','--id',$action->{instance},'--expected',$action->{sequence},
+                '--operation-id',$id,'--name',$install->{installed});
+            return record($action,'installation_requested','installation_intent');
+        }
+        if ($state eq 'installation_requested') {
+            require WorkflowInstall;
+            my $receipt = WorkflowInstall::from_visit($FindBin::Bin,\&selected_policy,$id,$install,$d->{proposal});
+            my $outcome = $receipt->{ok} ? 'installed' : 'rejected';
+            $d->{result} = {outcome=>$outcome,refs=>{installation=>$json->encode($receipt)}};
+            $d->{edge} = $install->{$outcome};
+            return record($action,$receipt->{ok} ? 'transition_requested' : 'installation_rejected',
+                $receipt->{ok} ? 'installation_receipt' : 'installation_rejected',$receipt->{error});
+        }
+        # Persist rejection before releasing the success reservation. A retry
+        # must never turn a previously rejected proposal into a write.
+        if ($state eq 'installation_rejected') {
+            component('workflow','transition','release','--id',$action->{instance},'--expected',$action->{sequence},
+                '--operation-id',$id);
+            return record($action,'transition_requested','transition_intent');
+        }
+    }
     if ($state eq 'release_abandoned_effect') {
         component('workflow','transition','release','--id',$action->{instance},'--expected',$action->{sequence},
             '--operation-id',$id) if $current;
@@ -1626,7 +1681,7 @@ sub advance {
             die "Queue claim was lost before launch\n" unless claim_is_current($action);
             make_path($run_dir);
             my $request = {map { $_ => $d->{$_} } qw(instance sequence visit definition revision refs work cwd launch_id queue_id tags prerequisites outcomes contracts task)};
-            $request->{$_} = $d->{$_} for grep { exists $d->{$_} } qw(initial_refs history reflection verification successor_plan executor_route executor_plan authorization_id shadow_authorization_id);
+            $request->{$_} = $d->{$_} for grep { exists $d->{$_} } qw(initial_refs history workflow_catalog reflection verification successor_plan executor_route executor_plan authorization_id shadow_authorization_id);
             $request->{refs} = {cases=>$d->{refs}{cases}} if $d->{trial_inputs};
             my @roles;
             if (my $binding = $d->{role_binding}) {
@@ -2050,14 +2105,33 @@ sub drain_controller {
     return 130;
 }
 
-if ($command eq 'workflow check') {
+if ($command eq 'workflow catalog') {
+    require WorkflowCatalog;
+    line(WorkflowCatalog::catalog());
+} elsif ($command eq 'workflow install') {
+    require WorkflowInstall;
+    die "Workflow executors must submit proposals through an installation stage\n"
+        if defined $ENV{SERVITOR_EXECUTOR_REQUEST};
+    die $help unless defined $opt{file};
+    my $receipt = WorkflowInstall::apply($FindBin::Bin,\&selected_policy,read_project_input($opt{file}));
+    line($receipt);
+    exit($receipt->{ok} ? 0 : 1);
+} elsif ($command eq 'workflow check') {
     require WorkflowCheck;
     my $report = eval {
         die "--refs-file requires --probe\n" if defined $opt{'refs-file'} && !defined $opt{probe};
         my $refs = defined $opt{'refs-file'} ? read_project_input($opt{'refs-file'}) : {};
         die "Probe refs must be an object of string values\n" unless ref($refs) eq 'HASH'
             && !grep { !defined || ref || index($_,"\0") >= 0 } values %$refs;
-        WorkflowCheck::checked($FindBin::Bin,$arg,$opt{probe},$refs,\&selected_policy);
+        if (defined $opt{file}) {
+            die "Candidate checks do not launch probes\n" if defined $opt{probe};
+            require WorkflowCatalog;
+            my $registry = ProjectWorkflows::registry();
+            my $prior = WorkflowCatalog::selected($registry,$arg);
+            WorkflowCatalog::check($FindBin::Bin,\&selected_policy,$registry,$arg,read_project_input($opt{file}),$prior);
+        } else {
+            WorkflowCheck::checked($FindBin::Bin,$arg,$opt{probe},$refs,\&selected_policy);
+        }
     };
     if (!$report) {
         my $error = $@;
