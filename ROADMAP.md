@@ -4,7 +4,7 @@
 
 **Goal** — The operator describes an intent. Machine intelligence works out how to realize it, resolves obstacles and learns from outcomes. Ask the operator when a genuine conflict between objectives survives the available context. Continue safe independent work and make reversible assumptions visible. Respect actual limits on authority.
 
-**Current priority — basic autonomous Servitor usage.** The [14 December interview](docs/basic-usage.md) supersedes R6 as the immediate objective. Continue with **U16** in the [implementation plan](docs/plans/basic-usage.md). R1–R5 remain the foundation for authorization and accounting. I1–I3 remain paused.
+**Current priority — basic autonomous Servitor usage.** The [14 December interview](docs/basic-usage.md) supersedes R6 as the immediate objective. Continue with **U17** in the [implementation plan](docs/plans/basic-usage.md). R1–R5 remain the foundation for authorization and accounting. I1–I3 remain paused.
 
 **Change of direction.** M1–M4 delivered working defaults. M5 delivered optional proposal, comparison and assessment tools. Further dedicated M5 development is paused. The audit found the same problem across the controller. A project can change a workflow and still be bound by state names, prescribed next actions or a built-in scoring rule. The sequence below supersedes the earlier M5 queue. Reversible improvement remains a goal.
 
@@ -51,7 +51,9 @@ The operator starts a fresh or existing project with `servitor init`, `servitor 
 
 **U15 complete, 15 December 2026.** The optional [delivery workflows](docs/servitor.md#inspect-delivery-against-an-approved-spec) verify Git commits or stored artifacts against the approved Spec. Missing checks and failed outputs can return to execution. Use `servitor project deliveries` to follow the evidence and remaining gaps.
 
-**Next, U16.** Ship Improvement separately from Setup. Use quiescence and prior outcomes to distinguish a legitimate wait from a strategy that needs to change. Resume affected work under its existing authority.
+**U16 complete, 15 December 2026.** The opt-in [Improvement workflow](docs/telos-workflow.md#reconsider-a-stalled-delivery) can investigate, rest, change a selection or add missing work for one stalled delivery. The continuation retains the approved revision, Run and earlier evidence. Quota waits and completed siblings stay out of automatic reconsideration.
+
+**Next, U17.** Install editable Telos, Spec, Setup and Improvement workflows together through `servitor init`. Exercise startup, local web access, renamed workflows and existing project configuration.
 
 ## Budgeted Runs before self-development
 
