@@ -2,7 +2,7 @@
 
 14 December 2026 · [Milestone specification](../basic-usage.md) · [Roadmap](../../ROADMAP.md) · Baseline `afbb86a`
 
-**Next task is U18.** Work in dependency order. Each checkbox represents a reviewable change with its own acceptance check. Record the commit and evidence here when closing a task. Keep incomplete phases opt-in so an existing project can keep running throughout the migration.
+**U18 scripted acceptance passed. Independent recovery remains open.** Work in dependency order. Each checkbox represents a reviewable change with its own acceptance check. Record the commit and evidence here when closing a task. Keep incomplete phases opt-in so an existing project can keep running throughout the migration.
 
 ## Architecture findings that affect the order
 
@@ -94,6 +94,9 @@
 
 - [ ] **U18 — Exercise the milestone end to end.** Needs U17. Implement the [duplicate-file acceptance case](../basic-usage.md#acceptance-case) in a disposable project. Drive the public CLI and web interface. Capture the agreed Spec, exact deliverables, independent checks, executor attempts, recovery history and final Run state. Include a second objective in the same project.
   - **Pass when** a scripted regression covers the checkpoints below. Separately record a trial in which an executor must diagnose the obstacle without a scripted answer. Use existing authorized resources only. If that trial is pending, report orchestration coverage and leave the judgment claim open.
+
+  - **Scripted checks passed 15 December 2026** in [7101b11](https://github.com/RecursiveServitor/ServitorCLI/commit/7101b11ea9047108cd22da54d4fc1a1d10f0af78). The [regression](../../tests/acceptance/duplicates.mjs) exercised two approvals, a quota outage and restart, a failed candidate, repair, Setup reuse and Improvement. Both commits passed independent scans and all 22 attempts matched Run and resource records. The [acceptance report](../reviews/basic-usage-2026-12-15.md) links the exact evidence and reproduction command. Another 1,295 checks passed in 22 Perl suites.
+  - **Open** — Observe an authorized executor diagnose the failure without a scripted answer. No external inference was used. Keep this task open until the independent trial is recorded.
 
 ## Release evidence
 

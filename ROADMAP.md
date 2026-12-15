@@ -4,7 +4,7 @@
 
 **Goal** — The operator describes an intent. Machine intelligence works out how to realize it, resolves obstacles and learns from outcomes. Ask the operator when a genuine conflict between objectives survives the available context. Continue safe independent work and make reversible assumptions visible. Respect actual limits on authority.
 
-**Current priority — basic autonomous Servitor usage.** The [14 December interview](docs/basic-usage.md) supersedes R6 as the immediate objective. Continue with **U18** in the [implementation plan](docs/plans/basic-usage.md). R1–R5 remain the foundation for authorization and accounting. I1–I3 remain paused.
+**Current priority — basic autonomous Servitor usage.** The [14 December interview](docs/basic-usage.md) supersedes R6 as the immediate objective. The [U18 scripted acceptance](docs/reviews/basic-usage-2026-12-15.md) passed. Independent recovery remains open in the [implementation plan](docs/plans/basic-usage.md). R1–R5 remain the foundation for authorization and accounting. I1–I3 remain paused.
 
 **Change of direction.** M1–M4 delivered working defaults. M5 delivered optional proposal, comparison and assessment tools. Further dedicated M5 development is paused. The audit found the same problem across the controller. A project can change a workflow and still be bound by state names, prescribed next actions or a built-in scoring rule. The sequence below supersedes the earlier M5 queue. Reversible improvement remains a goal.
 
@@ -55,7 +55,9 @@ The operator starts a fresh or existing project with `servitor init`, `servitor 
 
 **U17 complete, 15 December 2026.** [New projects](README.md#telos-project-canvas) get editable Telos, Spec, Setup and Improvement workflows, role files and optional execution examples. The starter includes a subscription preset and supports a custom provider. Earlier installations retain their configuration. See [upgrade instructions](docs/servitor.md#upgrade-an-existing-project).
 
-**Next, U18.** Run the [duplicate-file acceptance case](docs/basic-usage.md#acceptance-case) through the public CLI and web interface. Verify both objectives, the delivered tool, recovery and Run evidence. Record scripted behavior and independent executor judgment separately.
+**U18 scripted acceptance passed, 15 December 2026.** The [duplicate-file regression](tests/acceptance/duplicates.mjs) delivered two approved revisions through the CLI and web API. It covered ordered fallback, work during a quota outage, restart, repair, Setup reuse and Improvement. Both commits passed independent command checks. All 22 attempts reconciled with usage and Run history.
+
+**Next, U18 independent recovery.** Observe an authorized executor diagnose a solvable obstacle without a prescribed fix. Record the outcome and any intervention against the [acceptance criteria](docs/plans/basic-usage.md#release-evidence). The milestone plan authorizes no provider spending. R6 remains deferred.
 
 ## Budgeted Runs before self-development
 

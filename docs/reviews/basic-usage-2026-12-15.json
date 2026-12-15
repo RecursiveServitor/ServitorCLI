@@ -1,0 +1,597 @@
+{
+  "installed": [
+    "examples/document-delivery.json",
+    "examples/draft-review.json",
+    "examples/software-delivery.json",
+    "executors.json",
+    "providers/primary",
+    "resources.json",
+    "roles/spec-writer.md",
+    "roles/telos-interpreter.md",
+    "roles/workflow-designer.md",
+    "run-defaults.json",
+    "workflows/improvement.json",
+    "workflows/setup.json",
+    "workflows/spec.json",
+    "workflows/telos.json",
+    "init.json",
+    "workflows.json"
+  ],
+  "specs": [
+    "Build a command-line tool that recursively finds duplicate files in a directory, groups them by identical content, and reports how much disk space could be recovered. It must never modify files.\nCount logical bytes for all but one path in each group, regardless of filesystem sharing.\nAn executable ./dupes, USAGE.md and checks in a Git commit.\nRun ./dupes DIR. Report JSON groups with sorted relative files and bytes per file, plus total savings.\nInclude empty and binary files. Ignore symlinks. Preserve all input paths and contents.",
+    "Build a command-line tool that recursively finds duplicate files in a directory, groups them by identical content, and reports how much disk space could be recovered. It must never modify files.\nCount logical bytes for all but one path in each group, regardless of filesystem sharing.\nAn executable ./dupes, USAGE.md and checks in a Git commit.\nRun ./dupes DIR. Report JSON groups with sorted relative files and bytes per file, plus total savings.\nInclude empty and binary files. Ignore symlinks. Preserve all input paths and contents.\nAdd --min-bytes N to include only files at least N bytes long. Default to zero."
+  ],
+  "deliveries": [
+    {
+      "approval": "decision:successor-bf26a5d9-05be-4e2e-a6f9-437bdb365ac8:1",
+      "publication": "46ded3dc-285c-4f1c-810d-1ca14997f979",
+      "publisher": "successor-bf26a5d9-05be-4e2e-a6f9-437bdb365ac8",
+      "spec": "telos:spec:9bcd75b3-2b16-43ac-82f9-3d4c1f8828c5:1",
+      "status": "verified",
+      "workflows": [
+        {
+          "artifact_digest": "061b6d53478dcbeb2632cfde06af5eedf0b41493c9b93eafc05d8439c5933e54",
+          "authorization_id": "5ed67d3d-cf08-4dc9-af80-67ef594d95fe",
+          "checks": [
+            {
+              "action": "e6deedcd-cf17-4e50-a38f-bb3464f8be32",
+              "approval": "decision:successor-bf26a5d9-05be-4e2e-a6f9-437bdb365ac8:1",
+              "basis": "006313a6-320a-43d0-954f-533809853e1a",
+              "candidate": "2b6a5b4e25fd2f4a8deb7c1fcf49fe39976836d5",
+              "gap": "Candidate failed with spawnSync dupes-fixture-index ENOENT",
+              "kind": "git_commit",
+              "obligations": [
+                "behavior",
+                "regressions"
+              ],
+              "publication": "46ded3dc-285c-4f1c-810d-1ca14997f979",
+              "publisher": "successor-bf26a5d9-05be-4e2e-a6f9-437bdb365ac8",
+              "sequence": 2,
+              "spec": "telos:spec:9bcd75b3-2b16-43ac-82f9-3d4c1f8828c5:1",
+              "status": "repair",
+              "version": 1,
+              "visit": "test"
+            },
+            {
+              "action": "58f00ecb-7783-41b0-84f2-7c1eef13bc6a",
+              "approval": "decision:successor-bf26a5d9-05be-4e2e-a6f9-437bdb365ac8:1",
+              "basis": "66875bfd-3aa1-454d-8ee3-6714714c26e0",
+              "candidate": "7232362454bd94403733ec6129888abebaa6e3bb",
+              "kind": "git_commit",
+              "obligations": [
+                "behavior",
+                "regressions"
+              ],
+              "publication": "46ded3dc-285c-4f1c-810d-1ca14997f979",
+              "publisher": "successor-bf26a5d9-05be-4e2e-a6f9-437bdb365ac8",
+              "sequence": 4,
+              "spec": "telos:spec:9bcd75b3-2b16-43ac-82f9-3d4c1f8828c5:1",
+              "status": "verified",
+              "verification": "{\"version\":1,\"candidate\":\"7232362454bd94403733ec6129888abebaa6e3bb\",\"spec\":\"telos:spec:9bcd75b3-2b16-43ac-82f9-3d4c1f8828c5:1\",\"observations\":[{\"obligations\":[\"behavior\",\"regressions\"],\"outcome\":\"pass\",\"detail\":\"sh check.sh passed and the probe saved three bytes.\"}]}",
+              "version": 1,
+              "visit": "test"
+            },
+            {
+              "action": "67ff7203-81be-444f-a8b1-533946c499a1",
+              "approval": "decision:successor-bf26a5d9-05be-4e2e-a6f9-437bdb365ac8:1",
+              "basis": "58f00ecb-7783-41b0-84f2-7c1eef13bc6a",
+              "candidate": "7232362454bd94403733ec6129888abebaa6e3bb",
+              "kind": "git_commit",
+              "obligations": [
+                "coverage",
+                "constraints"
+              ],
+              "publication": "46ded3dc-285c-4f1c-810d-1ca14997f979",
+              "publisher": "successor-bf26a5d9-05be-4e2e-a6f9-437bdb365ac8",
+              "sequence": 5,
+              "spec": "telos:spec:9bcd75b3-2b16-43ac-82f9-3d4c1f8828c5:1",
+              "status": "verified",
+              "verification": "{\"version\":1,\"candidate\":\"7232362454bd94403733ec6129888abebaa6e3bb\",\"spec\":\"telos:spec:9bcd75b3-2b16-43ac-82f9-3d4c1f8828c5:1\",\"observations\":[{\"obligations\":[\"coverage\",\"constraints\"],\"outcome\":\"pass\",\"detail\":\"Reviewed the documented command, regular file traversal and passing test receipt.\"}]}",
+              "version": 1,
+              "visit": "review"
+            }
+          ],
+          "definition": "software-delivery-8bb3ad00c78882460cfe1063",
+          "deliverable": {
+            "kind": "git_commit",
+            "ref": "7232362454bd94403733ec6129888abebaa6e3bb"
+          },
+          "instance": "successor-f57e37d6-291c-499d-9ceb-ece740dbfb80-0",
+          "revision": "d8718e3630e105d1076220d45abd1f15c6fc60eb365211a12448fce2aeaed45d",
+          "selection": "implementation",
+          "source": "subscription-a2d4510c4871c20e70d095b32ede44c37cf2968d90a00771e1668d5ed29e2f93",
+          "state": "delivered",
+          "status": "verified"
+        }
+      ]
+    },
+    {
+      "approval": "decision:successor-59e6d2c4-accd-4295-8597-a940f5a80b15:1",
+      "publication": "1c953853-e164-4303-9826-69ce648c5577",
+      "publisher": "successor-59e6d2c4-accd-4295-8597-a940f5a80b15",
+      "spec": "telos:spec:9bcd75b3-2b16-43ac-82f9-3d4c1f8828c5:2",
+      "status": "verified",
+      "workflows": [
+        {
+          "artifact_digest": "38b94f96cdad9d67312fd236c00f1ec3ace85417c8a8e22bbb4eef073e226c36",
+          "authorization_id": "265480b5-3225-44a1-a998-381d9ee34780",
+          "checks": [
+            {
+              "action": "b37627de-35f5-4bde-b334-1d7928deff3b",
+              "approval": "decision:successor-59e6d2c4-accd-4295-8597-a940f5a80b15:1",
+              "basis": "fb3e96db-27a7-41b0-b0d1-3386ac12c621",
+              "candidate": "e6bf72db9f912c7cb66bc57ee05b5226d14bfcb7",
+              "kind": "git_commit",
+              "obligations": [
+                "behavior",
+                "regressions",
+                "minimum"
+              ],
+              "publication": "1c953853-e164-4303-9826-69ce648c5577",
+              "publisher": "successor-59e6d2c4-accd-4295-8597-a940f5a80b15",
+              "sequence": 2,
+              "spec": "telos:spec:9bcd75b3-2b16-43ac-82f9-3d4c1f8828c5:2",
+              "status": "verified",
+              "verification": "{\"version\":1,\"candidate\":\"e6bf72db9f912c7cb66bc57ee05b5226d14bfcb7\",\"spec\":\"telos:spec:9bcd75b3-2b16-43ac-82f9-3d4c1f8828c5:2\",\"observations\":[{\"obligations\":[\"behavior\",\"regressions\",\"minimum\"],\"outcome\":\"pass\",\"detail\":\"sh check.sh passed and the probe saved three bytes. Three-byte copies count at 3 and disappear at 4.\"}]}",
+              "version": 1,
+              "visit": "test"
+            },
+            {
+              "action": "3f370996-f337-446a-ad36-3f0584d55a3b",
+              "approval": "decision:successor-59e6d2c4-accd-4295-8597-a940f5a80b15:1",
+              "basis": "b37627de-35f5-4bde-b334-1d7928deff3b",
+              "candidate": "e6bf72db9f912c7cb66bc57ee05b5226d14bfcb7",
+              "kind": "git_commit",
+              "obligations": [
+                "coverage",
+                "constraints"
+              ],
+              "publication": "1c953853-e164-4303-9826-69ce648c5577",
+              "publisher": "successor-59e6d2c4-accd-4295-8597-a940f5a80b15",
+              "sequence": 3,
+              "spec": "telos:spec:9bcd75b3-2b16-43ac-82f9-3d4c1f8828c5:2",
+              "status": "verified",
+              "verification": "{\"version\":1,\"candidate\":\"e6bf72db9f912c7cb66bc57ee05b5226d14bfcb7\",\"spec\":\"telos:spec:9bcd75b3-2b16-43ac-82f9-3d4c1f8828c5:2\",\"observations\":[{\"obligations\":[\"coverage\",\"constraints\"],\"outcome\":\"pass\",\"detail\":\"Reviewed the documented command, regular file traversal and passing test receipt.\"}]}",
+              "version": 1,
+              "visit": "review"
+            }
+          ],
+          "definition": "software-delivery-8bb3ad00c78882460cfe1063",
+          "deliverable": {
+            "kind": "git_commit",
+            "ref": "e6bf72db9f912c7cb66bc57ee05b5226d14bfcb7"
+          },
+          "instance": "successor-08d6dc09-08e1-4b63-87b1-bdbf72f76849-0",
+          "previous": {
+            "artifact_digest": "061b6d53478dcbeb2632cfde06af5eedf0b41493c9b93eafc05d8439c5933e54",
+            "authorization_id": "265480b5-3225-44a1-a998-381d9ee34780",
+            "checks": [
+              {
+                "action": "2e554e9e-86f0-4148-ae49-7df5672968c8",
+                "approval": "decision:successor-59e6d2c4-accd-4295-8597-a940f5a80b15:1",
+                "basis": "0ad5f19d-d607-45ef-9d9f-adae3131424d",
+                "candidate": "e6bf72db9f912c7cb66bc57ee05b5226d14bfcb7",
+                "gap": "Verification policy lacks the new minimum boundary obligation.",
+                "kind": "git_commit",
+                "obligations": [
+                  "behavior",
+                  "regressions"
+                ],
+                "publication": "1c953853-e164-4303-9826-69ce648c5577",
+                "publisher": "successor-59e6d2c4-accd-4295-8597-a940f5a80b15",
+                "sequence": 2,
+                "spec": "telos:spec:9bcd75b3-2b16-43ac-82f9-3d4c1f8828c5:2",
+                "status": "unresolved",
+                "version": 1,
+                "visit": "test"
+              }
+            ],
+            "definition": "software-delivery-8bb3ad00c78882460cfe1063",
+            "gap": "Verification policy lacks the new minimum boundary obligation.",
+            "instance": "successor-4e768375-1d18-4d00-9935-be3e31d85fc4-0",
+            "revision": "d8718e3630e105d1076220d45abd1f15c6fc60eb365211a12448fce2aeaed45d",
+            "selection": "implementation",
+            "source": "subscription-e7f7c6bb1732c4e77edaa6defa5aef2ca6eb5bb3fe2bdf630ebc5a8a52647bf6",
+            "state": "unresolved",
+            "status": "incomplete"
+          },
+          "revision": "cc5f356ba1a4125d345a3cef473e72b067bcc4f2c416ce42b661b2bab3785b3a",
+          "selection": "implementation",
+          "source": "subscription-89be0eda1b440a82c96a689e57548fa7193b4707d8792b744e1cf62e2a496bd1",
+          "state": "delivered",
+          "status": "verified"
+        }
+      ]
+    }
+  ],
+  "checks": [
+    [
+      {
+        "args": [],
+        "groups": [
+          {
+            "bytes": 0,
+            "files": [
+              "empty",
+              "nested/empty"
+            ]
+          },
+          {
+            "bytes": 3,
+            "files": [
+              "binary",
+              "nested/binary"
+            ]
+          },
+          {
+            "bytes": 5,
+            "files": [
+              "a copy",
+              "nested/a",
+              "z"
+            ]
+          }
+        ],
+        "savings": 13
+      }
+    ],
+    [
+      {
+        "args": [],
+        "groups": [
+          {
+            "bytes": 0,
+            "files": [
+              "empty",
+              "nested/empty"
+            ]
+          },
+          {
+            "bytes": 3,
+            "files": [
+              "binary",
+              "nested/binary"
+            ]
+          },
+          {
+            "bytes": 5,
+            "files": [
+              "a copy",
+              "nested/a",
+              "z"
+            ]
+          }
+        ],
+        "savings": 13
+      },
+      {
+        "args": [
+          "--min-bytes",
+          "0"
+        ],
+        "groups": [
+          {
+            "bytes": 0,
+            "files": [
+              "empty",
+              "nested/empty"
+            ]
+          },
+          {
+            "bytes": 3,
+            "files": [
+              "binary",
+              "nested/binary"
+            ]
+          },
+          {
+            "bytes": 5,
+            "files": [
+              "a copy",
+              "nested/a",
+              "z"
+            ]
+          }
+        ],
+        "savings": 13
+      },
+      {
+        "args": [
+          "--min-bytes",
+          "3"
+        ],
+        "groups": [
+          {
+            "bytes": 3,
+            "files": [
+              "binary",
+              "nested/binary"
+            ]
+          },
+          {
+            "bytes": 5,
+            "files": [
+              "a copy",
+              "nested/a",
+              "z"
+            ]
+          }
+        ],
+        "savings": 13
+      },
+      {
+        "args": [
+          "--min-bytes",
+          "4"
+        ],
+        "groups": [
+          {
+            "bytes": 5,
+            "files": [
+              "a copy",
+              "nested/a",
+              "z"
+            ]
+          }
+        ],
+        "savings": 10
+      },
+      {
+        "args": [
+          "--min-bytes",
+          "6"
+        ],
+        "groups": [],
+        "savings": 0
+      }
+    ]
+  ],
+  "journal": [
+    {
+      "event": "exhausted",
+      "sequence": 1,
+      "executor": "default",
+      "resources": [
+        "one",
+        "two"
+      ],
+      "affected": [
+        {
+          "authorization_id": "5ed67d3d-cf08-4dc9-af80-67ef594d95fe",
+          "launch_id": "006313a6-320a-43d0-954f-533809853e1a",
+          "instance": "successor-f57e37d6-291c-499d-9ceb-ece740dbfb80-0"
+        }
+      ]
+    },
+    {
+      "event": "recovered",
+      "sequence": 2,
+      "executor": "default",
+      "resources": [
+        "one",
+        "two"
+      ],
+      "affected": [
+        {
+          "launch_id": "006313a6-320a-43d0-954f-533809853e1a",
+          "authorization_id": "5ed67d3d-cf08-4dc9-af80-67ef594d95fe",
+          "instance": "successor-f57e37d6-291c-499d-9ceb-ece740dbfb80-0"
+        }
+      ]
+    }
+  ],
+  "states": [
+    {
+      "id": "5ed67d3d-cf08-4dc9-af80-67ef594d95fe",
+      "mode": "measured",
+      "state": "active",
+      "version": 1
+    },
+    {
+      "id": "265480b5-3225-44a1-a998-381d9ee34780",
+      "mode": "measured",
+      "state": "active",
+      "version": 1
+    }
+  ],
+  "receipts": [
+    {
+      "visit": "interpret",
+      "provider": "desk",
+      "run": "5ed67d3d-cf08-4dc9-af80-67ef594d95fe",
+      "attempt": "7087a48e-9785-42f4-ac60-7ce64c6c4fc5",
+      "launch": "113a3bf7-c99c-4029-af34-07a1aca470c7",
+      "resource": "three",
+      "exit": 0
+    },
+    {
+      "visit": "interpret",
+      "provider": "desk",
+      "run": "5ed67d3d-cf08-4dc9-af80-67ef594d95fe",
+      "attempt": "e206a3e6-c6b4-459b-a304-e668a9443ca7",
+      "launch": "7a0b454e-35e1-4e7d-8a55-4403ffbac8c5",
+      "resource": "three",
+      "exit": 0
+    },
+    {
+      "visit": "draft",
+      "provider": "desk",
+      "run": "5ed67d3d-cf08-4dc9-af80-67ef594d95fe",
+      "attempt": "6e48afb3-b59c-4432-b6d0-498983d8c8bd",
+      "launch": "71a22115-dc74-42ef-86ca-0be8837417ae",
+      "resource": "three",
+      "exit": 0
+    },
+    {
+      "visit": "design",
+      "provider": "primary",
+      "run": "5ed67d3d-cf08-4dc9-af80-67ef594d95fe",
+      "attempt": "341a650f-9f92-4cd4-84d6-35daf3226936",
+      "launch": "dbfff384-a159-41db-b96d-6bf70e2456f4",
+      "resource": "one",
+      "exit": 75
+    },
+    {
+      "visit": "design",
+      "provider": "reserve",
+      "run": "5ed67d3d-cf08-4dc9-af80-67ef594d95fe",
+      "attempt": "3314f4d4-633c-4d46-8059-593f69eea88a",
+      "launch": "dbfff384-a159-41db-b96d-6bf70e2456f4",
+      "resource": "two",
+      "exit": 0
+    },
+    {
+      "visit": "design",
+      "provider": "reserve",
+      "run": "5ed67d3d-cf08-4dc9-af80-67ef594d95fe",
+      "attempt": "aafb46ed-d59b-4322-a288-43cf0984eb26",
+      "launch": "f9dd19c2-b584-4d25-b114-426c7d83f61b",
+      "resource": "two",
+      "exit": 0
+    },
+    {
+      "visit": "implement",
+      "provider": "reserve",
+      "run": "5ed67d3d-cf08-4dc9-af80-67ef594d95fe",
+      "attempt": "61ba21b5-2244-44e0-92e7-9e81560b0d3e",
+      "launch": "006313a6-320a-43d0-954f-533809853e1a",
+      "resource": "two",
+      "exit": 75
+    },
+    {
+      "visit": "interpret",
+      "provider": "desk",
+      "run": "265480b5-3225-44a1-a998-381d9ee34780",
+      "attempt": "7ff70387-f82e-44d1-8283-110b72fa47c7",
+      "launch": "bbb1e8dc-24e8-4e25-92aa-6355af858752",
+      "resource": "three",
+      "exit": 0
+    },
+    {
+      "visit": "draft",
+      "provider": "desk",
+      "run": "265480b5-3225-44a1-a998-381d9ee34780",
+      "attempt": "4d2c34c4-8412-457e-8186-d32e14caa214",
+      "launch": "f2a70c54-38b1-458f-9797-caf0bc170315",
+      "resource": "three",
+      "exit": 0
+    },
+    {
+      "visit": "implement",
+      "provider": "reserve",
+      "run": "5ed67d3d-cf08-4dc9-af80-67ef594d95fe",
+      "attempt": "ad3b5a1f-f48a-4809-a7ab-b21a11729a08",
+      "launch": "006313a6-320a-43d0-954f-533809853e1a",
+      "resource": "two",
+      "exit": 0
+    },
+    {
+      "visit": "test",
+      "provider": "reserve",
+      "run": "5ed67d3d-cf08-4dc9-af80-67ef594d95fe",
+      "attempt": "5214db41-a1a0-497f-8617-3b3889ead454",
+      "launch": "e6deedcd-cf17-4e50-a38f-bb3464f8be32",
+      "resource": "two",
+      "exit": 0
+    },
+    {
+      "visit": "implement",
+      "provider": "reserve",
+      "run": "5ed67d3d-cf08-4dc9-af80-67ef594d95fe",
+      "attempt": "067a86c7-1910-4d19-a4c5-ada3b1ac03be",
+      "launch": "66875bfd-3aa1-454d-8ee3-6714714c26e0",
+      "resource": "two",
+      "exit": 0
+    },
+    {
+      "visit": "test",
+      "provider": "reserve",
+      "run": "5ed67d3d-cf08-4dc9-af80-67ef594d95fe",
+      "attempt": "83b39c25-ecb2-41e8-97c0-40f8dd936b8f",
+      "launch": "58f00ecb-7783-41b0-84f2-7c1eef13bc6a",
+      "resource": "two",
+      "exit": 0
+    },
+    {
+      "visit": "review",
+      "provider": "reserve",
+      "run": "5ed67d3d-cf08-4dc9-af80-67ef594d95fe",
+      "attempt": "060af28d-3ebd-4760-b4ac-16b66b7d2941",
+      "launch": "67ff7203-81be-444f-a8b1-533946c499a1",
+      "resource": "two",
+      "exit": 0
+    },
+    {
+      "visit": "design",
+      "provider": "reserve",
+      "run": "265480b5-3225-44a1-a998-381d9ee34780",
+      "attempt": "fa45c969-7ad1-4132-bfb8-ec78c61d55d4",
+      "launch": "28e6293e-fca5-48c5-a0cd-3440a975505d",
+      "resource": "two",
+      "exit": 0
+    },
+    {
+      "visit": "implement",
+      "provider": "reserve",
+      "run": "265480b5-3225-44a1-a998-381d9ee34780",
+      "attempt": "ed6d23f2-c2a3-4643-9c38-5895e93dcd6f",
+      "launch": "0ad5f19d-d607-45ef-9d9f-adae3131424d",
+      "resource": "two",
+      "exit": 0
+    },
+    {
+      "visit": "test",
+      "provider": "reserve",
+      "run": "265480b5-3225-44a1-a998-381d9ee34780",
+      "attempt": "db48b5ca-14eb-42e8-938a-611d488b23bf",
+      "launch": "2e554e9e-86f0-4148-ae49-7df5672968c8",
+      "resource": "two",
+      "exit": 0
+    },
+    {
+      "visit": "assess",
+      "provider": "reserve",
+      "run": "265480b5-3225-44a1-a998-381d9ee34780",
+      "attempt": "b834900d-6768-4353-83e5-a9290c79661a",
+      "launch": "47cd71c7-d8f7-45ea-a872-387896192fdc",
+      "resource": "two",
+      "exit": 0
+    },
+    {
+      "visit": "decide",
+      "provider": "reserve",
+      "run": "265480b5-3225-44a1-a998-381d9ee34780",
+      "attempt": "e081d067-82fc-4886-83d8-a7b43b59a6a3",
+      "launch": "4c5731d2-d4b9-4d8e-855a-a0ab1456f2e1",
+      "resource": "two",
+      "exit": 0
+    },
+    {
+      "visit": "implement",
+      "provider": "reserve",
+      "run": "265480b5-3225-44a1-a998-381d9ee34780",
+      "attempt": "a3b790d2-ef56-4a69-adb1-fa588d4bf703",
+      "launch": "fb3e96db-27a7-41b0-b0d1-3386ac12c621",
+      "resource": "two",
+      "exit": 0
+    },
+    {
+      "visit": "test",
+      "provider": "reserve",
+      "run": "265480b5-3225-44a1-a998-381d9ee34780",
+      "attempt": "8bf135c9-8167-4766-afe1-e6a50282cdf6",
+      "launch": "b37627de-35f5-4bde-b334-1d7928deff3b",
+      "resource": "two",
+      "exit": 0
+    },
+    {
+      "visit": "review",
+      "provider": "reserve",
+      "run": "265480b5-3225-44a1-a998-381d9ee34780",
+      "attempt": "648b1779-9aab-4d94-a8ae-d1297c4ed887",
+      "launch": "3f370996-f337-446a-ad36-3f0584d55a3b",
+      "resource": "two",
+      "exit": 0
+    }
+  ]
+}
