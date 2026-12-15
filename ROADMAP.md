@@ -4,7 +4,7 @@
 
 **Goal** — The operator describes an intent. Machine intelligence works out how to realize it, resolves obstacles and learns from outcomes. Ask the operator when a genuine conflict between objectives survives the available context. Continue safe independent work and make reversible assumptions visible. Respect actual limits on authority.
 
-**Current priority — basic autonomous Servitor usage.** The [14 December interview](docs/basic-usage.md) supersedes R6 as the immediate objective. Continue with **U08** in the [implementation plan](docs/plans/basic-usage.md). R1–R5 remain the foundation for authorization and accounting. I1–I3 remain paused.
+**Current priority — basic autonomous Servitor usage.** The [14 December interview](docs/basic-usage.md) supersedes R6 as the immediate objective. Continue with **U09** in the [implementation plan](docs/plans/basic-usage.md). R1–R5 remain the foundation for authorization and accounting. I1–I3 remain paused.
 
 **Change of direction.** M1–M4 delivered working defaults. M5 delivered optional proposal, comparison and assessment tools. Further dedicated M5 development is paused. The audit found the same problem across the controller. A project can change a workflow and still be bound by state names, prescribed next actions or a built-in scoring rule. The sequence below supersedes the earlier M5 queue. Reversible improvement remains a goal.
 
@@ -35,7 +35,9 @@ The operator starts a fresh or existing project with `servitor init`, `servitor 
 
 **U07 complete, 15 December 2026.** [Project initialization and startup](docs/servitor.md#initialize-and-start-a-project) install an editable starter Interview and reuse the foreground controller. The installer preserves customizations and validates a staged bundle without calling providers. The complete defaults remain scheduled for U17.
 
-**Next, U08.** Hand off immutable results between workflows, retain Run authority and causal history across interruptions, and return feedback for correction without changing prior results.
+**U08 complete, 15 December 2026.** [Workflow handoffs](docs/servitor.md#hand-off-a-result-to-another-workflow) preserve the incoming result and Run across restarts. A correction starts a fresh visit linked to the earlier review. Project policy selects the destination and inputs.
+
+**Next, U09.** Ship the Telos workflow and interpreter role. Carry forward commitments and rationale, investigate discoverable facts, and ask the operator only about unresolved choices.
 
 ## Budgeted Runs before self-development
 
