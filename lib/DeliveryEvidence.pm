@@ -16,7 +16,11 @@ my $json = JSON::PP->new->canonical;
 sub validate {
     my ($stage) = @_;
     my $rule = $stage->{delivery_check};
-    ExecutorProfiles::fields('delivery check',$rule,qw(kind obligations followups));
+    ExecutorProfiles::fields('delivery check',$rule,qw(kind obligations followups attempt_timeout_seconds));
+    if (exists $rule->{attempt_timeout_seconds}) {
+        ExecutorProfiles::check_timeout($rule->{attempt_timeout_seconds});
+        die "A timed delivery check cannot override a recovery verifier\n" if $stage->{recovery}{verify};
+    }
     my $ids = $rule->{obligations};
     my %seen;
     die "Invalid delivery check\n" unless ($rule->{kind}//'') =~ /\A(?:artifact|git_commit)\z/
@@ -82,6 +86,8 @@ sub available {
 sub bind {
     my ($data,$stage,$edges) = @_;
     edges($stage,$edges);
+    die "A timed delivery check cannot own a task workspace\n"
+        if $data->{work} && exists $stage->{delivery_check}{attempt_timeout_seconds};
     my $source = $data->{history}[-1];
     die "Delivery verification requires an incoming candidate\n"
         unless $source && TelosObligations::text($source->{refs}{candidate});

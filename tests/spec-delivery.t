@@ -108,6 +108,9 @@ if ($visit eq 'design') {
     if (!$catalog->{workflows}{implementation}) {
         my $artifact = $catalog->{examples}{"$kind-delivery"}{artifact};
         $artifact->{id} = 'custom';
+        if ($kind eq 'software') {
+            $artifact->{policy}{states}{review}{delivery_check}{attempt_timeout_seconds} = 2;
+        }
         if ($brief eq 'Preview the guide before delivery.') {
             my $def = $artifact->{definition};
             push @{$def->{states}},'feedback';
@@ -185,6 +188,16 @@ my $pass = $kind eq 'software' ? $proof eq "hello\n" : $proof =~ /Look north/;
 my $report = {version=>1,candidate=>$candidate,spec=>$r->{initial_refs}{spec},
     observations=>[{obligations=>$r->{delivery_check}{obligations},
         outcome=>$pass ? 'pass' : 'fail',detail=>"Observed $proof"}]};
+if ($visit eq 'review' && $r->{delivery_check}{attempt_timeout_seconds}
+        && !grep { $_->{source} eq 'review' } @{$r->{history}}) {
+    die unless $r->{delivery_check}{attempt_timeout_seconds} == 2;
+    # A result written before the provider exits is not a completed review.
+    open my $partial,'>',$ENV{SERVITOR_RESULT_FILE} or die $!;
+    print {$partial} encode_json({outcome=>'verified',refs=>{verification=>encode_json($report)}});
+    close $partial or die $!;
+    sleep 12;
+    die "timed check was not interrupted";
+}
 result('verified',verification=>JSON::PP->new->encode($report));
 SCRIPT
     until_event('idle') if $kind eq 'feedback'; # initialize the scoped Improvement subscription
@@ -274,7 +287,7 @@ for my $kind (qw(document software)) {
     my $trace = one(qw(executor trace),$child);
     my $history = $trace->{history};
     is_deeply([map { $_->{name} } @$history],$kind eq 'document'
-        ? [qw(submit repeat accept)] : [qw(submit revise submit accept accept)],'appropriate follow-up') or diag explain $history;
+        ? [qw(submit repeat accept)] : [qw(submit revise submit accept repeat accept)],'appropriate follow-up') or diag explain $history;
     is($trace->{instance}{outcome},'succeeded','verified delivery completed');
     my $delivery = decode_json($history->[-1]{refs}{delivery});
     is($delivery->{spec},$spec,'verified against approved Spec');
@@ -286,7 +299,7 @@ for my $kind (qw(document software)) {
     is($item->{authorization_id},$run,'report retains Run');
     is($item->{deliverable}{ref},$delivery->{candidate},'concrete output recorded');
     is_deeply([map { $_->{status} } @{$item->{checks}}],$kind eq 'document'
-        ? [qw(incomplete verified)] : [qw(repair verified verified)],'full check history retained');
+        ? [qw(incomplete verified)] : [qw(repair verified incomplete verified)],'full check history retained');
     is_deeply([map { $_->{spec} } @{$item->{checks}}],[($spec) x scalar @{$item->{checks}}],'each gap and check names the original revision');
     my @decisions = rows(qw(decision list --subject),$delivery->{candidate});
     ok(grep({ ($_->{spec_id}//'') eq $id && $_->{spec_revision} == 1 && $_->{observed_spec_revision} == 2 } @decisions),
@@ -362,6 +375,20 @@ for my $kind (qw(document software)) {
     } else {
         isnt($history->[0]{refs}{candidate},$delivery->{candidate},'defect repaired on fresh commit');
         is($item->{checks}[1]{candidate},$item->{checks}[2]{candidate},'test and review cover the same revision');
+        my $late = $item->{checks}[2];
+        like($late->{gap},qr/Read-only check reached its 2s attempt limit/,'workflow receives an explicit deadline gap');
+        is($late->{candidate},$item->{checks}[3]{candidate},'fresh check covers the same commit');
+        ok(!$late->{verification},'partial verification discarded');
+        my @reviews = map { one(qw(action show),$_->{action})->{data}{run_id} } @{$item->{checks}}[2,3];
+        my $progress = one(qw(run progress),$reviews[0]);
+        is($progress->{attempt}{exit_status},124,'deadline status recorded');
+        is($progress->{attempt}{usage_state},'missing','interrupted usage stays unknown');
+        like($progress->{attempt}{latest}{text},qr/2s attempt limit/,'deadline visible in inspector');
+        my $next = one(qw(run sessions),$reviews[1]);
+        is($next->{source_attempt_id},undef,'repeat has no interrupted continuation');
+        isnt($next->{attempt_id},$progress->{attempt}{attempt_id},'new invocation for the same candidate');
+        my $balance = one(qw(authorization balance --id),$run);
+        is($balance->{resources}{plan}{pending},0,'check interruption released the reservation');
         my $oid = $delivery->{candidate};
         like(qx(git show $oid:greet),qr/^echo hello$/m,'corrected implementation in delivered commit');
         is(qx(./greet),"hello\n",'executable works');
@@ -390,6 +417,8 @@ for my $kind (qw(document software)) {
         until_event('idle');
         my $published = one(qw(project deliveries --spec),$release);
         is($published->{status},'verified','verified branch delivery');
+        is_deeply([map { $_->{status} } @{$published->{workflows}[0]{checks}}],
+            [qw(repair verified verified)],'untimed project checks continue normally');
         my $output = $published->{workflows}[0]{deliverable};
         is($output->{target},'refs/heads/preview','delivery report identifies the authorized target');
         is(qx(git rev-parse preview),"$output->{ref}\n",'checked revision actually published');

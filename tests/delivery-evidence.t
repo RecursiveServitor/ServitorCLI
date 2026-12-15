@@ -44,6 +44,12 @@ for my $mutate (
     eval { WorkflowResult::validate_stage($copy) };
     ok($@,'invalid declaration rejected');
 }
+for my $value (0, -1, 0.1, '30', undef, JSON::PP::true, [], {}) {
+    my $copy = decode_json(encode_json($stage));
+    $copy->{delivery_check}{attempt_timeout_seconds} = $value;
+    eval { WorkflowResult::validate_stage($copy) };
+    like($@,qr/attempt_timeout_seconds/,'reject invalid attempt limit');
+}
 my $prior = {source=>'compose',operation_id=>'source',refs=>{candidate=>$candidate}};
 my $data = {%$stage,visit=>'inspect',history=>[$prior],initial_refs=>{spec=>$spec,approval=>'approved',
     publication=>'issued',publisher=>'author'},refs=>{spec=>'forged',candidate=>'older'}};

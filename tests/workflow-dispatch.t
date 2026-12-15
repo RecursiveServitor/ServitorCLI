@@ -98,6 +98,8 @@ for my $case (
     my ($label,%change) = @$case;
     ok(!WorkflowDispatch::source_attempt($visit,[prior(1,%change)]),"$label cannot supply the source");
 }
+ok(!WorkflowDispatch::source_attempt($visit,[prior(1),prior(2,delivery_check=>{},failure=>{settled=>1})]),
+    'an interrupted check starts fresh even after a previous compatible session');
 my $bound = {%$visit,role_binding=>$role};
 ok(!WorkflowDispatch::source_attempt($bound,[prior(1)]),'new role cannot resume an unbound session');
 ok(!WorkflowDispatch::source_attempt($bound,[prior(1,role_binding=>{digest=>'other'})]),'role changes require fresh context');

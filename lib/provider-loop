@@ -1,3 +1,8 @@
+# This plan is pinned in the launch digest and admission fingerprint.
+check_seconds=
+if [ -f "$SERVITOR_RUN_DIR/plan" ]; then
+  check_seconds=$(perl -MJSON::PP -0777 -ne 'print decode_json($_)->{attempt_timeout_seconds} // ""' "$SERVITOR_RUN_DIR/plan")
+fi
 while :; do
   cat -- "$SERVITOR_CALLER_PROMPT" "$SERVITOR_RUN_DIR/footer" > "$input"
   read -r attempt < /proc/sys/kernel/random/uuid
@@ -83,13 +88,17 @@ while :; do
        { [ -z "$source_path" ] && [ "${worker%/*}" = "$SERVITOR_BUILTIN_PROVIDERS" ]; }; then
       resume_handle=$source_handle
     fi
+    set -- "$worker"
+    if [ -n "$check_seconds" ]; then
+      set -- perl "${SERVITOR_RECORDER%/*}/check-deadline" "$check_seconds" "$SERVITOR_RUN_DIR/deadline-$attempt.json" "$worker"
+    fi
     SERVITOR_RESULT_CONTRACT="$contract_file" \
     SERVITOR_RESULT_FILE="$result_file" \
-  SERVITOR_RESUME_PROVIDER="$source_provider" \
+    SERVITOR_RESUME_PROVIDER="$source_provider" \
     SERVITOR_RESUME_HANDLE="$resume_handle" \
     SERVITOR_PROGRESS="${SERVITOR_RECORDER%/*}/emit-progress" \
     SERVITOR_ATTEMPT_ID="$attempt" SERVITOR_WORKER="$worker" \
-    "$worker" < "$input"
+    "$@" < "$input"
   }
   if [ -n "$result_file" ]; then
     invoke_provider > "$output" 2>"$output.stderr" || status=$?
@@ -107,6 +116,14 @@ while :; do
   fi
   record attempt_exit "$attempt" "$status"
   previous_attempt=$attempt
+  if [ -n "$check_seconds" ] && [ "$status" -eq 124 ] && [ -f "$SERVITOR_RUN_DIR/deadline-$attempt.json" ]; then
+    # Ignore partial output, including a result written before the deadline.
+    # Only the workflow's incomplete edge can authorize another visit.
+    reason="Read-only check reached its ${check_seconds}s attempt limit."
+    SERVITOR_ATTEMPT_ID="$attempt" "${SERVITOR_RECORDER%/*}/emit-progress" "$reason" || :
+    record failed "$reason"
+    exit 124
+  fi
   if [ "$status" -eq 0 ]; then
     if [ -n "$result_file" ]; then
       if ! perl -I"${SERVITOR_RECORDER%/*}" -MExecutionResult -e 'ExecutionResult::read_result($ARGV[0])' "$result_file"; then

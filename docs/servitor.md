@@ -770,7 +770,7 @@ The controller removes sibling selections from the observer's writable and selec
 The [bundled catalog](../bundles/examples.json) includes two optional delivery examples. Neither starts on its own. [Setup](telos-workflow.md#add-setup-after-approval) can install, adapt and choose either through the same operations as any other project workflow. Both use the project's `default` executor profile.
 
 - [Document delivery](../workflows/document-delivery.json) stores finished bytes with `servitor executor put`. The reviewer retrieves that exact artifact. To read the result, run `servitor executor get "$ref" > manuscript.md` using the returned `deliverable.ref`. No repository or build is required.
-- [Software delivery](../workflows/software-delivery.json) submits a full Git commit ID, tests it and reviews it. Inspect the result with `git show "$ref"`. The example assumes a Git project and a Spec that accepts a local commit. Keep a branch or another durable reference to the commit. The installer cannot grant publication rights.
+- [Software delivery](../workflows/software-delivery.json) submits a full Git commit ID, tests it and reviews it. Inspect the result with `git show "$ref"`. The example assumes a Git project and a Spec that accepts a local commit. Keep a branch or another durable reference to the commit. An executor that creates a private checkout should verify that its commit is retained and remove its own clean checkout before returning. For read-only validation, an archive of the exact commit avoids adding Git worktrees. Servitor leaves arbitrary user worktrees alone. The installer cannot grant publication rights.
 
 If the Spec requires branch publication, the project owner can route the review's acceptance to a stage with `publish_ref` set to the authorized branch and `verification_ref` set to `verification`. Map `integrated` to a terminal transition requiring `candidate`, `integrated_commit` and `verification`. This uses the existing checked fast-forward operation. The report records the target at publication time. See the [integration test](../tests/spec-delivery.t) for both forms of Git delivery.
 
@@ -787,6 +787,12 @@ A scheduled read-only verifier can declare a `delivery_check` on its policy stag
   "outcomes": {"verified": "accept", "incomplete": "repeat", "repair": "revise", "unresolved": "stop"}
 }
 ```
+
+A workflow may add `"attempt_timeout_seconds": 900` inside `delivery_check` to give each provider attempt fifteen minutes. Omit the field for no time limit. Use a positive integer of up to nine digits. Choose a limit only when the work has a meaningful time budget. Progress messages and canvas notices have no effect on it. Admission waits and operator decisions are outside the timer.
+
+When the limit expires, Servitor ends the local adapter process group, waits for the adapter to exit and records an incomplete check. It ignores any premature result and accounts for the invocation. The workflow's follow-up allowance, transition and Run grants determine whether another visit can start. A repeat uses a fresh session. The delivery report retains the gap and candidate. An explicit operator stop still requires an explicit retry.
+
+Use this option only with a read-only adapter whose work stays within its process group. Detached processes and remote jobs can outlive that group. Checks owning a task workspace or specifying a recovery verifier are ineligible.
 
 Use `artifact` for project-scoped SHA-256 refs or `git_commit` for full Git commit IDs. Every incoming transition must supply `candidate`. The initial `spec`, `spec_body`, `publication`, `approval` and `publisher` must match one immutable publication. The verifier receives these as `initial_refs`. For `verified`, return `refs.verification` as a JSON string containing an object of this form, substituting the actual references and observations.
 

@@ -1,0 +1,37 @@
+#!/usr/bin/env perl
+use strict;
+use warnings;
+use POSIX qw(WNOHANG setsid);
+use Time::HiRes qw(clock_gettime CLOCK_MONOTONIC sleep);
+
+# Only the adapter runs in this session. Keep the scheduler alive to settle
+# accounting and report the gap through the workflow's ordinary failure path.
+my ($seconds,$marker,$worker) = @ARGV;
+die "Invalid check deadline\n" unless ($ENV{SERVITOR_READ_ONLY}//'') eq '1'
+    && $seconds =~ /\A[1-9][0-9]{0,8}\z/ && @ARGV == 3;
+my $end = clock_gettime(CLOCK_MONOTONIC) + $seconds;
+my $pid = fork // die "Start check: $!";
+if (!$pid) {
+    defined(setsid()) or die "Create check session: $!";
+    exec {$worker} $worker or die "Start provider: $!";
+}
+while (1) {
+    my $done = waitpid($pid,WNOHANG);
+    if ($done == $pid) {
+        my $status = $?;
+        exit(($status & 127) ? 128 + ($status & 127) : $status >> 8);
+    }
+    die "Wait for check: $!" if $done < 0;
+    my $left = $end - clock_gettime(CLOCK_MONOTONIC);
+    last if $left <= 0;
+    sleep($left < 0.1 ? $left : 0.1);
+}
+
+# The unreaped child still owns its PID. Signal the group before reaping,
+# including any subprocesses waiting on the provider's behalf.
+kill 'KILL', -$pid or kill 'KILL', $pid or die "End check: $!";
+waitpid($pid,0) == $pid or die "Wait for interrupted check: $!";
+open my $out,'>:raw',$marker or die "Record check deadline: $!";
+print {$out} "$seconds\n";
+close $out or die "Record check deadline: $!";
+exit 124;

@@ -87,6 +87,9 @@ sub source_attempt {
         }
         $best = $old;
     }
+    # A missing check receipt can refer to an interrupted session. Start
+    # fresh even if an earlier visit also used that same session handle.
+    return if $best && $best->{data}{delivery_check} && $best->{data}{failure};
     return $best ? $best->{data}{attempt_id} : undef;
 }
 

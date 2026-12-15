@@ -86,7 +86,7 @@ workdir=$(sqlite3 "$db" "SELECT workdir FROM run_resources WHERE run='$id'")
 [[ -f $workdir/input ]]
 # Profile dispatch leaves a pinned plan and per-attempt request and quota files.
 attempt=$(cat /proc/sys/kernel/random/uuid)
-touch "$workdir"/{plan,dispatch} "$workdir"/{request,quota}-$attempt.json
+touch "$workdir"/{plan,dispatch} "$workdir"/{request,quota,deadline}-$attempt.json
 servitor stop --run-id "$id"
 wait "$submission" && exit 1
 [[ ! -e $workdir ]]

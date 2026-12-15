@@ -145,8 +145,15 @@ sub same_route {
     return $left && $right && $json->encode($left) eq $json->encode($right);
 }
 
-# Only this allowlisted record crosses into the scheduler. It is also the
-# canonical identity used by launch replay and session compatibility checks.
+sub check_timeout {
+    my ($seconds) = @_;
+    die "Expected a positive integer attempt_timeout_seconds\n"
+        unless $json->encode($seconds) =~ /\A[1-9][0-9]{0,8}\z/;
+    return $seconds;
+}
+
+# Only allowlisted scheduling settings cross this boundary. The deadline
+# belongs to launch replay and admission, independent of session identity.
 sub request_route {
     my ($path,$launch,$provider,$wait) = @_;
     open my $fh,'<:raw',$path or die "Cannot open workflow request: $!\n";
@@ -176,7 +183,14 @@ sub request_route {
         $matched = 1 if same_route($route,{profile=>$name,%settings});
     }
     die "Selected route outside executor plan\n" unless $matched;
-    return $json->encode($route)."\n".$json->encode({profile=>$name,routes=>$plan,require_mapping=>0+$wait});
+    my $policy = {profile=>$name,routes=>$plan,require_mapping=>0+$wait};
+    my $check = $request->{delivery_check};
+    if ($check && exists $check->{attempt_timeout_seconds}) {
+        die "Only a read-only check can have a deadline\n"
+            unless ($ENV{SERVITOR_READ_ONLY}//'') eq '1' && !$request->{task} && !$ENV{SERVITOR_RECOVERY};
+        $policy->{attempt_timeout_seconds} = check_timeout($check->{attempt_timeout_seconds});
+    }
+    return $json->encode($route)."\n".$json->encode($policy);
 }
 
 1;
