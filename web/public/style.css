@@ -883,12 +883,23 @@ aside {
   width: min(320px, calc(100vw - 24px));
   min-width: 0;
 }
-#quota-count, #retry-count {
+#long-count, #quota-count, #retry-count {
   padding: 1px 5px;
   border-radius: 6px;
   background: #62472d;
 }
-#quota-notices li {
+#execution .attempt-activity {
+  overflow-wrap: anywhere;
+}
+#execution .long-attempt {
+  color: #ffce97;
+}
+#long-attempts button {
+  max-width: 100%;
+  margin-bottom: 4px;
+  overflow-wrap: anywhere;
+}
+#long-attempts li, #quota-notices li {
   border-left: 3px solid #dfab83;
   background: #362d22;
   padding: 8px 10px;
@@ -899,7 +910,7 @@ aside {
 #quota-notices small {
   color: var(--muted);
 }
-#quota-notices, #notice-history {
+#long-attempts, #quota-notices, #notice-history {
   display: grid;
   gap: 8px;
   margin: 4px 0;

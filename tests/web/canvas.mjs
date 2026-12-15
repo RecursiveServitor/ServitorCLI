@@ -1288,6 +1288,49 @@ scenario("composer-workflow-triggers-and-draft-routing", async ({ ctx, dir, env,
   }
 });
 
+scenario("long-attempt-notice-and-read-only-repeat", async ({ ctx, start }) => {
+  const page = await ctx.newPage();
+  await page.setViewportSize({ width: 390, height: 550 });
+  const url = await start();
+  const run = "00000000-0000-0000-0000-000000000001";
+  const now = Math.floor(Date.now() / 1000);
+  const a = { run_id: run, attempt_id: "00000000-0000-0000-0000-000000000002",
+    provider: "demo", started_at: now - 670, latest: { at: now - 300, text: "<em>Checking evidence</em>" } };
+  const retry = { action: "check", visit: 3, attempt: run, available: true, retest: true };
+  let stopped = false;
+  await page.route(graphUrl, route => route.fulfill({ json: {
+    project: "long-check", active_attempts: stopped ? [] : [a, { ...a, started_at: now, attempt_id: "recent" }],
+    nodes: [{ key: "workflow:check", kind: "workflow", title: "Check", state: "testing" },
+      { key: "run:" + run, id: run, kind: "run", title: "demo",
+        state: stopped ? "stopped" : "provider", retry: stopped ? retry : null }],
+    edges: [{ from: "workflow:check", to: "run:" + run, relation: "scheduled" }],
+  } }));
+  await page.route("**/api/nodes/*", route => route.fulfill({ json: { state: stopped ? "stopped" : "provider",
+    retry: stopped ? retry : null, sessions: [] } }));
+  await page.route("**/api/runs/*/progress?*", route => route.fulfill({ json: {
+    attempt: stopped ? { ...a, ended_at: now, usage_state: "missing" } : a,
+    attempts: [a], cursor: 0, events: [], more: false, state: stopped ? "stopped" : "provider" } }));
+  await page.goto(url);
+  await page.locator("#long-count").getByText("Long 1").waitFor();
+  await openNotices(page);
+  const list = page.locator("#long-attempts");
+  await list.getByText(/11 min running · Last progress 5m .*Checking evidence/).waitFor();
+  assert.equal(await list.locator("em").count(), 0);
+  await list.getByRole("button", { name: /Inspect demo/ }).click();
+  const inspector = page.locator("#execution");
+  await inspector.getByText(/Long attempt · Last progress/).waitFor();
+  assert.equal(await inspector.locator("em").count(), 0);
+  a.latest = { at: now, truncated: true };
+  await inspector.getByText(/Progress log full/).waitFor();
+  stopped = true;
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await page.locator("#long-count").waitFor({ state: "hidden" });
+  await inspector.getByText(/Stopped · Usage unknown/).waitFor();
+  await page.locator("#detail").getByRole("button", { name: "Repeat check" }).waitFor();
+  assert.equal(await inspector.locator(".long-attempt:visible").count(), 0);
+  await page.close();
+});
+
 scenario("live-execution-during-delayed-refresh", async ({ ctx, start: startFixture }) => {
   const url = await startFixture();
   const executionPage = await ctx.newPage();

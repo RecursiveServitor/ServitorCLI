@@ -4,6 +4,7 @@ use warnings;
 use FindBin;
 use lib "$FindBin::Bin/lib";
 use Runs;
+use RunAccounting ();
 use POSIX qw(SIGSTOP SIGKILL SIGCONT);
 use Errno qw(ESRCH);
 my $usage = "Usage: servitor stop --run-id ID\nStop this run and its descendants. Use a full ID or a unique prefix.\n";
@@ -45,6 +46,7 @@ sub terminate_tree {
         open my $status, '<', "/proc/$pid/status" or do { POSIX::close($fd); return };
         unless (grep { /^PPid:\s+$parent\s*$/ } <$status>) { POSIX::close($fd); return }
     }
+    my $terminated = 0;
     my $prior_errors = $errors;
     if (Runs::identity($pid) eq $expected) {
         if (syscall(&SYS_pidfd_send_signal,$fd,SIGSTOP,0,0) == 0) {
@@ -71,7 +73,8 @@ sub terminate_tree {
             } elsif (syscall(&SYS_pidfd_send_signal,$fd,SIGKILL,0,0) == 0) {
                 my $ready = '';
                 vec($ready,$fd,1) = 1;
-                problem("Timed out waiting for $pid to exit\n") unless select($ready,undef,undef,2) > 0;
+                $terminated = select($ready,undef,undef,2) > 0;
+                problem("Timed out waiting for $pid to exit\n") unless $terminated;
             } elsif ($! != ESRCH) {
                 problem("Cannot terminate $pid: $!\n");
                 syscall(&SYS_pidfd_send_signal,$fd,SIGCONT,0,0);
@@ -79,6 +82,31 @@ sub terminate_tree {
         } elsif ($! != ESRCH) { problem("Cannot stop $pid: $!\n") }
     }
     POSIX::close($fd);
+    return $terminated && $errors == $prior_errors;
+}
+
+# Only a verified termination of the reservation owner closes an in-flight
+# attempt. A lost PID, an unconfirmed admission or an earlier settlement
+# failure still requires reconciliation. Never infer counters or an exit code.
+sub finish_interrupted {
+    my ($r) = @_;
+    my $id = Runs::quote_sql($r->{id});
+    my $owner = Runs::quote_sql($r->{identity});
+    my $pid = Runs::quote_sql($r->{pid});
+    my $lock = RunAccounting::usage_lock();
+    my %tables = map { $_->{name}=>1 } @{Runs::query(1,
+        "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('provider_attempts','resource_usage')")};
+    return unless $tables{provider_attempts};
+    my $active = "SELECT attempt_id FROM provider_attempts WHERE run_id=$id AND ended_at IS NULL
+        AND EXISTS(SELECT 1 FROM runs WHERE id=$id AND state='stopping' AND pid=$pid AND identity=$owner)
+        ORDER BY rowid DESC LIMIT 1";
+    my $usage = $tables{resource_usage}
+        ? "UPDATE resource_usage SET state='missing' WHERE run=$id AND attempt IN ($active)
+           AND state='pending' AND pid=$pid AND identity=$owner;" : '';
+    Runs::query(0,"BEGIN IMMEDIATE;
+        $usage
+        UPDATE provider_attempts SET ended_at=unixepoch() WHERE attempt_id IN ($active);
+        COMMIT;");
 }
 sub owned_job {
     my ($id,$at) = @_;
@@ -150,7 +178,8 @@ for my $r (@$rows) {
         my $signal;
         {
             local @SIG{qw(INT TERM HUP)} = map { my $s=$_; sub { $signal=$s } } qw(INT TERM HUP);
-            terminate_tree($r->{pid},$r->{identity});
+            my $terminated = terminate_tree($r->{pid},$r->{identity});
+            finish_interrupted($r) if $terminated && $r->{state} eq 'stopping' && $r->{detail} eq 'terminating runner';
         }
         die "Interrupted by $signal; repeat stop to finish cleanup\n" if $signal;
     } elsif ($r->{detail} eq 'terminating runner') {

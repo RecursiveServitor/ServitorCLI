@@ -80,7 +80,11 @@ perl -MJSON::PP -ne '
 attempt=$(perl -MJSON::PP -ne 'print decode_json($_)->{attempt}{attempt_id}' progress.json)
 cursor=$(perl -MJSON::PP -ne 'print decode_json($_)->{cursor}' progress.json)
 "$cli" run progress "$run" "$attempt" "$cursor" |
-  perl -MJSON::PP -ne 'die if @{decode_json($_)->{events}}'
+  perl -MJSON::PP -ne 'my $p=decode_json($_); die if @{$p->{events}} || $p->{attempt}{latest}{text} ne "Running a command"'
+"$cli" telos graph | perl -MJSON::PP -ne '
+  my $list=decode_json($_)->{active_attempts};
+  die unless @$list == 1 && $list->[0]{latest}{text} eq "Running a command";
+  die if /private command|private reasoning/;'
 mkdir other
 status=0
 (cd other && "$cli" run progress "$run" "$attempt") >/dev/null 2>&1 || status=$?
@@ -112,6 +116,7 @@ echo 'ok 5 - scheduled Codex still emits final answer text'
     die unless @{$page->{attempts}} == 3 && $page->{attempt}{exit_status} == 75
         && $page->{events}[0]{text} eq "Running a command";
   '
+"$cli" telos graph | perl -MJSON::PP -ne 'die if @{decode_json($_)->{active_attempts}}'
 echo 'ok 6 - previous progress survives fallback and scheduler cleanup'
 printf '#!/bin/sh\nprintf "plain output\\n"\n' > "$tmp/text-fixture"
 chmod +x "$tmp/text-fixture"

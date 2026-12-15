@@ -4,6 +4,7 @@ use warnings;
 use FindBin;
 use lib $FindBin::Bin;
 use Runs;
+use AttemptProgress ();
 use ProjectScope;
 use StateDB;
 use WorkflowRecovery ();
@@ -311,7 +312,9 @@ for my $r (rows('workflow',"SELECT a.instance,a.ref id,b.ref rev FROM instance_r
 for my $r (rows('workflow',"SELECT parent,child FROM child_requests WHERE project=$project")) {
     edge($instances{$r->{parent}},$instances{$r->{child}},'started');
 }
-my @actions = rows('servitor',"SELECT id,instance,sequence,state,blocker,json_extract(data,'\$.visit') visit,json_extract(data,'\$.queue_id') queue_id,
+my %repeat_checks;
+my @actions = rows('servitor',"SELECT id,instance,sequence,state,blocker,
+    CASE WHEN state IN ('failed','recovery_blocked') AND json_type(data,'\$.delivery_check')='object' THEN data END retry_data,json_extract(data,'\$.visit') visit,json_extract(data,'\$.queue_id') queue_id,
     json_extract(data,'\$.run_id') run_id,json_extract(data,'\$.provider') provider,json_extract(data,'\$.refs.work') work,
     json_type(data,'\$.archive') AS archive,
     json_extract(data,'\$.launch_id') launch_id,json_extract(data,'\$.recovery') recovery,
@@ -333,6 +336,7 @@ for my $n (values %nodes) {
     }
 }
 for my $r (@actions) {
+    my $retry_data = delete $r->{retry_data};
     my $previous = delete $r->{previous_attempts};
     my $launch = delete $r->{launch_id};
     my $recovery = delete $r->{recovery};
@@ -359,6 +363,12 @@ for my $r (@actions) {
     $retry = WorkflowRecovery::descriptor({%$r,state=>'failed',data=>{launch_id=>$launch},
         blocker=>'Resume from the retained delivery checkpoint.'},1) if $legacy_retry;
     if ($retry) {
+        if ($retry_data && $retry->{available}) {
+            my $data = decode_json($retry_data);
+            if (WorkflowRecovery::can_retest($data,sub { 1 })) {
+                $repeat_checks{"run:$data->{run_id}"} = $retry;
+            }
+        }
         $nodes{$key}{retry} = $retry;
         $instance_node->{retry} = $retry if $current || $legacy_retry;
     }
@@ -412,12 +422,28 @@ for my $r (rows('telos',"SELECT a.work_id,a.work_revision,x.evidence_id FROM acc
 }
 # Scheduler state is authoritative for a run; restrict the join to runs already linked to this project.
 my @runs=grep { $_->{kind} eq 'run' } values %nodes;
+my @active_attempts;
+my $attempts = !$selected && @runs && rows('runs',"SELECT 1 FROM sqlite_master WHERE type='table' AND name='provider_attempts'");
 while (@runs) {
     my $ids=join(',',map { Runs::quote_sql($_->{id}) } splice(@runs,0,200));
     for my $r (rows('runs',"SELECT id,state FROM runs WHERE id IN ($ids)")) {
         my $key = "run:$r->{id}";
         $nodes{$key}{state}=$r->{state};
+        # Hint only. Retry rechecks the visit and settlement under the controller lock.
+        if ($repeat_checks{$key} && $r->{state} =~ /\A(?:finished|failed|rejected|stopped)\z/) {
+            $repeat_checks{$key}{retest} = JSON::PP::true;
+        }
         delete $recovery_runs{$key};
+    }
+    next unless $attempts;
+    for my $a (rows('runs',"SELECT a.run_id,a.attempt_id,a.provider,a.started_at
+        FROM runs r JOIN provider_attempts a ON a.rowid=(
+            SELECT rowid FROM provider_attempts WHERE run_id=r.id ORDER BY rowid DESC LIMIT 1)
+        WHERE r.id IN ($ids) AND r.state='provider' AND a.ended_at IS NULL")) {
+        my $node = $nodes{"run:$a->{run_id}"};
+        next if $node->{archived} || $node->{state} ne 'provider' || !WorkflowRecovery::uuid($a->{attempt_id});
+        $a->{latest} = AttemptProgress::latest($a->{attempt_id});
+        push @active_attempts,$a;
     }
 }
 delete @nodes{keys %recovery_runs};
@@ -575,5 +601,6 @@ if (defined $selected) {
             : '0') . ' draining') if ($controller_schema->{user_version} // 0) > 0;
     my $controller = {map { $_ => ($dispatch->{$_} ? JSON::PP::true : JSON::PP::false) } qw(paused draining)};
     print encode_json({project=>sha256_hex($scope),project_name=>decode_utf8(basename(Runs::project())),
+        active_attempts=>[sort { $a->{started_at} <=> $b->{started_at} || $a->{attempt_id} cmp $b->{attempt_id} } @active_attempts],
         nodes=>[map {$nodes{$_}} sort keys %nodes],edges=>\@visible,controller=>$controller}),"\n";
 }

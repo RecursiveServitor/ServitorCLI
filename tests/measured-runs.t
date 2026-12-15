@@ -338,6 +338,42 @@ resume($unsupported);
 is(counter($small_id)->{overrun},1,'per-Run limit uses measured settlement');
 check_wait(schedule($small_id),'exhausted credits');
 is(one(qw(run show),schedule($sub))->{state},'finished','other Run unaffected');
+# Interrupt a real provider while its scheduler holds a reservation. The
+# confirmed stop settles the invocation but cannot manufacture token counts.
+for my $limited (0,1) {
+    my $id = $limited ? create('stop-finite',8) : inherited('stop-subscription')->{authorization_id};
+    unlink 'entered';
+    put('hold','');
+    my $child = fork // die $!;
+    unless ($child) {
+        open STDOUT,'>','stop-output' or die $!;
+        exec $cli,qw(schedule --json --generation 1 --countdown 0 --provider alpha --prompt stop --authorization-id),$id;
+        die $!;
+    }
+    for (1..500) { last if -f 'entered'; sleep .02 }
+    unless (-f 'entered') { unlink 'hold'; die "Provider did not start" }
+    my ($launch) = split ' ',calls()->[-1];
+    is(system($cli,'stop','--run-id',$launch),0,'explicit stop completes');
+    unlink 'hold';
+    waitpid($child,0);
+    my $entry = one(qw(resource usage --run),$launch)->{entries}[0];
+    is($entry->{state},'missing','stopped attempt has missing usage');
+    is_deeply($entry->{metrics},{},'no invented metrics');
+    my $session = one(qw(run sessions),$launch);
+    ok(defined($session->{ended_at}) && !defined($session->{exit_status}),'stop closes the clock without inventing an exit code');
+    my $pool = one(qw(authorization balance --id),$id)->{resources}{shared};
+    is($pool->{pending},0,'no pending slot after confirmed termination');
+    is($pool->{attempts},1,'interrupted invocation remains counted');
+    if ($limited) {
+        my $parked = check_wait(schedule($id),'run_unknown credits');
+        put('confirmed','{"credits":2}');
+        one(qw(resource reconcile),$entry->{attempt},qw(--file confirmed));
+        resume($parked);
+        is(counter($id)->{reported},5,'evidence can resolve the gap before readmission');
+    } else {
+        is(one(qw(run show),schedule($id))->{state},'finished','subscription can continue without an invented limit');
+    }
+}
 defaults({shared=>$subscription,paid=>$paid});
 is_deeply(inherited('automatic'),$auto,'edits cannot widen the original creation receipt');
 is_deeply(inherited('smaller',run_overrides=>{shared=>$small}),$limited,'replay keeps the exact narrower grant');

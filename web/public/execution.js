@@ -13,6 +13,16 @@ const duration = (start, end) => {
   return (seconds >= 60 ? Math.floor(seconds / 60) + "m " : "") + seconds % 60 + "s";
 };
 
+// Advisory only. Progress describes what the adapter chose to emit.
+export const longAttemptSeconds = 10 * 60;
+export function activitySummary(attempt, now) {
+  const event = attempt.latest;
+  if (event?.unavailable) return "Progress unavailable";
+  if (event?.truncated) return "Progress log full · Latest activity unknown";
+  if (!event) return "No progress reported";
+  return "Last progress " + duration(event.at, now) + " ago · " + event.text;
+}
+
 export function executionTracks(graph, index, selected) {
   const subject = index.get(selected);
   if (!subject || !["workflow", "interview", "work", ...executionKinds].includes(subject.kind)) return null;
@@ -80,6 +90,8 @@ export function createExecutionInspector(root, request) {
   const runs = picker("Execution run");
   const attempts = picker("Provider attempt");
   const status = el("p", null, "meta");
+  const activity = el("p", null, "meta attempt-activity");
+  activity.hidden = true;
   const follow = el("input");
   follow.type = "checkbox";
   follow.checked = true;
@@ -88,7 +100,7 @@ export function createExecutionInspector(root, request) {
   const output = el("pre");
   output.tabIndex = 0;
   output.setAttribute("aria-label", "Execution output");
-  root.append(title, timing, checkpoint, tracks, runs, attempts, status, followLabel, output);
+  root.append(title, timing, checkpoint, tracks, runs, attempts, status, activity, followLabel, output);
 
   let key, model, open, currentRun, pinnedRun, pinnedAttempt, attempt, cursor = 0;
   let timer, pending, lastSeen;
@@ -108,6 +120,11 @@ export function createExecutionInspector(root, request) {
   function clocks() {
     if (!model || root.hidden) return;
     const track = model.tracks[0], now = Date.now() / 1000;
+    if (!activity.hidden) {
+      const long = now - attempt.started_at >= longAttemptSeconds;
+      activity.classList.toggle("long-attempt", long);
+      setText(activity, (long ? "Long attempt · " : "") + activitySummary(attempt, now));
+    }
     setText(timing, [track.stage,
       !track.terminal && track.stageStart != null ? "Stage " + duration(track.stageStart, now) : "",
       attempt ? "Attempt " + duration(attempt.started_at, attempt.ended_at ?? now) : "",
@@ -119,6 +136,7 @@ export function createExecutionInspector(root, request) {
     pending = null;
     cursor = 0;
     attempt = null;
+    activity.hidden = true;
     lastSeen = null;
     output.replaceChildren();
     setText(status, "");
@@ -137,6 +155,8 @@ export function createExecutionInspector(root, request) {
       if (pending !== flight) return;
       if (page.gap || page.attempt?.attempt_id !== attempt?.attempt_id) output.replaceChildren();
       attempt = page.attempt;
+      activity.hidden = !attempt || attempt.ended_at != null || finalStates.has(page.state) ||
+        !Object.hasOwn(attempt, "latest");
       cursor = page.cursor;
       if (page.gap) output.append("Earlier output is unavailable.\n");
       for (const event of page.events) {
@@ -151,9 +171,13 @@ export function createExecutionInspector(root, request) {
       setText(status, !attempt ? "Waiting for a provider attempt" :
         attempt.provider + (output.firstChild ? "" :
           attempt.ended_at == null ? " · No output received yet" : " · No progress output recorded") +
-        (attempt.exit_status != null ? " · Exit " + attempt.exit_status : ""));
+        (attempt.exit_status != null ? " · Exit " + attempt.exit_status :
+          page.state === "stopped" ? " · Stopped" : "") +
+        (["missing", "invalid"].includes(attempt.usage_state) ? " · Usage unknown" :
+          attempt.usage_state === "pending" && finalStates.has(page.state) ? " · Usage pending reconciliation" : ""));
       delay = page.more ? 0 : finalStates.has(page.state) ? null : 1000;
     } catch {
+      if (pending === flight) activity.hidden = true;
       if (pending === flight) setText(status, lastSeen ?
         "Progress unavailable · Last read " + new Date(lastSeen).toLocaleTimeString() : "Progress unavailable");
       delay = 3000;

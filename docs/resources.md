@@ -161,7 +161,7 @@ Use the same Servitor state directory for every continuation. Work done directly
 
 ## Reconcile a gap
 
-A failed or interrupted invocation may have consumed resources. An interrupted reservation remains pending and holds its slot. Check the process and account evidence before supplying missing values. If an operator establishes that the attempt consumed 17 credits, they can run
+A failed or interrupted invocation may have consumed resources. When `servitor stop` confirms termination of the reservation owner during a recorded provider attempt, it closes the attempt and marks pending usage as missing. The invocation still counts. Subscription access can continue, while a grant limited by an unknown metric still requires reconciliation. An unconfirmed interruption can leave a pending reservation holding its slot. Check the process and account evidence before supplying missing values. If an operator establishes that the attempt consumed 17 credits, they can run
 
 ```sh
 printf '%s\n' '{"credits":17}' > usage.json

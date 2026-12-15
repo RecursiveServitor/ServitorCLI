@@ -1,5 +1,5 @@
 import { el, markdown, diff } from "./document.js";
-import { createExecutionInspector, executionRelations, executionTracks } from "./execution.js";
+import { createExecutionInspector, executionRelations, executionTracks, activitySummary, longAttemptSeconds } from "./execution.js";
 import { createRunInspector } from "./run-inspector.js";
 import { createBudgetEditor } from "./budget.js";
 const $ = (id) => document.getElementById(id);
@@ -106,6 +106,33 @@ function save(store, k, v) {
 }
 let noticeTimer, fadeTimer;
 let outages = [];
+function showLongAttempts(rows) {
+  const now = Date.now() / 1000;
+  const long = rows.filter(a => now - a.started_at >= longAttemptSeconds);
+  const list = $("long-attempts");
+  const count = $("long-count");
+  if (list.hidden && !long.length) return;
+  const stamp = signature(long.map(a => a.attempt_id));
+  if (list.dataset.attempts !== stamp) {
+    list.dataset.attempts = stamp;
+    list.replaceChildren(...long.map(a => {
+      const item = el("li");
+      const button = btn("Inspect " + a.provider + " · " + a.run_id.slice(0, 8), () => {
+        noticesMenu.open = false;
+        openNode("run:" + a.run_id, true);
+      });
+      item.append(button, el("div"));
+      return item;
+    }));
+    list.hidden = count.hidden = !long.length;
+    count.textContent = long.length ? "Long " + long.length : "";
+    renderNotices();
+  }
+  long.forEach((a, i) => {
+    list.children[i].lastElementChild.textContent = Math.floor((now - a.started_at) / 60) +
+      " min running · " + activitySummary(a, now);
+  });
+}
 function showOutages(rows) {
   if (signature(rows) === signature(outages)) return;
   outages = rows;
@@ -136,7 +163,7 @@ function renderNotices() {
   const summary = noticesMenu.querySelector("summary");
   if (pendingRetry.hidden) summary.removeAttribute("aria-describedby");
   else summary.setAttribute("aria-describedby", "retry-status");
-  noticesMenu.hidden = !notices.length && pendingRetry.hidden && !outages.length;
+  noticesMenu.hidden = !notices.length && pendingRetry.hidden && !outages.length && $("long-attempts").hidden;
 }
 function saveNotices() {
   try {
@@ -976,14 +1003,15 @@ function draw(arrange) {
     if (n.retry?.available && !retryPlaced.has(n.retry.action)) {
       let retry = existingRetries.get(k);
       existingRetries.delete(k);
-      if (retry?.dataset.workflowRetry !== workflowRetryKey(n.retry)) {
+      if (retry?.dataset.workflowRetry !== workflowRetryKey(n.retry) ||
+          retry.dataset.retest !== String(!!n.retry.retest)) {
         retry?.remove();
         retry = workflowRetryButton(n.retry);
         retry.dataset.node = k;
         retry.classList.add("node-retry");
         retryLayer.append(retry);
       }
-      retry.setAttribute("aria-label", "Retry " + n.title);
+      retry.setAttribute("aria-label", (n.retry.retest ? "Repeat read-only check for " : "Retry ") + n.title);
       retry.nodeWidth = b.offsetWidth;
       retryPlaced.add(n.retry.action);
     }
@@ -2007,6 +2035,8 @@ async function refreshDetail() {
     if (s.retry) {
       const actions = el("div", null, "buttons");
       if (s.retry.reason) actions.append(el("p", s.retry.reason, "meta"));
+      if (s.retry.retest) actions.append(el("p",
+        "Run the read-only check again on the same candidate. Earlier attempts stay in the history.", "meta"));
       actions.append(workflowRetryButton(s.retry));
       detail.append(actions);
     }
@@ -2090,6 +2120,7 @@ function workflowRetryButton(retry) {
     workflowRetry: workflowRetryKey(retry),
   }));
   button.dataset.workflowRetry = workflowRetryKey(retry);
+  button.dataset.retest = String(!!retry.retest);
   if (!retry.available) button.dataset.unavailable = "";
   updateWorkflowRetryButtons([button]);
   return button;
@@ -2103,7 +2134,8 @@ function updateWorkflowRetryButtons(buttons = document.querySelectorAll("[data-w
     button.disabled = !!pending || acknowledged || "unavailable" in button.dataset;
     button.setAttribute("aria-busy", String(matches && !!submitting && !acknowledged));
     button.textContent = acknowledged ? "Retry queued" : matches
-      ? submitting ? "Queuing retry…" : "Retry awaiting confirmation" : "Retry";
+      ? submitting ? "Queuing retry…" : "Retry awaiting confirmation"
+      : button.dataset.retest === "true" ? "Repeat check" : "Retry";
   }
 }
 function updateDecisionButtons() {
@@ -2602,6 +2634,7 @@ async function refresh() {
         request("availability").catch(() => null)]);
       const first = next.project !== project;
       if (availability || first) showOutages(availability ?? []);
+      showLongAttempts(next.active_attempts ?? []);
       controllerStatus = next.controller ?? null;
       renderDispatchControl();
       const stamp = signature([next.project, next.project_name, next.nodes, next.edges.map(signature).sort()]);

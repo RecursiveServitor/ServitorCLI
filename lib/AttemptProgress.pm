@@ -40,6 +40,28 @@ sub emit {
     close $fh or die "$path: $!";
 }
 
+# Summaries must not depend on which page of output the inspector has read.
+# An emitted record is at most 1,000 characters, plus JSON escaping and framing.
+sub latest {
+    my ($attempt) = @_;
+    my $path = path($attempt);
+    sysopen my $fh, $path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK
+        or return $!{ENOENT} ? undef : {unavailable=>JSON::PP::true};
+    my $unknown = {unavailable=>JSON::PP::true};
+    return $unknown unless -f $fh && flock($fh, LOCK_SH | LOCK_NB);
+    my $size = -s $fh;
+    return undef unless $size;
+    return $unknown if $size > $limit;
+    my $length = $size < 8192 ? $size : 8192;
+    return $unknown unless seek($fh, -$length, 2) && (read($fh,my $tail,$length) // 0) == $length;
+    my ($line) = $tail =~ /([^\n]+)\n\z/ or return $unknown;
+    my $event = eval { decode_json($line) };
+    return $unknown unless ref($event) eq 'HASH' && ($event->{at}//'') =~ /\A\d+\z/;
+    return {at=>$event->{at},truncated=>JSON::PP::true} if $event->{truncated};
+    return $unknown if !defined($event->{text}) || ref $event->{text};
+    return {at=>$event->{at},text=>substr($event->{text},0,1000)};
+}
+
 sub read_page {
     my ($attempt, $after) = @_;
     my $path = path($attempt);
