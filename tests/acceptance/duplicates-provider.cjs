@@ -67,9 +67,16 @@ const git = (...args) => run("git", ...args).trim();
 if (visit === "implement") {
   if (initial.previous) {
     const { candidate } = JSON.parse(initial.evidence).checks.at(-1);
-    assert.equal(candidate, git("rev-parse", "HEAD"));
+    assert.equal(candidate, git("rev-parse", "fixture-build"));
     result("submitted", { candidate });
   }
+  // Match a private implementation checkout. Retain each submission on
+  // the fixture's branch and retire only this attempt's clean worktree.
+  const project = process.cwd();
+  const worktree = file("build-" + attempt.attempt);
+  const branch = "fixture-build";
+  git("worktree", "add", "-q", ...(revised || ctx.refs.gap ? [worktree, branch] : ["-b", branch, worktree]));
+  process.chdir(worktree);
   let source = fs.readFileSync(file("dupes.cjs"), "utf8");
   if (revised) {
     source = source.replace("const minimum = 0;",
@@ -90,11 +97,29 @@ if (visit === "implement") {
   git("add", "dupes", "USAGE.md", "check.sh");
   git("commit", "-qm", revised ? "Support a minimum size" :
     ctx.refs.gap ? "Remove unavailable index helper" : "Submit initial scanner");
-  result("submitted", { candidate: git("rev-parse", "HEAD") });
+  const candidate = git("rev-parse", "HEAD");
+  assert.equal(git("status", "--porcelain"), "");
+  process.chdir(project);
+  assert.equal(git("rev-parse", branch), candidate);
+  git("worktree", "remove", worktree);
+  result("submitted", { candidate });
 }
 assert.equal(env.SERVITOR_READ_ONLY, "1");
 const { candidate } = ctx.refs;
-assert.equal(candidate, git("rev-parse", "HEAD"));
+assert.equal(candidate, git("rev-parse", "fixture-build"));
+// Read-only verification needs no worktree entry or change to the project.
+const snapshot = file("verify-" + attempt.attempt);
+fs.mkdirSync(snapshot);
+const archive = execFileSync("git", ["archive", candidate]);
+execFileSync("tar", ["-x", "-C", snapshot], { input: archive });
+const control = process.cwd();
+process.on("exit", () => {
+  process.chdir(control);
+  fs.rmSync(snapshot, {recursive: true});
+});
+const readCandidate = path => git("show", candidate + ":" + path);
+const usage = readCandidate("USAGE.md"), executable = readCandidate("dupes");
+process.chdir(snapshot);
 const { obligations } = ctx.delivery_check;
 let detail;
 if (visit === "test") {
@@ -116,8 +141,8 @@ if (visit === "test") {
   }
 } else {
   assert.equal(visit, "review");
-  assert.match(git("show", candidate + ":USAGE.md"), revised ? /--min-bytes/ : /dupes DIR/);
-  assert.match(git("show", candidate + ":dupes"), /isFile\(\)/);
+  assert.match(usage, revised ? /--min-bytes/ : /dupes DIR/);
+  assert.match(executable, /isFile\(\)/);
   assert.equal(JSON.parse(ctx.refs.delivery).status, "verified");
   detail = "Reviewed the documented command, regular file traversal and passing test receipt.";
 }

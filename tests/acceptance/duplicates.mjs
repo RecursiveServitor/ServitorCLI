@@ -178,6 +178,7 @@ test("duplicate files from intake through two verified revisions", {timeout: 180
   git("config", "user.name", "Fixture");
   git("config", "user.email", "fixture@example.org");
   git("commit", "--allow-empty", "-qm", "Baseline");
+  const baseline = git("rev-parse", "HEAD");
   const installed = configure(root, cwd, call);
   start();
   server = await startServer(cwd, env);
@@ -294,6 +295,13 @@ test("duplicate files from intake through two verified revisions", {timeout: 180
   assert.deepEqual(statuses(b), ["verified", "verified"]);
   assert.ok(b.checks[0].obligations.includes("minimum"));
   assert.equal(git("rev-parse", b.deliverable.ref + "^"), a.deliverable.ref);
+  assert.equal(git("rev-parse", "HEAD"), baseline);
+  assert.equal(git("rev-parse", "fixture-build"), b.deliverable.ref);
+  assert.equal(git("worktree", "list", "--porcelain").split("\n").filter(l => l.startsWith("worktree ")).length, 1);
+  assert.deepEqual(fs.readdirSync(root).filter(name => /^(build|verify)-/.test(name)), []);
+  for (const check of [...a.checks, ...b.previous.checks, ...b.checks]) {
+    git("merge-base", "--is-ancestor", check.candidate, "fixture-build");
+  }
   const receipts = reconcile(call, attempts(), runs, launch_id);
   const checks = [a, b].map((workflow, index) => {
     const {ref} = workflow.deliverable;
