@@ -212,14 +212,19 @@ sub launches {
     mode($id);
     return [] unless has_launches();
     my %tables = map { $_->{name}=>1 } @{StateDB::query($Runs::db,
-        "SELECT name FROM sqlite_master WHERE name IN ('resource_usage','resource_refusals','admission_checkpoints','run_executor_routes','quota_reports')",1)};
+        "SELECT name FROM sqlite_master WHERE name IN ('resource_usage','resource_refusals','admission_checkpoints','run_executor_routes','attempt_executor_routes','quota_reports')",1)};
     my $metered = $tables{resource_usage};
     my $fields = $metered ? ',u.resource,u.state AS usage_state,u.metrics' : '';
     my $join = $metered ? 'LEFT JOIN resource_usage u ON u.attempt=a.attempt_id AND u.run=l.run_id' : '';
     $fields .= ',(SELECT report FROM quota_reports WHERE attempt=a.attempt_id) AS quota' if $tables{quota_reports};
     if ($tables{run_executor_routes}) {
         $join .= ' LEFT JOIN run_executor_routes er ON er.run_id=l.run_id';
-        $fields .= ',er.route AS executor_route';
+        if ($tables{attempt_executor_routes}) {
+            $join .= ' LEFT JOIN attempt_executor_routes ar ON ar.attempt_id=a.attempt_id';
+            $fields .= ',coalesce(ar.route,er.route) AS executor_route';
+        } else {
+            $fields .= ',er.route AS executor_route';
+        }
     }
     # Only the checkpoint still held by this launch describes a current wait.
     # A withheld fallback must not be presented as a paid attempt.

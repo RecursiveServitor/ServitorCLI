@@ -34,6 +34,30 @@ while :; do
   fi
   if [ "$resource" = ':waiting' ]; then exit 0; fi
   trap 'rm -rf -- "$SERVITOR_RUN_DIR"' EXIT
+  if [ -f "$SERVITOR_RUN_DIR/plan" ]; then
+    case "$resource" in
+      *:*:*) ;;
+      *) record failed 'Missing admitted executor route'; exit 1 ;;
+    esac
+    selected=${resource#*:}
+    resource=${resource%%:*}
+    path=$(printf '%s' "${selected%%:*}" | base64 -d && printf '.')
+    worker=${path%.}
+    route=${selected#*:}
+    if [ "$route" != "$SERVITOR_EXECUTOR_ROUTE" ]; then
+      source_handle=
+      source_provider=
+      source_path=
+      retry_delay=5
+    fi
+    export SERVITOR_EXECUTOR_ROUTE="$route" SERVITOR_WORKER="$worker"
+    perl -MJSON::PP -e '
+      my $request = decode_json(do { local $/; <STDIN> });
+      delete $request->{executor_plan};
+      $request->{executor_route} = decode_json($ENV{SERVITOR_EXECUTOR_ROUTE});
+      print encode_json($request) or die $!;
+    ' < "$SERVITOR_RUN_DIR/dispatch" > "$SERVITOR_RUN_DIR/request-$attempt.json"
+  fi
   unset SERVITOR_USAGE_FILE SERVITOR_RESOURCE_ID SERVITOR_QUOTA_FILE
   if [ -n "$resource" ]; then
     export SERVITOR_USAGE_FILE="$usage_file" SERVITOR_RESOURCE_ID="$resource"
@@ -51,6 +75,10 @@ while :; do
   if [ -f "$SERVITOR_RUN_DIR/result-contract" ]; then contract_file="$SERVITOR_RUN_DIR/result-contract"; fi
   invoke_provider() {
     local resume_handle=
+    if [ -f "$SERVITOR_RUN_DIR/plan" ]; then
+      local SERVITOR_EXECUTOR_REQUEST="$SERVITOR_RUN_DIR/request-$attempt.json"
+      export SERVITOR_EXECUTOR_REQUEST
+    fi
     if [ "$source_path" = "$worker" ] ||
        { [ -z "$source_path" ] && [ "${worker%/*}" = "$SERVITOR_BUILTIN_PROVIDERS" ]; }; then
       resume_handle=$source_handle
@@ -70,9 +98,12 @@ while :; do
   else
     invoke_provider > "$output" 2>&1 || status=$?
   fi
+  outcome=
   if [ -n "$resource" ]; then
-    perl "$meter" _finish "$SERVITOR_USAGE_PROJECT" "$attempt" "$usage_file" "$SERVITOR_QUOTA_FILE" "$status" ||
+    if ! outcome=$(perl "$meter" _finish "$SERVITOR_USAGE_PROJECT" "$attempt" "$usage_file" "$SERVITOR_QUOTA_FILE" "$status"); then
+      outcome=unsettled
       printf 'Usage pending for attempt %s\n' "$attempt" >&2
+    fi
   fi
   record attempt_exit "$attempt" "$status"
   previous_attempt=$attempt
@@ -90,6 +121,16 @@ while :; do
     fi
     cat -- "$output"
     exit 0
+  fi
+  if [ -f "$SERVITOR_RUN_DIR/plan" ] && [ "$outcome" = quota_retry ]; then
+    # The next admission rechecks every resource, including aliases. Keep
+    # the original prompt intact and retire this attempt's session handle.
+    record provider_error "${worker##*/} quota exhausted" "$output" 0 "$$"
+    source_handle=
+    source_provider=
+    source_path=
+    retry_delay=5
+    continue
   fi
   if [ -n "$source_handle" ]; then
     mode=$(sqlite3 -batch -bail -readonly -cmd '.timeout 10000' \
@@ -119,6 +160,14 @@ while :; do
     [ "$status" -lt 126 ] || return 1
     tail -n 1 "$output" | grep -Eiq 'connection (reset by peer|timed out)|temporary failure in name resolution|ECONNRESET|ETIMEDOUT|EAI_AGAIN|stream disconnected before completion'
   }
+  if [ -f "$SERVITOR_RUN_DIR/plan" ]; then
+    # Never turn an ambiguous profile failure into a different invocation
+    # via the legacy exit-code or last-line transient retry heuristic.
+    case "$outcome" in
+      quota_uncertain|unsettled) retry_delay=11 ;;
+      *) if [ "${SERVITOR_READ_ONLY:-}" != 1 ] && [ "${SERVITOR_RECOVERY:-}" != 1 ]; then retry_delay=11; fi ;;
+    esac
+  fi
   if [ "$retry_delay" -le 10 ] && transient_failure; then
     record provider_error "${worker##*/} exited $status; retrying in ${retry_delay}s" "$output" 0 "$$"
     sleep "$retry_delay"

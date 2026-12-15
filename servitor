@@ -535,7 +535,7 @@ sub prepare {
         definition => $instance->{definition}, revision => $instance->{revision}, policy_digest => sha256_hex($utf8->encode($config)), refs => \%refs, work => $work,
         executor => $stage->{executor}, executor_digest => $stage->{executor_digest}, cwd => $config->{cwd},
         outcomes => $stage->{outcomes}, provider => $dispatch->{provider},
-        ($dispatch->{executor_route} ? (executor_route=>$dispatch->{executor_route}) : ()),
+        (map { $_=>$dispatch->{$_} } grep { exists $dispatch->{$_} } qw(executor_route executor_plan)),
         queue_ref => $refs{work} // "servitor:$id", launch_id => $id,
     };
     # Pin the project opt-in with the visit so a launch-key replay keeps
@@ -855,7 +855,7 @@ sub start_recovery {
         return record($action,'recovery_blocked','recovery_blocked',$error);
     }
     $r->{provider} = $binding->{provider};
-    $r->{executor_route} = $binding->{executor_route} if $binding->{executor_route};
+    $r->{$_} = $binding->{$_} for grep { exists $binding->{$_} } qw(executor_route executor_plan);
     return record($action,'recovery_queued','recovery_requested',$reason);
 }
 
@@ -1019,14 +1019,14 @@ sub recovery_dispatch {
     my $d = $action->{data};
     my $r = $d->{recovery};
     die $r->{configuration_error} if $r->{configuration_error};
-    die "Recovery provider '$r->{provider}' is unavailable\n" unless ProviderAdapter::available($r->{provider});
+    die "Recovery provider '$r->{provider}' is unavailable\n" unless $r->{executor_plan} || ProviderAdapter::available($r->{provider});
     my $dir = "$directory/launches/$r->{id}";
     make_path($dir);
     my $request = "$dir/evidence.json";
     unless (-f $request) {
         my $original = "$directory/launches/$r->{source}";
         my $evidence = {map { $_=>$d->{$_} } grep { exists $d->{$_} } qw(instance sequence visit definition
-            revision policy_digest refs work prompt result result_contract failure effect publication workspace_revision executor_route authorization_id shadow_authorization_id)};
+            revision policy_digest refs work prompt result result_contract failure effect publication workspace_revision executor_route actual_executor_route authorization_id shadow_authorization_id)};
         if ($d->{role_binding}) {
             $evidence->{role_bundle} = RoleBinding::receipt($d->{role_binding});
             $evidence->{roles} = RoleBinding::verified_files($d->{role_binding});
@@ -1049,7 +1049,7 @@ sub recovery_dispatch {
     ServitorRunner::publish($dir,'request.json',{
         instance=>$action->{instance}, sequence=>$action->{sequence}, recovery_action=>$action->{id},
         launch_id=>$r->{id},
-        ($r->{executor_route} ? (executor_route=>$r->{executor_route}) : ()),
+        (map { $_=>$r->{$_} } grep { exists $r->{$_} } qw(executor_route executor_plan)),
         Authorization::fields($d),
     });
     my $before = abs_path('.');
@@ -1107,6 +1107,8 @@ sub reconcile_investigation {
         return;
     }
     $r->{provider_attempt} = $run->{attempt_id};
+    $r->{provider} = $run->{provider} if $run->{provider};
+    $r->{actual_executor_route} = $run->{executor_route} if $run->{executor_route};
     my $finding = $r->{finding} = $run->{result};
     return record($action,'recovery_blocked','recovery_unresolved','Recovery returned an invalid finding')
         unless WorkflowRecovery::finding($finding);
@@ -1312,7 +1314,7 @@ sub advance {
         return $receipt;
     }
     if ($current && $state eq 'recovery_running') {
-        if ($d->{wait_resource}) {
+        if ($d->{wait_resource} || $d->{recovery}{executor_plan}) {
             my $run = component('run','show',$d->{recovery}{id})->[0];
             if (my $entry = waiting_entry($run)) { return park_admission($action,$run,$entry) }
         }
@@ -1349,7 +1351,7 @@ sub advance {
     }
     if ($current && $state eq 'admission_wait') { return resume_admission($action,$instance,$lock) }
     unless ($current) {
-        if ($d->{wait_resource}) {
+        if ($d->{wait_resource} || $d->{executor_plan} || ($d->{recovery} && $d->{recovery}{executor_plan})) {
             for my $run_id (action_run_ids($d,$launch)) {
                 my $run = component('run','show',$run_id)->[0];
                 next unless waiting_entry($run);
@@ -1548,7 +1550,7 @@ sub advance {
             die "Queue claim was lost before launch\n" unless claim_is_current($action);
             make_path($run_dir);
             my $request = {map { $_ => $d->{$_} } qw(instance sequence visit definition revision refs work cwd launch_id queue_id tags prerequisites outcomes contracts task)};
-            $request->{$_} = $d->{$_} for grep { exists $d->{$_} } qw(initial_refs history reflection verification successor_plan executor_route authorization_id shadow_authorization_id);
+            $request->{$_} = $d->{$_} for grep { exists $d->{$_} } qw(initial_refs history reflection verification successor_plan executor_route executor_plan authorization_id shadow_authorization_id);
             $request->{refs} = {cases=>$d->{refs}{cases}} if $d->{trial_inputs};
             my @roles;
             if (my $binding = $d->{role_binding}) {
@@ -1558,6 +1560,16 @@ sub advance {
                 @roles = ('--pinned-roles',"$run_dir/roles.json");
             }
             ServitorRunner::publish($run_dir,'request.json',$request);
+            my $input = "$run_dir/request.json";
+            if ($d->{executor_plan}) {
+                # The prompt is shared by all attempts. Only the admitted
+                # adapter receives its concrete route in executor context.
+                my %visit = %$request;
+                delete @visit{qw(executor_plan executor_route)};
+                $visit{executor_profile} = $d->{executor_route}{profile};
+                ServitorRunner::publish($run_dir,'visit.json',\%visit);
+                $input = "$run_dir/visit.json";
+            }
             my @contract = $d->{result_contract} ? ('--result-contract',$utf8->encode($d->{result_contract})) : ();
             my @resume = $d->{source_attempt} ? ('--resume-attempt',$d->{source_attempt}) : ();
             my $before = abs_path('.');
@@ -1574,7 +1586,7 @@ sub advance {
             my $receipt = eval { component('schedule','--json','--launch-key',$launch,'--result-json',($d->{wait_resource} ? '--wait-resource' : ()),Authorization::binding_args(Authorization::binding_id($d)),@contract,@roles,
                 '--provider',$d->{provider},'--at','now','--guard',"$FindBin::Bin/lib/servitor-launch-guard",@resume,
                 (defined $ENV{SERVITOR_GENERATION} ? () : ('--generation',0)),
-                '--countdown',0,'--file',"$run_dir/request.json",
+                '--countdown',0,'--file',$input,
                 '--prompt',($d->{prompt} ? "$d->{prompt} " : '') . 'Execute the supplied workflow visit. Return a JSON object with outcome and refs. Use an outcome from outcomes and provide the references required by its transition in contracts.')->[0] };
             my $error = $@;
             chdir $before or die "Restore checkout: $!\n";
@@ -1589,6 +1601,7 @@ sub advance {
             die "Scheduled run $launch finished without a structured result\n" unless $run->{result};
             $d->{attempt_id} = $run->{attempt_id};
             $d->{actual_provider} = $run->{provider};
+            $d->{actual_executor_route} = $run->{executor_route} if $run->{executor_route};
             unless (ExecutionResult::matches_outcome($d,$run->{result})) {
                 return recovery_failure($action,'Provider returned an outcome outside the workflow contract',1);
             }
@@ -1605,6 +1618,7 @@ sub advance {
             }
             $d->{attempt_id} = $attempts->[-1]{attempt_id};
             $d->{actual_provider} = $attempts->[-1]{provider};
+            $d->{actual_executor_route} = $attempts->[-1]{executor_route} if $attempts->[-1]{executor_route};
             if (index($reason,"$Runs::dir/failures/") == 0) {
                 my $diagnostics = recovery_log($reason) // '';
                 $reason = $diagnostics =~ /^\[Rejected structured result\]/m

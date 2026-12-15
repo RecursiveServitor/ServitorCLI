@@ -160,7 +160,6 @@ if [[ -v options[--resume-attempt] ]]; then
   [[ -n $source_provider ]] || fail 'Resume requires a known provider attempt that has exited.'
   if [[ ! -v options[--provider] ]]; then provider=$source_provider; fi
 fi
-require_provider "$provider"
 job=()
 job_resource=none
 if (( continuation )); then
@@ -223,16 +222,23 @@ fi
 SERVITOR_GENERATION=$generation
 SERVITOR_COUNTDOWN=$countdown
 cli=${scheduler%/*}/bin/servitor
-SERVITOR_WORKER=${provider_paths[$provider]}
+profile_plan=
 # A delegated or independent launch must not inherit the caller's profile.
 unset SERVITOR_EXECUTOR_ROUTE
 launch_key=${options[--launch-key]-}
 if [[ -n $launch_key && ${SERVITOR_EXECUTOR_REQUEST:-} == */"$launch_key"/request.json ]]; then
   route=$(perl -I"${scheduler%/*}/lib" -MExecutorProfiles -e \
-    'print ExecutorProfiles::request_route(@ARGV)' -- "$SERVITOR_EXECUTOR_REQUEST" "$launch_key" "$provider") ||
+    'print ExecutorProfiles::request_route(@ARGV)' -- "$SERVITOR_EXECUTOR_REQUEST" "$launch_key" "$provider" "$wait_resource") ||
     fail 'Invalid workflow executor route.'
+  if [[ $route == *$'\n'* ]]; then
+    profile_plan=${route#*$'\n'}
+    route=${route%%$'\n'*}
+    wait_resource=1
+  fi
   if [[ -n $route ]]; then export SERVITOR_EXECUTOR_ROUTE=$route; fi
 fi
+if [[ -z $profile_plan ]]; then require_provider "$provider"; fi
+SERVITOR_WORKER=${provider_paths[$provider]:-$SERVITOR_USAGE_PROJECT/.servitor/providers/$provider}
 fallback_key=${provider^^}
 fallback_key=SERVITOR_${fallback_key//-/__}_FALLBACK
 fallback=${!fallback_key:-}
@@ -250,6 +256,10 @@ else
 fi
 SERVITOR_RUN_DIR=$(mktemp -d --tmpdir servitor.XXXXXXXXXX)
 trap 'rm -rf -- "$SERVITOR_RUN_DIR"' EXIT
+if [[ -n $profile_plan ]]; then
+  printf '%s' "$profile_plan" > "$SERVITOR_RUN_DIR/plan"
+  cp -- "$SERVITOR_EXECUTOR_REQUEST" "$SERVITOR_RUN_DIR/dispatch"
+fi
 # A v2 manifest distinguishes role references from ordinary file references.
 # Literal records preserve prompts and evidence byte-for-byte. Never evaluate data.
 manifest=$SERVITOR_RUN_DIR/manifest
@@ -353,6 +363,7 @@ if [[ -v options[--launch-key] ]]; then
   digest=$({
     printf '%s\0' "$PWD" "$provider" "$fallback" "$source_attempt" "$parent_run" "$generation" "$countdown" "$run_name" "$at_time" "$structured" "$guard" "$job_resource" "$after_job" "$reuse" "$continuation"
     if [[ -n ${SERVITOR_EXECUTOR_ROUTE:-} ]]; then printf '\0executor-route\0%s\0' "$SERVITOR_EXECUTOR_ROUTE"; fi
+    if [[ -n $profile_plan ]]; then printf '\0executor-plan\0%s\0' "$profile_plan"; fi
     if (( wait_resource )); then printf '\0wait-resource\0'; fi
     if [[ -n $binding_id ]]; then printf '\0%s\0%s\0' "${binding%%:*}" "$binding_id"; fi
     cat "$manifest"
@@ -424,7 +435,7 @@ JOB
   fi
   if (( structured )); then printf ': > "$SERVITOR_RUN_DIR/structured"\n'; fi
   if [[ -n $guard ]]; then printf '%s' "$guard" > "$SERVITOR_RUN_DIR/guard"; fi
-  for input in manifest footer job source-attempt guard result-contract; do
+  for input in manifest footer job source-attempt guard result-contract plan dispatch; do
     [ -f "$SERVITOR_RUN_DIR/$input" ] || continue
     printf 'base64 -d > "$SERVITOR_RUN_DIR/%s" <<_PAYLOAD_\n' "$input"
     base64 -- "$SERVITOR_RUN_DIR/$input"
@@ -553,7 +564,7 @@ $source
 SOURCE
   source_route=$(sqlite3 -batch -bail -readonly -cmd '.timeout 10000' \
     "${XDG_STATE_HOME:-$HOME/.local/state}/servitor/runs.sqlite3" \
-    "SELECT r.route FROM run_executor_routes r JOIN provider_attempts a ON r.run_id=a.run_id WHERE a.attempt_id='$source_attempt'")
+    "SELECT coalesce(t.route,r.route) FROM provider_attempts a LEFT JOIN attempt_executor_routes t ON t.attempt_id=a.attempt_id LEFT JOIN run_executor_routes r ON r.run_id=a.run_id WHERE a.attempt_id='$source_attempt'")
   if [ "$source_route" != "${SERVITOR_EXECUTOR_ROUTE:-}" ]; then source_handle=; fi
   source_path=$(sqlite3 -batch -bail -readonly -cmd '.timeout 10000' \
     "${XDG_STATE_HOME:-$HOME/.local/state}/servitor/runs.sqlite3" \

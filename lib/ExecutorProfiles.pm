@@ -79,13 +79,24 @@ sub resolve {
     my ($routes,$blocked) = @_;
     my $providers = $blocked->{providers} // {};
     my $resources = $blocked->{resources} // {};
-    my @excluded;
-    for my $route (@$routes) {
+    return choose($routes,sub {
+        my ($route) = @_;
         my @reasons = @{$providers->{$route->{provider}} // []};
         push @reasons, @{$resources->{$route->{resource}} // []}
             if defined $route->{resource};
-        return {selected=>$route,excluded=>\@excluded} unless @reasons;
-        push @excluded, {route=>$route,reasons=>\@reasons};
+        return \@reasons;
+    });
+}
+
+# Admission supplies live checks lazily. Preview uses the same ordering
+# without consulting the ledger or exercising a provider.
+sub choose {
+    my ($routes,$check) = @_;
+    my @excluded;
+    for my $route (@$routes) {
+        my $reasons = $check->($route);
+        return {selected=>$route,excluded=>\@excluded} unless @$reasons;
+        push @excluded, {route=>$route,reasons=>$reasons};
     }
     return {selected=>undef,excluded=>\@excluded};
 }
@@ -118,20 +129,14 @@ sub inspect {
     return (\@routes,{providers=>\%providers,resources=>\%resources});
 }
 
-# Pin invocation identity at visit preparation. Resource mappings and grants
-# are deliberately read again at admission, never taken from these settings.
+# Pin settings and order once. Queue metadata needs a preferred provider
+# before admission, even when every route is temporarily blocked.
 sub bind {
     my ($id) = @_;
     my ($routes,$blocked) = inspect(catalog(),$id);
-    my $resolution = resolve($routes,$blocked);
-    my $route = $resolution->{selected};
-    unless ($route) {
-        my $detail = join ', ', map {
-            $_->{route}{provider} . ' (' . join(', ',map { $_->{code} } @{$_->{reasons}}) . ')'
-        } @{$resolution->{excluded}};
-        die "No available route for executor profile '$id': $detail\n";
-    }
-    return {profile=>$id, map { $_=>$route->{$_} } grep { exists $route->{$_} } qw(provider model effort)};
+    my $first = resolve($routes,$blocked)->{selected} // $routes->[0];
+    my $route = {profile=>$id, map { $_=>$first->{$_} } grep { exists $first->{$_} } qw(provider model effort)};
+    return {provider=>$route->{provider},executor_route=>$route,executor_plan=>$routes};
 }
 
 sub same_route {
@@ -143,10 +148,11 @@ sub same_route {
 # Only this allowlisted record crosses into the scheduler. It is also the
 # canonical identity used by launch replay and session compatibility checks.
 sub request_route {
-    my ($path,$launch,$provider) = @_;
+    my ($path,$launch,$provider,$wait) = @_;
     open my $fh,'<:raw',$path or die "Cannot open workflow request: $!\n";
     my $request = decode_json(do { local $/; <$fh> });
     die "Workflow launch mismatch\n" unless ($request->{launch_id}//'') eq $launch;
+    die "Missing executor route\n" if exists $request->{executor_plan} && !exists $request->{executor_route};
     return '' unless exists $request->{executor_route};
     my $route = $request->{executor_route};
     fields('executor route',$route,qw(profile provider model effort));
@@ -155,7 +161,22 @@ sub request_route {
     die "Invalid executor profile\n" unless name($name);
     validate_settings('executor route',\%settings);
     die "Executor route provider mismatch\n" unless $settings{provider} eq $provider;
-    return $json->encode($route);
+    return $json->encode($route) unless exists $request->{executor_plan};
+    my $plan = $request->{executor_plan};
+    die "Invalid executor plan\n" unless ref($plan) eq 'ARRAY' && @$plan;
+    my $matched;
+    for my $candidate (@$plan) {
+        fields('executor alternative',$candidate,qw(provider model effort resource));
+        my %settings = %$candidate;
+        if (exists $settings{resource}) {
+            my $resource = delete $settings{resource};
+            die "Invalid resource\n" unless string($resource) && $resource =~ /\A[a-z0-9][a-z0-9_.-]*\z/;
+        }
+        validate_settings('executor alternative',\%settings);
+        $matched = 1 if same_route($route,{profile=>$name,%settings});
+    }
+    die "Selected route outside executor plan\n" unless $matched;
+    return $json->encode($route)."\n".$json->encode({profile=>$name,routes=>$plan,require_mapping=>0+$wait});
 }
 
 1;

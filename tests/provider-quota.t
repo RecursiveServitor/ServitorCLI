@@ -142,6 +142,15 @@ put('fake',{version=>1,state=>'available'});
 is(system($^X,"$FindBin::Bin/../lib/resource",'_finish',$dir,$denied->{attempt_id},'usage','fake',0),0,
     'duplicate settlement is harmless');
 is(quota()->{state},'exhausted','only the first settlement can record quota');
+put('fake',{version=>1,outcome=>'quota_exhausted',not_started=>JSON::PP::true});
+open my $replay,'-|',$^X,"$FindBin::Bin/../lib/resource",'_finish',$dir,$denied->{attempt_id},'usage','fake',13 or die $!;
+is(scalar <$replay>,'quota_uncertain','duplicate settlement cannot authorize a retry');
+close $replay or die $!;
+for my $invalid ({outcome=>'quota_exhausted',not_started=>1},
+        {outcome=>'temporary_error',not_started=>JSON::PP::true}) {
+    my ($row)=call('gamma',{version=>1,%$invalid},13);
+    is($row->{quota}{reason},'malformed','no-work assertion requires typed exhaustion and a boolean');
+}
 for my $outcome (qw(authentication_failed temporary_error)) {
     my ($row,$debit)=call('gamma',{version=>1,outcome=>$outcome},13);
     is($row->{quota}{outcome},$outcome,'typed provider error');

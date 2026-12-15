@@ -25,7 +25,7 @@ Create `.servitor/resources.json` in the project root. The following numbers are
 }
 ```
 
-Each provider name maps to one resource. Map all aliases and fallbacks that should count against it. Unmapped providers run without metering on the legacy path. Measured Runs and launches configured to wait require a mapping. Servitor reads the configuration at provider entry, including each retry, resume and fallback. An invalid mapping stops entry. Replace the file atomically when changing a running project.
+Each provider name maps to one resource. Map all aliases and fallbacks that should count against it. Measured Runs and explicit wait policies require a mapping. Other launches can use unmapped providers without metering. Removing a mapping from a prepared profile leaves that route blocked until it has a mapping again. Servitor reads the configuration at provider entry, including each retry, resume and fallback. An invalid mapping stops entry. Replace the file atomically when changing a running project.
 
 For [measured Runs](authorizations.md#configure-provider-reports), also add a top-level `reports` object keyed by mapped provider name. Each value is a nonempty array of distinct counter names, for example `"reports": {"codex": ["output_tokens"]}`. Declare each alias separately. A measured attempt waits if the actual provider cannot report every unit allocated on its resource.
 
@@ -38,7 +38,7 @@ These optional project controls apply across Runs. They are independent of an op
 | `max_attempts` | Caps total reservations including failed attempts. |
 | `limits` | Refuses entry once any named counter reaches its threshold or an earlier completed attempt lacks a limited counter. |
 
-For launches without a measured Run or a wait policy, a denied entry records a failed launch with the reason. It does not queue a waiter or automatically choose a different provider. Inspect the run and resolve the limit before retrying. The scheduling receipt can precede this decision.
+For direct provider launches without a measured Run or a wait policy, a denied entry records a failed launch with the reason. It does not queue a waiter or automatically choose a different provider. Inspect the run and resolve the limit before retrying. The scheduling receipt can precede this decision.
 
 **Reported usage sets a threshold for the next invocation.** A running invocation can exceed the remaining allowance. Concurrent attempts can each consume it. Use `max_parallel` to bound overlap. A strict spending cap requires a provider that can enforce a bound during execution.
 
@@ -61,13 +61,13 @@ While parked, inputs remain in the private scheduler state directory. Keep that 
 
 ### Automatic controller resumption
 
-Set `"wait_on_refusal": true` at the top level of `.servitor/resources.json` before the controller prepares a workflow visit. The controller pins that choice with the visit. It applies to scheduled stages, their fallbacks and recovery providers. Leave the field absent or false to keep the default behavior. Map every provider you intend to use.
+For direct provider stages, set `"wait_on_refusal": true` at the top level of `.servitor/resources.json` before the controller prepares a workflow visit. The controller pins that choice with the visit. It applies to scheduled stages, their fallbacks and recovery providers. Leave the field absent or false to keep the default behavior. Map every provider you intend to use.
 
 When a provider cannot enter, `servitor status` shows `admission_wait`, the current entry and its reason. The canvas shows “Waiting for a resource”. The queue item becomes `waiting` and releases its claim. It cannot be claimed as fresh work. The workflow retains its task workspace and exclusive resource bindings while freeing its worker slot.
 
 `servitor run` rechecks waiting visits during ordinary controller passes. For manual stepping use `servitor step`. Once capacity returns, the controller takes a new claim and resumes the same launch in the background. The provider guard rechecks the visit and the meter decides again at entry. A second refusal returns the visit to waiting. Pausing or draining suppresses resumption. A superseded visit retires its checkpoint. Use the controller for these waits, as `resource resume` is reserved for standalone launches.
 
-Measured Runs always enable these checks, even when `wait_on_refusal` is false. A Run pause or exhausted balance only blocks that Run. The [operator guide](authorizations.md#when-a-measured-run-waits) lists the additional reasons and how to resolve them.
+Measured Runs and [executor profiles](executor.md#dispatch-an-executor-profile) always enable automatic waiting, even when `wait_on_refusal` is false. A profile exhausts all eligible alternatives before waiting. A controller restart resumes the saved visit with its completed attempts, usage and resolved input intact. A Run pause or exhausted balance only blocks that Run. The [operator guide](authorizations.md#when-a-measured-run-waits) lists the additional reasons and how to resolve them.
 
 ## Inspect
 
@@ -98,7 +98,7 @@ The first command prints a JSON line per configured resource. The second shows e
 - A newer inconclusive report leaves the last definitive observation in force until expiry. In that case `observation` identifies the evidence behind the displayed state. A later positive observation can clear an earlier refusal.
 - `valid_until` defaults to five minutes after observation. A supplied deadline replaces that default. An earlier `reset_at` hint shortens the window. A reset prompts a new check and never implies an automatic refill.
 
-These commands report evidence only. Automatic quota-based route changes and suspension are pending. A quota failure by itself cannot establish whether a provider already performed work.
+[Executor profiles](executor.md#dispatch-an-executor-profile) skip every alias of a resource with fresh `exhausted` evidence. Missing or stale evidence permits an attempt if other checks pass. Direct provider launches retain their existing admission policy. When a profile waits, `resource usage --run RUN_ID` records the refusal reasons by provider and resource, including `unavailable` for a missing adapter and `quota_exhausted` with `recheck_at` for a known refusal. A later observation or expiry can make a route eligible on the next controller pass.
 
 ### Supply an independent observation
 
@@ -128,6 +128,8 @@ printf '%s\n' '{"version":1,"outcome":"quota_exhausted"}' > "$SERVITOR_QUOTA_FIL
 ```
 
 A typed failure supplies its own state. `quota_exhausted` implies `exhausted`. `authentication_failed` and `temporary_error` imply `unknown`. A successful call that used the last allowance can report `state` as `exhausted` without declaring a failed outcome. Omit the file if there is no evidence. Continue reporting actual usage through `SERVITOR_USAGE_FILE` when known.
+
+If the adapter can guarantee that work never started, it can add `"not_started":true` to a failed `quota_exhausted` report. Never infer this from missing output. After settling a fresh refusal, a profile can try another route for such a call, for a stage declared read-only or for a recovery investigation. A writable call without that guarantee goes through recovery before another attempt. The failed attempt and its usage remain in the history.
 
 The bundled Codex adapter classifies recognized terminal errors from failed executions. Generic HTTP 429 responses alone do not establish exhaustion. Model output, tool output and token counts never establish quota state.
 

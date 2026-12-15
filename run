@@ -27,7 +27,7 @@ unless (-f $Runs::db) {
     exit 44;
 }
 my %tables = map { $_->{name} => 1 } @{Runs::query(1,
-    "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('runs','provider_attempts','run_continuations','provider_resume_modes','run_results','launch_attribution','admission_checkpoints','run_executor_routes','quota_reports')")};
+    "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('runs','provider_attempts','run_continuations','provider_resume_modes','run_results','launch_attribution','admission_checkpoints','run_executor_routes','attempt_executor_routes','quota_reports')")};
 if ($progress) {
     unless ($tables{runs}) { print STDERR $unknown; exit 44 }
     my ($attempt, $cursor) = @ARGV[2,3];
@@ -101,13 +101,17 @@ my $source = $tables{run_continuations}
     ? "(SELECT source_attempt_id FROM run_continuations WHERE run_id=$id)" : 'NULL';
 my $mode = $tables{provider_resume_modes}
     ? "coalesce((SELECT mode FROM provider_resume_modes WHERE attempt_id=a.attempt_id),'fresh')" : "'fresh'";
+my $route = $tables{attempt_executor_routes}
+    ? ',(SELECT route FROM attempt_executor_routes WHERE attempt_id=a.attempt_id) AS route' : '';
 my $quota = $tables{quota_reports}
     ? ',(SELECT report FROM quota_reports WHERE attempt=a.attempt_id) AS quota' : '';
 for my $row (@{Runs::query(1,"SELECT run_id,attempt_id,provider,started_at,session_handle,captured_at,
-    ended_at,exit_status,$source AS source_attempt_id,$mode AS session_mode$quota
+    ended_at,exit_status,$source AS source_attempt_id,$mode AS session_mode$quota$route
     FROM provider_attempts a WHERE run_id=$id ORDER BY rowid")}) {
+    my $actual = delete $row->{route};
+    $row->{executor_route} = decode_json($actual) if defined $actual;
     if (defined $row->{quota}) { $row->{quota} = decode_json($row->{quota}) }
     else { delete $row->{quota} }
-    $row = {%$row,%$binding} if $binding;
+    $row = {%$binding,%$row} if $binding;
     print encode_json($row), "\n";
 }

@@ -30,7 +30,7 @@ sub stamp {
 sub fingerprint {
     my ($dir) = @_;
     my $sha = Digest::SHA->new(256);
-    for my $name (qw(prompt manifest footer structured result-contract guard)) {
+    for my $name (qw(prompt manifest footer structured result-contract guard plan dispatch)) {
         my $file = "$dir/$name";
         next unless -e $file;
         die "Invalid admission input\n" unless -f $file && !-l $file;
@@ -65,7 +65,13 @@ sub prepare {
     my $identity = Runs::identity($pid) or die "Missing scheduler owner\n";
     my %env = map { $_=>$ENV{$_} } grep { defined $ENV{$_} } @context;
     my $dir = $env{SERVITOR_CALLER_PROMPT} =~ s{/prompt\z}{}r;
+    my $plan;
+    if (-f "$dir/plan") {
+        open my $fh,'<:raw',"$dir/plan" or die $!;
+        $plan = decode_json(do { local $/; <$fh> });
+    }
     my $payload = encode_json({cwd=>getcwd(),stamp=>stamp('.'),env=>\%env,
+        ($plan ? (plan=>$plan) : ()),
         fingerprint=>fingerprint($dir),cursor=>\@cursor});
     my $values = join ',',map { quote($_) } ($run,$entry,$root,$payload);
     change($run,'admitting',$entry,$pid,$identity,owner($pid,$identity),

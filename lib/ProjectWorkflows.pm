@@ -120,8 +120,7 @@ sub configuration {
 sub recovery_binding {
     my $selection = registry()->{recovery} // {provider=>'codex'};
     return $selection if exists $selection->{provider};
-    my $route = ExecutorProfiles::bind($selection->{executor_profile});
-    return {provider=>$route->{provider},executor_route=>$route};
+    return ExecutorProfiles::bind($selection->{executor_profile});
 }
 
 sub registry {

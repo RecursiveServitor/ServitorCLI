@@ -14,7 +14,7 @@ sub parse {
     my ($input,$now,$exit) = @_;
     die "Invalid quota report\n" unless ref($input) eq 'HASH' && $json->encode($input->{version}) eq '1';
     for (keys %$input) {
-        die "Unknown quota field\n" unless /\A(?:version|state|observed_at|reset_at|valid_until|outcome|reason)\z/;
+        die "Unknown quota field\n" unless /\A(?:version|state|observed_at|reset_at|valid_until|outcome|reason|not_started)\z/;
     }
     my %report = %$input;
     if (exists $report{outcome}) {
@@ -23,6 +23,10 @@ sub parse {
         my $state = $report{outcome} eq 'quota_exhausted' ? 'exhausted' : 'unknown';
         die "Contradictory quota outcome\n" if exists $report{state} && ($report{state}//'') ne $state;
         $report{state} = $state;
+    }
+    if (exists $report{not_started}) {
+        die "Invalid no-work assertion\n" unless ($report{outcome}//'') eq 'quota_exhausted'
+            && JSON::PP::is_bool($report{not_started});
     }
     die "Invalid quota state\n" unless ($report{state}//'') =~ /\A(?:available|exhausted|unknown)\z/;
     if (exists $report{reason}) {

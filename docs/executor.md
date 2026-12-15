@@ -66,7 +66,9 @@ Use [`servitor workflow check SELECTION`](servitor.md#check-a-workflow-before-su
 
 ## Dispatch an executor profile
 
-When preparing a visit, the controller selects the first installed provider whose resource is unpaused and pins the profile, provider and settings. If none qualifies, preparation fails with the exclusion reasons. Editing the profile affects future visits. Retries, controller restarts and admission waits preserve the prepared route. The scheduler still checks live resource admission at provider entry. Profile launches ignore legacy provider fallback environment variables. Use `servitor executor quota NAME` to inspect recorded provider availability. Automatic switching after quota exhaustion is pending.
+The controller saves the ordered routes and their settings with each visit. The prepared route is a preference. Profile edits apply to future visits. Retries, restarts and admission waits keep the original list. A recovery investigation can have its own profile. Profile launches ignore legacy provider fallback environment variables.
+
+Before each attempt Servitor checks the launch guard, then tries the saved routes in order against current adapter availability, resource controls, Run grants and [quota evidence](resources.md#observe-provider-quota). Only the first eligible route reserves capacity. For example, if `alpha` and `beta` share an exhausted subscription, Servitor skips both and checks `gamma`. When no route qualifies, the controller [parks the visit and rechecks it automatically](resources.md#automatic-controller-resumption). A failed invocation that may have changed the project requires recovery before switching.
 
 The bundled `codex` adapter accepts a route such as `{"provider":"codex","model":"gpt-6.2-sol","effort":"medium"}`. Choose values supported by your installation. The adapter passes the model and reasoning effort to Codex and rejects conflicts with fixed presets.
 
@@ -78,7 +80,7 @@ Project adapters receive the selected settings as JSON in `SERVITOR_EXECUTOR_ROU
 
 Apply the supplied settings when invoking the provider. Reject unsupported settings explicitly. Omitted settings use adapter defaults. Session reuse requires a matching route, including the profile, model and effort, as well as a compatible executable. Changing effort alone starts a fresh session.
 
-Inspect `executor_routes` in `servitor executor trace INSTANCE` for the visit sequence, launch ID and selected route. Recovery investigations appear separately with `recovery: true`. The Run and session records also expose `executor_route` for profiled launches.
+Inspect `executor_routes` in `servitor executor trace INSTANCE`. Each recorded attempt includes the launch ID, attempt ID and actual settings. Before entry or for older receipts the trace shows the prepared route. Recovery investigations appear separately with `recovery: true`. Use `servitor run sessions RUN_ID` for the settings and quota report of each attempt. `servitor run show RUN_ID` shows the latest route.
 
 ## Write a tool and hand its output to another visit
 

@@ -90,7 +90,24 @@ sub route_history {
                 recovery=>JSON::PP::true,executor_route=>$r->{executor_route}};
         }
     }
-    return @history;
+    # A launch can contain several actual routes. Keep the prepared route
+    # only for older receipts and visits that have not entered an adapter.
+    return @history unless @history && -f $Runs::db && @{Runs::query(1,
+        "SELECT 1 FROM sqlite_master WHERE name='attempt_executor_routes'")};
+    my $ids = Runs::quote_sql(encode_json([map { $_->{launch_id} } @history]));
+    my $rows = StateDB::query($Runs::db,"SELECT a.run_id,a.attempt_id,r.route
+        FROM provider_attempts a JOIN attempt_executor_routes r USING(attempt_id)
+        WHERE a.run_id IN (SELECT value FROM json_each($ids)) ORDER BY a.rowid",1);
+    my %attempts;
+    for my $row (@$rows) {
+        push @{$attempts{$row->{run_id}}},{attempt_id=>$row->{attempt_id},executor_route=>decode_json($row->{route})};
+    }
+    my @trace;
+    for my $visit (@history) {
+        my $entries = $attempts{$visit->{launch_id}} // [{}];
+        push @trace,map { +{%$visit,%$_} } @$entries;
+    }
+    return @trace;
 }
 
 sub trace {

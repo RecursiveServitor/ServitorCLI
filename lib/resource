@@ -6,6 +6,8 @@ use lib $FindBin::Bin;
 use Runs;
 use ResourceConfig ();
 use ProviderQuota ();
+use ProfileAdmission ();
+use MIME::Base64 qw(encode_base64);
 use AdmissionWait ();
 use RunAccounting ();
 use ProviderAdapter;
@@ -125,7 +127,8 @@ sub summary {
 }
 sub labels {
     return [map {
-        $_->{code} eq 'interrupted' ? 'unresolved attempt' : join(' ',$_->{code}, $_->{unit} // ())
+        join(' ', $_->{provider} // (), $_->{resource} // (),
+            $_->{code} eq 'interrupted' ? 'unresolved attempt' : $_->{code}, $_->{unit} // ())
     } @{$_[0]}];
 }
 
@@ -141,19 +144,35 @@ sub decision {
     return $pool;
 }
 
-if ($op eq '_probe' && @ARGV==2) {
-    my ($run,$entry) = map { quote($_) } @ARGV;
-    my $c = sql("SELECT json_extract(payload,'\$.cursor[0]') AS worker FROM admission_checkpoints
-        WHERE run=$run AND entry=$entry AND project=$project")->[0] or die "Stale admission checkpoint\n";
+sub checkpoint_decision {
+    my ($launch,$key) = @_;
+    my ($run,$entry) = map { quote($_) } ($launch,$key);
+    my $c = sql("SELECT json_extract(payload,'\$.cursor[0]') AS worker,json_extract(payload,'\$.plan') AS plan
+        FROM admission_checkpoints WHERE run=$run AND entry=$entry AND project=$project")->[0]
+        or die "Stale admission checkpoint\n";
+    if (defined $c->{plan}) {
+        my $selected = ProfileAdmission::select_route($root,$cfg,JSON::PP->new->decode($c->{plan}),
+            sub { decision($launch,@_) });
+        $selected->{blocked} = labels($selected->{reasons});
+        return $selected;
+    }
     my ($provider) = $c->{worker} =~ m{([^/]+)\z};
     my $id = $cfg->{providers}{$provider};
-    my $reasons = decision($ARGV[0],$provider,$id)->{blocked};
-    print $json->encode({provider=>$provider,resource=>$id,blocked=>$reasons});
+    return {%{decision($launch,$provider,$id)},provider=>$provider,resource=>$id};
+}
+
+if ($op eq '_probe' && @ARGV==2) {
+    my $probe = checkpoint_decision(@ARGV);
+    print $json->encode({map { $_=>$probe->{$_} } qw(provider resource blocked)});
     exit;
 }
 if ($op eq '_begin') {
     my ($provider,$run,$attempt,$pid,$previous,$wait) = @ARGV;
-    my $decision = decision($run,$provider,$resource);
+    my $decision = $wait ? checkpoint_decision($run,$attempt) : decision($run,$provider,$resource);
+    if ($wait) {
+        $resource = $decision->{resource} // '';
+        $provider = $decision->{provider};
+    }
     die "Measured admission requires a checkpoint\n" if $decision->{grant} && !$wait;
     my $values = join ',',map { quote($_) } ($attempt,$root,$resource,$run,$provider);
     if (@{$decision->{reasons}}) {
@@ -171,11 +190,17 @@ if ($op eq '_begin') {
     }
     my $identity = Runs::identity($pid) or die "Cannot identify usage reservation owner\n";
     my $runner = quote($pid).','.quote($identity);
-    my $insert = "INSERT INTO resource_usage VALUES($values,unixepoch(),'pending','{}',$runner)";
+    my $insert = length($resource)
+        ? "INSERT INTO resource_usage VALUES($values,unixepoch(),'pending','{}',$runner)" : '';
     $insert .= ';'.RunAccounting::admission_sql($decision->{grant},$attempt,$run) if $decision->{grant};
     if ($wait) { AdmissionWait::decide($run,$attempt,$pid,undef,$insert,$decision->{grant}) }
     else { sql($insert) }
     print $resource;
+    if ($decision->{route}) {
+        # The resource grammar excludes colons. Encode the executable path
+        # separately so no project or adapter text is evaluated by the shell.
+        print ':',encode_base64($decision->{path},''),':',$json->encode($decision->{route});
+    }
 } elsif ($op eq '_finish') {
     my ($attempt,$path,$quota_path,$exit) = @ARGV;
     my $metrics = -f $path ? eval { ResourceConfig::counters(ResourceConfig::read_object($path)) } : undef;
@@ -183,9 +208,15 @@ if ($op eq '_begin') {
     my $data = quote($json->encode($metrics // {}));
     my $report = ProviderQuota::invocation($quota_path,$exit,time);
     my $key = quote($attempt);
-    sql("BEGIN IMMEDIATE; UPDATE resource_usage SET state='$state',metrics=$data
+    my $receipt = sql("BEGIN IMMEDIATE; UPDATE resource_usage SET state='$state',metrics=$data
         WHERE project=$project AND attempt=$key AND state='pending';".
-        ProviderQuota::settlement_sql($project,$key,$report)."COMMIT;");
+        ProviderQuota::settlement_sql($project,$key,$report)."SELECT changes() AS settled; COMMIT;");
+    if ($report && ($report->{outcome}//'') eq 'quota_exhausted') {
+        my $safe = $report->{not_started} || ($ENV{SERVITOR_READ_ONLY}//'') eq '1'
+            || ($ENV{SERVITOR_RECOVERY}//'') eq '1';
+        my $fresh = ProviderQuota::view($report,$report,time)->{state} eq 'exhausted';
+        print $safe && $fresh && $receipt->[0]{settled} ? 'quota_retry' : 'quota_uncertain';
+    }
 } elsif ($op eq 'list' && !@ARGV) {
     print $json->encode(summary($_)),"\n" for sort keys %{$cfg->{resources}};
 } elsif ($op eq 'usage' && (!@ARGV || (@ARGV==2 && $ARGV[0] eq '--run'))) {
