@@ -96,4 +96,39 @@ is_deeply([map { $_->{name} } @history],[qw(question authorize finish)],'project
 is($history[-1]{refs}{verification},'observed hello','receipt carries the selected observation');
 my $publication = call(qw(action show),$history[-1]{operation_id});
 is_deeply($publication->{data}{decision}{basis},[$history[1]{operation_id}],'receipt binds the authorizing result');
+
+# A publication can require several independent follow-ups. A bad second
+# target must leave neither a partial start nor an acknowledged source.
+put('fanout',encode_json({initial=>'begin',states=>[qw(begin release done)],terminal=>['done'],transitions=>[
+    {from=>'begin',to=>'release',name=>'choose',requires=>['published']},
+    {from=>'release',to=>'done',name=>'send',requires=>['successors']}]}));
+call(qw(workflow definition publish --id issue --expected 0 --file fanout));
+call(qw(workflow instance start --id edition --definition issue --revision 1 --ref title=Bulletin));
+call(qw(workflow transition apply --id edition --expected 0 --operation-id prepare --name choose),
+    '--ref',"published=$candidate");
+my $left = {selection=>'mirror',definition=>'preview',policy_digest=>'a' x 64};
+my $right = {selection=>'verify',definition=>'preview',policy_digest=>'b' x 64};
+my $batch = {transition=>'send',inputs=>{title=>'initial.title',commit=>'result.published'},
+    targets=>[$left,$right]};
+my @start = qw(workflow successor start-many --id edition --expected 1 --operation-id send --file batch);
+for my $bad ([$left,{%$right,definition=>'absent'}],[$left,$left],[]) {
+    put('batch',encode_json({%$batch,targets=>$bad}));
+    ok(system($cli,@start)!=0,'invalid batch rejected');
+    is(out($cli,qw(workflow instance list --id successor-send-0)),'','no orphan from first destination');
+}
+is(call(qw(workflow instance show --id edition))->{state},'release','source remains open');
+put('batch',encode_json($batch));
+my $sent = call(@start);
+is_deeply(call(@start),$sent,'exact replay is stable');
+my $members = decode_json($sent->{refs}{successors});
+is_deeply([map { $_->{selection} } @$members],[qw(mirror verify)],'order preserved');
+for my $member (@$members) {
+    my $copy = call(qw(workflow instance show --id),$member->{instance});
+    is_deeply($copy->{refs},{title=>'Bulletin',commit=>$candidate},'source inputs and publication both bound');
+    is($copy->{predecessor}{selection},$member->{selection},'backlink identifies selection');
+}
+for my $bad ([$left],[$right,$left],[$left,{%$right,policy_digest=>'e' x 64}]) {
+    put('batch',encode_json({%$batch,targets=>$bad}));
+    ok(system($cli,@start)!=0,'replay cannot change the committed batch');
+}
 done_testing;

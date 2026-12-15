@@ -102,6 +102,13 @@ sub normalize_artifact {
         my $source = SubscriptionSources::source($sub);
         die "Invalid subscription consumer\n" if exists $sub->{consumer}
             && (!TelosObligations::token($sub->{consumer}) || !$source->{read});
+        die "Invalid subscription routing\n" if exists $sub->{routing}
+            && (!$source->{read} || ($sub->{routing}//'') !~ /\A(?:independent|exclusive)\z/
+                || ($sub->{routing} eq 'exclusive' && (!defined($sub->{consumer}) || $sub->{prepare})));
+        die "Invalid subscription exclusion\n" if exists $sub->{unless_present}
+            && (!$source->{read} || ref($sub->{unless_present}) ne 'ARRAY'
+                || grep { !defined || ref || !$source->{fields}{$_} || $source->{derived}{$_} }
+                    @{$sub->{unless_present}});
         die "Unknown event field in subscription '$sub->{id}'\n"
             if grep { !defined || ref || !$source->{fields}{$_} } (@{$sub->{require} // []},values %{$sub->{inputs}});
         die "Invalid subscription input name\n"
@@ -418,10 +425,11 @@ sub runtime_configuration {
 }
 
 sub subscription_digest {
-    my ($registry,$artifact,$sub) = @_;
+    my ($registry,$artifact,$sub,$defer) = @_;
     # Changes to installation authority apply to future events.
     # Existing receipts retain the policy pinned at activation.
     my $basis = [$artifact,$sub];
+    push @$basis,$defer if $defer;
     my %grants;
     for my $stage (values %{$artifact->{policy}{states}}) {
         next unless ref($stage->{workflow_install}) eq 'HASH';
@@ -433,23 +441,48 @@ sub subscription_digest {
     return sha256_hex($json->encode($basis));
 }
 
+# Freeze event ownership at the activation frontier. Retired subscribers
+# finish their old range even if a newer configuration changes the route.
+sub exclusive_routes {
+    my ($registry) = @_;
+    my %routes;
+    for my $artifact (values %{$registry->{workflows}}) {
+        next unless ref($artifact);
+        for my $sub (@{$artifact->{subscriptions} // []}) {
+            next unless ($sub->{routing}//'') eq 'exclusive';
+            my $source = SubscriptionSources::source($sub);
+            my %required = map { $_=>1 } (@{$sub->{require} // []},values %{$sub->{inputs}});
+            my $route = {consumer=>$sub->{consumer},
+                require=>[sort grep { !$source->{derived}{$_} } keys %required],
+                unless_present=>[sort @{$sub->{unless_present} // []}]};
+            my $key = "$sub->{event}/$sub->{version}";
+            die "Conflicting exclusive subscriptions for $key\n"
+                if $routes{$key} && $json->encode($routes{$key}) ne $json->encode($route);
+            $routes{$key} = $route;
+        }
+    }
+    return \%routes;
+}
+
 sub activate {
     my ($registry,$validate) = @_;
     my $project = project();
     my $rows = StateDB::query($db,"SELECT * FROM workflow_subscriptions WHERE project=$project AND through_sequence IS NULL;",1);
     my %live = map { join('/',@$_{qw(selection subscription)})=>$_ } @$rows;
     my @changes;
+    my $routes = exclusive_routes($registry);
     for my $selection (sort keys %{$registry->{workflows}}) {
         my $artifact = $registry->{workflows}{$selection};
         next unless ref($artifact);
         for my $sub (@{$artifact->{subscriptions} // []}) {
             my $key = "$selection/$sub->{id}";
             my $previous = delete $live{$key};
-            my $digest = subscription_digest($registry,$artifact,$sub);
+            my $defer = $sub->{routing} ? undef : $routes->{"$sub->{event}/$sub->{version}"};
+            my $digest = subscription_digest($registry,$artifact,$sub,$defer);
             next if $previous && $previous->{digest} eq $digest;
             my $policy = configured_policy($artifact,$validate);
             my $body = {definition=>$policy->{definition},policy=>$policy,subscription=>$sub,selection=>$selection,
-                compatibility=>$artifact->{compatibility}};
+                compatibility=>$artifact->{compatibility},($defer ? (defer_to=>$defer) : ())};
             push @changes, [$selection,$sub->{id},$digest,$body,$previous,$artifact->{compatibility}];
         }
     }
@@ -491,12 +524,20 @@ sub activate {
     return 1;
 }
 
+sub matches_event {
+    my ($rule,$event) = @_;
+    return 0 if grep { defined $event->{$_} } @{$rule->{unless_present} // []};
+    return !grep { !defined $event->{$_} } @{$rule->{require} // []};
+}
+
 sub receipt_sql {
     my ($source,$body,$event) = @_;
     my $id = $source->{id};
     my $sub = $body->{subscription};
     my $sequence = $event->{sequence};
-    my $missing = grep { !defined $event->{$_} } (@{$sub->{require} // []},values %{$sub->{inputs}});
+    my $missing = !matches_event($sub,$event)
+        || ($body->{defer_to} && matches_event($body->{defer_to},$event))
+        || grep { !defined $event->{$_} } values %{$sub->{inputs}};
     my $instance;
     my $sql = '';
     if (!$missing) {

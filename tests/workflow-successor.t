@@ -131,7 +131,13 @@ write_json('bindings',{%$h,selection=>'station.one'});
 ok(reject(@start),'cannot redirect a committed handoff');
 write_json('bindings',$h);
 ok(reject(@start,'--operation-id','competing'),'another operation cannot send the same visit');
+my $before_upgrade = instance($target);
+# Recreate the v10 single-successor key with a real unacknowledged start.
+is(system('sqlite3',$db,qq{ALTER TABLE workflow_successors RENAME TO saved;},
+    ".read $FindBin::Bin/../lib/workflow.sql",
+    'INSERT INTO workflow_successors SELECT * FROM saved; DROP TABLE saved;'),0,'restore v10 handoff');
 my $child = instance($target);
+is_deeply($child,$before_upgrade,'migration preserves the existing successor and its policy binding');
 is_deeply($child->{refs},{brief=>'Match the sky.',swatch=>$sample},'only named inputs cross the boundary');
 is($child->{authorization_id},$run,'result cannot supply authority');
 is_deeply([@{$child->{predecessor}}{qw(instance sequence operation_id selection)}],

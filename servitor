@@ -1330,6 +1330,14 @@ sub resume_admission {
     return $receipt;
 }
 
+sub successor_policy_sql {
+    my ($child,$target,$index) = @_;
+    my ($to,$policy) = (sql_text($child),payload($target));
+    return "INSERT INTO instance_policy VALUES($project,$to,$policy) ON CONFLICT DO NOTHING;"
+        . StateDB::guard("successor_policy_conflict_$index",
+            "EXISTS (SELECT 1 FROM instance_policy WHERE project=$project AND instance=$to AND policy=$policy)");
+}
+
 sub start_successor {
     my ($action) = @_;
     my $d = $action->{data};
@@ -1338,13 +1346,38 @@ sub start_successor {
         '--expected',$action->{sequence},'--operation-id',$action->{id},'--file',$file->filename,
         '--definition',$d->{successor_policy}{definition},'--policy-digest',$d->{successor_digest})};
     my $child = $transition->{refs}{successor};
-    my ($to,$policy) = (sql_text($child),payload($d->{successor_policy}));
-    my $sql = "INSERT INTO instance_policy VALUES($project,$to,$policy) ON CONFLICT DO NOTHING;"
-        . StateDB::guard('successor_policy_conflict',
-            "EXISTS (SELECT 1 FROM instance_policy WHERE project=$project AND instance=$to AND policy=$policy)");
+    my $sql = successor_policy_sql($child,$d->{successor_policy},0);
     my %receipt = (%$d,transition=>$transition);
     delete $receipt{successor_policy};
     return record({%$action,data=>\%receipt},'applied','successor_started',$child,undef,$sql);
+}
+
+# Replay from the recorded choice even if the registry has since changed.
+# The workflow commit creates all successors. Until the matching controller
+# commit pins every policy, policy() keeps those instances undispatchable.
+sub start_selection {
+    my ($action) = @_;
+    my $d = $action->{data};
+    my $pins = $d->{activation}{policies};
+    my $selection = $json->decode($d->{result}{refs}{selection});
+    my @targets = map {
+        my $name = $_->{selection};
+        +{selection=>$name,definition=>$_->{definition},policy_digest=>sha256_hex($utf8->encode($pins->{$name}))}
+    } @{$selection->{workflows}};
+    my $file = TelosInterview::refs_file({%{$d->{workflow_select}{handoff}},transition=>$d->{edge},targets=>\@targets});
+    my $refs = TelosInterview::refs_file($d->{result}{refs});
+    my ($transition) = @{component('workflow','successor','start-many','--id',$action->{instance},
+        '--expected',$action->{sequence},'--operation-id',$action->{id},'--file',$file->filename,
+        '--refs-file',$refs->filename)};
+    my $children = $json->decode($transition->{refs}{successors});
+    my $sql = '';
+    for my $i (0..$#$children) {
+        my $child = $children->[$i];
+        $sql .= successor_policy_sql($child->{instance},$pins->{$child->{selection}},$i);
+    }
+    my %receipt = (%$d,transition=>$transition);
+    delete $receipt{activation};
+    return record({%$action,data=>\%receipt},'applied','transition_receipt',undef,undef,$sql);
 }
 
 sub advance {
@@ -1377,14 +1410,15 @@ sub advance {
         die "Project no longer authorizes this delivery\n" unless Actualization::authorized($instance->{refs},$instance);
     }
 
-    if ($state eq 'prepared' && $d->{handoff}) {
+    if (($state eq 'prepared' && $d->{handoff}) || $state eq 'selection_activated') {
+        my $start = $state eq 'selection_activated' ? \&start_selection : \&start_successor;
         if ($current) {
             return if paused();
-            return start_successor($action);
+            return $start->($action);
         }
         # Replay an unacknowledged commit before retiring a stale visit.
         my $history = component('workflow','transition','history','--id',$action->{instance});
-        return start_successor($action) if grep { $_->{operation_id} eq $id } @$history;
+        return $start->($action) if grep { $_->{operation_id} eq $id } @$history;
     }
     if ($current && $state eq 'prepared' && $d->{workflow_select}) {
         return if paused();
@@ -1394,14 +1428,22 @@ sub advance {
         # revision check and the durable decision. No provider is launched.
         open my $guard,'<',Runs::project().'/.servitor' or die "Open project settings: $!\n";
         flock($guard,LOCK_SH) or die "Read workflow catalog: $!\n";
-        my $receipt = WorkflowSelection::resolve($FindBin::Bin,\&selected_policy,$stage,$d->{proposal},$d->{observed});
+        my ($receipt,$activation) = WorkflowSelection::resolve($FindBin::Bin,\&selected_policy,$stage,$d->{proposal},$d->{observed});
         my $outcome = $receipt->{ok} ? 'selected' : 'rejected';
         my $refs = {selection=>$json->encode($receipt)};
         $refs->{rationale} = $receipt->{rationale} if $receipt->{ok};
         $d->{result} = {outcome=>$outcome,refs=>$refs};
         $d->{edge} = $stage->{$outcome};
-        return record($action,'transition_requested',$receipt->{ok} ? 'selection_receipt' : 'selection_rejected',
-            $receipt->{error});
+        $d->{activation} = $activation if $activation;
+        my $next = $activation ? 'selection_recorded' : 'transition_requested';
+        return record($action,$next,$receipt->{ok} ? 'selection_receipt' : 'selection_rejected',$receipt->{error});
+    }
+    if ($current && $state eq 'selection_recorded') {
+        return if paused();
+        my $definitions = $d->{activation}{definitions};
+        ProjectWorkflows::install_definition($_,$definitions->{$_}) for sort keys %$definitions;
+        delete $d->{activation}{definitions};
+        return record($action,'selection_activated','selection_activated');
     }
     if ($current && $d->{workflow_install}) {
         my $install = $d->{workflow_install};

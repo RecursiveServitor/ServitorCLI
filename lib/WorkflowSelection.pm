@@ -32,7 +32,7 @@ sub check {
         unless ref($names) eq 'ARRAY' && @$names && TelosObligations::text($plan->{rationale});
     my %allowed = map { $_=>1 } @{$stage->{selections}};
     my $registry = ProjectWorkflows::registry();
-    my (@selected,%seen);
+    my (@selected,%seen,%policies,%definitions);
     for my $name (@$names) {
         die "Unknown, duplicate or out-of-scope workflow choice\n" unless TelosObligations::token($name)
             && $allowed{$name} && !$seen{$name}++;
@@ -40,15 +40,26 @@ sub check {
         die "Workflow selection conflict for '$name'. Inspect the current catalog.\n"
             unless $entry && ($observed->{$name} // '') eq $entry->{revision};
         my $artifact = ProjectWorkflows::normalize_artifact($entry->{artifact},Runs::project(),$name);
-        my ($checked) = WorkflowCheck::prepare_artifact($root,$entry->{source},$name,$validate,$artifact);
+        my %checked_definitions;
+        my ($checked) = WorkflowCheck::prepare_artifact($root,$entry->{source},$name,$validate,
+            $artifact,undef,\%checked_definitions);
+        if ($stage->{handoff}) {
+            my $initial = $checked->{policy}{states}{$artifact->{definition}{initial}};
+            die "Selected workflow '$name' has no runnable initial stage\n" unless $initial;
+            die "Select a workflow that does not require subscription preparation\n"
+                if grep { $_->{prepare} } @{$artifact->{subscriptions} // []};
+            $policies{$name} = $checked->{policy};
+            $definitions{$_} = $checked_definitions{$_} for keys %checked_definitions;
+        }
         push @selected,{selection=>$name,revision=>$entry->{revision},definition=>$checked->{policy}{definition}};
     }
-    return {ok=>JSON::PP::true,workflows=>\@selected,rationale=>$plan->{rationale}};
+    my $receipt = {ok=>JSON::PP::true,workflows=>\@selected,rationale=>$plan->{rationale}};
+    return ($receipt, $stage->{handoff} ? {policies=>\%policies,definitions=>\%definitions} : undef);
 }
 
 sub resolve {
-    my $answer = eval { check(@_) };
-    return $answer if $answer;
+    my @answer = eval { check(@_) };
+    return @answer if @answer;
     my $error = $@;
     chomp $error;
     return {ok=>JSON::PP::false,error=>$error};

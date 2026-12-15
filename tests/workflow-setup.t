@@ -121,13 +121,63 @@ sub choose {
 }
 sub finish {
     my ($id,$names) = @_;
-    until_event('selection_receipt');
+    my $selected = until_event('selection_receipt');
+    my $registry = '.servitor/workflows.json';
+    my $before = json($registry);
+    if (@$names > 1) {
+        # The selections may be removed before the controller installs the
+        # pinned definitions. Restart from the action alone.
+        my $changed = json($registry);
+        delete @{$changed->{workflows}}{@$names};
+        put($registry,$changed);
+        one('pause');
+        one('step');
+        is(one(qw(action show),$selected->{action})->{state},'selection_recorded','paused before activation');
+        one('resume');
+    }
+    until_event('selection_activated');
+    if (@$names > 1) {
+        is(scalar(grep { ($_->{predecessor}{instance}//'') eq $id } rows(qw(workflow instance list))),0,
+            'activation alone has no children');
+        local $ENV{PATH} = "$dir/cut:$ENV{PATH}";
+        my ($sqlite) = grep { -x $_ && !-l $_ } map { "$_/sqlite3" } split /:/,$ENV{PATH};
+        local @ENV{qw(SERVITOR_TEST_SQLITE SERVITOR_TEST_CUT SERVITOR_TEST_CUT_MARKER)} =
+            ($sqlite,'transition_receipt',"$dir/started");
+        system($cli,'step');
+        ok(-f 'started','interrupted after successor commit');
+        is(scalar(grep { ($_->{predecessor}{instance}//'') eq $id } rows(qw(workflow instance list))),2,
+            'both starts visible atomically before acknowledgement');
+    }
     until_event('transition_receipt');
+    put($registry,$before) if @$names > 1;
     my $receipt = decode_json(history($id)->[-1]{refs}{selection});
     ok($receipt->{ok},'workflow choice recorded');
     is(history($id)->[-1]{refs}{rationale},'The requested work fits these workflows.','rationale available to the canvas');
     is_deeply([map { $_->{selection} } @{$receipt->{workflows}}],$names,'choices retained in order');
     is(instance($id)->{state},'ready','Setup has finished');
+    my $children = decode_json(history($id)->[-1]{refs}{successors});
+    is_deeply([map { $_->{selection} } @$children],$names,'starts match the ordered receipt');
+    my $origin = instance($id);
+    for my $member (@$children) {
+        my $child = instance($member->{instance});
+        is($child->{predecessor}{instance},$id,'child links to the design visit');
+        is($child->{authorization_id},$origin->{authorization_id},'same Run for each selection');
+        is_deeply($child->{refs},{map { $_=>$origin->{refs}{$_} }
+            qw(spec spec_body title approval publisher publication)},'exact approved inputs forwarded');
+    }
+    for (1..100) {
+        my $step = one('step');
+        die encode_json($step) if ($step->{event}//'') =~ /blocked|failed|recovery/;
+        last if ($step->{status}//'') eq 'idle';
+        sleep .02 if $step->{status};
+    }
+    for my $member (@$children) {
+        my $child = instance($member->{instance});
+        ok($child->{terminal},'selected workflow completed');
+        is(context($child->{id},0)->{refs}{spec_body},$origin->{refs}{spec_body},'executor received the original text');
+    }
+    is(scalar(grep { ($_->{predecessor}{instance}//'') eq $id } rows(qw(workflow instance list))),scalar @$names,
+        'no extra starts');
     return $receipt;
 }
 put('at',"#!/bin/sh\nsh || :\necho 'job 1 at now' >&2\n",1);
@@ -145,7 +195,18 @@ close $pipe or die $!;
 open my $out,'>',"$root/$request->{instance}-$request->{sequence}.json" or die $!;
 print {$out} encode_json({%$request,prompt=>$prompt,read_only=>$ENV{SERVITOR_READ_ONLY}});
 close $out or die $!;
-copy("$root/result",$ENV{SERVITOR_RESULT_FILE}) or die $!;
+my %work = (
+    draft=>{outcome=>'written',refs=>{document=>'Field guide'}},
+    review=>{outcome=>'accepted',refs=>{assessment=>'Matches the brief'}},
+    check=>{outcome=>'verified',refs=>{evidence=>'All entries found'}},
+);
+if ($request->{definition} =~ /^(?:draft-review|index-check)-/ && (my $answer = $work{$request->{visit}})) {
+    open my $file,'>',$ENV{SERVITOR_RESULT_FILE} or die $!;
+    print {$file} encode_json($answer);
+    close $file or die $!;
+} else {
+    copy("$root/result",$ENV{SERVITOR_RESULT_FILE}) or die $!;
+}
 PROVIDER
 for my $file (qw(telos spec setup)) {
     copy("$root/workflows/$file.json",".servitor/workflows/$file.json") or die $!;
@@ -154,10 +215,16 @@ for my $file (qw(telos-interpreter-v2 spec-writer-v1 workflow-designer-v1)) {
     (my $role = $file) =~ s/-v[0-9]+$//;
     copy("$root/workflows/$file.md",".servitor/roles/$role.md") or die $!;
 }
+# An existing delivery subscriber would otherwise dispatch immediately,
+# even before the designer had decided which work to start.
+my $legacy = json("$root/workflows/draft-review.json");
+$legacy->{subscriptions} = [{id=>'issue',event=>'telos.spec.published',version=>1,
+    require=>['approval'],inputs=>{spec=>'subject'}}];
+put('.servitor/workflows/old.json',$legacy);
 my $registry = '.servitor/workflows.json';
 put($registry,{version=>1,entry_points=>{brief=>'telos'},workflows=>{
     telos=>'.servitor/workflows/telos.json',spec=>'.servitor/workflows/spec.json',
-    custom=>'.servitor/workflows/setup.json'},
+    custom=>'.servitor/workflows/setup.json',old=>'.servitor/workflows/old.json'},
     installation=>{map { $_=>{executor_profiles=>['default']} } qw(implementation supplement improvement)}});
 put('.servitor/executors.json',{version=>1,executors=>{default=>{providers=>[{provider=>'scripted'}]}}});
 put('.servitor/resources.json',{version=>1,providers=>{scripted=>'plan'},resources=>{plan=>{}}});
@@ -166,6 +233,9 @@ put('README.md',"An editorial project.\n");
 my $source = '.servitor/workflows/setup.json';
 my $setup = json($source);
 for my $invalid (
+    sub { $_[0]{policy}{states}{select}{workflow_select}{handoff}{inputs}{run_overrides}='initial.spec' },
+    sub { $_[0]{definition}{transitions}[-1]{to}='design' },
+    sub { $_[0]{subscriptions}[0]{unless_present}=['bogus'] },
     sub { delete $_[0]{policy}{states}{design}{workflow_catalog} },
     sub { $_[0]{policy}{states}{select}{workflow_select}{selections}=['same','same'] },
     sub { $_[0]{policy}{states}{select}{workflow_select}{selected}='other' },
@@ -205,6 +275,8 @@ ok(-f 'killed','interrupted subscription after start');
 my $id = start($first);
 my $draft = catalog()->{examples}{'draft-review'}{artifact};
 propose('implementation',$draft,undef);
+is(scalar(grep { $_->{definition} =~ /^draft-review-/ } rows(qw(workflow instance list))),0,
+    'installation and the old publication subscriber do not start implementation');
 my $ctx = context($id,0);
 my $view = $ctx->{workflow_catalog};
 is($ctx->{read_only},1,'designer uses read-only dispatch');
@@ -222,7 +294,7 @@ choose('implementation');
 my $chosen = finish($id,['implementation']);
 is($chosen->{workflows}[0]{revision},$revision,'recorded the installed revision');
 is(scalar rows(qw(workflow decision list --open)),0,'no routine operator decision after approval');
-is(one('step')->{status},'idle','selection alone does not start execution');
+is(one('step')->{status},'idle','no extra work after execution');
 
 # A repeated scan and a copy under a different selection consume one event.
 my $db = "$dir/state/servitor/servitor.sqlite3";
@@ -308,7 +380,7 @@ put('replacement',{selection=>'implementation',operation_id=>'manual',expected=>
 my $updated = one(qw(workflow install --file replacement));
 isnt($updated->{revision},$revision,'intervening project edit');
 my $conflicts = 0;
-for (1..140) {
+for (1..220) {
     my $step = one('step');
     my $event = $step->{event} // '';
     die encode_json($step) if $event =~ /blocked|failed|recovery/;
@@ -326,4 +398,22 @@ for my $parallel (@parallel) {
 }
 is_deeply(catalog()->{workflows}{implementation}{artifact},$change,'no intervening project edit lost');
 is(scalar(grep { $_->{state} eq 'started' } rows(qw(project subscriptions))),5,'exactly one Setup per approved publication');
+is(scalar(grep { $_->{selection} eq 'old' && $_->{state} ne 'ignored' } rows(qw(project subscriptions))),0,
+    'no duplicate delivery through the old subscriber');
+
+# A copied U13 policy still records the selection without starting work.
+my $prior = json($registry);
+delete @{$prior->{workflows}}{qw(old another)};
+put($registry,$prior);
+delete $setup->{policy}{states}{select}{workflow_select}{handoff};
+delete @{$setup->{subscriptions}[0]}{qw(routing unless_present)};
+$setup->{definition}{transitions}[-1]{requires} = [qw(selection rationale)];
+put($source,$setup);
+is(one('step')->{status},'idle','pre-handoff policy activated without replay');
+my $old = start(approve('legacy','Record a strategy only.'));
+choose('implementation');
+until_event('selection_receipt');
+until_event('transition_receipt');
+ok(!exists history($old)->[-1]{refs}{successors},'record-only choice has no successor receipt');
+is(one('step')->{status},'idle','old policy does not launch a workflow');
 done_testing;

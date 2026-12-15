@@ -568,6 +568,10 @@ Inspect publications with `servitor telos event list` and subscription outcomes 
 
 A publication subscription can map `title` and `body` from the exact published revision and require `approval`. Add a stable `consumer` name to share one start per project and publication across renamed or copied subscriptions. Without it, each selection and subscription ID consumes events independently. The [Setup example](telos-workflow.md#add-setup-after-approval) uses these bindings.
 
+Use `"routing": "exclusive"` with a named consumer to take responsibility for matching publications. Required fields include the subscription's inputs. The optional `unless_present` list excludes events carrying any listed event field. Derived document fields such as `body` and `title` are available on every publication and cannot be exclusions. Only one exclusive consumer and match rule can be active per event source. A conflicting declaration fails activation.
+
+Ordinary subscribers record matching events as ignored. Mark a separate observer with `"routing": "independent"` if it must receive those events too. Other events continue to follow each subscription's own filters. Activation pins these rules to the event range, so removing or adding an exclusive consumer leaves earlier events on their original route.
+
 The [bundled delivery artifact](../workflows/telos-delivery.json) uses the same start mechanism. Its subscription binds the published spec revision and admission to the `telos.delivery` preparation operation. That operation checks the approval and target lane and supplies the source commit and gaps before the instance starts. The selected artifact supplies the parent and child definitions and stage policies. The subscription receipt links the publication to the batch even if the controller restarts between recording intent and acknowledging the start.
 
 ### Observing a quiet project
@@ -694,7 +698,24 @@ Have the executor return a required string ref containing JSON such as `{"select
 }
 ```
 
-The controller checks for a nonempty list of distinct allowed names. It resolves revisions from the recorded executor request, compares them with the current selections and checks each workflow. Success supplies a `selection` ref with the ordered names, revisions, definitions and rationale. The `rationale` ref also makes the explanation available for display. Rejection supplies a `selection` ref with the error. Both refs contain text, with the selection receipt encoded as JSON. Route rejection back to the catalog stage so it can consider new evidence. No selected workflow starts during this operation.
+The controller checks for a nonempty list of distinct allowed names. It resolves revisions from the recorded executor request, compares them with the current selections and checks each workflow. Success supplies a `selection` ref with the ordered names, revisions, definitions and rationale. The `rationale` ref also makes the explanation available for display. Rejection supplies a `selection` ref with the error. Both refs contain text, with the selection receipt encoded as JSON. Route rejection back to the catalog stage so it can consider new evidence. By default this records a choice only.
+
+#### Start the selected workflows
+
+Add a `handoff` object inside `workflow_select` to start the chosen workflows together. For example, a project can forward a source document and an optional note from the immediately preceding visit.
+
+```json
+{
+  "handoff": {
+    "inputs": {"document": "initial.document"},
+    "optional_inputs": {"note": "result.note"}
+  }
+}
+```
+
+The same [input binding rules](#hand-off-a-result-to-another-workflow) apply to each destination. The selected edge must be terminal and can also require `successors`, a JSON string listing the ordered selection names and instance IDs. Each target must be able to start from these inputs without a subscription preparer. Use independent selections for complementary work. If one task requires another's result, express that dependency within a workflow.
+
+The controller saves the checked definitions and policies with the selection, then installs those definitions. The `workflow successor start-many` transaction starts every instance, inherits the source Run, records predecessor links and closes the source. A failed member rolls back the whole group. Recovery replays the pinned plan and commits all policy bindings before dispatch. Later registry edits apply to later choices. Scheduling and provider admission still govern when the work runs.
 
 ### Authority and recovery
 

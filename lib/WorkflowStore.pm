@@ -9,7 +9,8 @@ use StateDB ();
 
 sub database {
     my $db = "$Runs::dir/workflow.sqlite3";
-    StateDB::init($db,dirname(__FILE__) . '/workflow.sql',10);
+    my $dir = dirname(__FILE__);
+    StateDB::init($db,{10=>"$dir/workflow.sql",11=>"$dir/workflow-v11.sql"},11,1);
     return $db;
 }
 

@@ -29,7 +29,7 @@ The starter bundle and `servitor telos interview` retain the [combined interview
 
 ## Add Setup after approval
 
-Setup is opt-in. It decides which workflows should handle each approved revision and can install or adapt them. This increment ends with the recorded choice. Execution of those selections comes in U14. Existing publication subscribers continue to operate independently.
+Setup is opt-in. It decides which workflows should handle each approved revision and can install or adapt them. It starts the selected workflows under the publishing Run once it has recorded a valid plan. Existing projects keep their current behavior until they activate this version of Setup.
 
 Copy [Setup](../workflows/setup.json) to `.servitor/workflows/setup.json` and the [Workflow Designer role](../workflows/workflow-designer-v1.md) to `.servitor/roles/workflow-designer.md`. Merge the following entries into the registry above. Preserve existing workflow selections and installation receipts.
 
@@ -44,13 +44,15 @@ Copy [Setup](../workflows/setup.json) to `.servitor/workflows/setup.json` and th
 }
 ```
 
-These names belong to the example. Edit the lists in the workflow to match your project. The first two selections can be combined or used individually. Setup can also customize or replace Improvement independently, preserving its subscriptions. A newly installed workflow with no subscription remains dormant.
+These names belong to the example. Edit the lists in the workflow to match your project. The first two selections can be combined or used individually. Setup can also customize or replace Improvement independently, preserving its subscriptions. A newly installed workflow with no subscription stays dormant until chosen. Setup forwards the exact Spec reference, title, body, publication, approval and publisher to each chosen workflow. They can run independently. Setup finishes when it has handed off the work. Check the execution workflows for evidence of completion.
 
 Run `servitor workflow check setup` and activate the subscription with a controller step before approving the next Spec. The subscription takes the exact approved revision, its text, approval and publisher, and inherits the publisher's Run. Direct publications without approval are ignored. A later revision cannot replace the original input.
 
-The designer can reuse an existing workflow immediately or [propose changes](servitor.md#let-a-workflow-propose-changes) one at a time. After each change it sees the updated catalog. A stale selection or invalid proposal returns to the designer with the reason. The operator can inspect the resulting rationale on the canvas. Use `servitor project subscriptions` to find the instance and `servitor executor trace INSTANCE` to see the sequence of proposals and the [selection receipt](servitor.md#choose-workflows-from-a-catalog).
+**Migrating an existing project.** Review publication subscribers before activating the updated artifact. Setup uses [exclusive routing](servitor.md#project-workflow-entry-points-and-publication-subscriptions) for approved, workflow-published Specs without a delivery admission. Other ordinary subscribers skip those publications. Give unrelated observers `"routing": "independent"` if they must continue to run. Publications carrying a delivery admission stay on the existing delivery path, including compatibility delivery. Earlier publications keep the routing in effect at publication time. Replacing a record-only copy of Setup does not launch its past choices.
 
-The [scripted integration test](../tests/workflow-setup.t) exercises installation, reuse, a new complementary workflow, changes to Improvement, an interrupted start and competing designs. It verifies orchestration. Judging the quality of an executor's strategy requires a live trial.
+The designer can reuse an existing workflow immediately or [propose changes](servitor.md#let-a-workflow-propose-changes) one at a time. After each change it sees the updated catalog. A stale selection or invalid proposal returns to the designer with the reason. The operator can inspect the resulting rationale on the canvas. Use `servitor project subscriptions` to find the instance and `servitor executor trace INSTANCE` to see the sequence of proposals and the [selection receipt](servitor.md#choose-workflows-from-a-catalog). The final transition's `successors` ref identifies each execution instance.
+
+The [scripted integration test](../tests/workflow-setup.t) exercises installation, reuse, a new complementary workflow, changes to Improvement, competing designs, a registry change after selection, and interruptions before and after the successor transaction. It verifies orchestration. Judging the quality of an executor's strategy requires a live trial.
 
 ## Follow a brief on the canvas
 

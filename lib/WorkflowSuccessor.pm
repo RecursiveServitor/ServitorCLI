@@ -16,6 +16,11 @@ sub validate_stage {
     die "Invalid workflow selection\n" unless defined($h->{selection}) && !ref($h->{selection})
         && $h->{selection} =~ /\A[a-zA-Z0-9][a-zA-Z0-9_.-]{0,99}\z/;
     WorkflowStore::name($h->{transition});
+    validate_inputs($h);
+}
+
+sub validate_inputs {
+    my ($h) = @_;
     my %seen;
     for my $field (qw(inputs optional_inputs)) {
         next if $field eq 'optional_inputs' && !exists $h->{$field};

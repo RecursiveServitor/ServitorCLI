@@ -10,6 +10,7 @@ use Runs ();
 use TelosObligations ();
 use WorkflowCheck ();
 use WorkflowStore ();
+use WorkflowSuccessor ();
 
 sub digest { TelosObligations::digest($_[0]) }
 sub fields { ExecutorProfiles::fields(@_) }
@@ -32,7 +33,11 @@ sub pin_stage {
     if (exists $stage->{workflow_select}) {
         fields('selection stage',$stage,'workflow_select');
         my $select = $stage->{workflow_select};
-        fields('workflow_select',$select,qw(request_ref selections selected rejected));
+        fields('workflow_select',$select,qw(request_ref selections selected rejected handoff));
+        if (exists $select->{handoff}) {
+            fields('selection handoff',$select->{handoff},qw(inputs optional_inputs));
+            WorkflowSuccessor::validate_inputs($select->{handoff});
+        }
         WorkflowStore::name($select->{$_}) for qw(request_ref selected rejected);
         die "Selection requires distinct result transitions\n" if $select->{selected} eq $select->{rejected};
         my $names = $select->{selections};

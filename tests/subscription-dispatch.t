@@ -87,4 +87,54 @@ for my $instance (undef,'original') {
         [$instance ? 'started' : 'ignored',$instance,undef,undef],'original disposition recovered');
 }
 is(scalar @starts,1,'repair does not invoke the workflow');
+
+# Routing is pinned per event range. A delayed old reader can finish,
+# and an explicit observer can still follow every approved publication.
+{
+    local *ProjectWorkflows::install_definition = sub {};
+    my $head = 50;
+    local *TelosObligations::publication_frontier = sub { $head };
+    local $ENV{SERVITOR_CONTROL_PROJECT} = 'routes';
+    my $type = 'telos.spec.published';
+    my $artifact = sub {
+        my (%extra) = @_;
+        return ProjectWorkflows::normalize_artifact({version=>1,id=>'example',definition=>{},policy=>{states=>{}},
+            subscriptions=>[{id=>'receive',event=>$type,version=>1,inputs=>{spec=>'subject'},%extra}]},'.','fixture');
+    };
+    my $consumer = $artifact->(consumer=>'choice',routing=>'exclusive',require=>[qw(approval instance)],
+        unless_present=>['admission'],inputs=>{text=>'body'});
+    my $ordinary = $artifact->();
+    my $observer = $artifact->(routing=>'independent');
+    my $legacy = $artifact->(require=>['admission']);
+    $legacy->{compatibility}=1;
+    my $config = {workflows=>{old=>$ordinary,watch=>$observer,legacy=>$legacy}};
+    my $validate = sub { $_[1] };
+    ProjectWorkflows::activate($config,$validate);
+    $head = 51;
+    $config->{workflows}{chooser} = $consumer;
+    ProjectWorkflows::activate($config,$validate);
+    my $readers = StateDB::query($db,"SELECT * FROM workflow_subscriptions WHERE subscription='receive' ORDER BY id",1);
+    my ($old) = grep { $_->{selection} eq 'old' && defined $_->{through_sequence} } @$readers;
+    is($old->{through_sequence},51,'old subscriber owns its final publication');
+    my %live = map { $_->{selection}=>$_ } grep { !defined $_->{through_sequence} } @$readers;
+    is($live{chooser}{cursor},51,'no historical replay when the exclusive consumer activates');
+    my $deliver = sub {
+        my ($reader,$n,%extra) = @_;
+        my $event = {id=>"publication:$n",sequence=>$n,subject=>"rev:$n",body=>"body $n",
+            approval=>'yes',instance=>'publisher',%extra};
+        StateDB::transaction($db,ProjectWorkflows::receipt_sql($reader,decode_json($reader->{body}),$event));
+        return StateDB::query($db,"SELECT state FROM workflow_subscription_receipts
+            WHERE subscription=$reader->{id} AND sequence=$n",1)->[0]{state};
+    };
+    is($deliver->($old,51),'pending','delayed old event stays on its original route');
+    is_deeply([map { $deliver->($live{$_},52) } qw(old chooser legacy watch)],
+        [qw(ignored pending ignored pending)],'approved revision goes only to chooser and explicit observer');
+    is_deeply([map { $deliver->($live{$_},53,admission=>'accepted') } qw(chooser legacy)],
+        [qw(ignored pending)],'admission uses compatibility delivery without starting the chooser');
+    is_deeply([map { $deliver->($live{$_},54,approval=>undef) } qw(old chooser)],
+        [qw(pending ignored)],'unmatched publication retains its ordinary subscriber');
+    $config->{workflows}{competing} = $artifact->(consumer=>'other',routing=>'exclusive');
+    eval { ProjectWorkflows::activate($config,$validate) };
+    like($@,qr/Conflicting exclusive/,'competing owners cannot activate');
+}
 done_testing();

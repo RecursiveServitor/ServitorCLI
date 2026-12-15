@@ -36,6 +36,7 @@ Usage: servitor workflow COMMAND [options]
   decision show --id REQUEST
   decision respond --id REQUEST --file PATH
   successor start --id SOURCE --expected SEQ --operation-id ID --definition DEF --policy-digest SHA256 --file BINDINGS
+  successor start-many --id SOURCE --expected SEQ --operation-id ID --file PLAN [--refs-file PATH]
   child start --id PARENT --expected SEQ --child CHILD --definition DEF --revision REV --until STATE [--require NAME=VALUE ...] [--ref NAME=VALUE ...]
   child list --id PARENT [--expected SEQ]
   child join --id PARENT --expected SEQ --child CHILD [--child CHILD ...] --operation-id OP --name EDGE [--ref NAME=VALUE ...]
@@ -67,6 +68,7 @@ my %options = (
     'decision list' => [qw(id=s open)],
     'decision show' => [qw(id=s)],
     'decision respond' => [qw(id=s file=s)],
+    'successor start-many' => [qw(id=s expected=s operation-id=s file=s refs-file=s)],
     'successor start' => [qw(id=s expected=s operation-id=s definition=s policy-digest=s file=s)],
     'child start' => [qw(id=s expected=s child=s definition=s revision=s until=s require=s@ ref=s@)],
     'child join' => [qw(id=s expected=s child=s@ operation-id=s name=s ref=s@)],
@@ -251,7 +253,7 @@ sub instance_rows {
 }
 
 sub start_instance {
-    my ($child_mode,$inputs) = @_;
+    my ($child_mode,$inputs,$guard) = @_;
     my $binding = $child_mode
         ? "(SELECT authorization_id FROM instance_attribution WHERE project=$project AND instance=$child_mode)"
         : Runs::quote_sql(Authorization::check_binding(@opt{qw(authorization-id shadow-authorization-id)}));
@@ -266,7 +268,7 @@ sub start_instance {
            SELECT project,$id,id,revision,initial,unixepoch() FROM new_instance;
            INSERT INTO instance_refs SELECT n.project,$id,r.name,r.ref FROM new_instance n CROSS JOIN request_refs r;
            INSERT INTO instance_attribution SELECT project,$id,$binding FROM new_instance WHERE $binding IS NOT NULL;"
-        . StateDB::guard('instance_start_conflict', "EXISTS (SELECT 1 FROM instances WHERE $instance
+        . StateDB::guard($guard // 'instance_start_conflict', "EXISTS (SELECT 1 FROM instances WHERE $instance
             AND definition=$def AND revision=$rev)
             AND (SELECT authorization_id FROM instance_attribution WHERE project=$project AND instance=$id) IS $binding
             AND " . same_refs($refs))
@@ -343,30 +345,57 @@ sub apply_transition {
         . (defined $decision ? '' : transition_rows("t.instance=$id AND t.operation_id=$op"));
 }
 
-# Commit both receipts together. A successor does not wait for a join.
+# Start every destination and close the source in one transaction. Replays
+# must match the complete ordered set, policy digests, bindings and refs.
 sub start_successor {
     my $h = request_file();
-    WorkflowSuccessor::validate_stage({handoff=>$h});
-    my ($source,$visit,$digest) = (value('id'),number('expected',1),value('policy-digest'));
-    die "Invalid policy digest\n" unless $opt{'policy-digest'} =~ /\A[0-9a-f]{64}\z/;
-    my $child = 'successor-' . required('operation-id');
-    my ($dest,$selection,$bindings) = map { qsql($_) } (utf8($child),$h->{selection},$json->encode($h));
-    my $key = "project=$project AND source=$source AND visit=$visit";
-    my $replay = "EXISTS (SELECT 1 FROM workflow_successors WHERE $key AND successor=$dest
-        AND selection=$selection AND policy_digest=$digest AND bindings=$bindings)";
-    my $sql = StateDB::guard('successor_conflict',"$replay OR (
-        NOT EXISTS (SELECT 1 FROM workflow_successors WHERE $key)
-        AND NOT EXISTS (SELECT 1 FROM instances WHERE project=$project AND id=$dest)
-        AND EXISTS (SELECT 1 FROM instances WHERE project=$project AND id=$source AND sequence=$visit))");
-    {
-        local $opt{id} = $child;
-        local $opt{revision} = 1;
-        $sql .= start_instance($source,WorkflowSuccessor::input_sql($h,$project,$source,$visit));
+    my $many = $command eq 'successor start-many';
+    my $targets;
+    if ($many) {
+        fields($h,qw(transition inputs optional_inputs targets));
+        $targets = delete $h->{targets};
+        die "Expected a nonempty successor list\n" unless ref($targets) eq 'ARRAY' && @$targets;
+    } else {
+        $targets = [{selection=>delete $h->{selection},definition=>utf8(required('definition')),
+            policy_digest=>required('policy-digest')}];
     }
-    $sql .= "DROP TABLE request_refs;
-        INSERT INTO workflow_successors SELECT $project,$source,$visit,$dest,$selection,$digest,$bindings WHERE NOT $replay;";
+    my ($source,$visit,$op) = (value('id'),number('expected',1),required('operation-id'));
+    my $key = "project=$project AND source=$source AND visit=$visit";
+    my $count = @$targets;
+    my $sql = StateDB::guard('successor_conflict',"(SELECT count(*) FROM workflow_successors WHERE $key)=$count
+        OR (NOT EXISTS (SELECT 1 FROM workflow_successors WHERE $key)
+            AND EXISTS (SELECT 1 FROM instances WHERE project=$project AND id=$source AND sequence=$visit))");
+    my (%seen,@children);
+    for my $target (@$targets) {
+        fields($target,qw(selection definition policy_digest));
+        my ($name,$def,$hash) = @$target{qw(selection definition policy_digest)};
+        my $binding = {%$h,selection=>$name};
+        WorkflowSuccessor::validate_stage({handoff=>$binding});
+        die "Duplicate successor selection\n" if $seen{$name}++;
+        die "Invalid policy digest\n" unless defined($hash) && !ref($hash) && $hash =~ /\A[0-9a-f]{64}\z/;
+        die "Missing successor definition\n" unless defined($def) && !ref($def) && length($def);
+        my $index = scalar @children;
+        my $child = "successor-$op" . ($many ? "-$index" : '');
+        push @children,{selection=>$name,instance=>utf8($child)};
+        my ($dest,$selection,$digest,$bindings) = map { qsql($_) } (utf8($child),$name,$hash,$json->encode($binding));
+        my $replay = "EXISTS (SELECT 1 FROM workflow_successors WHERE $key AND successor=$dest
+            AND selection=$selection AND policy_digest=$digest AND bindings=$bindings)";
+        $sql .= WorkflowSuccessor::input_sql($binding,$project,$source,$visit) unless $index;
+        $sql .= StateDB::guard("successor_member_conflict_$index","$replay OR (
+            NOT EXISTS (SELECT 1 FROM workflow_successors WHERE $key AND selection=$selection)
+            AND NOT EXISTS (SELECT 1 FROM instances WHERE project=$project AND id=$dest)
+            AND EXISTS (SELECT 1 FROM instances WHERE project=$project AND id=$source AND sequence=$visit))");
+        local $opt{id} = $child;
+        local $opt{definition} = encode_utf8($def);
+        local $opt{revision} = 1;
+        $sql .= start_instance($source,'',$index ? "instance_start_conflict_$index" : 'instance_start_conflict');
+        $sql .= "DROP TABLE new_instance;
+            INSERT INTO workflow_successors SELECT $project,$source,$visit,$dest,$selection,$digest,$bindings WHERE NOT $replay;";
+    }
+    $sql .= 'DROP TABLE request_refs;';
     local $opt{name} = $h->{transition};
-    local $opt{ref} = ["successor=$child","selection=$h->{selection}"];
+    local $opt{ref} = $many ? ['successors='.$json->encode(\@children)]
+        : ["successor=$children[0]{instance}","selection=$children[0]{selection}"];
     return $sql . apply_transition() . StateDB::guard('handoff_not_terminal',
         "EXISTS (SELECT 1 FROM instances i JOIN transitions t ON t.project=i.project AND t.instance=i.id
             JOIN states s ON s.project=i.project AND s.definition=i.definition AND s.revision=i.revision
@@ -673,7 +702,7 @@ sub attach_handoff {
 my %writes = (
     'definition publish' => \&publish_definition,
     'instance start' => \&start_instance,
-    'successor start' => \&start_successor,
+    'successor start' => \&start_successor, 'successor start-many' => \&start_successor,
     'child start' => \&start_child, 'child join' => \&join_children,
     'transition reserve' => \&visit_reservation, 'transition release' => \&visit_reservation,
     'transition apply' => \&apply_transition,

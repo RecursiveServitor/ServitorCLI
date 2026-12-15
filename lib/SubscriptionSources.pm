@@ -9,6 +9,7 @@ use TelosObligations ();
 # A cursor has meaning only within that source and project.
 my %sources = (
     'telos.spec.published/1' => {
+        derived=>{title=>1,body=>1},
         fields=>{map { $_=>1 } qw(id sequence type version subject publication instance visit approval criteria admission title body)},
         frontier=>sub { TelosObligations::publication_frontier() },
         read=>sub {

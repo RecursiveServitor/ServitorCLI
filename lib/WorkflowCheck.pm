@@ -26,15 +26,15 @@ sub prepare {
 }
 
 sub prepare_artifact {
-    my ($root,$source,$selection,$validate,$artifact,$scratch) = @_;
-    my %definitions;
-    my $policy = ProjectWorkflows::configured_policy($artifact,$validate,\%definitions);
+    my ($root,$source,$selection,$validate,$artifact,$scratch,$definitions) = @_;
+    $definitions //= {};
+    my $policy = ProjectWorkflows::configured_policy($artifact,$validate,$definitions);
 
     $scratch //= tempdir(CLEANUP=>1);
     {
         local $ENV{XDG_STATE_HOME} = "$scratch/validation";
-        for my $id (sort keys %definitions) {
-            my ($status,undef,$error) = command($json->encode($definitions{$id}),"$root/workflow",
+        for my $id (sort keys %$definitions) {
+            my ($status,undef,$error) = command($json->encode($definitions->{$id}),"$root/workflow",
                 'definition','publish','--id',$id,'--expected',0,'--file','-');
             die "$id: $error" if $status;
         }
@@ -79,6 +79,7 @@ sub catalog_edges {
         my $edge = $by_name{$op->{$result}};
         my %available = ($ref=>1);
         $available{rationale} = 1 if $result eq 'selected';
+        $available{successors} = 1 if $result eq 'selected' && $op->{handoff};
         die "$label: expected $result transition accepting the $ref receipt\n"
             unless $edge && !grep { !$available{$_} } @{$edge->{requires} // []};
     }
@@ -98,6 +99,11 @@ sub validate_stages {
             die "$label/$visit: catalog operation requires an incoming proposal\n"
                 if $visit eq $artifact->{definition}{initial};
             if (my $select = $stage->{workflow_select}) {
+                if ($select->{handoff}) {
+                    my $edge = $edges{"$visit\0$select->{selected}"};
+                    die "$label/$visit: selection handoff requires a terminal success transition\n"
+                        unless $edge && $terminal{$edge->{to}};
+                }
                 my @incoming = grep { $_->{to} eq $visit } @{$artifact->{definition}{transitions}};
                 die "$label/$visit: workflow choice requires a proposal from a catalog visit\n"
                     unless @incoming && !grep {
