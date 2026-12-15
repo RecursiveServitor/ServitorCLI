@@ -27,6 +27,31 @@ Run `servitor workflow check telos` and `servitor workflow check spec`. Start th
 
 The starter bundle and `servitor telos interview` retain the [combined interview](telos-interview.md). Existing visits continue under their pinned policies.
 
+## Add Setup after approval
+
+Setup is opt-in. It decides which workflows should handle each approved revision and can install or adapt them. This increment ends with the recorded choice. Execution of those selections comes in U14. Existing publication subscribers continue to operate independently.
+
+Copy [Setup](../workflows/setup.json) to `.servitor/workflows/setup.json` and the [Workflow Designer role](../workflows/workflow-designer-v1.md) to `.servitor/roles/workflow-designer.md`. Merge the following entries into the registry above. Preserve existing workflow selections and installation receipts.
+
+```json
+{
+  "workflows": {"setup": ".servitor/workflows/setup.json"},
+  "installation": {
+    "implementation": {"executor_profiles": ["default"]},
+    "supplement": {"executor_profiles": ["default"]},
+    "improvement": {"executor_profiles": ["default"]}
+  }
+}
+```
+
+These names belong to the example. Edit the lists in the workflow to match your project. The first two selections can be combined or used individually. Setup can also customize or replace Improvement independently, preserving its subscriptions. A newly installed workflow with no subscription remains dormant.
+
+Run `servitor workflow check setup` and activate the subscription with a controller step before approving the next Spec. The subscription takes the exact approved revision, its text, approval and publisher, and inherits the publisher's Run. Direct publications without approval are ignored. A later revision cannot replace the original input.
+
+The designer can reuse an existing workflow immediately or [propose changes](servitor.md#let-a-workflow-propose-changes) one at a time. After each change it sees the updated catalog. A stale selection or invalid proposal returns to the designer with the reason. The operator can inspect the resulting rationale on the canvas. Use `servitor project subscriptions` to find the instance and `servitor executor trace INSTANCE` to see the sequence of proposals and the [selection receipt](servitor.md#choose-workflows-from-a-catalog).
+
+The [scripted integration test](../tests/workflow-setup.t) exercises installation, reuse, a new complementary workflow, changes to Improvement, an interrupted start and competing designs. It verifies orchestration. Judging the quality of an executor's strategy requires a live trial.
+
 ## Follow a brief on the canvas
 
 Submit a brief and leave its panel open. The panel follows the recorded handoff to Spec review, including after a reload. Use **Needs you** to find open questions and reviews. Unsent replies stay in this browser tab. **Request a redraft** and **Return to Telos** each keep their own draft for the current review.

@@ -304,7 +304,7 @@ sub policy {
         $config->{role_root} = abs_path(Runs::project());
     }
     for my $stage (values %{$config->{states}}) {
-        if (ref($stage) eq 'HASH' && exists $stage->{workflow_install}) {
+        if (ref($stage) eq 'HASH' && (exists $stage->{workflow_install} || exists $stage->{workflow_select})) {
             require WorkflowCatalog;
             WorkflowCatalog::pin_stage($stage);
             next;
@@ -549,17 +549,23 @@ sub prepare {
         return save_prepared($instance,$id,$config,$data,'');
     }
     my $history = component('workflow','transition','history','--id',$instance->{id});
-    if (my $install = $stage->{workflow_install}) {
-        die "Workflow installation requires an incoming result\n" unless @$history;
+    if (my $operation = $stage->{workflow_install} // $stage->{workflow_select}) {
+        die "Catalog operation requires an incoming result\n" unless @$history;
         require WorkflowCheck;
-        WorkflowCheck::installation_edges($install,$instance->{state},
+        WorkflowCheck::catalog_edges($stage,$instance->{state},
             component('workflow','transition','list','--id',$instance->{id}));
         my $data = {
             instance=>$instance->{id},sequence=>$instance->{sequence},visit=>$instance->{state},
             definition=>$instance->{definition},revision=>$instance->{revision},policy_digest=>sha256_hex($utf8->encode($config)),
-            workflow_install=>$install,proposal=>$history->[-1]{refs}{$install->{request_ref}},
+            %$stage,proposal=>$history->[-1]{refs}{$operation->{request_ref}},
             Authorization::fields($instance),
         };
+        if ($stage->{workflow_select}) {
+            require WorkflowSelection;
+            my $incoming = $history->[-1];
+            my $prior = actions('instance='.sql_text($instance->{id}).' AND id='.sql_text($incoming->{operation_id}))->[0];
+            $data->{observed} = WorkflowSelection::observed($incoming,$prior,$operation->{request_ref});
+        }
         return save_prepared($instance,$existing // uuid(),$config,$data,'');
     }
     my %refs = %{WorkflowDispatch::visit_refs($instance,$history)};
@@ -629,7 +635,7 @@ sub prepare {
         $data->{scheduled} = 1;
         if ($stage->{workflow_catalog}) {
             require WorkflowCatalog;
-            $data->{workflow_catalog} = WorkflowCatalog::catalog();
+            $data->{workflow_catalog} = WorkflowCatalog::context($config,$instance);
         }
         $data->{trial_inputs} = 1 if $stage->{trial_inputs};
         $data->{followups} = $stage->{followups} if $stage->{followups};
@@ -1379,6 +1385,23 @@ sub advance {
         # Replay an unacknowledged commit before retiring a stale visit.
         my $history = component('workflow','transition','history','--id',$action->{instance});
         return start_successor($action) if grep { $_->{operation_id} eq $id } @$history;
+    }
+    if ($current && $state eq 'prepared' && $d->{workflow_select}) {
+        return if paused();
+        require WorkflowSelection;
+        my $stage = $d->{workflow_select};
+        # Keep cooperating installers from changing the set between the
+        # revision check and the durable decision. No provider is launched.
+        open my $guard,'<',Runs::project().'/.servitor' or die "Open project settings: $!\n";
+        flock($guard,LOCK_SH) or die "Read workflow catalog: $!\n";
+        my $receipt = WorkflowSelection::resolve($FindBin::Bin,\&selected_policy,$stage,$d->{proposal},$d->{observed});
+        my $outcome = $receipt->{ok} ? 'selected' : 'rejected';
+        my $refs = {selection=>$json->encode($receipt)};
+        $refs->{rationale} = $receipt->{rationale} if $receipt->{ok};
+        $d->{result} = {outcome=>$outcome,refs=>$refs};
+        $d->{edge} = $stage->{$outcome};
+        return record($action,'transition_requested',$receipt->{ok} ? 'selection_receipt' : 'selection_rejected',
+            $receipt->{error});
     }
     if ($current && $d->{workflow_install}) {
         my $install = $d->{workflow_install};

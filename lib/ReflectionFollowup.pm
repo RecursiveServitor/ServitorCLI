@@ -112,7 +112,7 @@ sub current {
     my $registry = ProjectWorkflows::configuration();
     my $artifact = $registry->{workflows}{$binding->{selection}};
     return 'authority withdrawn' unless $artifact && grep { $_->{id} eq $binding->{name}
-        && digest([$artifact,$_]) eq $binding->{policy_digest} } @{$artifact->{subscriptions}};
+        && ProjectWorkflows::subscription_digest($registry,$artifact,$_) eq $binding->{policy_digest} } @{$artifact->{subscriptions}};
     my $request = JSON::PP->new->decode($row->{request});
     if ($row->{operation} =~ /\A(?:repair|replan|improve)\z/) {
         my $target = quote($request->{inputs}{$row->{subject}}{fact}[1]);
@@ -122,7 +122,7 @@ sub current {
         if ($source) {
             my $selected = $registry->{workflows}{$source->{selection}};
             return 'source policy changed' unless $selected && grep { $_->{id} eq $source->{subscription}
-                && digest([$selected,$_]) eq $source->{digest} } @{$selected->{subscriptions}};
+                && ProjectWorkflows::subscription_digest($registry,$selected,$_) eq $source->{digest} } @{$selected->{subscriptions}};
         }
     }
     my $old = Quiescence::snapshot($db,$project,$request->{snapshot});

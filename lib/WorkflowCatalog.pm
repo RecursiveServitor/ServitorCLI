@@ -4,6 +4,8 @@ use warnings;
 use JSON::PP;
 use ExecutorProfiles ();
 use ProjectWorkflows ();
+use Authorization ();
+use TelosInterview ();
 use Runs ();
 use TelosObligations ();
 use WorkflowCheck ();
@@ -27,6 +29,18 @@ sub grant {
 
 sub pin_stage {
     my ($stage) = @_;
+    if (exists $stage->{workflow_select}) {
+        fields('selection stage',$stage,'workflow_select');
+        my $select = $stage->{workflow_select};
+        fields('workflow_select',$select,qw(request_ref selections selected rejected));
+        WorkflowStore::name($select->{$_}) for qw(request_ref selected rejected);
+        die "Selection requires distinct result transitions\n" if $select->{selected} eq $select->{rejected};
+        my $names = $select->{selections};
+        my %seen;
+        die "Expected distinct selectable workflows\n" unless ref($names) eq 'ARRAY' && @$names
+            && !grep { !TelosObligations::token($_) || $seen{$_}++ } @$names;
+        return;
+    }
     fields('installation stage',$stage,'workflow_install');
     my $install = $stage->{workflow_install};
     fields('workflow_install',$install,qw(request_ref selections installed rejected));
@@ -71,6 +85,50 @@ sub catalog {
         $catalog->{installation}{$name} = grant($registry,$name);
     }
     return $catalog;
+}
+
+sub context {
+    my ($policy,$instance) = @_;
+    my $view = catalog();
+    my (%selectable,%writable);
+    for my $stage (values %{$policy->{states}}) {
+        if (my $select = $stage->{workflow_select}) {
+            $selectable{$_}=1 for @{$select->{selections}};
+        }
+        if (my $install = $stage->{workflow_install}) {
+            for my $name (keys %{$install->{scope}}) {
+                my $current = $view->{installation}{$name} or next;
+                my %now = map { $_=>1 } @{$current->{executor_profiles}};
+                $writable{$name} = {executor_profiles=>[grep { $now{$_} }
+                    @{$install->{scope}{$name}{executor_profiles}}]};
+            }
+        }
+    }
+    $view->{selectable} = [sort keys %selectable];
+    $view->{writable} = \%writable;
+    my $id = Authorization::binding_id($instance);
+    $view->{run} = Authorization::balance($id)->[0] if $id;
+    if (-f Runs::project().'/.servitor/executors.json') {
+        my $profiles = ExecutorProfiles::catalog();
+        for my $name (sort keys %{$profiles->{profiles}}) {
+            my ($routes,$blocked) = ExecutorProfiles::inspect($profiles,$name);
+            $view->{profiles}{$name} = {routes=>$routes,blocked=>$blocked};
+        }
+    }
+    my $root = Runs::project();
+    opendir my $dir,$root or die "Inspect project: $!\n";
+    my @entries = sort grep { !/^\./ } readdir($dir);
+    $view->{project} = {root=>$root,entries=>[splice(@entries,0,100)],remaining=>scalar @entries};
+    # Other executions are context, never sources of inputs or Run authority.
+    my @active;
+    for my $visit (TelosInterview::rows('workflow','instance','list','--active')) {
+        next if $visit->{id} eq $instance->{id};
+        my %brief = map { $_=>$visit->{$_} } qw(id definition revision state sequence);
+        $brief{spec} = $visit->{refs}{spec} if defined $visit->{refs}{spec};
+        push @active,\%brief;
+    }
+    $view->{active} = \@active;
+    return $view;
 }
 
 sub decision {

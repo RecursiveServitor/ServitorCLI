@@ -100,6 +100,8 @@ sub normalize_artifact {
             && TelosObligations::token($sub->{id}) && !$subscription{$sub->{id}}++
             && ref($sub->{require} // []) eq 'ARRAY' && ref($sub->{inputs}) eq 'HASH';
         my $source = SubscriptionSources::source($sub);
+        die "Invalid subscription consumer\n" if exists $sub->{consumer}
+            && (!TelosObligations::token($sub->{consumer}) || !$source->{read});
         die "Unknown event field in subscription '$sub->{id}'\n"
             if grep { !defined || ref || !$source->{fields}{$_} } (@{$sub->{require} // []},values %{$sub->{inputs}});
         die "Invalid subscription input name\n"
@@ -415,6 +417,22 @@ sub runtime_configuration {
     return $registry;
 }
 
+sub subscription_digest {
+    my ($registry,$artifact,$sub) = @_;
+    # Changes to installation authority apply to future events.
+    # Existing receipts retain the policy pinned at activation.
+    my $basis = [$artifact,$sub];
+    my %grants;
+    for my $stage (values %{$artifact->{policy}{states}}) {
+        next unless ref($stage->{workflow_install}) eq 'HASH';
+        for my $name (@{$stage->{workflow_install}{selections} // []}) {
+            $grants{$name} = ($registry->{installation} // {})->{$name};
+        }
+    }
+    push @$basis,\%grants if keys %grants;
+    return sha256_hex($json->encode($basis));
+}
+
 sub activate {
     my ($registry,$validate) = @_;
     my $project = project();
@@ -427,7 +445,7 @@ sub activate {
         for my $sub (@{$artifact->{subscriptions} // []}) {
             my $key = "$selection/$sub->{id}";
             my $previous = delete $live{$key};
-            my $digest = sha256_hex($json->encode([$artifact,$sub]));
+            my $digest = subscription_digest($registry,$artifact,$sub);
             next if $previous && $previous->{digest} eq $digest;
             my $policy = configured_policy($artifact,$validate);
             my $body = {definition=>$policy->{definition},policy=>$policy,subscription=>$sub,selection=>$selection,
@@ -482,7 +500,12 @@ sub receipt_sql {
     my $instance;
     my $sql = '';
     if (!$missing) {
-        $instance = 'subscription-' . sha256_hex($json->encode([ProjectScope::key(),@$source{qw(selection subscription)},$event->{id}]));
+        # A named consumer retains its identity across selection renames
+        # and copies. Existing subscriptions remain independent by default.
+        my $identity = defined $sub->{consumer}
+            ? ['consumer',ProjectScope::key(),$sub->{event},$sub->{consumer},$event->{id}]
+            : [ProjectScope::key(),@$source{qw(selection subscription)},$event->{id}];
+        $instance = 'subscription-' . sha256_hex($json->encode($identity));
         my $refs = {map { $_=>$event->{$sub->{inputs}{$_}} } keys %{$sub->{inputs}}};
         $refs->{title} //= $source->{selection};
         $refs->{trigger} = $event->{id};
@@ -493,9 +516,13 @@ sub receipt_sql {
             $body = {%$body,Authorization::fields($origin)} if $origin;
         }
     }
+    my $unique = defined($instance) && defined($sub->{consumer})
+        ? " AND NOT EXISTS (SELECT 1 FROM workflow_subscription_receipts WHERE sequence=$sequence AND instance="
+            . quote($instance) . ")" : '';
     $sql .= "INSERT INTO workflow_subscription_receipts(subscription,sequence,instance,state,detail)
-             VALUES($id,$sequence," . quote($instance) . ',' . quote($missing ? 'ignored' : 'pending')
-          . ',' . ($missing ? 'NULL' : payload($body)) . ");
+             SELECT $id,$sequence," . quote($instance) . ',' . quote($missing ? 'ignored' : 'pending')
+          . ',' . ($missing ? 'NULL' : payload($body)) . " WHERE 1$unique
+             ON CONFLICT(subscription,sequence) DO NOTHING;
              UPDATE workflow_subscriptions SET cursor=$sequence WHERE id=$id;";
     return $sql;
 }
@@ -548,7 +575,7 @@ sub reconcile {
         my $sub = $body->{subscription};
         $pass->{quiet} = 1 if $sub->{event} eq 'project.quiescent';
         my $reader = SubscriptionSources::source($sub)->{read} or next;
-        my $event = $reader->($db,$project,$source);
+        my $event = $reader->($db,$project,$source,$sub);
         next unless $event;
         $pass->{changed} = 1;
         StateDB::transaction($db,receipt_sql($source,$body,$event));

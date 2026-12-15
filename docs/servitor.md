@@ -566,6 +566,8 @@ Select `builtin:telos-interview` to use the [bundled interview artifact](../work
 
 Inspect publications with `servitor telos event list` and subscription outcomes with `servitor project subscriptions`. A project workflow can publish a spec through the `builtin:telos-publish-spec` effect. Bind the effect's `inputs.body` and `inputs.title` to workflow refs for a new spec. For a revision, bind `inputs.body`, `inputs.spec_id`, and `inputs.base_revision`. The stage's incoming transition carries the pinned `candidate` and its `published` outcome receives the exact spec ref as `release`.
 
+A publication subscription can map `title` and `body` from the exact published revision and require `approval`. Add a stable `consumer` name to share one start per project and publication across renamed or copied subscriptions. Without it, each selection and subscription ID consumes events independently. The [Setup example](telos-workflow.md#add-setup-after-approval) uses these bindings.
+
 The [bundled delivery artifact](../workflows/telos-delivery.json) uses the same start mechanism. Its subscription binds the published spec revision and admission to the `telos.delivery` preparation operation. That operation checks the approval and target lane and supplies the source commit and gaps before the instance starts. The selected artifact supplies the parent and child definitions and stage policies. The subscription receipt links the publication to the batch even if the controller restarts between recording intent and acknowledging the start.
 
 ### Observing a quiet project
@@ -674,6 +676,25 @@ Set `"workflow_catalog": true` on a scheduled stage to include a snapshot in `se
 ```
 
 The controller reads only the immediately preceding result and reserves the visit before writing. Its action ID supplies the operation ID. Declare both outgoing transitions. Each can require the `installation` ref, a JSON string carrying either the receipt or an error. Route `revise` back to the designer for a fresh catalog and corrected proposal. This stage uses no worker and starts no newly installed workflow. The [integration test](../tests/workflow-install.t) includes a complete example.
+
+### Choose workflows from a catalog
+
+A scheduled stage with `workflow_catalog` receives the catalog snapshot, project root and a sample of top-level entries, other active workflow summaries, executor routes, Run balance when bound, and the policy's selectable and writable names. The scheduler still checks live admission. A catalog snapshot grants no authority.
+
+Have the executor return a required string ref containing JSON such as `{"selections":["writing","review"],"rationale":"Draft the guide and check the index independently."}`. Bind this ref to an immediately following stage.
+
+```json
+{
+  "workflow_select": {
+    "selections": ["writing", "review"],
+    "request_ref": "plan",
+    "selected": "record",
+    "rejected": "revise"
+  }
+}
+```
+
+The controller checks for a nonempty list of distinct allowed names. It resolves revisions from the recorded executor request, compares them with the current selections and checks each workflow. Success supplies a `selection` ref with the ordered names, revisions, definitions and rationale. The `rationale` ref also makes the explanation available for display. Rejection supplies a `selection` ref with the error. Both refs contain text, with the selection receipt encoded as JSON. Route rejection back to the catalog stage so it can consider new evidence. No selected workflow starts during this operation.
 
 ### Authority and recovery
 

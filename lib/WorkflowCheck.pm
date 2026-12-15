@@ -69,13 +69,18 @@ sub checked {
 
 # Run this both in the static checker and against the actual visit before
 # reserving it. Manually edited project workflows may never have been checked.
-sub installation_edges {
-    my ($install,$label,$edges) = @_;
+sub catalog_edges {
+    my ($stage,$label,$edges) = @_;
+    my ($op,$success,$ref) = $stage->{workflow_select}
+        ? ($stage->{workflow_select},'selected','selection')
+        : ($stage->{workflow_install},'installed','installation');
     my %by_name = map { $_->{name}=>$_ } @$edges;
-    for my $result (qw(installed rejected)) {
-        my $edge = $by_name{$install->{$result}};
-        die "$label: expected $result transition accepting an installation receipt\n"
-            unless $edge && !grep { $_ ne 'installation' } @{$edge->{requires} // []};
+    for my $result ($success,'rejected') {
+        my $edge = $by_name{$op->{$result}};
+        my %available = ($ref=>1);
+        $available{rationale} = 1 if $result eq 'selected';
+        die "$label: expected $result transition accepting the $ref receipt\n"
+            unless $edge && !grep { !$available{$_} } @{$edge->{requires} // []};
     }
 }
 
@@ -89,10 +94,19 @@ sub validate_stages {
             unless $states{$visit} && !$terminal{$visit};
         my $stage = $policy->{states}{$visit};
         my $entry = {workflow=>$label,stage=>$visit,validation=>'validated',startup=>'not_exercised'};
-        if (my $install = $stage->{workflow_install}) {
-            die "$label/$visit: installation requires an incoming proposal\n"
+        if ($stage->{workflow_select} || $stage->{workflow_install}) {
+            die "$label/$visit: catalog operation requires an incoming proposal\n"
                 if $visit eq $artifact->{definition}{initial};
-            installation_edges($install,"$label/$visit",
+            if (my $select = $stage->{workflow_select}) {
+                my @incoming = grep { $_->{to} eq $visit } @{$artifact->{definition}{transitions}};
+                die "$label/$visit: workflow choice requires a proposal from a catalog visit\n"
+                    unless @incoming && !grep {
+                        my $origin = $policy->{states}{$_->{from}};
+                        !$origin || !$origin->{workflow_catalog}
+                            || !(grep { $_ eq $select->{request_ref} } @{$_->{requires} // []})
+                    } @incoming;
+            }
+            catalog_edges($stage,"$label/$visit",
                 [grep { $_->{from} eq $visit } @{$artifact->{definition}{transitions}}]);
         } elsif (my $h = $stage->{handoff}) {
             my $edge = $edges{"$visit\0$h->{transition}"};

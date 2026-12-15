@@ -2,17 +2,29 @@ package SubscriptionSources;
 use strict;
 use warnings;
 use StateDB ();
+use TelosInterview ();
 use TelosObligations ();
 
 # Source and version are pinned in workflow_subscriptions.body.subscription.
 # A cursor has meaning only within that source and project.
 my %sources = (
     'telos.spec.published/1' => {
-        fields=>{map { $_=>1 } qw(id sequence type version subject publication instance visit approval criteria admission)},
+        fields=>{map { $_=>1 } qw(id sequence type version subject publication instance visit approval criteria admission title body)},
         frontier=>sub { TelosObligations::publication_frontier() },
         read=>sub {
-            my ($db,$project,$row) = @_;
+            my ($db,$project,$row,$sub) = @_;
             my ($event) = TelosObligations::publication_events($row->{cursor},$row->{through_sequence},1);
+            return unless $event;
+            # Large documents stay off the event stream. Resolve only the
+            # immutable revision requested by this particular binding.
+            my @fields = (@{$sub->{require} // []},values %{$sub->{inputs}});
+            return $event if grep { $_ ne 'title' && $_ ne 'body' && !defined $event->{$_} } @fields;
+            if (grep { $_ eq 'title' || $_ eq 'body' } @fields) {
+                my ($id,$rev) = $event->{subject} =~ /\Atelos:spec:(.+):([0-9]+)\z/
+                    or die "Invalid publication subject\n";
+                my ($spec) = TelosInterview::rows('telos','spec','show','--id',$id,'--revision',$rev);
+                @{$event}{qw(title body)} = @$spec{qw(title body)};
+            }
             return $event;
         },
         origin_instance=>'instance',

@@ -1,0 +1,55 @@
+{
+  "version": 1,
+  "id": "setup",
+  "subscriptions": [{
+    "id": "approved",
+    "consumer": "setup",
+    "event": "telos.spec.published",
+    "version": 1,
+    "require": ["approval", "instance"],
+    "inputs": {
+      "spec": "subject", "title": "title", "spec_body": "body",
+      "publication": "publication", "approval": "approval", "publisher": "instance"
+    }
+  }],
+  "definition": {
+    "initial": "design",
+    "states": ["design", "install", "select", "ready"],
+    "terminal": ["ready"],
+    "terminal_outcomes": {"ready": "succeeded"},
+    "transitions": [
+      {"from": "design", "name": "propose", "to": "install", "requires": ["proposal"]},
+      {"from": "install", "name": "installed", "to": "design", "requires": ["installation"]},
+      {"from": "install", "name": "revise", "to": "design", "requires": ["installation"]},
+      {"from": "design", "name": "choose", "to": "select", "requires": ["plan"]},
+      {"from": "select", "name": "reconsider", "to": "design", "requires": ["selection"]},
+      {"from": "select", "name": "record", "to": "ready", "requires": ["selection", "rationale"]}
+    ]
+  },
+  "policy": {
+    "presentation": {"label": "Setup", "fields": [{"ref": "rationale", "label": "Workflow choice"}]},
+    "role_bindings": {"common": [".servitor/roles/workflow-designer.md"]},
+    "states": {
+      "design": {
+        "executor_profile": "default",
+        "workflow_catalog": true,
+        "include_history": true,
+        "recovery": {"read_only": true},
+        "prompt": "Choose workflows for this approved Spec using the Workflow Designer role. Inspect the project and workflow_catalog. Propose one necessary change or return the complete plan.",
+        "outcomes": {"change": "propose", "ready": "choose"}
+      },
+      "install": {
+        "workflow_install": {
+          "selections": ["implementation", "supplement", "improvement"],
+          "request_ref": "proposal", "installed": "installed", "rejected": "revise"
+        }
+      },
+      "select": {
+        "workflow_select": {
+          "selections": ["implementation", "supplement"],
+          "request_ref": "plan", "selected": "record", "rejected": "reconsider"
+        }
+      }
+    }
+  }
+}
