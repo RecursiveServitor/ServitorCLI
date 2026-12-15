@@ -54,6 +54,26 @@ The designer can reuse an existing workflow immediately or [propose changes](ser
 
 The [scripted integration test](../tests/workflow-setup.t) exercises installation, reuse, a new complementary workflow, changes to Improvement, competing designs, a registry change after selection, and interruptions before and after the successor transaction. It verifies orchestration. Judging the quality of an executor's strategy requires a live trial.
 
+## Ask for prototype feedback
+
+Setup can select or create a workflow that asks the operator about a draft after Spec approval. For example, a writer stores a prototype and returns its artifact reference as `candidate` and visible text as `sample`. A decision stage can present that version and offer two routes.
+
+```json
+{
+  "decision": {
+    "prompt": "How does this prototype read?",
+    "subject_ref": "candidate",
+    "preview_ref": "sample",
+    "choices": [
+      {"id": "change", "label": "Revise", "edge": "edit", "text": "required", "text_ref": "comments"},
+      {"id": "continue", "label": "Check this version", "edge": "check", "bind_subject": "candidate"}
+    ]
+  }
+}
+```
+
+Route `edit` back to the writer with `comments`. Return the revised version for another round. Route `check` to independent verification with the selected `candidate`. The [delivery test](../tests/spec-delivery.t) follows both routes. During the wait, a controller restart preserves the question, Improvement leaves it open and the Run spends no additional quota on the waiting visit.
+
 ## Reconsider a stalled delivery
 
 [Improvement](../workflows/improvement.json) is installed alongside Setup in new projects. To add it manually, copy it to `.servitor/workflows/improvement.json`, add `"improvement": ".servitor/workflows/improvement.json"` to the registry's `workflows` object, and keep the installation grants from the Setup example. Check it with `servitor workflow check improvement`. The next quiescent pass can pick up existing stalled deliveries, including ones from before activation.
