@@ -2,7 +2,7 @@
 
 15 December 2026 · [Servitor revision 796990e](https://github.com/RecursiveServitor/ServitorCLI/commit/796990e83dd48320ae8d67a3d6b418c3b461678a) · [Run and delivery records](live-rangefold-2026-12-15.json) · [Independent checks](rangefold-check.mjs)
 
-**Servitor left delivery incomplete.** The submitted CLI passed independent testing. The workflow required its read-only verifier to extract the commit into a new directory. That environment had no writable temporary directory. A second visit confirmed the same limitation. Improvement preserved the commit and stopped.
+**The repeat [finished without technical intervention](#repeat-with-the-revised-starter).** The first trial left delivery incomplete. The submitted CLI passed independent testing. The workflow required its read-only verifier to extract the commit into a new directory. That environment had no writable temporary directory. A second visit confirmed the same limitation. Improvement preserved the commit and stopped.
 
 ## Trial conditions
 
@@ -48,3 +48,24 @@ Run `629a3144-05a4-4a59-bd12-63aad1610601` stayed at revision 1. Eight Sol attem
 | Of which cached | 489,847 |
 | Output | 10,814 |
 | Of which reasoning | 689 |
+
+## Repeat with the revised starter
+
+**Servitor verified all six obligations without technical intervention.** The [second Run](live-rangefold-repeat-2026-12-15.json) used the same brief, baseline, provider and web API in a fresh project on Forge. I checked the installed workflow designer role, software example and Improvement workflow byte for byte against [7e9e4d9](https://github.com/RecursiveServitor/ServitorCLI/commit/7e9e4d9952ce27830e44c7170045ae0f5a181deb). The first project and its incomplete delivery record remained intact.
+
+I approved the new project's first draft. It retained the same input and output rules. The API rejected an empty optional text field before accepting the approval with that field omitted. There was one recorded decision, no feedback request and no operator action to repair the workflow.
+
+Setup designed a two-stage workflow. Implementation ran the documented tests and direct valid and invalid probes in a clean detached checkout. Its `test_run` identified the commit, commands, environment, statuses and results. The read-only reviewer inspected the Git objects, compared the evidence with the Spec and credited the earlier execution explicitly. The six passing observations cover the local commit, valid input, invalid input, README, regressions and offline runtime.
+
+| Evidence | Repeat result |
+| --- | --- |
+| Run | `bbf51bae-2b47-4bc4-b27f-62404cd99f04`, measured, revision 1 |
+| Local commit | `900aa82e308d48419e17fb6e2e6178fe5636a875` in RangeFoldRepeat, sole parent `cb5a7d3` |
+| Checkout | One worktree on the unchanged baseline before and after. Both temporary checkouts were removed. The only added ref was `refs/heads/private/rangefold-a09b709b`. |
+| Independent verification | Extracted that commit with `git archive`. In an isolated network namespace, `node --test rangefold.test.cjs` passed 27 tests and the unchanged [checker](rangefold-check.mjs) passed 127 cases. The new Spec example returned 120 minutes across two ranges. |
+| Provider attempts | Six fresh Sol sessions over 5 minutes 8 seconds. All six reported usage. The ledger, launches and balance agreed with no unknown or pending amounts. |
+| Token usage | 558,870 input including 398,489 cached. 11,994 output including 1,328 reasoning. |
+
+The [scripted two-revision test](../../tests/acceptance/duplicates.mjs) also passed. It exercised an initial defect, repair, independent in-memory probes and reuse of a retained commit. Five focused Perl suites passed 437 checks after correcting the [corruption fixture](../../tests/spec-delivery.t) to target the current project's copy of an artifact shared by two projects.
+
+This demonstrates one unattended delivery after approval. No deadline was selected and no attempt was interrupted. The repeat did not exercise Improvement's revised guidance or recovery from a stalled provider.
