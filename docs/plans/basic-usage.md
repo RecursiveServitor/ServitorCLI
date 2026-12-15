@@ -2,7 +2,7 @@
 
 14 December 2026 · [Milestone specification](../basic-usage.md) · [Roadmap](../../ROADMAP.md) · Baseline `afbb86a`
 
-**Next task is U17.** Work in dependency order. Each checkbox represents a reviewable change with its own acceptance check. Record the commit and evidence here when closing a task. Keep incomplete phases opt-in so an existing project can keep running throughout the migration.
+**Next task is U18.** Work in dependency order. Each checkbox represents a reviewable change with its own acceptance check. Record the commit and evidence here when closing a task. Keep incomplete phases opt-in so an existing project can keep running throughout the migration.
 
 ## Architecture findings that affect the order
 
@@ -88,8 +88,9 @@
 
 ## D. Make the ordinary path the acceptance test
 
-- [ ] **U17 — Install the four defaults together.** Needs U07, U11, U15, U16. Wire editable Telos, Spec, Setup and Improvement artifacts into `init`. Publish examples as options. Include role files, provider setup, project defaults and subscription activation. Update the [quick start](../../README.md), CLI help and upgrade instructions only when the paths work.
+- [x] **U17 — Install the four defaults together.** Needs U07, U11, U15, U16. Wire editable Telos, Spec, Setup and Improvement artifacts into `init`. Publish examples as options. Include role files, provider setup, project defaults and subscription activation. Update the [quick start](../../README.md), CLI help and upgrade instructions only when the paths work.
   - **Pass when** the three commands work on a fresh project without manual registry edits. Repeat with an existing project and renamed copies of all four workflows. Confirm independence from the example software workflow, provider brand, browser lifetime and an existing Git branch.
+  - **Completed 15 December 2026** in [48475ba](https://github.com/RecursiveServitor/ServitorCLI/commit/48475bab68b0b8aace99c0cb5a74700e5548c50a). The [second starter](../../bundles/starter-v2/manifest.json) installs four workflows, three roles and three dormant examples. New installations default to the Codex subscription preset. Custom providers can opt into subscription defaults. [Initialization tests](../../tests/project-init.t) cover preserved edits, old receipts, interrupted publication and asset conflicts. [Loopback tests](../../tests/web/project-init.mjs) approved the first Spec through the web API and stopped the server. A project outside Git verified a document. A checkout without a commit used a different provider, renamed all four workflows, removed the software example and reached Improvement with the earlier gap intact. On Forge, 1,837 checks passed across 33 Perl suites. The expanded initializer passed 90 checks including three additional cases. All 35 web checks passed, including 23 Chromium scenarios with Forge's browser libraries and font configuration. The providers were scripted. Independent diagnosis remains for U18.
 
 - [ ] **U18 — Exercise the milestone end to end.** Needs U17. Implement the [duplicate-file acceptance case](../basic-usage.md#acceptance-case) in a disposable project. Drive the public CLI and web interface. Capture the agreed Spec, exact deliverables, independent checks, executor attempts, recovery history and final Run state. Include a second objective in the same project.
   - **Pass when** a scripted regression covers the checkpoints below. Separately record a trial in which an executor must diagnose the obstacle without a scripted answer. Use existing authorized resources only. If that trial is pending, report orchestration coverage and leave the judgment claim open.
