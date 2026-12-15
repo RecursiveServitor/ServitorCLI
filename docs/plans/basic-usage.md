@@ -2,7 +2,7 @@
 
 14 December 2026 · [Milestone specification](../basic-usage.md) · [Roadmap](../../ROADMAP.md) · Baseline `afbb86a`
 
-**Next task is U09.** Work in dependency order. Each checkbox represents a reviewable change with its own acceptance check. Record the commit and evidence here when closing a task. Keep incomplete phases opt-in so an existing project can keep running throughout the migration.
+**Next task is U10.** Work in dependency order. Each checkbox represents a reviewable change with its own acceptance check. Record the commit and evidence here when closing a task. Keep incomplete phases opt-in so an existing project can keep running throughout the migration.
 
 ## Architecture findings that affect the order
 
@@ -52,8 +52,9 @@
   - **Pass when** two arbitrary, renamed workflows hand off a result, return a correction and continue. A crash on either side of the handoff does not lose a result, duplicate a child or change the Run. A result cannot choose new spending authority.
   - **Completed 15 December 2026** in [1b6d369](https://github.com/RecursiveServitor/ServitorCLI/commit/1b6d3692e43a10f846e610e2ae0b3bfae8868d02). The [handoff stage](../servitor.md#hand-off-a-result-to-another-workflow) binds declared inputs to a source visit and starts a fresh successor under the same Run. The [correction fixture](../../tests/workflow-successor.t) exercised two project selections, interruptions before and after the workflow commit, changed policy, conflicting replays, rejected authority fields, stale visits and a schema upgrade. On Forge, 1,081 checks across 28 existing suites and 63 handoff checks passed without live inference.
 
-- [ ] **U09 — Ship the Telos workflow.** Needs U08. Bind composer input to an interpreter, persist the evolving intent and store pending decisions separately from established commitments. Implement the [interview behavior](../basic-usage.md#interview-and-specification) in the artifact and its role instructions. Preserve relevant project context and prior revisions.
+- [x] **U09 — Ship the Telos workflow.** Needs U08. Bind composer input to an interpreter, persist the evolving intent and store pending decisions separately from established commitments. Implement the [interview behavior](../basic-usage.md#interview-and-specification) in the artifact and its role instructions. Preserve relevant project context and prior revisions.
   - **Pass when** a complete brief reaches drafting with zero questions, a discoverable fact is investigated, a real conflict produces a concise choice, and a correction invalidates a stale question. Resume after disconnect with the earlier answers and their rationale intact.
+  - **Completed 15 December 2026** in [ba68b68](https://github.com/RecursiveServitor/ServitorCLI/commit/ba68b68412f90907ec7f800d3bb98f059f82c10f). The [Telos workflow](../telos-workflow.md) pins a project Interpreter role, records each assessment separately from the open question and hands intent, rationale, deliverables and the original base to the project's Spec selection. The [scripted test](../../tests/telos-workflow.t) covers a project fact, zero questions, multiple rounds, correction, stopping early and a concurrently revised Spec. On Forge, 1,129 checks across 26 suites passed. No live inference was used.
 
 - [ ] **U10 — Ship the Spec workflow and approval boundary.** Needs U09. Draft from the interview result. Carry concrete deliverables and acceptance evidence. Use the existing decision and publication operations to bind approval to the reviewed candidate. Allow a direct redraft or a return to Telos. Preserve approval provenance, the Run and any narrower effect grants.
   - **Pass when** rejection starts no implementation, stale approval fails, and replay publishes one approved revision. Both correction paths retain the operator's feedback. An existing [combined interview](../../tests/telos-interview.t) can still finish.
