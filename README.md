@@ -13,7 +13,7 @@ Each project owns four [editable workflows](docs/telos-workflow.md).
 - **Setup** runs after approval. It inspects the project, chooses or builds workflows and starts work on that revision.
 - **Improvement** can investigate a stalled delivery and change the strategy under the same Run. [Earlier checks and completed work](docs/servitor.md#observe-one-stalled-delivery) remain available.
 
-Approval is the last routine operator decision. A workflow can still ask for input. The controller runs independently of the browser and the web server.
+By default, you can leave Servitor to deliver after approval. Workflows can also involve you throughout the project. For example, a workflow can show you a prototype, collect feedback and revise it before verification. The controller runs independently of the browser and the web server.
 
 ## Setup
 

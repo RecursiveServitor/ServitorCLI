@@ -60,7 +60,8 @@ sub setup {
         copy("$root/workflows/$role.md",".servitor/roles/$name.md") or die $!;
     }
     put('.servitor/workflows.json',{version=>1,entry_points=>{brief=>'telos'},
-        workflows=>{telos=>'builtin:telos',spec=>'builtin:spec',designer=>'builtin:setup'},
+        workflows=>{telos=>'builtin:telos',spec=>'builtin:spec',designer=>'builtin:setup',
+            ($kind eq 'feedback' ? (improvement=>'builtin:improvement') : ())},
         installation=>{map { $_=>{executor_profiles=>['default']} } qw(implementation supplement improvement)}});
     put('.servitor/executors.json',{version=>1,executors=>{default=>{providers=>[{provider=>'scripted'}]}}});
     put('.servitor/resources.json',{version=>1,providers=>{scripted=>'plan'},resources=>{plan=>{}}});
@@ -107,6 +108,20 @@ if ($visit eq 'design') {
     if (!$catalog->{workflows}{implementation}) {
         my $artifact = $catalog->{examples}{"$kind-delivery"}{artifact};
         $artifact->{id} = 'custom';
+        if ($brief eq 'Preview the guide before delivery.') {
+            my $def = $artifact->{definition};
+            push @{$def->{states}},'feedback';
+            my ($submit) = grep { $_->{from} eq 'write' } @{$def->{transitions}};
+            $submit->{to} = 'feedback';
+            push @{$submit->{requires}},'sample';
+            push @{$def->{transitions}},
+                {from=>'feedback',name=>'edit',to=>'write',requires=>['comments']},
+                {from=>'feedback',name=>'check',to=>'review',requires=>['candidate']};
+            $artifact->{policy}{states}{feedback} = {decision=>{
+                prompt=>'How does this prototype read?',subject_ref=>'candidate',preview_ref=>'sample',
+                choices=>[{id=>'change',label=>'Revise',edge=>'edit',text=>'required',text_ref=>'comments'},
+                          {id=>'continue',label=>'Check this version',edge=>'check',bind_subject=>'candidate'}]}};
+        }
         result('change',proposal=>JSON::PP->new->encode({selection=>'implementation',
             expected=>undef,artifact=>$artifact}));
     }
@@ -137,11 +152,13 @@ my $missing = ($brief eq 'Missing' || $brief eq 'Rest') && !$r->{initial_refs}{p
 if ($visit eq 'write') {
     result('submitted',candidate=>'sha256:'.('0' x 64)) if $missing;
     my $input = File::Temp->new;
-    print {$input} "# Field guide\n\nLook north.\n";
+    my $sample = "# Field guide\n\nLook north.\n";
+    $sample .= "Use a compass.\n" if ($r->{refs}{comments}//'') eq 'Mention a compass.';
+    print {$input} $sample;
     seek $input,0,0 or die $!;
     open STDIN,'<&',$input or die $!;
     my $stored = decode_json(read_cmd($cli,qw(executor put)));
-    result('submitted',candidate=>$stored->{ref});
+    result('submitted',candidate=>$stored->{ref},sample=>$sample);
 }
 if ($visit eq 'implement') {
     my $repair = @{$r->{history}} && $r->{history}[-1]{refs}{gap};
@@ -170,6 +187,7 @@ my $report = {version=>1,candidate=>$candidate,spec=>$r->{initial_refs}{spec},
         outcome=>$pass ? 'pass' : 'fail',detail=>"Observed $proof"}]};
 result('verified',verification=>JSON::PP->new->encode($report));
 SCRIPT
+    until_event('idle') if $kind eq 'feedback'; # initialize the scoped Improvement subscription
     is(one('step')->{status},'idle','examples are dormant');
 }
 sub quota {
@@ -202,6 +220,44 @@ sub approve {
     my $id = decode_json($choice->{refs}{successors})->[0]{instance};
     is(one(qw(workflow instance show --id),$id)->{authorization_id},$run,'same Run');
     return ($spec,$id,$run);
+}
+
+# A workflow can deliberately ask for feedback after approval. Keep the
+# decision open through controller restarts and verify only the chosen draft.
+{
+    local $ENV{KIND}='document';
+    setup('feedback');
+    my ($spec,$child,$run) = approve('prototype','Preview the guide before delivery.');
+    my $previous;
+    for my $choice (qw(change continue)) {
+        my $event = until_event('decision_requested');
+        is($event->{instance},$child,'the execution workflow requests feedback');
+        my $q = one(qw(workflow decision show --id),$event->{decision});
+        my $subject = $q->{request}{subject};
+        like($subject,qr/^sha256:/,'feedback binds the stored draft');
+        if ($previous) {
+            isnt($subject,$previous,'revision has a fresh identity');
+            like($q->{request}{preview},qr/Use a compass/,'revision incorporates feedback');
+        } else {
+            unlike($q->{request}{preview},qr/compass/,'first draft shown before revision');
+        }
+        my $before = one(qw(resource usage))->{entries};
+        is(one('step')->{status},'idle','feedback waits without triggering recovery') for 1..2;
+        is_deeply(one(qw(resource usage))->{entries},$before,'waiting spends no quota');
+        is(scalar grep({ $_->{selection} eq 'improvement' } rows(qw(project subscriptions))),0,
+            'Improvement leaves the requested review alone');
+        is(one(qw(project deliveries --spec),$spec)->{status},'incomplete','feedback is not delivery evidence');
+        put('response',{expected=>$q->{visit},subject=>$subject,operation_id=>"feedback-$choice",choice=>$choice,
+            ($previous ? () : (text=>'Mention a compass.'))});
+        one(qw(workflow decision respond --id),$q->{id},qw(--file response));
+        $previous = $subject;
+    }
+    until_event('idle');
+    my $report = one(qw(project deliveries --spec),$spec);
+    is($report->{status},'verified','independent verification follows feedback');
+    is($report->{workflows}[0]{deliverable}{ref},$previous,'only the selected revision delivered');
+    is($report->{workflows}[0]{authorization_id},$run,'feedback retains the Run');
+    is(scalar rows(qw(workflow decision list --open)),0,'feedback concluded');
 }
 
 for my $kind (qw(document software)) {

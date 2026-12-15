@@ -16,6 +16,12 @@ When requirements appear to conflict, use the broader intent to infer precedence
 
 Uncertainty can be worth reporting without requiring an answer. Make a best-effort judgment, expose the assumption and its consequences, and revisit it when evidence changes. A question about how to repair a failed build ordinarily belongs to Servitor.
 
+## Participation and escalation
+
+A workflow can invite the operator to participate at any stage. For example, it can present a prototype, ask what to change and repeat the cycle with a revised prototype. The operator can offer useful feedback even when all requirements are consistent. Bind each answer to the version shown and carry it into the next visit.
+
+Spec approval lets ordinary autonomous delivery proceed. The workflow determines when participation helps. Keep a requested response open across restarts, allow unrelated work to proceed and exclude that wait from automatic recovery. When assessing autonomy, count operational interventions separately from the interactions the workflow was designed to support.
+
 ## What may change?
 
 Self-improvement is part of the purpose. Servitor may revise a workflow, introduce activities, replace a provider or abandon an approach when doing so better serves the same intent. A failing strategy is itself a problem to solve.

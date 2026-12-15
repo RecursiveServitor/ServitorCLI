@@ -33,7 +33,7 @@ These are the defaults for an initialized project. Their names, sequence and dec
 | Setup | For **every** approved Spec, have an executor inspect the project, available capabilities and existing workflows. | Select and start suitable work for this revision. Install, adapt, combine or create workflows where warranted. Reuse can require no installation. |
 | Improvement | Evaluate how the execution strategy performs and change it when warranted. | Record the observation, decision and outcome of the change. Setup may customize or replace this workflow. |
 
-**Approval is the final routine operator decision before implementation.** Workflows may explicitly request input. A genuine conflict in intent can re-open an interview. A technical obstacle calls for diagnosis and recovery. No strategy change silently weakens the approved objective or grants additional permissions.
+**The default delivery path can proceed unattended after approval.** Workflows can ask questions at any stage, including repeated rounds of prototype feedback. A planned request for feedback is part of the work. Keep it open for the operator and continue independent work. A genuine conflict in intent can re-open an interview. Servitor owns diagnosis and recovery from technical obstacles within its authority. No strategy change silently weakens the approved objective or grants additional permissions.
 
 ### Interview and specification
 
