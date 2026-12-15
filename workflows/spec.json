@@ -1,0 +1,67 @@
+{
+  "version": 1,
+  "id": "spec",
+  "definition": {
+    "initial": "draft",
+    "states": ["draft", "review", "return", "publish", "returned", "published"],
+    "terminal": ["returned", "published"],
+    "terminal_outcomes": {"returned": "rejected", "published": "succeeded"},
+    "transitions": [
+      {"from": "draft", "name": "propose", "to": "review", "requires": ["draft"]},
+      {"from": "review", "name": "redraft", "to": "draft", "requires": ["changes"]},
+      {"from": "review", "name": "reconsider", "to": "return", "requires": ["feedback", "previous_draft"]},
+      {"from": "return", "name": "send", "to": "returned", "requires": ["successor"]},
+      {"from": "review", "name": "approve", "to": "publish", "requires": ["candidate"]},
+      {"from": "publish", "name": "publish", "to": "published", "requires": ["candidate", "release"]}
+    ]
+  },
+  "policy": {
+    "role_bindings": {"common": [".servitor/roles/spec-writer.md"]},
+    "states": {
+      "draft": {
+        "executor_profile": "default",
+        "include_history": true,
+        "recovery": {"read_only": true},
+        "prompt": "Write the complete proposed Spec as Markdown in draft. Incorporate the Telos record and any requested changes. Leave publication to the operator decision.",
+        "outcomes": {"propose": "propose"}
+      },
+      "review": {
+        "decision": {
+          "prompt": "Review this Spec. Approval publishes this revision for the project to act on.",
+          "preview_ref": "draft",
+          "subject_digest_ref": "draft",
+          "choices": [
+            {"id": "approve", "label": "Approve and publish", "edge": "approve", "bind_subject": "candidate"},
+            {"id": "redraft", "label": "Request a redraft", "edge": "redraft", "text": "required", "text_ref": "changes"},
+            {"id": "reconsider", "label": "Return to Telos", "edge": "reconsider", "text": "required", "text_ref": "feedback", "bind_preview": "previous_draft"}
+          ]
+        }
+      },
+      "return": {
+        "handoff": {
+          "selection": "telos",
+          "transition": "send",
+          "inputs": {
+            "brief": "initial.brief", "title": "initial.title",
+            "intent": "initial.intent", "basis": "initial.basis", "deliverables": "initial.deliverables",
+            "previous_draft": "result.previous_draft", "feedback": "result.feedback"
+          },
+          "optional_inputs": {
+            "spec_id": "initial.spec_id", "base_revision": "initial.base_revision",
+            "base_body": "initial.base_body", "base_obligations": "initial.base_obligations"
+          }
+        }
+      },
+      "publish": {
+        "effect": {
+          "adapter": "builtin:telos-publish-spec",
+          "target": "project-spec",
+          "approved_input": "body",
+          "inputs": {"title": "initial.title", "body": "draft"},
+          "optional_inputs": {"spec_id": "initial.spec_id", "base_revision": "initial.base_revision"}
+        },
+        "outcomes": {"published": "publish"}
+      }
+    }
+  }
+}

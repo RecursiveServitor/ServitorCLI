@@ -437,9 +437,9 @@ sub decision_request {
     }
     my ($id,$visit) = (value('id'),number('expected',0));
     my %choices;
-    my $sql = "CREATE TEMP TABLE decision_edges(edge TEXT NOT NULL,text_ref TEXT,subject_ref TEXT);";
+    my $sql = "CREATE TEMP TABLE decision_edges(edge TEXT NOT NULL,text_ref TEXT,subject_ref TEXT,preview_ref TEXT);";
     for my $choice (@{$request->{choices}}) {
-        fields($choice,qw(id label edge text text_ref bind_subject));
+        fields($choice,qw(id label edge text text_ref bind_subject bind_preview));
         my ($key,$edge) = map { name($_) } @$choice{qw(id edge)};
         die "Duplicate decision choice $key\n" if $choices{$key}++;
         die "Decision choice requires a label\n" unless decision_text($choice->{label});
@@ -447,14 +447,20 @@ sub decision_request {
         die "Invalid decision choice text mode\n" unless $choice->{text} =~ /\A(?:none|optional|required)\z/;
         my $text_ref = $choice->{text} eq 'none' ? undef : name($choice->{text_ref});
         my $ref = $choice->{text} eq 'required' ? qsql($text_ref) : 'NULL';
-        my $subject_ref = 'NULL';
-        if (exists $choice->{bind_subject}) {
-            die "Decision choice cannot bind a missing subject\n" unless defined $request->{subject};
-            my $subject = name($choice->{bind_subject});
-            die "Decision subject and text need different refs\n" if defined($text_ref) && $subject eq $text_ref;
-            $subject_ref = qsql($subject);
+        my %seen;
+        $seen{$text_ref} = 1 if defined $text_ref;
+        my @bindings = (qsql($edge),$ref);
+        for my $field (qw(subject preview)) {
+            my $binding = 'NULL';
+            if (exists $choice->{"bind_$field"}) {
+                die "Decision choice cannot bind a missing $field\n" unless defined $request->{$field};
+                my $name = name($choice->{"bind_$field"});
+                die "Decision bindings need different refs\n" if $seen{$name}++;
+                $binding = qsql($name);
+            }
+            push @bindings,$binding;
         }
-        $sql .= "INSERT INTO decision_edges VALUES(" . qsql($edge) . ",$ref,$subject_ref);";
+        $sql .= "INSERT INTO decision_edges VALUES(" . join(',',@bindings) . ");";
     }
     my $body = qsql($json->encode($request));
     my $stored = "d.instance=$id AND d.visit=$visit";
@@ -465,7 +471,7 @@ sub decision_request {
           AND e.revision=i.revision AND e.source=i.state AND e.name=c.edge AND NOT EXISTS (
             SELECT 1 FROM required_refs r WHERE r.project=e.project AND r.definition=e.definition
             AND r.revision=e.revision AND r.source=e.source AND r.edge=e.name
-            AND r.name IS NOT c.text_ref AND r.name IS NOT c.subject_ref))))";
+            AND r.name IS NOT c.text_ref AND r.name IS NOT c.subject_ref AND r.name IS NOT c.preview_ref))))";
     return $sql . StateDB::guard('decision_request_conflict',
         "$same OR ($eligible AND NOT EXISTS (SELECT 1 FROM operator_decisions d WHERE d.project=$project AND $stored))")
         . "INSERT INTO operator_decisions(project,id,instance,visit,request)
@@ -510,7 +516,10 @@ sub decision_respond {
     my %args = (id=>encode_utf8($row->{instance}),expected=>$row->{visit},
         'operation-id'=>encode_utf8($input->{operation_id}),name=>$choice->{edge});
     push @{$args{ref}},encode_utf8("$choice->{text_ref}=$input->{text}") if defined $input->{text};
-    push @{$args{ref}},encode_utf8("$choice->{bind_subject}=$request->{subject}") if defined $choice->{bind_subject};
+    for my $field (qw(subject preview)) {
+        my $key = $choice->{"bind_$field"} // next;
+        push @{$args{ref}},encode_utf8("$key=$request->{$field}");
+    }
     %opt = %args;
     return StateDB::guard('decision_response_conflict', "NOT EXISTS ($existing) OR $same")
         . apply_transition(undef,$id)

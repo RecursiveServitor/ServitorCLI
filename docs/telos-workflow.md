@@ -1,10 +1,29 @@
-# Telos workflow
+# Telos and Spec workflows
 
 The project can separate interpretation from drafting. The [Telos artifact](../workflows/telos.json) accepts a composer brief and an optional Spec revision. Its [Interpreter role](../workflows/telos-interpreter-v2.md) describes how to infer requirements, inspect project evidence, distinguish assumptions from commitments and decide when to ask. The project selects the executor through its `default` profile.
 
 ## Opt in
 
-Copy the artifact to `.servitor/workflows/telos.json` and the role to `.servitor/roles/telos-interpreter.md`. Register the artifact under `telos` in the project's `workflows` map and select it with `entry_points.brief`. If an explicit composer default is present, use `{"selection":"telos","trigger":"intake"}` there. Register a drafting workflow under `spec` before selecting Telos. Check both selections with `servitor workflow check`. The selection names are editable. Keep each handoff's destination in sync with the registry.
+In an initialized project with a configured `default` executor profile, copy the following files from this repository. Keep any existing customizations when merging these examples.
+
+| Repository file | Project destination |
+| --- | --- |
+| [Telos](../workflows/telos.json) | `.servitor/workflows/telos.json` |
+| [Interpreter role](../workflows/telos-interpreter-v2.md) | `.servitor/roles/telos-interpreter.md` |
+| [Spec](../workflows/spec.json) | `.servitor/workflows/spec.json` |
+| [Spec writer role](../workflows/spec-writer-v1.md) | `.servitor/roles/spec-writer.md` |
+
+Merge the selections and entry points into `.servitor/workflows.json`. Selection names are editable. Keep each handoff's destination in sync with the registry.
+
+```json
+{
+  "version": 1,
+  "entry_points": {"brief": "telos", "composer": {"selection": "telos", "trigger": "intake"}},
+  "workflows": {"telos": ".servitor/workflows/telos.json", "spec": ".servitor/workflows/spec.json"}
+}
+```
+
+Run `servitor workflow check telos` and `servitor workflow check spec`. Start the controller and submit a brief with **Telos** selected. The two workflows cover interpretation through publication. Existing subscriptions still govern what starts on publication. This pair does not install Setup or request a legacy delivery admission.
 
 The starter bundle and `servitor telos interview` retain the [combined interview](telos-interview.md). Existing visits continue under their pinned policies.
 
@@ -20,5 +39,15 @@ Each Interpreter visit receives the original inputs and the ordered transitions.
 | `ready` | The complete current `intent` and `basis` plus `deliverables` and how to assess them. | A [handoff](servitor.md#hand-off-a-result-to-another-workflow) starts the project’s Spec workflow under the same Run. |
 
 Use `servitor workflow decision list --id INSTANCE --open` to recover a pending decision. Use `servitor executor trace INSTANCE` to read prior rounds, including superseded questions and answers. The destination receives the original brief, title, pinned base when present and only the final assessment. Its predecessor link leads back to the full transcript. Completing Telos authorizes no publication or implementation.
+
+## Review a Spec
+
+The writer receives the interview result, including expected deliverables and evidence of success. Each proposed draft opens a decision with the complete Markdown and its SHA-256 digest. The writer has no publication stage under its control.
+
+- **Request a redraft** keeps the same Spec workflow and sends the writer the proposed text and your changes.
+- **Return to Telos** starts a fresh interview with the exact preview, your feedback, the previous understanding and the original brief and base. The updated understanding goes to a new Spec instance.
+- **Approve and publish** authorizes the reviewed bytes on this visit. A superseded decision or mismatched digest cannot approve another version. A concurrent change to the base prevents publication. Approval leaves the original Run grants in place.
+
+Read `servitor telos event list` to find the workflow instance, approval decision and published revision. The publication operation is replayable. If the controller stops after the write, it observes the receipt on restart.
 
 The [scripted integration test](../tests/telos-workflow.t) drives the composer, scheduler, executor profile, decisions and handoff in a temporary project. It checks data flow and recovery. Evaluating how well a model recognizes a genuine tradeoff requires separate observation.

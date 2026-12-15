@@ -2,6 +2,7 @@
 use strict;
 use warnings;
 use Cwd qw(abs_path);
+use Encode ();
 use Digest::SHA qw(sha256_hex);
 use File::Copy qw(copy);
 use File::Path qw(make_path);
@@ -114,6 +115,15 @@ sub result {
     close $result or die $!;
     exit;
 }
+if ($request->{visit} eq 'draft' && exists $request->{outcomes}{propose}) {
+    my $example = $seq || $initial->{previous_draft} ? "Three copies free two files' worth of bytes.\n" : '';
+    result('propose',draft=>"# Scan \x{2014} read only\n\n$initial->{intent}\n$initial->{deliverables}\n$example",
+        title=>'Forged title',spec_id=>'other',base_revision=>'9',delivery_target=>'unexpected');
+}
+if (defined $initial->{feedback}) {
+    result('ready',intent=>$initial->{intent},basis=>$initial->{feedback},
+        deliverables=>"$initial->{deliverables} Also produce a machine-readable report.");
+}
 result('written',draft=>'Fixture received the interview.') if $request->{visit} eq 'draft';
 if ($initial->{brief} =~ /duplicates/) {
     open my $file,'<',"$root/USAGE" or die $!;
@@ -224,4 +234,93 @@ is(one('step')->{status},'idle','operator can stop without drafting');
 my $stopped = one(qw(executor trace),$partial);
 is($stopped->{instance}{outcome},'cancelled','partial interview does not declare success');
 is_deeply([map { $_->{name} } @{$stopped->{history}}],[qw(ask stop)],'partial understanding remains available');
+
+# Exercise both distributed artifacts, including both paths out of review.
+copy("$root/workflows/spec.json",'.servitor/workflows/spec.json') or die $!;
+copy("$root/workflows/spec-writer-v1.md",'.servitor/roles/spec-writer.md') or die $!;
+put('.servitor/workflows.json',{version=>1,entry_points=>{brief=>'telos'},workflows=>{
+    telos=>'.servitor/workflows/intake.json',spec=>'.servitor/workflows/spec.json'}});
+ok(one(qw(workflow check spec))->{ok},'Spec artifact checks against the return selection');
+ok(one(qw(workflow check telos))->{ok},'Telos checks against the Spec selection');
+my @before = rows(qw(telos event list));
+my $start = submit('full',$brief);
+my $title = one(qw(workflow instance show --id),$start)->{refs}{title};
+my $writer = until_event('successor_started')->{detail};
+my $review = question($writer);
+my $writer_context = context($writer,0);
+my $run = context($start,0)->{authorization_id};
+is($writer_context->{authorization_id},$run,'Spec writer inherits the interview Run');
+is($writer_context->{read_only},1,'writer receives read-only request');
+my $writer_role = read_file('.servitor/roles/spec-writer.md');
+like($writer_context->{prompt},qr/\Q$writer_role\E/,'writer role reaches executor');
+is($review->{request}{subject},'sha256:'.sha256_hex(Encode::encode_utf8($review->{request}{preview})),
+   'review binds the exact Markdown');
+my $feedback = 'Give an example with three identical files.';
+reply($review,'redraft',$feedback);
+my $revised = question($writer);
+my $second_request = context($writer,2);
+is($second_request->{history}[1]{refs}{changes},$feedback,'redraft sees requested changes');
+is($second_request->{history}[0]{refs}{draft},$review->{request}{preview},'redraft sees exact prior text');
+is($second_request->{authorization_id},$run,'redraft keeps the Run');
+isnt($revised->{request}{subject},$review->{request}{subject},'new draft requires fresh approval');
+put('response',{expected=>$revised->{visit},subject=>$review->{request}{subject},operation_id=>'old',choice=>'approve'});
+ok(system($cli,qw(workflow decision respond --id),$revised->{id},qw(--file response)) != 0,'stale approval rejected');
+my $change_request = 'Add a machine-readable report as a deliverable.';
+reply($revised,'reconsider',$change_request);
+my $back = until_event('successor_started')->{detail};
+isnt($back,$start,'return starts a fresh interview');
+my $new_writer = until_event('successor_started')->{detail};
+my $returned = context($back,0);
+is($returned->{initial_refs}{previous_draft},$revised->{request}{preview},'Telos sees the reviewed draft verbatim');
+is($returned->{initial_refs}{feedback},$change_request,'Telos sees the correction');
+is($returned->{initial_refs}{intent},$writer_context->{initial_refs}{intent},'original intent survives review');
+is($returned->{authorization_id},$run,'reopened interview retains the Run');
+my $final = question($new_writer);
+is(context($new_writer,0)->{initial_refs}{feedback},$change_request,'review feedback reaches the next writer');
+like($final->{request}{preview},qr/machine-readable/,'reinterpreted deliverable reaches review');
+is_deeply([rows(qw(telos event list))],\@before,'neither rejection published anything');
+is_deeply([rows(qw(telos delivery list))],[],'rejection never starts implementation');
+my $accepted = reply($final,'approve');
+is_deeply(reply($final,'approve'),$accepted,'approval is replayable');
+my $apply = until_event('effect_apply_intent');
+my $action = one(qw(action show),$apply->{action});
+is($action->{data}{authorization_id},$run,'publication is attributed to the same Run');
+is($action->{data}{effect}{approval},$final->{id},'effect carries approval identity');
+is_deeply($action->{data}{effect}{inputs},{title=>$title,body=>$final->{request}{preview}},
+    'executor extras cannot change the approved text, title or destination');
+my ($sqlite) = grep { -x $_ } map { "$_/sqlite3" } split /:/,$ENV{PATH};
+mkdir 'cut' or die $!;
+symlink "$FindBin::Bin/servitor-test-sqlite","$dir/cut/sqlite3" or die $!;
+{
+    local $ENV{PATH} = "$dir/cut:$ENV{PATH}";
+    local @ENV{qw(SERVITOR_TEST_SQLITE SERVITOR_TEST_CUT SERVITOR_TEST_CUT_MARKER)} =
+        ($sqlite,'effect_receipt',"$dir/killed");
+    system($cli,'step');
+}
+ok(-e 'killed','interrupted after publishing and before the effect receipt');
+is(one('step')->{event},'effect_receipt','fresh controller recovers publication');
+until_event('transition_receipt');
+my @events = rows(qw(telos event list));
+is(scalar @events,1+@before,'only one new publication');
+is($events[-1]{approval},$final->{id},'publication carries the exact approval');
+is($events[-1]{instance},$new_writer,'publication identifies the approved workflow');
+my ($spec_id) = $events[-1]{subject} =~ /^telos:spec:([^:]+):1$/;
+my $approved = one(qw(telos spec show --id),$spec_id);
+is($approved->{body},$final->{request}{preview},'exact reviewed Markdown published');
+is($approved->{title},$title,'title pinned to original request');
+is_deeply(reply($final,'approve'),$accepted,'approval replay still works after publication');
+is(one('step')->{status},'idle','no extra launch after replay');
+is_deeply([rows(qw(telos event list))],\@events,'replay does not republish');
+
+my $amend = submit('revise',$brief,$events[-1]{subject});
+my $amend_writer = until_event('successor_started')->{detail};
+my $amend_review = question($amend_writer);
+is(context($amend_writer,0)->{initial_refs}{base_body},$approved->{body},'Spec amendment sees the approved base');
+put('concurrent.md',"A newer operator revision.\n");
+one(qw(telos spec publish --id),$spec_id,qw(--expected 1 --body-file concurrent.md));
+reply($amend_review,'approve');
+until_event('publish_intent');
+my $conflict = one('step');
+like($conflict->{detail},qr/Spec advanced/,'publication refuses a changed base even after approval');
+is(one(qw(telos spec show --id),$spec_id)->{body},"A newer operator revision.\n",'newer revision is intact');
 done_testing;

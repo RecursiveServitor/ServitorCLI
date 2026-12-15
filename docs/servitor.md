@@ -476,6 +476,10 @@ mapping retains the result without advancing. Required and optional effect
 inputs must use distinct names. An older pending action can still reconcile
 an existing receipt and must pass the transition check before a new write.
 
+Use `initial.NAME` as an effect input source to bind the original instance value, even if a later result uses the same name. An ordinary name still reads the accumulated visit references.
+
+To restrict publication to reviewed text, set `approved_input` to the required input key, such as `body` in the [Spec workflow](../workflows/spec.json). The preceding decision must show that text as its preview, use its UTF-8 SHA-256 digest as the subject and bind the selected choice's subject to `candidate`. The controller verifies the resolved decision, instance, visit, operation, preview and digest before reserving the effect. The intent carries the approval ID.
+
 The controller reserves the visit and records the operation ID, target, candidate, policy and precondition before applying the effect. Each invocation receives the same intent on stdin. The adapter implements two operations:
 
 - `observe` reports `{"state":"absent"}` only if a conditional attempt is safe. `present` must include the exact target, candidate and a nonempty release reference. `conflict` identifies an incompatible destination. `unknown` means the outcome cannot be established.
@@ -647,4 +651,4 @@ Set `decision` on a stage to request operator input. The stage waits without all
 }
 ```
 
-When a transition expects the decision's subject as an output ref, set `bind_subject` on the choice to that ref name. The controller copies the pinned subject into the transition. Inspect the request ID, visit, and subject with `servitor workflow decision list --open`. Use `servitor workflow decision respond --id REQUEST --file PATH` with a JSON object containing `expected`, `choice`, and `operation_id`, plus `subject` and `text` where applicable. The canvas uses the same decision receipt.
+When a transition expects the decision's subject as an output ref, set `bind_subject` on the choice to that ref name. The controller copies the pinned subject into the transition. A choice can also set `bind_preview` to pass the exact displayed preview to a later stage. Use separate names for text, subject and preview. Inspect the request ID, visit, and subject with `servitor workflow decision list --open`. Use `servitor workflow decision respond --id REQUEST --file PATH` with a JSON object containing `expected`, `choice`, and `operation_id`, plus `subject` and `text` where applicable. The canvas uses the same decision receipt.

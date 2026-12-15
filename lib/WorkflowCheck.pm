@@ -87,9 +87,16 @@ sub validate_stages {
                 my $name = ref($choice) eq 'HASH' ? $choice->{edge} : undef;
                 my $edge = defined($name) && !ref($name) && $edges{"$visit\0$name"};
                 die "$label/$visit: decision choice must name a transition from this stage\n" unless $edge;
+                my ($text,$subject,$preview) = @$choice{qw(text_ref bind_subject bind_preview)};
                 my %supplied = map { $_=>1 } grep { defined } (
-                    ($choice->{text} // '') eq 'required' ? $choice->{text_ref} : undef,
-                    $choice->{bind_subject});
+                    ($choice->{text} // '') eq 'required' ? $text : undef, $subject, $preview);
+                if (exists $choice->{bind_preview}) {
+                    die "$label/$visit: decision choice cannot bind a missing preview\n"
+                        unless grep { exists $decision->{$_} } qw(preview preview_ref preview_refs);
+                    die "$label/$visit: preview needs a distinct reference\n"
+                        if !defined($preview) || ref($preview) || $preview !~ /\A[a-zA-Z0-9_-]+\z/
+                            || grep { defined($_) && $_ eq $preview } ($text,$subject);
+                }
                 for my $ref (@{$edge->{requires} // []}) {
                     die "$label/$visit: decision choice '$name' does not supply required ref '$ref'\n"
                         unless $supplied{$ref};

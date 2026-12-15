@@ -1,5 +1,7 @@
 # Telos interview CLI
 
+This command uses the combined interview. For separate interpretation, drafting and review through the project composer, see [Telos and Spec workflows](telos-workflow.md).
+
 Use `servitor telos interview` from the project directory. Each invocation reads its inputs, emits one JSON object on success, and exits. Markdown file options accept a path or `-` for stdin. Errors go to stderr with a nonzero exit status.
 
 Start the project’s ordinary controller with `servitor run`. A controller serving another project workflow policy in the same project can also service interviews. Start and operator commands record decisions immediately. The controller handles assessment and publication asynchronously. An interface can disconnect and later read the current snapshot.

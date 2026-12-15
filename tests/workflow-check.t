@@ -83,6 +83,27 @@ like($report->{error},qr/undeclared state/,'compiler diagnostic survives the che
 $artifact->{definition}{transitions}[0]{to} = 'done';
 put('example.json',encode_json($artifact));
 
+{
+    my $choice = {id=>'revise',label=>'Revise',edge=>'finish',bind_preview=>'receipt'};
+    my $decision = {prompt=>'Revise?',choices=>[$choice]};
+    local $artifact->{policy}{states}{audit} = {decision=>$decision};
+    put('example.json',encode_json($artifact));
+    ($status,$report) = check('example');
+    like($report->{error},qr/missing preview/,'a preview binding must have a source');
+    $decision->{preview_ref} = 'document';
+    $choice->{text} = 'required';
+    $choice->{text_ref} = 'receipt';
+    put('example.json',encode_json($artifact));
+    ($status,$report) = check('example');
+    like($report->{error},qr/distinct reference/,'feedback cannot overwrite the reviewed text');
+    $artifact->{policy}{states}{audit} = {effect=>{target=>'example',adapter=>'executor',
+        inputs=>{body=>'draft'},approved_input=>'absent'},outcomes=>{published=>'finish'}};
+    put('example.json',encode_json($artifact));
+    ($status,$report) = check('example');
+    like($report->{error},qr/required effect input/,'review must cover a required effect input');
+}
+put('example.json',encode_json($artifact));
+
 my ($bubblewrap) = grep { -x $_ } map { "$_/bwrap" } split /:/,$ENV{PATH};
 SKIP: {
     skip 'startup probe requires Bubblewrap and Linux namespaces', 10 unless $bubblewrap

@@ -362,6 +362,11 @@ sub policy {
                     && ref($effect->{$field}) eq 'HASH'
                     && !grep { !TelosObligations::token($_) } (keys %{$effect->{$field}},values %{$effect->{$field}});
             }
+            if (exists $effect->{approved_input}) {
+                my $key = $effect->{approved_input};
+                die "Approved input must name a required effect input\n"
+                    unless TelosObligations::token($key) && exists $effect->{inputs}{$key};
+            }
             $effect->{adapter} = abs_path($adapter) // die "Missing effect adapter\n";
             die "Effect adapter must be executable\n" unless -f $effect->{adapter} && -x _;
             my ($ok,$hash) = capture('sha256sum','--',$effect->{adapter});
@@ -604,7 +609,9 @@ sub prepare {
         }
     }
     if ($stage->{effect}) {
-        $data->{effect} = WorkflowPublication::effect($stage->{effect},$data,$instance->{refs},$history);
+        my $decisions = exists $stage->{effect}{approved_input}
+            ? component('workflow','decision','list','--id',$instance->{id}) : undef;
+        $data->{effect} = WorkflowPublication::effect($stage->{effect},$data,$instance->{refs},$history,$decisions);
         $data->{effect_requirements} = publication_requirements($data,'published');
     }
     if (defined $stage->{publish_ref}) {

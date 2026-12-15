@@ -5,6 +5,7 @@ use FindBin;
 use lib "$FindBin::Bin/../lib";
 use Test::More;
 use WorkflowPublication ();
+use Digest::SHA qw(sha256_hex);
 
 my $edges = [{name=>'release',requires=>[qw(candidate release)]},
     {name=>'land',requires=>[qw(candidate integrated_commit target_revision verification)]}];
@@ -34,6 +35,28 @@ eval { WorkflowPublication::effect({%$cfg,inputs=>{body=>'missing'}},$data,{},$a
 like($@,qr/Missing effect input/,'required input cannot be omitted');
 eval { WorkflowPublication::effect({%$cfg,optional_inputs=>{body=>'title'}},$data,{},$approval) };
 like($@,qr/Duplicate effect input/,'optional input cannot replace a required binding');
+my $digest = 'sha256:'.sha256_hex('Body');
+my $checked = {%$cfg,approved_input=>'body',inputs=>{body=>'draft',title=>'initial.title'},
+    optional_inputs=>{other=>'initial.work'}};
+my $approved = {%$data,refs=>{%{$data->{refs}},candidate=>$digest}};
+my $edge = [{operation_id=>'sign',refs=>{candidate=>$digest}}];
+my $decision = {id=>'ok',kind=>'transition',status=>'resolved',instance=>'flow',visit=>3,operation_id=>'sign',
+    request=>{preview=>'Body',subject=>$digest,choices=>[{id=>'publish',bind_subject=>'candidate'},{id=>'reject'}]},
+    response=>{choice=>'publish',subject=>$digest}};
+my $bound = WorkflowPublication::effect($checked,$approved,{title=>'Original'},$edge,[$decision]);
+is($bound->{approval},'ok','effect pins approval of the preview');
+is_deeply($bound->{inputs},{body=>'Body',title=>'Original'},'initial bindings cannot be overridden by later values');
+for my $delta ({instance=>'other'},{visit=>1},{operation_id=>'replayed'},{status=>'open'},{kind=>'recovery'},
+        {request=>{%{$decision->{request}},preview=>'Other'}},{response=>{choice=>'reject',subject=>$digest}},
+        {response=>{choice=>'publish',subject=>'different'}}) {
+    eval { WorkflowPublication::effect($checked,$approved,{title=>'Original'},$edge,[{%$decision,%$delta}]) };
+    like($@,qr/requires operator approval/,'only the matching resolved decision can authorize the effect');
+}
+eval { WorkflowPublication::effect($checked,$approved,{title=>'Original'},$edge,[]) };
+like($@,qr/requires operator approval/,'a plain transition cannot stand in for the decision');
+my $altered = {%$approved,refs=>{%{$approved->{refs}},draft=>'Changed'}};
+eval { WorkflowPublication::effect($checked,$altered,{title=>'Original'},$edge,[$decision]) };
+like($@,qr/differs from reviewed candidate/,'approved input cannot change after review');
 my $receipt = {state=>'present',target=>'T',candidate=>'C',release=>'R'};
 ok(WorkflowPublication::effect_matches($intent,$receipt),'exact receipt reconciles');
 for my $field (qw(state target candidate release)) {

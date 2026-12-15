@@ -1,6 +1,8 @@
 package WorkflowPublication;
 use strict;
 use warnings;
+use Digest::SHA qw(sha256_hex);
+use Encode qw(encode_utf8);
 
 # Only the references emitted by the receipt can satisfy the outgoing edge.
 # A null mapping retains the result without advancing the workflow.
@@ -18,8 +20,32 @@ sub requirements {
     return $edge->{requires};
 }
 
+sub input_value {
+    my ($ref,$initial,$refs) = @_;
+    return $initial->{$1} if $ref =~ /\Ainitial\.(.+)\z/;
+    return $refs->{$ref};
+}
+
+# Bind the actual effect bytes to the resolved operator decision that
+# entered this visit. A matching candidate ref alone is insufficient.
+sub approval {
+    my ($intent,$decisions) = @_;
+    my $body = $intent->{inputs}{$intent->{approved_input}};
+    my $digest = 'sha256:' . sha256_hex(encode_utf8($body));
+    die "Effect input differs from reviewed candidate\n" unless $intent->{candidate} eq $digest;
+    for my $d (@$decisions) {
+        next unless $d->{kind} eq 'transition' && $d->{status} eq 'resolved'
+            && $d->{instance} eq $intent->{instance} && $d->{visit}+1 == $intent->{visit}
+            && $d->{operation_id} eq $intent->{basis}[0]
+            && ($d->{request}{preview}//'') eq $body && ($d->{response}{subject}//'') eq $digest;
+        return $d->{id} if grep { $_->{id} eq $d->{response}{choice} && ($_->{bind_subject}//'') eq 'candidate' }
+            @{$d->{request}{choices}};
+    }
+    die "Effect requires operator approval of the exact preview on the preceding visit\n";
+}
+
 sub effect {
-    my ($config,$data,$initial,$history) = @_;
+    my ($config,$data,$initial,$history,$decisions) = @_;
     my $refs = $data->{refs};
     my $candidate = $refs->{candidate};
     die "Effect requires candidate and published outcome\n"
@@ -31,15 +57,17 @@ sub effect {
     if (my $inputs = $config->{inputs}) {
         my %bound;
         for my $name (sort keys %$inputs) {
-            $bound{$name} = $refs->{$inputs->{$name}} // die "Missing effect input '$name'\n";
+            $bound{$name} = input_value($inputs->{$name},$initial,$refs) // die "Missing effect input '$name'\n";
         }
         for my $name (sort keys %{$config->{optional_inputs} // {}}) {
             die "Duplicate effect input '$name'\n" if exists $inputs->{$name};
             my $ref = $config->{optional_inputs}{$name};
-            $bound{$name} = $refs->{$ref} if exists $refs->{$ref};
+            my $value = input_value($ref,$initial,$refs);
+            $bound{$name} = $value if defined $value;
         }
         @{$intent}{qw(inputs instance visit)} = (\%bound,$data->{instance},$data->{sequence});
     }
+    $intent->{approval} = approval($intent,$decisions) if exists $config->{approved_input};
     return $intent;
 }
 
