@@ -1,0 +1,333 @@
+{
+  "servitor": "f2cc27897410d7be355242a33efe82a31029e8b9",
+  "original": {
+    "run": "c6e77940-44ae-41a4-b774-65dc63e6f1ae",
+    "spec": "telos:spec:b80b2046-e11e-4419-88b2-47094ae5935e:1",
+    "digest": "sha256:c75cc1a2afdb108b0525535c90aa4d4c37e54798b2227727550a84bd88348547",
+    "delivery": {
+      "kind": "artifact",
+      "ref": "sha256:98fc1c48f9b68e1e9a620eb8dc0893bea5d5ea80d31fe8b12690972daab30a26"
+    },
+    "workflow_revision": "c7241164e4b78a1041de9a6164c87a2c5d070a4b30a3276a3818977c91852a79",
+    "attempts": 8,
+    "output_tokens": 14292
+  },
+  "run": "875e2896-92c1-4f3b-aa15-8132a449b4ee",
+  "spec": "telos:spec:b80b2046-e11e-4419-88b2-47094ae5935e:2",
+  "approval": "decision:successor-2ea4829a-4081-4586-8433-c0941264e1b7:1",
+  "digest": "sha256:5d19fdf4ea84ce21fc8533dd81272a9763027e2aeca28593bebed9fee0ae5336",
+  "instance": "successor-c0567d88-3a6e-4ff2-bb04-33466589091b-0",
+  "setup": {
+    "selection": "implementation",
+    "definition": "north-pier-board-delivery-d158a8191c4c7f441a44def1",
+    "expected": "c7241164e4b78a1041de9a6164c87a2c5d070a4b30a3276a3818977c91852a79",
+    "workflow_revision": "3da6042777b41a8d0b6d13c5d1aba06497209f12ebfc564d0231d0fce0e4bb55",
+    "changed_prompts": [
+      "draft",
+      "store",
+      "verify"
+    ]
+  },
+  "previews": [
+    {
+      "visit": 1,
+      "id": "decision:successor-c0567d88-3a6e-4ff2-bb04-33466589091b-0:1",
+      "subject": "sha256:0f9e885fb6670939a0d021b66eedc9e51631ce14f547cc4d097d2e532c7319ee",
+      "choice": "revise",
+      "feedback": "Put the platform in the middle again. Use the headings Time, Plat and Destination with a vertical bar between fields. Align both bars down the header and all four rows. Right-align platform numbers so the two digits of 12 are easy to see. Keep the final LF and omit trailing spaces.",
+      "bytes": 118,
+      "widths": [
+        10,
+        22,
+        20,
+        20,
+        20,
+        20
+      ],
+      "finalLF": true
+    },
+    {
+      "visit": 3,
+      "id": "decision:successor-c0567d88-3a6e-4ff2-bb04-33466589091b-0:3",
+      "subject": "sha256:7107086b0d502007f593d52a0fbad6fd59169642c92c6d5a3da67dc7ad71a5a8",
+      "choice": "choose",
+      "bytes": 117,
+      "widths": [
+        10,
+        22,
+        20,
+        19,
+        20,
+        20
+      ],
+      "finalLF": true
+    }
+  ],
+  "stale": {
+    "visit": 3,
+    "submitted_subject": "sha256:98fc1c48f9b68e1e9a620eb8dc0893bea5d5ea80d31fe8b12690972daab30a26",
+    "http": 409,
+    "error": {
+      "code": "conflict",
+      "message": "The decision conflicts with the recorded visit."
+    }
+  },
+  "attempts": [
+    {
+      "visit": "interpret",
+      "outcome": "ready",
+      "launch": "35922400-e4a2-4180-a763-2bcb0dee1df3",
+      "attempt": "19aa3ae3-3cb0-43d2-85ea-66ecdb2b48e7",
+      "session": "fresh",
+      "started": "2026-12-15T22:34:24.000Z",
+      "ended": "2026-12-15T22:34:59.000Z",
+      "exit": 0,
+      "usage": "reported",
+      "metrics": {
+        "cache_write_input_tokens": 0,
+        "cached_input_tokens": 69021,
+        "input_tokens": 99477,
+        "output_tokens": 1302,
+        "reasoning_output_tokens": 63
+      }
+    },
+    {
+      "visit": "draft",
+      "outcome": "propose",
+      "launch": "8cfd73b6-f5b5-47cf-8f35-5c2f4ce4c4bf",
+      "attempt": "a841632c-2b2b-4ac7-8bb7-55af78387e6e",
+      "session": "fresh",
+      "started": "2026-12-15T22:35:01.000Z",
+      "ended": "2026-12-15T22:35:34.000Z",
+      "exit": 0,
+      "usage": "reported",
+      "metrics": {
+        "cache_write_input_tokens": 0,
+        "cached_input_tokens": 22652,
+        "input_tokens": 47677,
+        "output_tokens": 1430,
+        "reasoning_output_tokens": 49
+      }
+    },
+    {
+      "visit": "design",
+      "outcome": "change",
+      "launch": "66535708-5221-4ae3-b66d-b9849430db9e",
+      "attempt": "68e5cd01-853a-4726-afee-226cc2550881",
+      "session": "fresh",
+      "started": "2026-12-15T22:35:50.000Z",
+      "ended": "2026-12-15T22:37:06.000Z",
+      "exit": 0,
+      "usage": "reported",
+      "metrics": {
+        "cache_write_input_tokens": 0,
+        "cached_input_tokens": 250219,
+        "input_tokens": 291668,
+        "output_tokens": 3420,
+        "reasoning_output_tokens": 387
+      }
+    },
+    {
+      "visit": "design",
+      "outcome": "ready",
+      "launch": "8ae675e4-5690-4c76-a418-d767c6a71842",
+      "attempt": "4033ee7a-878d-4bf3-8c66-0201a674016f",
+      "session": "fresh",
+      "started": "2026-12-15T22:37:10.000Z",
+      "ended": "2026-12-15T22:37:46.000Z",
+      "exit": 0,
+      "usage": "reported",
+      "metrics": {
+        "cache_write_input_tokens": 0,
+        "cached_input_tokens": 235547,
+        "input_tokens": 279288,
+        "output_tokens": 1340,
+        "reasoning_output_tokens": 57
+      }
+    },
+    {
+      "visit": "draft",
+      "outcome": "presented",
+      "launch": "d88065a5-490f-4a8a-9c06-b9f3ef58a8f0",
+      "attempt": "43ff0594-1011-46f7-9da1-44a9302cd848",
+      "session": "fresh",
+      "started": "2026-12-15T22:37:49.000Z",
+      "ended": "2026-12-15T22:38:11.000Z",
+      "exit": 0,
+      "usage": "reported",
+      "metrics": {
+        "cache_write_input_tokens": 0,
+        "cached_input_tokens": 20831,
+        "input_tokens": 42414,
+        "output_tokens": 901,
+        "reasoning_output_tokens": 62
+      }
+    },
+    {
+      "visit": "draft",
+      "outcome": "presented",
+      "launch": "fe77004c-5a50-47d6-a8f7-beb864c69aa2",
+      "attempt": "1edb9594-6fda-4434-bd41-d49ef9ba9fc8",
+      "session": "fresh",
+      "started": "2026-12-15T22:38:29.000Z",
+      "ended": "2026-12-15T22:38:56.000Z",
+      "exit": 0,
+      "usage": "reported",
+      "metrics": {
+        "cache_write_input_tokens": 0,
+        "cached_input_tokens": 21799,
+        "input_tokens": 44599,
+        "output_tokens": 1143,
+        "reasoning_output_tokens": 49
+      }
+    },
+    {
+      "visit": "store",
+      "outcome": "submitted",
+      "launch": "e192f183-27f3-4f96-8664-e00b8115e1c4",
+      "attempt": "955fa307-74ea-4c0f-84e6-622821c3ffc3",
+      "session": "fresh",
+      "started": "2026-12-15T22:39:18.000Z",
+      "ended": "2026-12-15T22:39:48.000Z",
+      "exit": 0,
+      "usage": "reported",
+      "metrics": {
+        "cache_write_input_tokens": 0,
+        "cached_input_tokens": 46424,
+        "input_tokens": 70939,
+        "output_tokens": 1221,
+        "reasoning_output_tokens": 0
+      }
+    },
+    {
+      "visit": "verify",
+      "outcome": "verified",
+      "launch": "d1b69438-b876-438a-a780-f4196301e125",
+      "attempt": "30727754-c905-4b14-b853-25f6f554c0f2",
+      "session": "fresh",
+      "started": "2026-12-15T22:39:49.000Z",
+      "ended": "2026-12-15T22:41:41.000Z",
+      "exit": 0,
+      "usage": "reported",
+      "metrics": {
+        "cache_write_input_tokens": 0,
+        "cached_input_tokens": 192491,
+        "input_tokens": 238563,
+        "output_tokens": 5050,
+        "reasoning_output_tokens": 71
+      }
+    }
+  ],
+  "balance": {
+    "authorization_id": "875e2896-92c1-4f3b-aa15-8132a449b4ee",
+    "mode": "measured",
+    "resources": {
+      "subscription": {
+        "attempts": 8,
+        "grant": {
+          "access": "subscription",
+          "origin": "project",
+          "providers": [
+            "codex-sol-medium-forge"
+          ]
+        },
+        "pending": 0,
+        "reconciled": 0,
+        "units": {
+          "cache_write_input_tokens": {
+            "allocated": 0,
+            "overrun": 0,
+            "remaining": null,
+            "reported": 0,
+            "reports": 8,
+            "unknown": 0
+          },
+          "cached_input_tokens": {
+            "allocated": 0,
+            "overrun": 0,
+            "remaining": null,
+            "reported": 858984,
+            "reports": 8,
+            "unknown": 0
+          },
+          "input_tokens": {
+            "allocated": 0,
+            "overrun": 0,
+            "remaining": null,
+            "reported": 1114625,
+            "reports": 8,
+            "unknown": 0
+          },
+          "output_tokens": {
+            "allocated": 0,
+            "overrun": 0,
+            "remaining": null,
+            "reported": 15807,
+            "reports": 8,
+            "unknown": 0
+          },
+          "reasoning_output_tokens": {
+            "allocated": 0,
+            "overrun": 0,
+            "remaining": null,
+            "reported": 738,
+            "reports": 8,
+            "unknown": 0
+          }
+        }
+      }
+    },
+    "revision": 1,
+    "spending_enabled": true,
+    "state": "active",
+    "unmetered_attempts": []
+  },
+  "refusals": 0,
+  "delivery": {
+    "status": "verified",
+    "publication": "14c3553a-53cc-4ea9-820e-00fae24511ce",
+    "deliverable": {
+      "kind": "artifact",
+      "ref": "sha256:7107086b0d502007f593d52a0fbad6fd59169642c92c6d5a3da67dc7ad71a5a8"
+    },
+    "action": "d1b69438-b876-438a-a780-f4196301e125",
+    "observations": [
+      {
+        "obligations": [
+          "operator-review"
+        ],
+        "outcome": "pass"
+      },
+      {
+        "obligations": [
+          "byte-and-width"
+        ],
+        "outcome": "pass"
+      },
+      {
+        "obligations": [
+          "departure-content"
+        ],
+        "outcome": "pass"
+      },
+      {
+        "obligations": [
+          "scanability"
+        ],
+        "outcome": "pass"
+      },
+      {
+        "obligations": [
+          "operator-feedback"
+        ],
+        "outcome": "pass"
+      },
+      {
+        "obligations": [
+          "local-delivery"
+        ],
+        "outcome": "pass"
+      }
+    ]
+  }
+}
