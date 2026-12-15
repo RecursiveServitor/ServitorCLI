@@ -6,11 +6,9 @@ use lib $FindBin::Bin;
 use StructuredResult;
 use AttemptProgress ();
 use Cwd qw(getcwd);
-use Digest::SHA qw(sha256_hex);
+use CodexUsage ();
 use Encode qw(encode_utf8);
-use Fcntl qw(:flock);
 use File::Basename qw(basename);
-use File::Path qw(make_path);
 use File::Temp;
 use IO::Handle;
 use JSON::PP qw(decode_json);
@@ -58,18 +56,14 @@ my $requested = $ENV{SERVITOR_RESUME_HANDLE} // '';
 my $source = $ENV{SERVITOR_RESUME_PROVIDER} // '';
 my $provider = basename($ENV{SERVITOR_WORKER} // '');
 my $resume = length($provider) && $source eq $provider
-    && $requested =~ /\A[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\z/;
-my ($errors, $lock);
+    && CodexUsage::session_id($requested);
+my ($errors, $usage);
 my $events;
 if ($resume) {
     system {$recorder} $recorder, 'resume_mode', $attempt, 'resume_requested'
         and die "Could not record Codex resume intent\n";
     umask 0077;
-    my $state = $ENV{XDG_STATE_HOME} || "$ENV{HOME}/.local/state";
-    my $locks = "$state/servitor/session-locks";
-    make_path($locks);
-    open $lock, '>>', "$locks/" . sha256_hex($requested) or die "Session lock: $!\n";
-    flock($lock, LOCK_EX | LOCK_NB) or die "Codex session $requested is already running a continuation\n";
+    $usage = CodexUsage->new($requested);
     # Keep the caller's checkout even when the saved session used a different path.
     my $prompt = pop @ARGV;
     push @ARGV, '-C', getcwd(), 'resume', $requested, $prompt;
@@ -81,6 +75,7 @@ if ($resume) {
         exec 'codex', @ARGV or die "codex: $!\n";
     }
 } else {
+    $usage = CodexUsage->new() if $ENV{SERVITOR_USAGE_FILE};
     open $events, '-|', 'codex', @ARGV or die "codex: $!\n";
 }
 STDOUT->autoflush(1);
@@ -104,7 +99,6 @@ sub failure_outcome {
 }
 
 my $outcome;
-my (%usage,$bad_usage);
 while (my $line = <$events>) {
     $saw_output = 1;
     my $event = eval { decode_json($line) };
@@ -118,24 +112,13 @@ while (my $line = <$events>) {
     } elsif ($type eq 'turn.started' || $type eq 'turn.completed') {
         undef $outcome;
     }
+    $usage->unfinished if $usage && ($type eq 'turn.started' || $type eq 'turn.failed');
     if ($type eq 'turn.completed' && $ENV{SERVITOR_USAGE_FILE}) {
-        my $counts = $event->{usage};
-        if (ref($counts) ne 'HASH' || !keys %$counts) {
-            $bad_usage = 1;
-            next;
-        }
-        for my $metric (keys %$counts) {
-            next unless $metric =~ /\A[a-z][a-z0-9_]*_tokens\z/;
-            my $value = $counts->{$metric};
-            if (JSON::PP->new->encode($value) !~ /\A[0-9]{1,15}\z/) {
-                $bad_usage = 1;
-                next;
-            }
-            $usage{$metric} += $value;
-        }
+        $usage->completed($event->{usage});
     } elsif ($type eq 'thread.started') {
         my $id = $event->{thread_id};
         next unless defined($id) && !ref($id) && length($id) && $id !~ /[[:cntrl:]]/;
+        $usage->thread($id) if $ENV{SERVITOR_USAGE_FILE};
         if ($resume && $id eq $requested && !$resumed) {
             my $status = system {$recorder} $recorder, 'resume_mode', $attempt, 'resumed';
             $resumed = 1 unless $status;
@@ -180,8 +163,10 @@ sub report_attempt {
 }
 report_attempt($ENV{SERVITOR_QUOTA_FILE},'quota outcome',{version=>1,outcome=>$outcome})
     if !$closed && $outcome && $ENV{SERVITOR_QUOTA_FILE};
-report_attempt($ENV{SERVITOR_USAGE_FILE},'usage',\%usage)
-    if $ENV{SERVITOR_USAGE_FILE} && keys(%usage) && !$bad_usage;
+if ($ENV{SERVITOR_USAGE_FILE} && (!$resume || $resumed)) {
+    my $metrics = $usage->finish($closed);
+    report_attempt($ENV{SERVITOR_USAGE_FILE},'usage',$metrics) if $metrics;
+}
 if ($resume) {
     seek($errors, 0, 0) or die "Codex stderr: $!\n";
     my @diagnostics = <$errors>;

@@ -93,6 +93,6 @@ These subtotals exclude unreported consumption. They cannot establish subscripti
 
 ## Follow-up
 
-- Fix session attribution in the Codex adapter. Test a fresh launch, successive resumptions, missing baselines and changes of session. Preserve uncertainty when the incremental counters cannot be established.
+- Addressed after the trial. A [scripted replay](../../tests/codex-usage.t) through the scheduler and meter recorded 2,423,260 input, 2,313,811 cached and 24,843 output across the implementation and both repairs combined. [Session accounting](../resources.md#codex-session-accounting) leaves missing baselines visible. The table above describes the original ledger.
 - Surface unusually long visits with their latest observable activity. Keep interrupted usage visible and make a settled read-only check easy to repeat. A quiet provider can still be working.
 - Exercise cleanup of private worktrees and retained evidence after delivery. This trial left eight clean temporary checkouts for the operator to remove. The operator verified that each commit remained on a branch before removal.

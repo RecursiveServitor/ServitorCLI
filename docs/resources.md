@@ -149,7 +149,15 @@ fi
 
 Use a nonempty object of nonnegative integer counters up to 15 digits each. Use lowercase metric names beginning with a letter, followed by letters, digits or underscores, up to 64 characters. Use fixed units such as microcredits for fractional costs. The file limit is 64 KiB. Zero means known zero. Omit unknown metrics.
 
-The bundled Codex session adapter sums integer counters ending in `_tokens` from `turn.completed` usage events. Input, cached input and output are separate counters and can overlap. Servitor assigns no exchange rate between them and subscription credits. Other adapters must supply their own usage report. Missing usage leaves the provider's original result intact.
+The bundled Codex adapter reads integer counters ending in `_tokens` from `turn.completed`. Input, cached input and output are separate counters and can overlap. Servitor assigns no exchange rate between them and subscription credits. Other adapters must supply their own usage report. Missing usage leaves the provider's original result intact.
+
+### Codex session accounting
+
+Codex reports cumulative totals for a resumable thread. A fresh launch reports the final totals. A continuation reports the increase since the last confirmed snapshot of that thread, even when resuming an older attempt. For example, an initial 100 tokens followed by totals of 140 and 155 produce three reports of 100, 40 and 15. Streams without a resumable thread still sum individual turns.
+
+The adapter keeps only counters in the thread's private lock file under `$XDG_STATE_HOME/servitor/session-locks` (default `~/.local/state/servitor/session-locks`). It clears the snapshot under the lock before starting a continuation. A successful metered completion establishes the next snapshot. An interruption, unmetered continuation, malformed report or counter reset can leave a gap. On the first resume without a baseline, including after upgrade, usage remains missing and a valid completion restores tracking for the following resume. A newly appearing counter is omitted until it has a baseline. An unchanged counter reports zero.
+
+Use the same Servitor state directory for every continuation. Work done directly in Codex or through a different state directory can appear in the next increase. Earlier ledger entries are unchanged. See the [link checker trial](reviews/live-markdown-link-checker-2026-12-15.md#accounting) for an example of historical overcounting.
 
 ## Reconcile a gap
 
