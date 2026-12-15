@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "id": "starter-v2",
+  "files": ["workflows.json"],
+  "assets": {
+    "workflows/telos.json": "telos.json",
+    "workflows/spec.json": "spec.json",
+    "workflows/setup.json": "setup.json",
+    "workflows/improvement.json": "improvement.json",
+    "roles/telos-interpreter.md": "telos-interpreter-v2.md",
+    "roles/spec-writer.md": "spec-writer-v1.md",
+    "roles/workflow-designer.md": "workflow-designer-v1.md",
+    "examples/document-delivery.json": "document-delivery.json",
+    "examples/software-delivery.json": "software-delivery.json",
+    "examples/draft-review.json": "draft-review.json"
+  },
+  "profile": "default",
+  "default_preset": "codex",
+  "presets": {
+    "codex": {
+      "provider": "codex",
+      "requires": ["codex"],
+      "files": ["resources.json", "run-defaults.json"]
+    }
+  }
+}

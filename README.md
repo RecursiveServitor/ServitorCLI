@@ -1,26 +1,23 @@
 # ServitorCLI
 
-ServitorCLI coordinates AI coding agents on Linux. Start with a brief on a web canvas, settle open questions, and approve a specification. A delivery workflow can then assign independent tasks to agents in parallel and verify their combined changes before updating a local Git branch.
-
-**What did we agree to, what changed, and how do we know it works?** Each work item links to the exact specification revision it implements. Follow those links on the canvas to inspect the original decision, the work an agent performed, and the evidence behind acceptance.
+ServitorCLI coordinates AI executors on Linux. Describe a project, answer any open questions and approve a specification. Servitor then chooses or creates workflows to produce the agreed deliverables and check them against the approved text.
 
 [Get started](#setup) · [Operate a project](#operating-a-project) · [Configure providers](#providers) · [Browse the guides](#guides-and-reference)
 
 ## How Servitor works
 
-Run two processes in the same project directory.
+Each project owns four [editable workflows](docs/telos-workflow.md).
 
-- **`servitor web`** opens a local canvas where you submit briefs, review proposals, follow dependencies, and answer questions.
-- **`servitor run`** runs the controller. It advances workflows, dispatches work through your project's providers, and records the results. You can close the browser while it works.
+- **Telos** interprets a brief, asks about consequential choices and records the intended result.
+- **Spec** turns that understanding into a proposal for review. You can request changes, return to Telos or approve the exact text.
+- **Setup** runs after approval. It inspects the project, chooses or builds workflows and starts work on that revision.
+- **Improvement** can investigate a stalled delivery and change the strategy under the same Run. [Earlier checks and completed work](docs/servitor.md#observe-one-stalled-delivery) remain available.
 
-The two processes share project state. If the controller is stopped, you can still inspect the graph and record decisions. Automatic stages continue when the controller runs again.
+Approval is the last routine operator decision. A workflow can still ask for input. The controller runs independently of the browser and the web server.
 
 ## Setup
 
-- **CLI** — Install Git, Perl with its standard modules, and `sqlite3`.
-- **Scheduled execution** — Install `at` and start the `atd` service.
-- **Providers** — Add the executables you want Servitor to run to your project’s `.servitor/providers/` directory. Each filename becomes a provider name. See [Add a project provider](#add-a-project-provider).
-- **Web canvas** — Install Node.js 22 or later. The browser assets ship with the checkout.
+Install Git, Perl with its standard modules, `sqlite3`, Node.js 22 or later and `at`. Start the `atd` service. The browser assets ship with the checkout.
 
 ```sh
 git clone https://github.com/RecursiveServitor/ServitorCLI.git "$HOME/ServitorCLI"
@@ -32,45 +29,36 @@ Add the `export` line to your shell configuration to keep it across sessions. Up
 
 ## Telos project canvas
 
-For a first interview, use an empty directory outside any Git checkout. Inside a checkout, Servitor uses the Git project and its configuration.
+Start in a new directory or an existing project. Inside Git, Servitor uses the checkout root. Outside Git it uses the current directory. For an existing Servitor configuration, see [upgrading a project](docs/servitor.md#upgrade-an-existing-project).
 
-The bundled **Interview** workflow uses the provider name `codex` by default. In the demo directory, you can supply your own [structured provider](#executable-interface) under that name, [select a workflow with a different provider](docs/servitor.md#project-workflow-entry-points-and-publication-subscriptions), or use the bundled example with an authenticated Codex CLI on `PATH`.
-
-**Terminal 1** — Start the canvas and open the printed loopback URL.
+**Terminal 1** — Initialize the project and run the controller in the foreground.
 
 ```sh
-mkdir -p "$HOME/servitor-demo"
-cd "$HOME/servitor-demo"
+servitor init
+servitor start
+```
+
+Plain `init` uses the bundled Codex subscription preset. It expects an authenticated `codex` CLI on your PATH for execution. New Runs can use the available subscription quota. To use your own subscription-backed [provider executable](#executable-interface), replace the first command with `servitor init --provider writer --executable ./my-adapter --subscription`. For metered services, [configure limits](docs/authorizations.md#set-project-run-defaults) before submitting work. See [initialization options](docs/servitor.md#initialize-and-start-a-project).
+
+**Terminal 2** — From the same project, start the web server and open the printed loopback URL.
+
+```sh
 servitor web
 ```
 
-**Terminal 2** — Start the controller in the same directory. It runs automatic workflow stages in the foreground. You can still inspect the canvas and record decisions while the controller is stopped.
+For a first project, try a brief with a concrete output in the composer.
+
+> Write a one-page Markdown guide to checking a bicycle before a ride. Include a checklist and explain which problems should stop the ride. Deliver the finished document as a retrievable artifact.
+
+Answer any questions under **Needs you**. Review the Spec, including what will be delivered and how it will be checked. On approval, Setup can adapt a document or software example, reuse a project workflow or design a different one. You can close the browser and reconnect later.
+
+### Inspect the result
 
 ```sh
-export PATH="$HOME/ServitorCLI/bin:$PATH"
-cd "$HOME/servitor-demo"
-servitor run
+servitor project deliveries
 ```
 
-The default **Interview** workflow helps you turn a brief into a specification. Try this in the composer and click **Send**.
-
-> Add a CSV export that respects the active report filters.
-
-1. Answer any questions on the canvas. For example, should the export include just the current page or every matching row?
-2. Check the proposal for a testable answer. If the report has 125 matches across five pages, how many data rows should the CSV contain? Request changes if the proposal leaves that open.
-3. Approve the proposal. The controller publishes the specification. Use **Show history** to revisit the brief and interview, or drag the spec onto the composer to start a revision.
-
-Prefer a terminal? The [interview CLI](docs/telos-interview.md) lets you submit a brief, inspect questions, and approve a specific draft from a script.
-
-### From specification to code
-
-The empty-directory demo ends at a published spec. For automated delivery, start in a Git checkout and follow the [delivery walkthrough](docs/actualization.md) **before approving a proposal**.
-
-- Pick an existing local branch that Servitor may advance. The default is `delivery`. Leave it unchecked out in all worktrees.
-- Select the delivery workflow in `.servitor/workflows.json` and start `servitor run` so the controller registers the subscription before publication.
-- Check the acceptance criteria and target branch in the proposal. For eligible revisions, the workflow runs independent work in parallel and verifies the combined changes before advancing the branch.
-
-Inspect the result on the published spec or run `servitor telos delivery list` to see the verified commit or a blocker.
+Each report links the approved revision to the selected workflows, verification attempts, remaining gaps and outputs. Retrieve a stored document with `servitor executor get REF > guide.md`, using its `deliverable.ref`. A Git deliverable can instead identify a verified commit. Publishing to a branch requires [explicit project configuration](docs/servitor.md#choose-an-execution-example).
 
 ## Operating a project
 
@@ -87,9 +75,9 @@ Run these commands from the project directory.
 | `servitor monitor --watch` | Follow scheduled runs and inspect live output. |
 | `servitor pause` | Hold new launches and publication while existing work continues. |
 | `servitor drain` | Wait for work already dispatched by the controller, reconcile results, and stop the controller. |
-| `servitor resume` | Lift the pause. After a drain, also restart `servitor run`. |
+| `servitor resume` | Lift the pause. After a drain, also restart `servitor start`. |
 
-To shut down cleanly, run `servitor drain` in the project directory. The pause survives shutdown. Run `servitor resume` before restarting `servitor run`. Stop the web server separately with Ctrl+C.
+To shut down cleanly, run `servitor drain` in the project directory. The pause survives shutdown. Run `servitor resume` before restarting `servitor start`. Stop the web server separately with Ctrl+C.
 
 ## Providers
 
@@ -103,7 +91,7 @@ From the Git checkout root (or the project directory outside Git), install your 
 install -Dm755 ./my-agent .servitor/providers/reviewer
 ```
 
-Select it with `--provider reviewer` or set a workflow stage's `provider` to `reviewer`. Use lowercase ASCII letters or digits, optionally separated by single hyphens or underscores. Project providers take precedence over bundled providers of the same name.
+For a new project select it with `servitor init --provider reviewer`. In an initialized project edit `.servitor/executors.json` to configure the [default profile and fallback order](docs/executor.md#dispatch-an-executor-profile). Use lowercase ASCII letters or digits, optionally separated by single hyphens or underscores. Project providers take precedence over bundled providers of the same name.
 
 Servitor discovers providers before each submission and lists them in delegation instructions. For managed workspaces, the controller selects the provider from the project's configuration and runs it in the task workspace.
 

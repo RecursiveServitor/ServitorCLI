@@ -1,6 +1,6 @@
 # Telos project canvas
 
-The project opens on a freely navigable graph of intent, spec revisions, derived work and execution evidence. The interview takes place on that same canvas. The [interview CLI](telos-interview.md) owns the meaning of every operation.
+The project opens on a freely navigable graph of intent, spec revisions, derived work and execution evidence. The interview takes place on that same canvas. New projects use the [four default workflows](telos-workflow.md). The [combined interview](telos-interview.md) remains available for earlier projects.
 
 ## Running it
 
@@ -8,7 +8,7 @@ From a project checkout, run `servitor web [--port PORT]`. The command starts a 
 
 The web server requires Node.js 22 or later. It uses the checked-in assets and Node’s standard library. Put the checkout’s `bin` directory on PATH and install the CLI prerequisites. Structured Copilot runs have a separate dependency on the pinned SDK. [Copilot setup](../README.md#copilot-permissions)
 
-The project controller runs independently with `servitor run`. The web server can inspect interviews and record decisions while the controller is stopped. Automatic stages continue when the controller runs. The UI describes an assessment as pending until it has evidence of progress.
+The project controller runs independently with `servitor start` (also available as `servitor run`). The web server can inspect interviews and record decisions while the controller is stopped. Automatic stages continue when the controller runs. The UI describes an assessment as pending until it has evidence of progress.
 
 ## Operator experience
 

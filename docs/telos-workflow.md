@@ -1,10 +1,10 @@
-# Telos and Spec workflows
+# Default project workflows
 
-The project can separate interpretation from drafting. The [Telos artifact](../workflows/telos.json) accepts a composer brief and an optional Spec revision. Its [Interpreter role](../workflows/telos-interpreter-v2.md) describes how to infer requirements, inspect project evidence, distinguish assumptions from commitments and decide when to ask. The project selects the executor through its `default` profile.
+The [current starter](servitor.md#initialize-and-start-a-project) installs Telos, Spec, Setup and Improvement as separate project workflows. Each can be edited or replaced. The [Telos artifact](../workflows/telos.json) accepts a composer brief and an optional Spec revision. Its [Interpreter role](../workflows/telos-interpreter-v2.md) describes how to infer requirements, inspect project evidence, distinguish assumptions from commitments and decide when to ask. The project selects the executor through its `default` profile.
 
 ## Opt in
 
-In an initialized project with a configured `default` executor profile, copy the following files from this repository. Keep any existing customizations when merging these examples.
+Fresh projects already have these files. For an [existing project](servitor.md#upgrade-an-existing-project) with a configured `default` executor profile, copy the following files to adopt interpretation and drafting. Keep any existing customizations when merging these examples.
 
 | Repository file | Project destination |
 | --- | --- |
@@ -25,13 +25,13 @@ Merge the selections and entry points into `.servitor/workflows.json`. Selection
 
 Run `servitor workflow check telos` and `servitor workflow check spec`. Start the controller and submit a brief with **Telos** selected. The two workflows cover interpretation through publication. Existing subscriptions still govern what starts on publication. This pair does not install Setup or request a legacy delivery admission.
 
-The starter bundle and `servitor telos interview` retain the [combined interview](telos-interview.md). Existing visits continue under their pinned policies.
+The earlier `starter-v1` bundle and `servitor telos interview` retain the [combined interview](telos-interview.md). Existing visits continue under their pinned policies.
 
 ## Add Setup after approval
 
-Setup is opt-in. It decides which workflows should handle each approved revision and can install or adapt them. It starts the selected workflows under the publishing Run once it has recorded a valid plan. Existing projects keep their current behavior until they activate this version of Setup.
+Setup is active in new projects. It decides which workflows should handle each approved revision and can install or adapt them. It starts the selected workflows under the publishing Run once it has recorded a valid plan. Existing projects keep their current behavior until they activate this version of Setup.
 
-Copy [Setup](../workflows/setup.json) to `.servitor/workflows/setup.json` and the [Workflow Designer role](../workflows/workflow-designer-v1.md) to `.servitor/roles/workflow-designer.md`. Merge the following entries into the registry above. Preserve existing workflow selections and installation receipts.
+For a manual upgrade, copy [Setup](../workflows/setup.json) to `.servitor/workflows/setup.json` and the [Workflow Designer role](../workflows/workflow-designer-v1.md) to `.servitor/roles/workflow-designer.md`. Merge the following entries into the registry above. Preserve existing workflow selections and installation receipts.
 
 ```json
 {
@@ -56,7 +56,7 @@ The [scripted integration test](../tests/workflow-setup.t) exercises installatio
 
 ## Reconsider a stalled delivery
 
-[Improvement](../workflows/improvement.json) is an optional workflow alongside Setup. Copy it to `.servitor/workflows/improvement.json`, add `"improvement": ".servitor/workflows/improvement.json"` to the registry's `workflows` object, and keep the installation grants from the Setup example. Check it with `servitor workflow check improvement`. The next quiescent pass can pick up existing stalled deliveries, including ones from before activation.
+[Improvement](../workflows/improvement.json) is installed alongside Setup in new projects. To add it manually, copy it to `.servitor/workflows/improvement.json`, add `"improvement": ".servitor/workflows/improvement.json"` to the registry's `workflows` object, and keep the installation grants from the Setup example. Check it with `servitor workflow check improvement`. The next quiescent pass can pick up existing stalled deliveries, including ones from before activation.
 
 Improvement reads the approved text and earlier checks for one execution. It can leave the gap open with a rationale, investigate a specific question, or choose a changed or additional workflow to complete the missing work. It can propose one installation before choosing. A rejected proposal or selection ends this attempt with an inspectable error. Setup can replace the policy for future observations.
 

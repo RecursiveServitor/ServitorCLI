@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "entry_points": {"brief": "telos"},
+  "recovery": {"executor_profile": "default"},
+  "workflows": {
+    "telos": ".servitor/workflows/telos.json",
+    "spec": ".servitor/workflows/spec.json",
+    "setup": ".servitor/workflows/setup.json",
+    "improvement": ".servitor/workflows/improvement.json"
+  },
+  "installation": {
+    "implementation": {"executor_profiles": ["default"]},
+    "supplement": {"executor_profiles": ["default"]},
+    "improvement": {"executor_profiles": ["default"]}
+  },
+  "examples": {
+    "document-delivery": ".servitor/examples/document-delivery.json",
+    "software-delivery": ".servitor/examples/software-delivery.json",
+    "draft-review": ".servitor/examples/draft-review.json"
+  }
+}

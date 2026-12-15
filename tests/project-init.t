@@ -13,7 +13,8 @@ use WorkflowCheck ();
 
 my $root = abs_path("$FindBin::Bin/..");
 my $cli = "$root/bin/servitor";
-my $bundle = "$root/bundles/starter-v1";
+my $legacy = "$root/bundles/starter-v1";
+my $bundle = "$root/bundles/starter-v2";
 my $dir = tempdir(CLEANUP=>1);
 END { chdir '/' }
 local $ENV{XDG_STATE_HOME} = "$dir/state";
@@ -56,11 +57,20 @@ my $created = run_cli('init');
 is($created->{project},$blank,'initialize current plain directory');
 is($created->{installed}[-1],'workflows.json','registry included');
 ok(!-e '.git' && !-e "$dir/state",'no Git or persistent controller state');
-ok(!-e '.servitor/run-defaults.json','no implicit Run grant');
+is($created->{bundle},'starter-v2','new starter');
+is($created->{preset},'codex','default subscription preset');
+is_deeply(run_cli(qw(resource defaults))->{grants}{subscription}{providers},['codex'],'subscription limited to default route');
+my $catalog = run_cli(qw(workflow catalog));
+is_deeply([sort keys %{$catalog->{workflows}}],[qw(improvement setup spec telos)],'four active selections');
+is_deeply([sort keys %{$catalog->{examples}}],[qw(document-delivery draft-review software-delivery)],'optional examples');
+is_deeply([sort keys %{$catalog->{installation}}],[qw(implementation improvement supplement)],'limited installer');
+for my $slot (qw(telos spec setup improvement)) {
+    is(read_file(".servitor/workflows/$slot.json"),read_file("$root/workflows/$slot.json"),"$slot copied");
+    ok(run_cli('workflow','check',$slot)->{ok},"$slot validates");
+}
 is_deeply(run_cli('init')->{installed},[],'plain reinitialization is a no-op');
-is(run_cli(qw(project composer))->{default}{selection},'interview','editable starter available in composer');
-ok(run_cli(qw(workflow check interview))->{ok},'installed workflow passes its public check');
-my $workflow='.servitor/workflows/interview.json';
+is(run_cli(qw(project composer))->{default}{selection},'telos','editable starter available in composer');
+my $workflow='.servitor/workflows/telos.json';
 my $artifact = decode_json(read_file($workflow));
 $artifact->{triggers}[0]{label}='Edited trigger';
 put($workflow,encode_json($artifact));
@@ -68,6 +78,22 @@ my $before = read_file($workflow);
 is_deeply(run_cli('init')->{installed},[],'leave edited artifact in place');
 is(read_file($workflow),$before,'preserve bytes');
 is(run_cli(qw(project composer))->{triggers}[0]{label},'Edited trigger','accepted edit still active');
+
+my $role = '.servitor/roles/workflow-designer.md';
+put($role,"Editorial instructions.\n");
+run_cli('init');
+is(read_file($role),"Editorial instructions.\n",'edited role retained');
+unlink $role or die $!;
+reject(qr/Missing role file.*workflow-designer/,'init');
+ok(!-e $role,'no silent restoration of an absent role');
+
+fresh('legacy');
+is(run_cli('init','--bundle',$legacy)->{bundle},'starter-v1','old bundle still available');
+ok(!-e '.servitor/run-defaults.json','legacy installation adds no grants');
+is_deeply(run_cli('init')->{installed},[],'plain reinitialization honors old receipt');
+is(run_cli(qw(project composer))->{default}{selection},'interview','no unrequested workflow upgrade');
+ok(!-e '.servitor/workflows/setup.json','no automatic Setup in legacy projects');
+reject(qr/Conflicting installation/, 'init','--bundle',$bundle);
 
 my $checkout = fresh('checkout with spaces');
 system(qw(git init -q)) == 0 or die $!;
@@ -80,6 +106,8 @@ is_deeply(run_cli('init')->{installed},[],'replay remembers custom provider');
 is(run_cli(qw(executor resolve default))->{selected}{provider},'custom','project executable selected');
 ok(!-e '.servitor' && read_file('../notes') eq 'untouched','unrelated paths untouched');
 reject(qr/selection conflicts.*init\.json/,qw(init --provider other));
+ok(!-e '../.servitor/run-defaults.json','custom route has no implicit grant');
+reject(qr/Subscription selection conflicts/,qw(init --provider custom --subscription));
 
 fresh('preset');
 run_cli(qw(init --preset codex));
@@ -102,7 +130,8 @@ ok(!-e '.servitor/run-defaults.json','preset cannot grant access to a shadowing 
 
 fresh('custom installer');
 put('source provider',$adapter,1);
-run_cli(qw(init --provider writer --executable),'source provider');
+run_cli(qw(init --provider writer --subscription --executable),'source provider');
+is_deeply(run_cli(qw(resource defaults))->{grants}{subscription}{providers},['writer'],'custom subscription targets selected provider');
 ok(-x '.servitor/providers/writer','installed executable');
 unlink 'source provider' or die $!;
 is_deeply(run_cli('init')->{installed},[],'replay independent of external source');
@@ -110,17 +139,35 @@ is(read_file('.servitor/providers/writer'),$adapter,'standalone provider bytes i
 
 fresh('reject');
 reject(qr/Unknown preset/,qw(init --preset absent));
+reject(qr/Usage:/,qw(init --subscription));
 reject(qr/expected an executable/i,qw(init --provider tool --executable missing));
 reject(qr/absent.*unavailable/,qw(init --provider absent));
 reject(qr/provider name/,qw(init --provider ../escape));
 reject(qr/Usage:/,qw(init --provider tool --preset codex));
 {
     local $ENV{PATH}='/usr/bin:/bin';
-    my $meta=decode_json(read_file("$bundle/manifest.json"));
+    my $new=decode_json(read_file("$bundle/manifest.json"));
+    make_path('assets/files');
+    put('assets/files/workflows.json',read_file("$bundle/files/workflows.json"));
+    $new->{presets}{codex}{requires}=['missing-program-123'];
+    put('assets/manifest.json',encode_json($new));
+    reject(qr/missing-program-123.*PATH.*--provider/,qw(init --bundle assets));
+    $new->{assets}{'workflows.json'}='spec.json';
+    put('assets/manifest.json',encode_json($new));
+    reject(qr/Duplicate or reserved bundle file/,qw(init --bundle assets));
+    delete $new->{assets}{'workflows.json'};
+    $new->{assets}{'../escape'}='spec.json';
+    put('assets/manifest.json',encode_json($new));
+    reject(qr/Invalid bundle path/,qw(init --bundle assets));
+    delete $new->{assets}{'../escape'};
+    $new->{assets}{'roles/missing.md'}='../escape';
+    put('assets/manifest.json',encode_json($new));
+    reject(qr/Invalid bundle path/,qw(init --bundle assets));
+    my $meta=decode_json(read_file("$legacy/manifest.json"));
     $meta->{presets}{codex}{requires}=['missing-program-123'];
     make_path('alternate/files/workflows');
     put('alternate/manifest.json',encode_json($meta));
-    put("alternate/files/$_",read_file("$bundle/files/$_")) for @{$meta->{files}};
+    put("alternate/files/$_",read_file("$legacy/files/$_")) for @{$meta->{files}};
     reject(qr/missing-program-123.*PATH/,qw(init --bundle alternate --preset codex));
     my $stage=decode_json(read_file('alternate/files/workflows/interview.json'));
     $stage->{policy}{states}{assessing}{outcomes}{ask}='invalid';
@@ -143,6 +190,9 @@ ok(!-e '.servitor','failed checks publish nothing');
     reject(qr/sqlite3.*PATH/,'init');
     reject(qr/sqlite3.*PATH/,'start');
 }
+my ($init_status,$init_help)=WorkflowCheck::command('',$cli,'init','--help');
+ok(!$init_status && $init_help =~ /Telos, Spec, Setup and Improvement/ && $init_help =~ /--subscription/,
+    'init help identifies installed workflows and subscription option');
 my ($help_status,$help)=WorkflowCheck::command('',$cli,'start','--help');
 ok(!$help_status && $help =~ /servitor start.*--interval/,'help describes foreground controller');
 
@@ -181,7 +231,7 @@ fresh('links');
 make_path('.servitor','outside');
 symlink '../outside','.servitor/workflows' or die $!;
 reject(qr/directory.*workflows/,qw(init));
-ok(!-e 'outside/interview.json','never follow a destination directory symlink');
+ok(!-e 'outside/telos.json','never follow a destination directory symlink');
 
 # Interrupt actual publication in a project that already has configuration.
 # Exercise both sides of recording install metadata, without production hooks.

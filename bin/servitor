@@ -8,11 +8,11 @@ case ${1:-} in
     cat <<'HELP'
 Usage: servitor COMMAND [arguments...]
 
-  init                   Install an editable starter bundle in this project
+  init                   Install editable Telos, Spec, Setup and Improvement workflows
   start                  Start the foreground project controller
   executor               Inspect profiles and quota, read visit context and traces, manage artifacts
-  web                    Open the Telos project canvas server
-  run                    Run the project controller
+  web                    Serve the project canvas on localhost
+  run                    Run the same controller as start
   step | status          Advance or inspect the controller
   pause | resume         Pause or resume dispatch
   drain                  Pause, record in-flight results, and stop the controller

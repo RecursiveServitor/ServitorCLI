@@ -8,26 +8,29 @@ use JSON::PP;
 use ProjectInit ();
 
 my $help = <<'HELP';
-Usage: servitor init [--bundle DIR] [--preset NAME | --provider NAME [--executable PATH]]
+Usage: servitor init [--bundle DIR] [--preset NAME | --provider NAME [--executable PATH] [--subscription]]
 
-Install editable project files under .servitor. The current starter contains
-an interview through Spec approval. No provider is invoked during installation.
+Install editable Telos, Spec, Setup and Improvement workflows under .servitor.
+The default preset uses Codex and grants new Runs available subscription quota.
+Use --provider to select another adapter. For metered services, set Run limits
+before submitting a brief. Initialization never invokes a provider.
 
   --preset codex     Configure the bundled adapter and subscription Run grants
-  --provider NAME    Select a project or bundled provider without adding grants
+  --provider NAME    Select a project or bundled provider. No grants by default
   --executable PATH  Copy a standalone executable to .servitor/providers/NAME
+  --subscription     Allow Runs to use the selected provider's available subscription quota
   --bundle DIR       Read a trusted versioned bundle containing manifest.json
 
 Repeat init to finish an interrupted installation. Existing edits are kept.
 HELP
 my %options;
-die $help unless GetOptions(\%options,qw(help|h bundle=s preset=s provider=s executable=s)) && !@ARGV;
+die $help unless GetOptions(\%options,qw(help|h bundle=s preset=s provider=s executable=s subscription)) && !@ARGV;
 if ($options{help}) { print $help; exit }
 die $help if (defined $options{preset} && defined $options{provider}) ||
-    (defined $options{executable} && !defined $options{provider});
+    ((defined $options{executable} || $options{subscription}) && !defined $options{provider});
 umask 0077;
 my $root = "$FindBin::Bin/..";
-my $bundle = delete($options{bundle}) // "$root/bundles/starter-v1";
+my $bundle = delete $options{bundle};
 my $result = eval { ProjectInit::install($root,$bundle,\%options) };
 if (!$result) {
     my $error = $@;

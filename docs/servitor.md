@@ -14,20 +14,22 @@ Use `servitor run` without `--policy` for the bundled Telos workflows. The contr
 
 Run `servitor init` from the directory you want to use. Inside Git, Servitor selects the checkout root. Outside Git, it uses the current directory and leaves it outside version control.
 
-The [starter bundle](../bundles/starter-v1/manifest.json) installs an editable Interview workflow that asks questions, drafts a Spec and publishes it after approval. This is the interim bundle for the [basic usage milestone](plans/basic-usage.md). The separate [Telos, Spec, Setup and Improvement workflows](telos-workflow.md) are available for opt-in installation.
+The [starter bundle](../bundles/starter-v2/manifest.json) installs four [editable workflows](telos-workflow.md), three role files and three optional examples. The [project registry](../bundles/starter-v2/files/workflows.json) selects Telos for new briefs and composer submissions. Setup receives approved publications. Improvement observes stalled deliveries. The controller activates subscriptions during reconciliation, before it dispatches the first Spec workflow. Examples stay dormant until an executor selects or adapts them.
 
 Choose one form of initialization for a new project.
 
 | Command | Result |
 | --- | --- |
-| `servitor init` | Keep the starter's existing Codex adapter choice. Add no Run grants. |
-| `servitor init --preset codex` | Configure the bundled adapter, shared resource and [subscription defaults](authorizations.md#set-project-run-defaults). New Runs may use the available subscription quota. |
-| `servitor init --provider writer` | Use an existing project or bundled provider named `writer`. Add no Run grants. |
-| `servitor init --provider writer --executable ./my-adapter` | Copy a standalone [provider executable](../README.md#executable-interface) to `.servitor/providers/writer` and select it. |
+| `servitor init` or `servitor init --preset codex` | Select the bundled Codex adapter, map it to one resource and allow new Runs to use its available subscription quota. |
+| `servitor init --provider writer --subscription` | Give the existing project or bundled provider named `writer` its own subscription resource and matching Run default. |
+| `servitor init --provider writer --executable ./my-adapter --subscription` | Copy the [provider executable](../README.md#executable-interface) to `.servitor/providers/writer` and configure subscription access. |
+| `servitor init --provider writer` | Use an existing provider with no new grants. You can also supply `--executable PATH` without `--subscription`. |
 
-Initialization checks the configuration and workflow definitions without running an executor, contacting a provider or checking credentials. The preset requires `codex` on PATH. Set up authentication for subscription use before starting work. A project executable with the same name takes precedence, so the preset refuses to grant it access. With no Run defaults, submissions can be unbound and provider calls may still incur costs.
+Use a subscription configuration only with a subscription account. Servitor checks for the preset's required command on PATH. It never contacts the provider during installation or determines how the account is billed. A project executable named `codex` shadows the bundled adapter, so the preset refuses that combination. Use `--provider codex` to choose that executable explicitly.
 
-Use `servitor workflow check interview` to check the installed workflow. Edit the [executor profile](executor.md#dispatch-an-executor-profile) in `.servitor/executors.json` to change providers or add alternatives.
+Subscription defaults create one measured Run per new objective. For a metered provider, choose `--provider NAME` and configure [resource reports and Run limits](authorizations.md#set-project-run-defaults) before submitting work. Without defaults or an explicit Run, submissions can be unbound, calls can still cost money and automatic Improvement is unavailable. Use `servitor resource defaults` to inspect grants and `servitor executor resolve default` to see the selected route. Edit `.servitor/executors.json` to add [fallback routes](executor.md#dispatch-an-executor-profile).
+
+Run `servitor workflow check telos` to check a selection, or `servitor workflow catalog` to inspect all installed selections and available examples. The [initializer tests](../tests/project-init.t) cover preserved edits, conflicting files and interrupted publication. The [loopback tests](../tests/web/project-init.mjs) exercise a fresh directory and a checkout without a commit using scripted providers.
 
 Run the foreground controller in one terminal.
 
@@ -49,7 +51,19 @@ Repeat the original command after an interruption. Servitor validates a staged p
 
 Keep `.servitor/init.json` with the project. It records the bundle, provider choice and managed file names. Subsequent runs preserve edits, including removed grants, and validate the resulting configuration. Change the installed files directly to customize them. Use the same bundle when repeating an installation.
 
-To supply a different trusted bundle, use `servitor init --bundle DIR`. The [version 1 manifest](../bundles/starter-v1/manifest.json) identifies the bundle, initial profile and provider. Its file list uses paths relative to `files/`, installed under `.servitor/`. Each named preset can declare required commands and extra files from `presets/NAME/`. Include a workflow registry and its referenced artifacts. Servitor generates `executors.json` and `init.json`.
+### Upgrade an existing project
+
+Existing projects keep their workflows when Servitor is updated. Plain `init` honors a recorded `starter-v1` installation, including its provider and grants. To finish a partial old installation that predates the receipt, specify `--bundle "$HOME/ServitorCLI/bundles/starter-v1"` with the original provider options. Use your actual ServitorCLI checkout path.
+
+To adopt the new workflows in a customized project, compare the [registry](../bundles/starter-v2/files/workflows.json) and [asset map](../bundles/starter-v2/manifest.json) with your project. Keep the existing installation receipt, archived workflows, active provider settings and grants. The [workflow guide](telos-workflow.md#opt-in) shows how to add each piece separately.
+
+1. Drain the controller before editing. Copy the desired assets from the checkout's `workflows/` directory to the paths under `.servitor/` shown on the left of the asset map. Preserve project edits. If you omit examples, omit their registry entries too.
+2. Merge the selections, entry points and installation grants. Review publication routing before adding Setup. Check that the selected executor profile and [Run defaults](authorizations.md#set-project-run-defaults) cover the work. Existing unbound visits keep their original authority.
+3. Check each selection using `servitor workflow check NAME`. Use `servitor resume` and `servitor start` before approving the next Spec. Setup subscribes to future publications. Improvement may observe existing [stalled deliveries](#observe-one-stalled-delivery).
+
+### Supply a starter bundle
+
+Use `servitor init --bundle DIR` with a trusted [version 1 manifest](../bundles/starter-v2/manifest.json). Its `files` list names paths under `files/` to copy into `.servitor/`. An optional `assets` map pairs destination paths with files from the ServitorCLI checkout's `workflows/` directory. Each preset can require commands and add files from `presets/NAME/`. Specify a `provider` or a `default_preset` for fresh installations. An explicit provider bypasses that preset. Include a workflow registry and its referenced artifacts. Servitor generates `executors.json` and `init.json`.
 
 ## Scheduling a step
 

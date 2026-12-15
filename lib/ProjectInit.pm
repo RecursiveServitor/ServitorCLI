@@ -16,6 +16,7 @@ use ResourceConfig ();
 use RunGrants ();
 use Runs ();
 use WorkflowCheck ();
+use WorkflowCatalog ();
 
 my $json = JSON::PP->new->canonical->ascii->pretty;
 
@@ -41,36 +42,52 @@ sub path {
     return $file;
 }
 
+sub add_source {
+    my ($plan,$name,$file) = @_;
+    die "Missing bundle file $file\n" unless -f $file;
+    die "Duplicate or reserved bundle file $name\n"
+        if exists $plan->{$name} || $name eq 'init.json' || $name eq 'executors.json';
+    $plan->{$name} = {source=>$file,executable=>-x $file};
+}
+
 sub sources {
     my ($source,$files,$plan) = @_;
     die "Expected bundle file list\n" unless ref($files) eq 'ARRAY';
     for my $name (@$files) {
-        my $file = path($source,$name);
-        die "Missing bundle file $file\n" unless -f $file;
-        die "Duplicate or reserved bundle file $name\n"
-            if exists $plan->{$name} || $name eq 'init.json' || $name eq 'executors.json';
-        $plan->{$name} = {source=>$file,executable=>-x $file};
+        add_source($plan,$name,path($source,$name));
     }
 }
 
 sub plan {
-    my ($bundle,$dir,$options) = @_;
+    my ($root,$bundle,$dir,$options) = @_;
+    my $file = path($dir,'init.json');
+    my $old = -e $file ? object($file) : undef;
+    # A receipt is project data. Never use it as an arbitrary bundle path.
+    $bundle //= $old && ($old->{bundle}//'') eq 'starter-v1'
+        ? "$root/bundles/starter-v1" : "$root/bundles/starter-v2";
     my $manifest = object(path($bundle,'manifest.json'));
     my ($id,$profile,$presets) = @$manifest{qw(id profile presets)};
     die "Invalid bundle manifest.json (expected version 1)\n"
         unless encode_json($manifest->{version}) eq '1' && ExecutorProfiles::name($id)
         && ExecutorProfiles::name($profile) && ref($presets) eq 'HASH';
-    my $file = path($dir,'init.json');
-    my $old = -e $file ? object($file) : undef;
     if ($old) {
         die "Conflicting installation in $file\n"
             unless ($old->{version}//0) eq '1' && ($old->{bundle}//'') eq $id &&
                 ExecutorProfiles::name($old->{provider}) && ref($old->{files}) eq 'ARRAY';
     }
     my $preset = $options->{preset} // ($old && $old->{preset});
+    $preset //= $manifest->{default_preset} unless $old || defined $options->{provider};
     my $provider = $options->{provider} // ($old && $old->{provider}) // $manifest->{provider};
     my %plan;
     sources("$bundle/files",$manifest->{files},\%plan);
+    # Map shipped content to editable files without maintaining duplicate
+    # workflow definitions or role texts in each starter.
+    my $assets = $manifest->{assets} // {};
+    die "Expected bundle assets map\n" unless ref($assets) eq 'HASH';
+    for my $name (sort keys %$assets) {
+        path($dir,$name);
+        add_source(\%plan,$name,path("$root/workflows",$assets->{$name}));
+    }
     die "Bundle must supply workflows.json\n" unless exists $plan{'workflows.json'};
     if (defined $preset) {
         die "Unknown preset '$preset' in $bundle/manifest.json\n"
@@ -79,7 +96,7 @@ sub plan {
         $provider = $config->{provider};
         die "Invalid prerequisites for preset $preset\n" unless ref($config->{requires}) eq 'ARRAY';
         for my $command (@{$config->{requires}}) {
-            die "Preset '$preset' requires '$command' on PATH\n"
+            die "Preset '$preset' requires '$command' on PATH. Install it or select --provider NAME.\n"
                 unless ExecutorProfiles::name($command) && WorkflowCheck::executable($command);
         }
         sources("$bundle/presets/$preset",$config->{files},\%plan);
@@ -88,6 +105,13 @@ sub plan {
     die "Provider selection conflicts with $file. Edit .servitor/executors.json to change routes.\n"
         if ($old && ($provider ne $old->{provider} || ($preset//'') ne ($old->{preset}//'')))
             || (defined $options->{provider} && defined $preset);
+    my $subscription = $options->{subscription} || ($old && $old->{subscription});
+    if ($subscription) {
+        die "Subscription selection conflicts with $file\n" if defined $preset || ($old && !$old->{subscription});
+        die "Bundle already supplies resource policy\n" if exists $plan{'resources.json'} || exists $plan{'run-defaults.json'};
+        $plan{'resources.json'} = {data=>{version=>1,providers=>{$provider=>'subscription'},resources=>{subscription=>{}}}};
+        $plan{'run-defaults.json'} = {data=>{version=>1,grants=>{subscription=>{access=>'subscription'}}}};
+    }
     my $adapter = "providers/$provider";
     if (defined $preset && !$old && (-e "$dir/$adapter" || -l "$dir/$adapter")) {
         die "Preset '$preset' would be shadowed by $dir/$adapter. Select the project adapter with --provider $provider.\n";
@@ -105,6 +129,7 @@ sub plan {
     $plan{'executors.json'} = {data=>{version=>1,executors=>{$profile=>{providers=>[{provider=>$provider}]}}}};
     my $receipt = {version=>1,bundle=>$id,provider=>$provider,files=>[sort keys %plan]};
     $receipt->{preset} = $preset if defined $preset;
+    $receipt->{subscription} = JSON::PP::true if $subscription;
     $plan{'init.json'} = {data=>$receipt};
     return (\%plan,$old,$receipt);
 }
@@ -145,6 +170,14 @@ sub validate {
         my $registry = ProjectWorkflows::configuration();
         ProjectWorkflows::composer_configuration($registry);
         ProjectWorkflows::delivery_selection($registry);
+        ProjectWorkflows::exclusive_routes($registry);
+        WorkflowCatalog::catalog() if exists $registry->{examples};
+        for my $workflow (values %{$registry->{workflows}}) {
+            my $roles = $workflow->{policy}{role_bindings} or next;
+            for my $role (@{$roles->{common} // []},map { @{$_->{files}} } @{$roles->{rules} // []}) {
+                die "Missing role file $role\n" unless -f $role && -r _;
+            }
+        }
         my $catalog = ExecutorProfiles::catalog();
         RunGrants::resolve($view,{});
         if (my $recovery = $registry->{recovery}) {
@@ -207,7 +240,7 @@ sub install {
     die "Missing git on PATH for this checkout\n" if -e "$project/.git" && !WorkflowCheck::executable('git');
     open my $lock,'<',$project or die "Open project $project: $!\n";
     flock($lock,LOCK_EX) or die "Lock project $project: $!\n";
-    my ($plan,$old,$receipt) = plan($bundle,$dir,$options);
+    my ($plan,$old,$receipt) = plan($root,$bundle,$dir,$options);
     my %managed = $old ? (map { $_=>1 } (@{$old->{files}},'init.json')) : ();
     my $stage = tempdir('.servitor-init-XXXXXXXX',DIR=>$project,CLEANUP=>1);
     my @names = (sort(grep { $_ ne 'init.json' && $_ ne 'workflows.json' } keys %$plan),
@@ -244,7 +277,8 @@ sub install {
         unless WorkflowCheck::executable('at');
     push @warnings,'Install Node.js 22 or later to use servitor web.'
         unless WorkflowCheck::executable('node');
-    return {project=>$project,bundle=>$receipt->{bundle},installed=>\@pending,
+    return {project=>$project,bundle=>$receipt->{bundle},provider=>$receipt->{provider},
+        (defined $receipt->{preset} ? (preset=>$receipt->{preset}) : ()),installed=>\@pending,
         preserved=>\@kept,warnings=>\@warnings};
 }
 

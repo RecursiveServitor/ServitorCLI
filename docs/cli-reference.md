@@ -8,6 +8,8 @@ For the usual two-terminal setup, start with the [project canvas and controller]
 
 ## Servitor
 
+Use `servitor init` to [initialize the project](servitor.md#initialize-and-start-a-project), `servitor start` to run the controller, and `servitor web` in a second terminal to open the localhost canvas. Inspect `servitor project deliveries` for the approved revision, verified outputs and remaining gaps.
+
 `servitor step --policy PATH` takes one controller step.
 `servitor run --policy PATH` keeps taking steps in the
 foreground. The controller composes Workflow, the queue, Telos, and execution through
