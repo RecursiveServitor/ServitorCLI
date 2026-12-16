@@ -2,12 +2,12 @@
 
 16 December 2026 · [Operator intent](docs/telos.md) · [Default workflows](docs/telos-workflow.md) · [Operator guide](docs/servitor.md)
 
-## Next up — compare ways to wait for a test
+## Next up — job requests with a return visit
 
-The [R6 investigation](docs/reviews/executor-suspension-2026-12-16.md) traced 31 model waits to three process reads. Existing workflow transitions also support a durable handoff.
+The [wait comparison](docs/reviews/executor-wait-comparison-2026-12-16.md) showed why the executor should be able to return control while a command runs. Keep ordinary inline work available. The controller owns the callback and its Run admission.
 
-- [ ] Compare short polling, a bounded tool wait covering the whole read and a project-owned local check on the same candidate. Measure elapsed time, provider occupancy, usage and evidence quality. Include an independent task.
-- [ ] Use the results to decide when to hand work back to the controller. Before generated workflows can select a local check, prove [command receipts, resource admission and cancellation](docs/plans/agent-ergonomics.md) with a project-granted command.
+- [ ] Recover the original job ID and exact command exit after a lost submission response. Test duplicate entry, changed input and a late subscriber.
+- [ ] Exercise a [project-granted command](docs/plans/agent-ergonomics.md#p2--resource-managed-commands-from-workflow-executors) at countdown zero under build/test contention. Cover cancellation, workspace retention, stale candidates and a paused Run before granting access to generated workflows.
 
 ## What works today
 
@@ -19,6 +19,7 @@ The [R6 investigation](docs/reviews/executor-suspension-2026-12-16.md) traced 31
 | Live delivery with Sol | The [RangeFold repeat](docs/reviews/live-rangefold-2026-12-15.md#repeat-with-the-revised-starter) passed all six obligations after Spec approval. A clean archive passed 27 shipped tests and 127 independent cases. |
 | Budgeted self-development | [Servitor developed a CLI filter](docs/reviews/live-r6-development-2026-12-16.md) within one measured Run. All six obligations passed with 4,199 of 30,000 output tokens left. |
 | [Delivery history by Spec ID](docs/servitor.md#inspect-delivery-against-an-approved-spec) | Integrated the R6 candidate with conflicting-ID checks. The [history comparison](docs/plans/r6/check-history.mjs), two-revision acceptance test and 344 focused checks passed. |
+| [Releasing a provider slot](docs/reviews/executor-wait-comparison-2026-12-16.md) | In three scripted trials, another task started in a median 1.3 seconds during a nine-second check. The handoff cost an extra provider call. |
 | [Waiting between visits](tests/workflow-job-wait.t) | A project-owned check ran once across fresh controller processes. A paused Run held the return visit. The scripted provider received the failed test result with and without a saved session handle. |
 | Live Run metering | The [one-call Sol probe](docs/reviews/live-r6-metering-2026-12-16.md) matched all five counters and closed with 993 of 1,000 output tokens unused. |
 | [Run budgets and controls, R1–R5](docs/plans/budgeted-runs.md) | [Measured Runs](tests/measured-runs.t) enforce grants across launches. [Session replay](tests/codex-usage.t) checks incremental usage on resume. |
