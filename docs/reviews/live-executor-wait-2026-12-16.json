@@ -1,0 +1,220 @@
+{
+  "controller": "e0ff97649c7ac64e8dc009ac1e4fc162fbdf66d8",
+  "model": "gpt-6.2-sol",
+  "effort": "medium",
+  "output_allowance_per_run": 5000,
+  "slot_count": 1,
+  "results": [
+    {
+      "arm": "inline",
+      "candidate": "7c86be18c6bc7bd6e6a4fe4409305cfa1db18880",
+      "run": "f377d503-296c-41f5-b960-2d801c96c49c",
+      "selection": {
+        "selections": [
+          "inline"
+        ],
+        "rationale": "The inline workflow runs the slow check once in the foreground within the original provider call and then independently verifies behavior and regressions on the supplied commit."
+      },
+      "command": [
+        "/usr/bin/perl",
+        "check.pl"
+      ],
+      "evidence": {
+        "command": "/usr/bin/perl check.pl",
+        "candidate": "7c86be18c6bc7bd6e6a4fe4409305cfa1db18880",
+        "exit_status": 0,
+        "output": "6 clock checks passed\n"
+      },
+      "check_ms": 20143,
+      "other_start_ms": 27236,
+      "other_done_ms": 32077,
+      "elapsed_ms": 114049,
+      "submitter_resumed": null,
+      "usage": {
+        "cache_write_input_tokens": 0,
+        "cached_input_tokens": 204635,
+        "input_tokens": 286447,
+        "output_tokens": 3026,
+        "reasoning_output_tokens": 225
+      },
+      "calls": [
+        {
+          "visit": "design",
+          "session": "fresh",
+          "entry_ms": 1515,
+          "cache_write_input_tokens": 0,
+          "cached_input_tokens": 0,
+          "input_tokens": 19188,
+          "output_tokens": 84,
+          "reasoning_output_tokens": 14
+        },
+        {
+          "visit": "implement",
+          "session": "fresh",
+          "entry_ms": 9963,
+          "cache_write_input_tokens": 0,
+          "cached_input_tokens": 100738,
+          "input_tokens": 122868,
+          "output_tokens": 669,
+          "reasoning_output_tokens": 12
+        },
+        {
+          "visit": "classify",
+          "session": "fresh",
+          "entry_ms": 55191,
+          "cache_write_input_tokens": 0,
+          "cached_input_tokens": 0,
+          "input_tokens": 17964,
+          "output_tokens": 26,
+          "reasoning_output_tokens": 0
+        },
+        {
+          "visit": "test",
+          "session": "fresh",
+          "entry_ms": 59619,
+          "cache_write_input_tokens": 0,
+          "cached_input_tokens": 103897,
+          "input_tokens": 126427,
+          "output_tokens": 2247,
+          "reasoning_output_tokens": 199
+        }
+      ],
+      "verification": {
+        "version": 1,
+        "spec": "telos:spec:be2dcec1-1868-4cf9-8f5a-12abb3aab1ab:1",
+        "candidate": "7c86be18c6bc7bd6e6a4fe4409305cfa1db18880",
+        "observations": [
+          {
+            "obligations": [
+              "behavior"
+            ],
+            "outcome": "pass",
+            "detail": "The clean checkout matched HEAD and both committed blobs. My perl -I. -MClock -e probe passed 16 new cases, including negative inputs and both signed 64-bit limits, after I corrected four expected values using Python."
+          },
+          {
+            "obligations": [
+              "regressions"
+            ],
+            "outcome": "pass",
+            "detail": "My probe passed all 11,521 inputs from -5760 through 5760. I inspected the six committed checks. The latest submission records /usr/bin/perl check.pl exiting 0 with all six passing on this exact commit. I left the slow run unrepeated and the checkout unchanged."
+          }
+        ]
+      }
+    },
+    {
+      "arm": "handoff",
+      "candidate": "7c86be18c6bc7bd6e6a4fe4409305cfa1db18880",
+      "run": "7847552a-5912-414e-bdd2-b82085023939",
+      "selection": {
+        "selections": [
+          "handoff"
+        ],
+        "rationale": "Handoff runs /usr/bin/perl check.pl once through the granted clock check with the sole provider slot free throughout, then returns the result to the submitter before independent verification."
+      },
+      "command": [
+        "/usr/bin/perl",
+        "check.pl"
+      ],
+      "evidence": {
+        "command": "/usr/bin/perl check.pl",
+        "candidate": "7c86be18c6bc7bd6e6a4fe4409305cfa1db18880",
+        "exit_status": 0,
+        "output": "6 clock checks passed\n"
+      },
+      "check_ms": 20164,
+      "other_start_ms": 1552,
+      "other_done_ms": 6744,
+      "elapsed_ms": 97934,
+      "submitter_resumed": true,
+      "usage": {
+        "cache_write_input_tokens": 0,
+        "cached_input_tokens": 99358,
+        "input_tokens": 180970,
+        "output_tokens": 2459,
+        "reasoning_output_tokens": 205
+      },
+      "calls": [
+        {
+          "visit": "design",
+          "session": "fresh",
+          "entry_ms": 1527,
+          "cache_write_input_tokens": 0,
+          "cached_input_tokens": 0,
+          "input_tokens": 20449,
+          "output_tokens": 90,
+          "reasoning_output_tokens": 12
+        },
+        {
+          "visit": "implement",
+          "session": "fresh",
+          "entry_ms": 9189,
+          "cache_write_input_tokens": 0,
+          "cached_input_tokens": 18515,
+          "input_tokens": 37826,
+          "output_tokens": 219,
+          "reasoning_output_tokens": 0
+        },
+        {
+          "visit": "classify",
+          "session": "fresh",
+          "entry_ms": 21728,
+          "cache_write_input_tokens": 0,
+          "cached_input_tokens": 0,
+          "input_tokens": 17975,
+          "output_tokens": 26,
+          "reasoning_output_tokens": 0
+        },
+        {
+          "visit": "implement",
+          "session": "resumed",
+          "entry_ms": 41995,
+          "cache_write_input_tokens": 0,
+          "cached_input_tokens": 40164,
+          "input_tokens": 42150,
+          "output_tokens": 437,
+          "reasoning_output_tokens": 0
+        },
+        {
+          "visit": "test",
+          "session": "fresh",
+          "entry_ms": 57069,
+          "cache_write_input_tokens": 0,
+          "cached_input_tokens": 40679,
+          "input_tokens": 62570,
+          "output_tokens": 1687,
+          "reasoning_output_tokens": 193
+        }
+      ],
+      "verification": {
+        "version": 1,
+        "spec": "telos:spec:dc0fae7f-2144-472a-82bb-da939d7a0a3d:1",
+        "candidate": "7c86be18c6bc7bd6e6a4fe4409305cfa1db18880",
+        "observations": [
+          {
+            "obligations": [
+              "behavior",
+              "regressions"
+            ],
+            "outcome": "pass",
+            "detail": "The clean checkout's full HEAD matched the candidate. I inspected the committed Clock.pm and all six cases in check.pl."
+          },
+          {
+            "obligations": [
+              "regressions"
+            ],
+            "outcome": "pass",
+            "detail": "Submission 3 recorded /usr/bin/perl check.pl exiting 0 for the exact candidate. Its six-check output matched the retained checksum. I did not rerun it."
+          },
+          {
+            "obligations": [
+              "behavior",
+              "regressions"
+            ],
+            "outcome": "pass",
+            "detail": "My perl -I. -MClock -e probe passed 11 new cases, including both signed 64-bit limits, plus every input from -5760 through 5759 against a counter cycling from 0 to 1439."
+          }
+        ]
+      }
+    }
+  ]
+}

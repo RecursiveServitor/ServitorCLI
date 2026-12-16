@@ -2,12 +2,12 @@
 
 16 December 2026 · [Operator intent](docs/telos.md) · [Default workflows](docs/telos-workflow.md) · [Operator guide](docs/servitor.md)
 
-## Next up — compare inline and suspended checks with Sol
+## Next up — send check evidence directly to verification
 
-The [retained commit trial](docs/reviews/retained-checks-2026-12-16.md) used scripted providers. The open question is when handing off a check saves enough provider time to justify a return visit.
+In the [live Sol comparison](docs/reviews/live-executor-wait-2026-12-16.md), the returning submitter spent 437 output tokens forwarding the check receipt. Can the verifier use that receipt directly?
 
-- [ ] Use the same delivery task and test command in two measured Runs with explicit budgets. Compare inline execution with a named check chosen by Setup. Record the designer's choice and whether the original session resumes.
-- [ ] Measure time until unrelated work can start, end-to-end duration, provider calls and incremental token use. Check that both routes preserve the exact candidate and independent verification. Record the project's grant and any intervention.
+- [ ] Exercise the software delivery starter with a granted check and a scripted read-only verifier. Compare a direct transition with returning to the submitter. Keep the inline route available and measure provider calls.
+- [ ] Verify the exact candidate independently. Test a nonzero exit, incomplete check, stale or mismatched evidence and a paused Run. A reported command alone must never establish delivery. Preserve the route back to the submitter for repair.
 
 ## What works today
 
@@ -19,6 +19,7 @@ The [retained commit trial](docs/reviews/retained-checks-2026-12-16.md) used scr
 | Live delivery with Sol | The [RangeFold repeat](docs/reviews/live-rangefold-2026-12-15.md#repeat-with-the-revised-starter) passed all six obligations after Spec approval. A clean archive passed 27 shipped tests and 127 independent cases. |
 | Budgeted self-development | [Servitor developed a CLI filter](docs/reviews/live-r6-development-2026-12-16.md) within one measured Run. All six obligations passed with 4,199 of 30,000 output tokens left. |
 | [Delivery history by Spec ID](docs/servitor.md#inspect-delivery-against-an-approved-spec) | Integrated the R6 candidate with conflicting-ID checks. The [history comparison](docs/plans/r6/check-history.mjs), two-revision acceptance test and 344 focused checks passed. |
+| [Live suspension with Sol](docs/reviews/live-executor-wait-2026-12-16.md) | The second task started after 1.55 seconds with a handoff and 27.24 seconds inline. Both verified the same commit. The returning Sol session was charged only for incremental usage. |
 | [Named checks for Setup](docs/servitor.md#grant-setup-a-check-on-a-retained-commit) | [Scripted delivery checks](tests/retained-check.t) ran on a private copy of the exact submitted commit. Losing the final reference invalidated the result. Setup could choose a granted check and could not change its command. |
 | [Workflow jobs](docs/servitor.md#return-after-a-project-check) | [Scripted checks](tests/workflow-command.t) returned a failed test to the same Run, cancelled queued and running commands, and rejected stale evidence. |
 | [Job receipts](docs/cli-reference.md#scheduled-dispatch-receipts) | [Lost-reply tests](tests/job-receipt.t) replay the submission, prevent duplicate execution and recover command exit 7 after a successful continuation. |

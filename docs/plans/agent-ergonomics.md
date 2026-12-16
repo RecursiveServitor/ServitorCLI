@@ -32,7 +32,7 @@ Give `complete`, `fail`, and `release` an operation ID and a durable receipt. Ap
 
 **Named checks shipped 16 December 2026.** The [retained commit trial](../reviews/retained-checks-2026-12-16.md) exercised an inline result and a return visit. Setup used a project grant scoped to one selection. Attempts to replace the command or borrow another selection's grant failed.
 
-**Next case.** Compare inline execution and a named check under measured Sol Runs. Track provider usage, elapsed time, availability for unrelated work and whether independent verification receives enough evidence.
+**Live comparison completed 16 December 2026.** [Sol resumed the same session](../reviews/live-executor-wait-2026-12-16.md) after the named check. Another task finished while the check ran. The return call forwarded a passing receipt. Next, exercise a direct transition to independent verification and retain a repair route for failures.
 
 **Acceptance.** From a zero-countdown workflow executor, submit a test command under `build-test` while another task holds the slot. The command waits for the slot, runs once, and records the result against the right visit without invoking a continuation provider. Exercise cancellation and confirm that a workspace in use remains available until the command settles.
 
