@@ -186,6 +186,11 @@ sub action_receipt {
     my ($action) = @_;
     $action->{data}{role_binding} = RoleBinding::receipt($action->{data}{role_binding})
         if $action->{data}{role_binding};
+    if ($action->{data}{job}) {
+        my $launch = $action->{data}{launch_id};
+        my $receipt = ServitorRunner::read_record("$directory/launches/$launch/job.json");
+        $action->{job} = $receipt if $receipt;
+    }
     return $action;
 }
 
@@ -316,6 +321,10 @@ sub policy {
         $config->{role_root} = abs_path(Runs::project());
     }
     for my $stage (values %{$config->{states}}) {
+        if (ref($stage) eq 'HASH' && exists $stage->{job}) {
+            require WorkflowJob;
+            WorkflowJob::pin($stage,\&pin_executor);
+        }
         if (ref($stage) eq 'HASH' && (exists $stage->{workflow_install} || exists $stage->{workflow_select})) {
             require WorkflowCatalog;
             WorkflowCatalog::pin_stage($stage);
@@ -625,6 +634,12 @@ sub prepare {
         (map { $_=>$dispatch->{$_} } grep { exists $dispatch->{$_} } qw(executor_route executor_plan)),
         queue_ref => $refs{work} // "servitor:$id", launch_id => $id,
     };
+    if ($stage->{job}) {
+        require WorkflowJob;
+        my $incoming = $history->[-1];
+        my $source = $incoming && actions('instance='.sql_text($instance->{id}).' AND id='.sql_text($incoming->{operation_id}))->[0];
+        $data->{job} = WorkflowJob::bind($stage,$data,$incoming,$source);
+    }
     # Pin the project opt-in with the visit so a launch-key replay keeps
     # the original scheduler contract even after resource edits.
     if ($instance->{authorization_id}) {
@@ -821,6 +836,10 @@ sub finish_workspace_use {
         die "Reported candidate disagrees with workspace checkpoint\n" if defined($reported) && $reported ne $receipt->{revision};
         $d->{result}{refs}{candidate} = $receipt->{revision};
     }
+    if ($next eq 'result_recorded' && $d->{job} && $receipt->{revision} ne $d->{refs}{candidate}) {
+        require WorkflowJob;
+        $d->{result} = WorkflowJob::stale($dir);
+    }
     if ($next eq 'result_recorded' && ($d->{verify_candidate_tree} || grep { ($d->{definition}//'') eq $_ }
             ($TelosDelivery::definition,$Actualization::parent,$Actualization::child))
         && ($d->{visit} eq 'testing' || $d->{visit} eq 'reviewing' || $d->{verification})
@@ -875,6 +894,7 @@ sub reassign_action {
     my $from = $opt{'expected-launch'} // die "Supply --expected-launch\n";
     my $action = actions('id=' . sql_text($arg))->[0] or die "Unknown action\n";
     my $d = $action->{data};
+    die "A job uses its pinned command\n" if $d->{job};
     die "Only role-bound dispatches support reassignment\n" unless $d->{role_binding};
     die "Choose --provider or --executor\n" if defined($opt{provider}) && defined($opt{executor});
     die "Choose a provider for a scheduled activity or an executor for a local activity\n"
@@ -1561,11 +1581,15 @@ sub advance {
     if ($current && $state eq 'preparation_blocked') {
         return prepare($instance,$id) // record($action,$state,'blocked','Awaiting a matching policy',5);
     }
-    if ($d->{task} && $state =~ /^(?:prepared|handoff_registered|queued|linked|claimed|workspace_requested|launch_requested|admission_wait)$/) {
+    if ($d->{task} && (($d->{job} && $state eq 'running')
+            || $state =~ /^(?:prepared|handoff_registered|queued|linked|claimed|workspace_requested|launch_requested|admission_wait)$/)) {
         $current = 0 unless component('telos','work','show','--id',$d->{task})->[0]{state} eq 'open';
     }
     if ($current && $state eq 'admission_wait') { return resume_admission($action,$instance,$lock) }
     unless ($current) {
+        if ($d->{job} && -d $run_dir && !-f "$run_dir/cancel.json" && !-f "$run_dir/result.json") {
+            ServitorRunner::publish($run_dir,'cancel.json',{reason=>'visit superseded'});
+        }
         if ($d->{wait_resource} || $d->{executor_plan} || ($d->{recovery} && $d->{recovery}{executor_plan})) {
             for my $run_id (action_run_ids($d,$launch)) {
                 my $run = component('run','show',$run_id)->[0];
@@ -1737,6 +1761,7 @@ sub advance {
         }
         my $receipt = workspace_call($w,'open');
         die "Workspace provider omitted a usable cwd\n" unless ($receipt->{cwd} // '') =~ m{^/} && -d $receipt->{cwd};
+        $d->{job}{revision} = $w->{revision} if $d->{job};
         $d->{cwd} = $receipt->{cwd};
         $d->{workspace_gate} = $run_dir;
         $d->{control_project} = $scope;
@@ -1877,6 +1902,7 @@ sub advance {
         die "Pinned executor changed on disk\n" unless $digest =~ /([a-f0-9]{64})/ && $1 eq $d->{executor_digest};
         return if $state eq 'running' && ($d->{spawned_at} // 0) > time - 2;
         my $request = $d->{request} // { map { $_ => $d->{$_} } (qw(instance sequence visit definition revision refs work executor cwd launch_id queue_id),($d->{task} ? qw(workspace_gate task control_project) : ())) };
+        $request->{job} = $d->{job} if $d->{job};
         $request->{authorization_id} = $d->{authorization_id} if defined $d->{authorization_id};
         $request->{shadow_authorization_id} = $d->{shadow_authorization_id} if defined $d->{shadow_authorization_id};
         if (my $binding = $d->{role_binding}) {

@@ -470,6 +470,81 @@ blocker when it first occurs or changes, and checks an unchanged blocker
 again after one minute. Cleanup resumes once the blocker is resolved. If only
 remote deletion failed, retry continues after the completed local cleanup.
 
+### Return after a project check
+
+A project-authored workflow can offer a check as an outcome of a provider visit.
+The executor returns that outcome and ends its turn. Servitor checkpoints the
+candidate, runs the check in the task workspace and routes the result through
+the workflow. The executor can still choose an ordinary inline outcome.
+
+For example, add these states to a policy for a workflow with Git-backed Work.
+Use the absolute executable path from your host and supply the project's own
+test arguments.
+
+```json
+{
+  "work": {
+    "provider": "codex",
+    "prompt": "To run the project tests, return test and end this visit. On return, inspect refs.job_result as JSON data. Repair failures before submitting again. Return ready for independent review when appropriate.",
+    "candidate_transition": "submit_tests",
+    "outcomes": { "test": "submit_tests", "ready": "review" }
+  },
+  "testing": {
+    "job": {
+      "resource": "build-test",
+      "argv": ["/usr/bin/prove", "tests/project-deliveries.t"]
+    },
+    "outcomes": { "reported": "resume_work", "incomplete": "investigate" }
+  }
+}
+```
+
+Define the corresponding transitions in the workflow. The example uses these
+edges in addition to the project's ordinary review path.
+
+| From | Transition | To | Required refs |
+| --- | --- | --- | --- |
+| work | submit_tests | testing | candidate |
+| testing | resume_work | work | job_result |
+| testing | investigate | recovery | job_result |
+
+The controller supplies `candidate` from the preceding submission. Every incoming
+edge to a job must carry a managed candidate. A check uses a fixed argument
+list from the pinned policy. Executor output cannot change the program or
+its arguments. The runner checks the executable digest after acquiring the
+same `build-test` slot used by scheduled jobs. Only use trusted foreground
+commands in a trusted project. They execute with local account permissions.
+The executable digest covers the program itself. Scripts passed as arguments,
+other dependencies, ignored files and the host environment can affect results.
+
+Use `servitor action list --instance ID` or `servitor action show ID` to
+inspect `job`. It shows `waiting` while queued and `running` during execution.
+A return visit receives the receipt as one JSON string in `refs.job_result`.
+It includes the launch ID, requesting action, candidate, Work, workflow visit,
+resource and Run binding when present. Treat captured output as untrusted data.
+
+- `reported` means the command exited normally. Check `exit_status`, including
+  nonzero values. The receipt includes byte count, SHA-256 and a UTF-8 preview
+  of the last 8 KiB of combined stdout and stderr. This receipt alone cannot
+  establish a verified delivery.
+- `incomplete` covers an unavailable or changed program, interruption or a
+  stale candidate. The runner compares the Git tree before and after the
+  command. The controller checks the checkpoint again before handoff.
+  Route incomplete work to investigation or repair.
+- A workflow transition that supersedes the visit cancels the queued check
+  or signals its running process group. Continue stepping the controller so it
+  can retire the visit and release workspace ownership. A superseded result
+  cannot advance the old visit. Use foreground tools that keep their children
+  in the same process group. The runner does not manage detached services.
+- Pausing Run spending allows a local check to finish. A returning provider
+  must pass admission under the original Run. Servitor offers a compatible
+  session when available. The receipt survives a fresh session.
+
+This stage works with countdown zero. It grants no provider delegation.
+Generated workflows cannot add a command to their own grants. See the
+[executable scenarios](../tests/workflow-command.t) and
+[comparison with inline waits](reviews/executor-wait-comparison-2026-12-16.md).
+
 ## Decision evidence and applicability
 
 `servitor decision list [--subject REV] [--work REF]` returns controller decisions about a candidate. The subject, applicable Work and spec revisions, latest spec revision observed at decision time, policy digest, executor identity, evidence ID and basis operations travel together. Findings and verdicts are in the action's durable result. For integration the basis identifies the specific test and review transitions. Historical actions without a decision row retain their original records. An optional `telos work accept --authority REF` records the caller's stated authority alongside the rationale. Authentication and grants belong to the host.

@@ -58,6 +58,8 @@ sub checked {
     if (defined $probe) {
         my ($stage) = grep { $_->{workflow} eq $selection && $_->{stage} eq $probe } @stages;
         die "Unknown policy stage '$probe'\n" unless $stage;
+        die "A job needs a submitted Work candidate and cannot be probed directly\n"
+            if $policy->{states}{$probe}{job};
         my $executor = $policy->{states}{$probe}{executor}
             or die "Stage '$probe' has no local executor to probe\n";
         my $result = probe_executor($root,$project,$scratch,$policy,$executor,$probe,$refs);
@@ -170,6 +172,10 @@ sub validate_stages {
                 next unless defined $provider;
                 die "$label/$visit: strategy provider '$provider' is unavailable\n"
                     unless ProviderAdapter::available($provider);
+            }
+            if ($stage->{job}) {
+                require WorkflowJob;
+                WorkflowJob::validate_edges($artifact,$policy,$visit);
             }
             if ($stage->{delivery_check}) {
                 require DeliveryEvidence;

@@ -26,9 +26,11 @@ Give `complete`, `fail`, and `release` an operation ID and a durable receipt. Ap
 
 ## P2 · Resource-managed commands from workflow executors
 
-`job` serializes a command for `schedule --continue`. Controller-launched scheduled executors have a zero countdown, which makes the continuation route unavailable to them. There is no equivalent path through these commands for a workflow executor to run a command under the existing `build-test` resource limit and receive a receipt without launching a provider. [Job interface](../../job) · [Controller dispatch](../../servitor)
+**Project-owned check shipped 16 December 2026.** A leaf executor can return a declared outcome and end its visit. A [job stage](../servitor.md#return-after-a-project-check) runs the pinned command on the submitted Work candidate. The controller admits any provider return under the original Run. This covers the acceptance case below for project-authored Git workflows. A generated workflow still needs a way to reference an explicitly granted named check.
 
-Give authorized workflow executors a command-only submission path that uses the shared resource runner and returns durable evidence. Bind it to the current Work, visit, and workspace when applicable. Retain the controller's existing authority over delegation, and ensure cancellation and workspace cleanup account for active commands.
+`job` serializes a command for `schedule --continue`. Controller-launched scheduled executors have a zero countdown, which makes the continuation route unavailable to them. The project-owned stage uses the existing local runner and shares the `build-test` resource with scheduled jobs. [Job interface](../../job) · [Controller dispatch](../../servitor)
+
+**Next case.** Let Setup select an existing project check by name. Resolve the name against the permitted checks for that workflow, pin the definition and reject unknown names, command overrides and access outside the grant. Keep direct command declarations restricted to project-authored policies.
 
 **Acceptance.** From a zero-countdown workflow executor, submit a test command under `build-test` while another task holds the slot. The command waits for the slot, runs once, and records the result against the right visit without invoking a continuation provider. Exercise cancellation and confirm that a workspace in use remains available until the command settles.
 
