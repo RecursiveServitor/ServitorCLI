@@ -83,8 +83,39 @@ sub available {
         && (TelosObligations::head($ref)//'') eq $ref;
 }
 
+# Follow consecutive delivery checks (including retries) back to this
+# submission. Merged visit refs can still contain an older job_result.
+sub bind_job {
+    my ($data,$states,$lookup) = @_;
+    my $candidate = $data->{history}[-1]{refs}{candidate};
+    for my $edge (reverse @{$data->{history}}) {
+        my $stage = $states->{$edge->{source}} or return;
+        next if $stage->{delivery_check};
+        return unless $stage->{job} && ($stage->{job}{source}//'') eq 'retained';
+        my $id = $edge->{operation_id};
+        my $action = $lookup->($id);
+        my $prior = $action && $action->{data};
+        my $raw = $edge->{refs}{job_result};
+        my $receipt = eval { $json->decode($raw // '') };
+        $data->{job_basis} = $id;
+        # Only the applied local job can supply this evidence. An external
+        # transition or a passing provider assertion cannot replace it.
+        $data->{job_gap} = 'The check receipt is missing, mismatched or unsuccessful.'
+            unless $prior && $action->{state} eq 'applied' && $action->{sequence}+1 == $edge->{sequence}
+                && $prior->{job} && $prior->{visit} eq $edge->{source}
+                && ($prior->{result}{outcome}//'') =~ /\A(?:reported|passed)\z/
+                && ref($receipt) eq 'HASH' && ($receipt->{state}//'') eq 'finished'
+                && ($receipt->{exit_status}//'') eq '0'
+                && ($receipt->{id}//'') eq $prior->{launch_id}
+                && ($prior->{result}{refs}{job_result}//'') eq $raw
+                && ($edge->{refs}{candidate}//'') eq $candidate
+                && ($receipt->{candidate}//'') eq $candidate;
+        return;
+    }
+}
+
 sub bind {
-    my ($data,$stage,$edges) = @_;
+    my ($data,$stage,$edges,$states,$lookup) = @_;
     edges($stage,$edges);
     die "A timed delivery check cannot own a task workspace\n"
         if $data->{work} && exists $stage->{delivery_check}{attempt_timeout_seconds};
@@ -93,6 +124,7 @@ sub bind {
         unless $source && TelosObligations::text($source->{refs}{candidate});
     $data->{delivery_spec} = publication($data->{initial_refs});
     $data->{delivery_check} = $stage->{delivery_check};
+    bind_job($data,$states,$lookup) if $states;
     # The receipt, candidate and diagnostic are controller outputs. Never
     # require the verifier to manufacture them to satisfy an outgoing edge.
     my %contracts = (verified=>['verification'],repair=>['gap'],incomplete=>['gap'],unresolved=>['gap']);
@@ -110,7 +142,15 @@ sub assess {
     my $outcome = $result->{outcome};
     my $raw = $result->{refs}{verification};
     my $gap = $result->{refs}{gap};
-    if ($outcome ne 'unresolved' && !available($rule->{kind},$candidate)) {
+    my $job_gap = $data->{job_gap};
+    if ($data->{job_basis} && !$job_gap) {
+        require GitWorkspace;
+        $job_gap = 'The checked commit is no longer retained by a local branch or tag.'
+            unless GitWorkspace::retained($candidate);
+    }
+    if ($outcome ne 'unresolved' && $job_gap) {
+        ($outcome,$gap) = ('repair',$job_gap);
+    } elsif ($outcome ne 'unresolved' && !available($rule->{kind},$candidate)) {
         ($outcome,$gap) = ('repair','The submitted output is missing or its identity cannot be verified.');
     } elsif ($outcome eq 'verified') {
         my $report = eval { $json->decode($raw // '') };
@@ -141,6 +181,7 @@ sub assess {
         version=>1,kind=>$rule->{kind},obligations=>$rule->{obligations},
         (map { $_=>$initial->{$_} } qw(spec approval publication publisher)),
         candidate=>$candidate,basis=>$origin->{operation_id},status=>$outcome,
+        ($data->{job_basis} ? (job_basis=>$data->{job_basis}) : ()),
         (defined $raw ? (verification=>$raw) : ()),
         (defined $gap ? (gap=>$gap) : ()),
     };

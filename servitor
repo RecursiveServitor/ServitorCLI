@@ -682,7 +682,9 @@ sub prepare {
         @{$data}{qw(contracts result_contract)} = ExecutionResult::contracts($edges,$data->{outcomes},$submission);
         if ($stage->{delivery_check}) {
             require DeliveryEvidence;
-            DeliveryEvidence::bind($data,$stage,$edges);
+            DeliveryEvidence::bind($data,$stage,$edges,$config->{states},sub {
+                return actions('instance='.sql_text($instance->{id}).' AND id='.sql_text($_[0]))->[0];
+            });
         }
         if (defined $refs{candidate} && !$dispatch->{fresh_session}) {
             my $prior = actions('instance=' . sql_text($instance->{id}) . " AND state='applied' AND sequence < " . $instance->{sequence});
@@ -1948,11 +1950,10 @@ sub advance {
             unless ($item->{state} eq 'completed' && $item->{result} eq $result) {
                 # A branch may have disappeared while the controller was down.
                 # Preserve the runner's evidence and pin the disposition before settlement.
-                if ($d->{job} && ($d->{job}{source}//'') eq 'retained' && $d->{result}{outcome} eq 'reported') {
+                if ($d->{job} && ($d->{job}{source}//'') eq 'retained' && $d->{result}{outcome} ne 'incomplete') {
                     require WorkflowJob;
-                    my $receipt = ServitorRunner::read_record("$run_dir/job.json");
-                    if ($receipt->{state} eq 'stale' || !GitWorkspace::retained($d->{refs}{candidate})) {
-                        $d->{result} = WorkflowJob::stale($run_dir);
+                    if (my $replacement = WorkflowJob::recheck($run_dir,$d)) {
+                        $d->{result} = $replacement;
                         $d->{result_path} = "$run_dir/handoff.json";
                         ServitorRunner::publish($run_dir,'handoff.json',$d->{result});
                         return record($action,'result_recorded','stale_job');

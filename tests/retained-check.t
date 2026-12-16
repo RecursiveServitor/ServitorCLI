@@ -291,6 +291,16 @@ subtest 'Setup grant boundary' => sub {
         return $report->{error} // '';
     };
     is($validate->(),'','named check and inline route both reach independent software verification');
+    {
+        local $stage->{outcomes} = {passed=>'inspect',failed=>'repair',incomplete=>'repair'};
+        is($validate->(),'','split exit status can skip the submitter');
+        { local $stage->{outcomes}{reported}='inspect';
+          like($validate->(),qr/Unknown field/,'cannot mix reported and split exits') }
+        { local $stage->{outcomes}{failed};
+          like($validate->(),qr/Expected a name/,'cannot omit a failure route') }
+        local $def->{transitions}[-2]{requires}=['candidate'];
+        like($validate->(),qr/retained commit and job_result/,'direct verifier must receive the receipt');
+    }
     like($validate->('other'),qr/Unauthorized check/,'grant cannot cross selection boundaries');
     { local $stage->{check} = 'missing'; like($validate->(),qr/Unauthorized check/,'unknown check denied') }
     for my $field (qw(argv job executor provider resource)) {

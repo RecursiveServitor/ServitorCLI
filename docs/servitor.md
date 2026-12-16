@@ -585,10 +585,8 @@ provider. The provider submits the full commit ID without a managed Work
 workspace. Keep that commit reachable from a local branch or tag. Outgoing
 transitions can require `candidate` and `job_result`. Inspect the exit status
 on the reported route and preserve independent delivery verification.
-If you adapt the software delivery starter, its verifier expects `test_run`.
-Either return to the implementer to submit that evidence or adapt the
-verifier prompt to inspect `job_result` on this route. Match the receipt's
-candidate to the exact commit under review.
+Return to the implementer when it needs to interpret the result, or
+[send a passing check directly to verification](#send-a-passing-check-directly-to-verification).
 
 The project controls the command. A generated stage can specify only
 `check` and `outcomes`. An installer can use a grant only while its pinned
@@ -609,6 +607,54 @@ The private checkout isolates ordinary Git operations. The command still
 has the local account's permissions, including access to other directories.
 Grant only trusted commands on trusted source. See the
 [retained check trial](reviews/retained-checks-2026-12-16.md).
+
+### Send a passing check directly to verification
+
+If the exit status decides where to go next, use three outcomes instead of
+`reported` and `incomplete`. For example, with the grant above, add this stage
+to the software delivery policy.
+
+```json
+{
+  "suite": {
+    "check": "unit",
+    "outcomes": { "passed": "inspect", "failed": "repair", "incomplete": "repair" }
+  }
+}
+```
+
+Add `suite` to the state list and `"test": "run"` to the implementer's
+outcomes. Keep its original inline `submit` route. Add these transitions.
+
+| From | Transition | To | Required refs |
+| --- | --- | --- | --- |
+| implement | run | suite | candidate |
+| suite | inspect | test | candidate, job_result |
+| suite | repair | implement | candidate, job_result |
+
+Use `passed` for exit zero, `failed` for other normal exits and `incomplete`
+when the check could not produce reliable evidence. A failed check can take
+a separate diagnosis route if needed. Avoid mixing `reported` with the split
+outcomes. The two-outcome form still returns every normal exit for inspection.
+
+The verifier uses the most recent submission in transition history. Inline
+submissions carry `test_run`. A direct transition supplies a JSON string in
+`job_result` with the exit status, check name, command output summary and
+candidate. Earlier submissions can leave old values in the combined refs.
+Check the current receipt against the committed source and independently
+probe the Spec's obligations.
+
+Servitor checks the retained job's identity and receipt before settling the
+queue. A missing or mismatched receipt takes the incomplete route. During
+delivery assessment the controller also checks the applied job, exit status
+and continued reachability of the commit. A passing provider assertion cannot
+override failed evidence. The verifier still needs Run admission. A pause
+holds it even when the local check has finished.
+
+`servitor project deliveries` records the originating action as `job_basis`
+through consecutive delivery checks on that submission. Inspect it with
+`servitor action show ID`. A new submission establishes a new basis.
+See the [comparison and failure cases](reviews/direct-verification-2026-12-16.md).
 
 ## Decision evidence and applicability
 
@@ -921,7 +967,7 @@ The [bundled catalog](../bundles/examples.json) includes two optional delivery e
 - [Document delivery](../workflows/document-delivery.json) stores finished bytes with `servitor executor put`. The reviewer retrieves that exact artifact. To read the result, run `servitor executor get "$ref" > manuscript.md` using the returned `deliverable.ref`. No repository or build is required.
 - [Software delivery](../workflows/software-delivery.json) submits a full Git commit ID, tests it and reviews it. Inspect the result with `git show "$ref"`. The example assumes a Git project and a Spec that accepts a local commit. Keep a branch or another durable reference to the commit. An executor that creates a private checkout should verify that its commit is retained and remove its own clean checkout before returning. Servitor leaves arbitrary user worktrees alone. The installer cannot grant publication rights.
 
-A read-only check may have no writable temporary directory. In the software example the implementation stage runs tests on the committed tree before cleanup. Its `test_run` records the commit ID, commands, exit statuses, results and gaps. The verifier checks the report against the candidate and performs independent read-only probes. A report from another commit cannot demonstrate success. When acceptance requires a separate executor to build or run the tests, schedule that work in an authorized stage before the read-only check. Keep any missing evidence visible.
+A read-only check may have no writable temporary directory. On the software example's inline route the implementation stage runs tests on the committed tree before cleanup. Its `test_run` records the commit ID, commands, exit statuses, results and gaps. The verifier checks the report against the candidate and performs independent read-only probes. A report from another commit cannot demonstrate success. When acceptance requires a separate executor to build or run the tests, schedule that work in an authorized stage before the read-only check. Keep any missing evidence visible.
 
 If the Spec requires branch publication, the project owner can route the review's acceptance to a stage with `publish_ref` set to the authorized branch and `verification_ref` set to `verification`. Map `integrated` to a terminal transition requiring `candidate`, `integrated_commit` and `verification`. This uses the existing checked fast-forward operation. The report records the target at publication time. See the [integration test](../tests/spec-delivery.t) for both forms of Git delivery.
 

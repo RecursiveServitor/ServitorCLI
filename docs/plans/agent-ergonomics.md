@@ -32,7 +32,9 @@ Give `complete`, `fail`, and `release` an operation ID and a durable receipt. Ap
 
 **Named checks shipped 16 December 2026.** The [retained commit trial](../reviews/retained-checks-2026-12-16.md) exercised an inline result and a return visit. Setup used a project grant scoped to one selection. Attempts to replace the command or borrow another selection's grant failed.
 
-**Live comparison completed 16 December 2026.** [Sol resumed the same session](../reviews/live-executor-wait-2026-12-16.md) after the named check. Another task finished while the check ran. The return call forwarded a passing receipt. Next, exercise a direct transition to independent verification and retain a repair route for failures.
+**Live comparison completed 16 December 2026.** [Sol resumed the same session](../reviews/live-executor-wait-2026-12-16.md) after the named check. Another task finished while the check ran. The return call forwarded a passing receipt.
+
+**Direct verification shipped 16 December 2026.** [The starter comparison](../reviews/direct-verification-2026-12-16.md) used four provider visits with direct verification and five with a callback. The workflow can route exit zero, nonzero and incomplete results separately. The verifier checks the original submission and retains its own repair route.
 
 **Acceptance.** From a zero-countdown workflow executor, submit a test command under `build-test` while another task holds the slot. The command waits for the slot, runs once, and records the result against the right visit without invoking a continuation provider. Exercise cancellation and confirm that a workspace in use remains available until the command settles.
 
@@ -56,4 +58,4 @@ Give machine mode explicit noninteractive defaults. Make help succeed at each su
 
 1. Complete. Recover the same job ID and exact command exit code after the caller loses its response.
 2. Add replayable queue settlement. Reuse the operation-receipt pattern already used for workflow transitions.
-3. Build the read-only trace and the command-only resource path on those receipts. Fold explicit machine-mode and help behavior into the CLI changes, preserving existing consumers.
+3. Build the read-only trace using the queue receipts and existing workflow job records. Fold explicit machine-mode and help behavior into the CLI changes, preserving existing consumers.

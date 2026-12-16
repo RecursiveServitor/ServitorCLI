@@ -38,8 +38,10 @@ sub pin {
     die "Invalid check name\n" if exists $job->{name} && !ExecutorProfiles::name($job->{name});
     my $argv = $job->{argv};
     my $outcomes = $stage->{outcomes};
-    ExecutorProfiles::fields('job outcomes',$outcomes,qw(reported incomplete));
-    WorkflowStore::name($outcomes->{$_}) for qw(reported incomplete);
+    my @names = ref($outcomes) eq 'HASH' && exists $outcomes->{passed}
+        ? qw(passed failed incomplete) : qw(reported incomplete);
+    ExecutorProfiles::fields('job outcomes',$outcomes,@names);
+    WorkflowStore::name($outcomes->{$_}) for @names;
     die "A job cannot submit another candidate\n" if grep { $_ eq 'submit_candidate' } values %$outcomes;
     ($argv->[0],$job->{digest}) = $pin->($argv->[0]);
     $stage->{executor} = dirname(__FILE__).'/workflow-job';
@@ -61,6 +63,12 @@ sub validate_edges {
     }
     my %returns = map { $_=>1 } values %{$policy->{states}{$visit}{outcomes}};
     for my $edge (grep { $_->{from} eq $visit && $returns{$_->{name}} } @{$definition->{transitions}}) {
+        my $target = $policy->{states}{$edge->{to}};
+        if ($target && $target->{delivery_check}) {
+            die "Direct delivery verification requires a retained commit and job_result\n"
+                unless $retained && $target->{delivery_check}{kind} eq 'git_commit'
+                    && grep { $_ eq 'job_result' } @{$edge->{requires} // []};
+        }
         my $extra = $retained ? 'candidate' : 'workspace_revision';
         die "Job '$visit' returns only job_result and $extra\n"
             if grep { $_ ne 'job_result' && $_ ne $extra } @{$edge->{requires} // []};
@@ -85,13 +93,54 @@ sub bind {
             && ($prior->{candidate_transition}//'') eq $incoming->{name}
             && ($prior->{workspace_revision}//'') eq $candidate;
     }
-    return {%{$stage->{job}},source_action=>$source->{id}};
+    return {%{$stage->{job}},source_action=>$source->{id},
+        (exists $stage->{outcomes}{passed} ? (split_exit=>1) : ())};
+}
+
+sub identity {
+    my ($request) = @_;
+    my $job = $request->{job};
+    return {id=>$request->{launch_id},source_action=>$job->{source_action},candidate=>$request->{refs}{candidate},
+        resource=>$job->{resource},stage=>$request->{visit},
+        (($job->{source}//'') eq 'retained' ? (source=>'retained') : ()),
+        (defined $job->{name} ? (check=>$job->{name}) : ()),
+        map { $_=>$request->{$_} } grep { defined $request->{$_} }
+            qw(instance sequence task authorization_id shadow_authorization_id)};
+}
+
+sub outcome {
+    my ($receipt,$split) = @_;
+    return 'incomplete' unless $receipt->{state} eq 'finished';
+    return 'reported' unless $split;
+    return $receipt->{exit_status} == 0 ? 'passed' : 'failed';
+}
+
+# Bind the saved result to the runner's receipt before settling the queue.
+# A replay may see the replacement receipt before the controller record.
+sub recheck {
+    my ($dir,$data) = @_;
+    my $saved = eval { ServitorRunner::read_record("$dir/job.json") };
+    my $expected = identity($data);
+    my $result = $data->{result};
+    my $json = JSON::PP->new->canonical;
+    my $matches = ref($saved) eq 'HASH'
+        && !(grep { ($saved->{$_}//'') ne $expected->{$_} } keys %$expected);
+    return result($dir,$saved) if $matches && ($saved->{state}//'') eq 'stale';
+    unless ($matches && ($saved->{state}//'') eq 'finished'
+            && ($result->{refs}{job_result}//'') eq $json->encode($saved)
+            && ($result->{refs}{candidate}//'') eq $expected->{candidate}
+            && ($saved->{exit_status}//'') =~ /\A[0-9]+\z/
+            && outcome($saved,$data->{job}{split_exit}) eq $result->{outcome}) {
+        return result($dir,{%$expected,state=>'invalid'});
+    }
+    return if GitWorkspace::retained($expected->{candidate});
+    return result($dir,{%$saved,state=>'stale'});
 }
 
 sub result {
-    my ($dir,$receipt) = @_;
+    my ($dir,$receipt,$split) = @_;
     ServitorRunner::publish($dir,'job.json',$receipt);
-    return {outcome=>$receipt->{state} eq 'finished' ? 'reported' : 'incomplete',
+    return {outcome=>outcome($receipt,$split),
         refs=>{job_result=>JSON::PP->new->canonical->encode($receipt),
             ($receipt->{source} ? (candidate=>$receipt->{candidate}) : ())}};
 }
@@ -117,12 +166,7 @@ sub run {
     my $dir = $retained ? dirname($ENV{SERVITOR_EXECUTOR_REQUEST}) : $request->{workspace_gate};
     die "Missing job launch directory\n" unless $dir && -d $dir;
     my $candidate = $request->{refs}{candidate};
-    my $receipt = {id=>$request->{launch_id},source_action=>$job->{source_action},candidate=>$candidate,
-        resource=>$job->{resource},stage=>$request->{visit},state=>'waiting',
-        ($retained ? (source=>'retained') : ()),
-        (defined $job->{name} ? (check=>$job->{name}) : ()),
-        map { $_=>$request->{$_} } grep { defined $request->{$_} }
-            qw(instance sequence task authorization_id shadow_authorization_id)};
+    my $receipt = {%{identity($request)},state=>'waiting'};
     ServitorRunner::publish($dir,'job.json',$receipt);
     make_path("$Runs::dir/resources");
     open my $slot,'>>',"$Runs::dir/resources/build-test.lock" or die "Build slot: $!\n";
@@ -156,7 +200,7 @@ sub run {
     my $details = execute($dir,\@argv,$copy);
     $details->{state} = 'stale' if $details->{state} eq 'finished' && !eval { matches($dir,$candidate,$copy) };
     undef $copy;
-    return result($dir,{%$receipt,%$details});
+    return result($dir,{%$receipt,%$details},$job->{split_exit});
 }
 
 # The supervisor owns the slot until the foreground command settles. Keep only
