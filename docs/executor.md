@@ -10,6 +10,7 @@ A workflow executor can invoke the CLI from any language. Servitor sets `SERVITO
 | `servitor executor events [--after CURSOR]` | Last processed sequence, initially 0 | Up to 100 availability records, oldest first |
 | `servitor executor recheck` | Current mappings, waiting launches and local evidence | Refreshed active outages |
 | `servitor executor context` | Current dispatch environment | The same JSON request supplied to the visit |
+| `servitor trace --instance INSTANCE` | Workflow instance ID or `--work REF` instead | One [current inspection](cli-reference.md#explain-blocked-work) with blockers, pending questions and evidence references |
 | `servitor executor trace INSTANCE` | Workflow instance ID | One JSON object with `instance`, `definition` and `history` |
 | `servitor executor put` | Bytes on stdin | One JSON object with `ref` and `bytes` |
 | `servitor executor get REF` | A ref returned by put | Exact bytes, including any original final newline |

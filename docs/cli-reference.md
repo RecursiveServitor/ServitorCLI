@@ -18,6 +18,44 @@ executor protocol, inspection commands, and recovery behavior.
 Use the [workflow Retry and recovery guide](servitor.md#workflow-retry-and-recovery) to retry a failed node or choose the project’s recovery provider.
 See the [Telos interview CLI](telos-interview.md) for non-interactive specification interviews and the [actualization walkthrough](actualization.md) for obligation-driven delivery.
 
+## Explain blocked work
+
+```sh
+servitor trace --instance delivery-42
+servitor trace --work "$work_ref"
+```
+
+Use the full `telos:work:UUID:REVISION` from the Work receipt. The instance form
+selects one workflow. The Work form finds all workflows currently bound to that
+revision, including bindings supplied by transitions. A Work revision can have
+queue items or recorded evidence before any workflow refers to it.
+
+Both forms return one JSON object. Start with `visits`. Each visit identifies
+its instance, pinned definition revision, sequence, state and lifecycle.
+A terminal visit reports its outcome. An active visit can include the current
+controller action, scheduled launches, job receipt summary and retry descriptor.
+
+| What you see | How to follow it |
+| --- | --- |
+| `next.actor = operator` | Read the interview question or review the recorded workflow decision and its choices. Check the full preview with `workflow decision list --id INSTANCE --open` before responding. An explicit request for prototype feedback can occur after Spec approval. |
+| `next.kind = preparation` | Read the original reason, `action.retry_at` and `retry`. Servitor owns technical recovery. A retry descriptor identifies the action, visit and attempt that the controller will recheck. |
+| `prerequisites` and `blockers` | Follow instance IDs into `upstream`. Direct prerequisites include unfinished work. Blockers identify the underlying visits that need attention, once per visit even if several paths lead to them. |
+| `queue_ids` | Follow the IDs into `queue`. Each pending item lists unmet prerequisite IDs and states. Its `blockers` identify failed items even through intermediate waits. A failed item retains its recorded reason. Reusing the same Work ref can create several independent items. |
+| `action.job` or `runs` | Check the local command state and resource, or follow a scheduled launch with `run show` and `run sessions`. The operator Run has its own `authorization_id`. |
+| `executions` | Inspect the evidence IDs, kinds and references recorded for the exact Work revision. |
+| `controller` | Check pause and drain separately from the cause of an individual wait. |
+
+`next` describes an observed wait or available response. It grants no authority
+and makes no promise that a retry will succeed. For the full transition history
+use [`executor trace INSTANCE`](executor.md). The trace reads existing records
+without initializing stores or advancing the controller. State can change across
+stores while it reads. It rechecks visit sequences before printing. Any write
+must still use its own preconditions.
+
+JSON is the default and `--json` is accepted. Help exits 0. Bad arguments exit 2,
+a missing subject in this project exits 44, and busy storage or a changed visit
+exits 75. These failures leave stdout empty.
+
 ## Workflow
 
 `servitor workflow` stores versioned state machines, instances, and

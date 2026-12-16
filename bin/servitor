@@ -17,6 +17,7 @@ Usage: servitor COMMAND [arguments...]
   pause | resume         Pause or resume dispatch
   drain                  Pause, record in-flight results, and stop the controller
   action | event         Inspect controller actions and events
+  trace                  Explain a workflow visit or pinned Work reference
   actualization retry    Retry a failed planning attempt
   decision | effect      Inspect decisions or resolve publication effects
   schedule | job         Schedule executors and command continuations
@@ -33,6 +34,7 @@ Usage: servitor COMMAND [arguments...]
 Run servitor COMMAND --help for details.
 HELP
     ;;
+  trace) shift; exec perl "$root/lib/telos-graph" --trace "$@" ;;
   init) shift; exec perl "$root/lib/init" "$@" ;;
   start)
     shift

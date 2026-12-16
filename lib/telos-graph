@@ -18,7 +18,14 @@ use File::Basename qw(basename);
 use Digest::SHA qw(sha256_hex);
 use Encode qw(decode_utf8);
 use Getopt::Long qw(GetOptions);
-my ($selected,$help);
+my ($selected,$help,$trace);
+if (@ARGV && $ARGV[0] eq '--trace') {
+    shift;
+    require WorkTrace;
+    $trace = WorkTrace::request(@ARGV);
+    @ARGV = ();
+    $ENV{SERVITOR_CONTROL_PROJECT} = $ENV{SERVITOR_EXECUTOR_SCOPE} if defined $ENV{SERVITOR_EXECUTOR_SCOPE};
+}
 GetOptions('node=s'=>\$selected,'help'=>\$help) && !@ARGV or die "Usage: servitor telos graph [--node KEY]\n";
 if ($help) { print "Usage: servitor telos graph [--node KEY]\n"; exit }
 $selected=decode_utf8($selected) if defined $selected;
@@ -26,8 +33,12 @@ my $scope=ProjectScope::key();
 my $project=Runs::quote_sql($scope);
 my (%nodes,@edges,%instances,%seen);
 my (%operator_decisions,%interviews,%proposal_nodes);
-my $actualization = eval { Actualization::configuration() };
-my %admissions = map { ("telos:spec:$_->{spec_id}:$_->{revision}" => $_) } TelosObligations::admissions();
+# Trace reads existing records only. The admissions accessor may migrate old stores.
+my ($actualization,%admissions);
+unless ($trace) {
+    $actualization = eval { Actualization::configuration() };
+    %admissions = map { ("telos:spec:$_->{spec_id}:$_->{revision}" => $_) } TelosObligations::admissions();
+}
 sub rows {
     my ($db,$sql)=@_;
     my $path="$Runs::dir/$db.sqlite3";
@@ -116,6 +127,7 @@ for my $r (rows('workflow',"SELECT i.id,i.definition,i.revision,i.sequence,i.sta
         (defined $r->{candidate} ? (candidate=>$r->{candidate}) : ()),
         (defined $r->{delivery_role} ? (delivery_role=>$r->{delivery_role}) : ()));
     $instances{$id}=$key;
+    $nodes{$key}{revision}=$r->{revision} if $trace;
     if ($kind eq 'interview') {
         $interviews{$id}={revision=>$r->{revision},refs=>{delivery_target=>$r->{delivery_target}}};
         $nodes{$key}{change}=JSON::PP::true;
@@ -246,7 +258,7 @@ for my $r (rows('workflow',"SELECT r.instance,r.ref FROM transition_refs r
 # Derive proposal dispositions from the interview's recorded visits.
 my %interview_transitions;
 # Only draft detail needs this projection. Interview detail reads its own history.
-my $proposal_scope = !defined($selected) ? '' : $selected =~ /\Adraft:\d+:(.+)\z/s
+my $proposal_scope = $trace ? ' AND 0' : !defined($selected) ? '' : $selected =~ /\Adraft:\d+:(.+)\z/s
     ? ' AND t.instance=' . Runs::quote_sql($1) : ' AND 0';
 for my $row (rows('workflow',"SELECT t.instance,t.sequence,t.sequence-1 AS expected,t.operation_id,t.name,
     (SELECT json_group_object(name,CASE WHEN name='draft' AND NOT EXISTS (
@@ -313,7 +325,9 @@ for my $r (rows('workflow',"SELECT parent,child FROM child_requests WHERE projec
     edge($instances{$r->{parent}},$instances{$r->{child}},'started');
 }
 my %repeat_checks;
-my @actions = rows('servitor',"SELECT id,instance,sequence,state,blocker,
+my $extra = $trace ? ",retry_at,json_extract(data,'\$.result_path') result_path,
+    json_type(data,'\$.job') has_job,json_extract(data,'\$.attempt_id') attempt_id" : '';
+my @actions = rows('servitor',"SELECT id,instance,sequence,state,blocker$extra,
     CASE WHEN state IN ('failed','recovery_blocked') AND json_type(data,'\$.delivery_check')='object' THEN data END retry_data,json_extract(data,'\$.visit') visit,json_extract(data,'\$.queue_id') queue_id,
     json_extract(data,'\$.run_id') run_id,json_extract(data,'\$.provider') provider,json_extract(data,'\$.refs.work') work,
     json_type(data,'\$.archive') AS archive,
@@ -350,6 +364,10 @@ for my $r (@actions) {
     $nodes{$key}{checkpoint} = $checkpoint if defined $checkpoint;
     my $instance_node = $nodes{$instances{$r->{instance}} // ''};
     my $current = $instance_node && $instance_node->{sequence} == $r->{sequence};
+    if ($trace && $current) {
+        $trace->{actions}{$r->{instance}} = {%$r,launch_id=>$launch,execution_id=>$execution,
+            recovery_id=>($recovery ? $recovery->{id} : undef),checkpoint=>$checkpoint};
+    }
     if ($current && $r->{state} =~ /\A(?:queued|admission_wait)\z/) {
         $instance_node->{dispatch_wait} = {kind=>$r->{state},dispatch=>$key,
             (defined $r->{blocker} ? (reason=>$r->{blocker}) : ())};
@@ -423,7 +441,7 @@ for my $r (rows('telos',"SELECT a.work_id,a.work_revision,x.evidence_id FROM acc
 # Scheduler state is authoritative for a run; restrict the join to runs already linked to this project.
 my @runs=grep { $_->{kind} eq 'run' } values %nodes;
 my @active_attempts;
-my $attempts = !$selected && @runs && rows('runs',"SELECT 1 FROM sqlite_master WHERE type='table' AND name='provider_attempts'");
+my $attempts = !$trace && !$selected && @runs && rows('runs',"SELECT 1 FROM sqlite_master WHERE type='table' AND name='provider_attempts'");
 while (@runs) {
     my $ids=join(',',map { Runs::quote_sql($_->{id}) } splice(@runs,0,200));
     for my $r (rows('runs',"SELECT id,state FROM runs WHERE id IN ($ids)")) {
@@ -523,7 +541,9 @@ for my $key (values %instances) {
 }
 delete @{$_}{qw(retrying_prerequisite dispatch_wait)} for values %nodes;
 
-if (defined $selected) {
+if ($trace) {
+    print encode_json(WorkTrace::report($trace,\%nodes,\%instances,\%operator_decisions,\&rows,$scope,controller())),"\n";
+} elsif (defined $selected) {
     my $n=$nodes{$selected};
     unless ($n) { print STDERR "No matching graph subject\n"; exit 44 }
     my ($kind,$id)=@$n{qw(kind id)};
@@ -595,12 +615,15 @@ if (defined $selected) {
     print encode_json($record),"\n";
 } else {
     my @visible=grep { exists $nodes{$_->{from}} && exists $nodes{$_->{to}} } @edges;
+    print encode_json({project=>sha256_hex($scope),project_name=>decode_utf8(basename(Runs::project())),
+        active_attempts=>[sort { $a->{started_at} <=> $b->{started_at} || $a->{attempt_id} cmp $b->{attempt_id} } @active_attempts],
+        nodes=>[map {$nodes{$_}} sort keys %nodes],edges=>\@visible,controller=>controller()}),"\n";
+}
+
+sub controller {
     my ($dispatch) = rows('servitor',"SELECT (SELECT paused FROM control WHERE project=$project) paused, "
         . ($controller_schema->{user_version} >= 7
             ? "EXISTS (SELECT 1 FROM controller_drain WHERE project=$project AND state='requested')"
             : '0') . ' draining') if ($controller_schema->{user_version} // 0) > 0;
-    my $controller = {map { $_ => ($dispatch->{$_} ? JSON::PP::true : JSON::PP::false) } qw(paused draining)};
-    print encode_json({project=>sha256_hex($scope),project_name=>decode_utf8(basename(Runs::project())),
-        active_attempts=>[sort { $a->{started_at} <=> $b->{started_at} || $a->{attempt_id} cmp $b->{attempt_id} } @active_attempts],
-        nodes=>[map {$nodes{$_}} sort keys %nodes],edges=>\@visible,controller=>$controller}),"\n";
+    return {map { $_ => ($dispatch->{$_} ? JSON::PP::true : JSON::PP::false) } qw(paused draining)};
 }

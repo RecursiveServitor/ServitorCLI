@@ -126,6 +126,10 @@ CHECK
     one(qw(authorization pause --id),$id,qw(--expected 1 --operation-id trial-pause));
     put('release','go');
     advance(sub { grep { $_->{state} eq 'admission_wait' } actions() });
+    my $view = one(qw(trace --instance example))->{visits}[0];
+    is($view->{runs}[0]{state},'admission_wait','trace looks up current launch state');
+    is($view->{runs}[0]{id},$view->{action}{run_id},'current action links to the waiting launch');
+    is($view->{next}{kind},'admission_wait','admission is separate from operator feedback');
     is(scalar @{lines('calls')},1,'pause holds the return visit');
     is(balance($id)->{remaining},1,'no spend during pause');
     one(qw(authorization resume --id),$id,qw(--expected 2 --operation-id trial-resume));

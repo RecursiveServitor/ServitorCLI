@@ -71,6 +71,7 @@ Run these commands from the project directory.
 | Command | When to use it |
 | --- | --- |
 | `servitor status` | Check controller state. |
+| `servitor trace --instance ID` | [Find what is holding up a visit](docs/cli-reference.md#explain-blocked-work) or use `--work REF` for a pinned Work revision. |
 | `servitor project subscriptions` | Inspect which workflows respond to project events. |
 | `servitor run list` | Find outstanding scheduled launches in the project. |
 | `servitor monitor --watch` | Follow scheduled runs and inspect live output. |

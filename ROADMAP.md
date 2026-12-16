@@ -2,12 +2,12 @@
 
 16 December 2026 · [Operator intent](docs/telos.md) · [Default workflows](docs/telos-workflow.md) · [Operator guide](docs/servitor.md)
 
-## Next up — explain blocked work
+## Next up — make CLI errors predictable for callers
 
-The [agent ergonomics plan](docs/plans/agent-ergonomics.md#p2--explain-blocked-work) calls for one read-only trace from a Work ref or workflow instance.
+Finish the [machine invocation checks](docs/plans/agent-ergonomics.md#p2--predictable-machine-invocation) across queue, workflow, Telos and controller commands.
 
-- [ ] Show the pinned revision, visit, current action or run, unmet prerequisites and supporting evidence.
-- [ ] Exercise a blocked dependent, an interview awaiting an answer and a preparation failure. Identify the next available action and who can take it. Preserve legitimate workflow requests for operator feedback.
+- [ ] Exercise help, empty queries, malformed input, missing records, conflicts, stale state and busy storage with stdin closed.
+- [ ] Document stable exit codes and preserve existing JSON output. Verify the controller, web API and executor helpers against the same cases.
 
 ## What works today
 
@@ -23,6 +23,7 @@ The [agent ergonomics plan](docs/plans/agent-ergonomics.md#p2--explain-blocked-w
 | [Live suspension with Sol](docs/reviews/live-executor-wait-2026-12-16.md) | The second task started after 1.55 seconds with a handoff and 27.24 seconds inline. Both verified the same commit. The returning Sol session was charged only for incremental usage. |
 | [Named checks for Setup](docs/servitor.md#grant-setup-a-check-on-a-retained-commit) | [Scripted delivery checks](tests/retained-check.t) ran on a private copy of the exact submitted commit. Losing the final reference invalidated the result. Setup could choose a granted check and could not change its command. |
 | [Workflow jobs](docs/servitor.md#return-after-a-project-check) | [Scripted checks](tests/workflow-command.t) returned a failed test to the same Run, cancelled queued and running commands, and rejected stale evidence. |
+| [Blocked work](docs/cli-reference.md#explain-blocked-work) | [Read-only traces](tests/work-trace.t) distinguish an upstream wait, a failed queue prerequisite and a requested operator decision. [Controller tests](tests/servitor-schedule.t) identify the exact retry after a preparation failure. |
 | [Launch discovery](docs/cli-reference.md#find-scheduled-launches) | [Fresh callers](tests/run-list.t) found outstanding launches by project and parent, recovered separate command and provider exits and identified a lost runner. Removing the linked checkout preserved discovery. |
 | [Queue settlement](docs/cli-reference.md#recover-a-lost-queue-settlement-reply) | [Recovery tests](docs/reviews/queue-settlement-2026-12-16.md) recovered completion, failure and release from fresh processes. Replaying a release preserved a later claim. |
 | [Job receipts](docs/cli-reference.md#scheduled-dispatch-receipts) | [Lost-reply tests](tests/job-receipt.t) replay the submission, prevent duplicate execution and recover command exit 7 after a successful continuation. |

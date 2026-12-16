@@ -36,11 +36,11 @@ Previously, replay could omit the job ID or allocate another one for an ambiguou
 
 ## P2 · Explain blocked work
 
-A queued dependent can report `ready: false` and prerequisite IDs. To find the reason it is waiting, an agent has to look up those entries and may also need the workflow, action, and run records. [Queue reads](../../queue) · [Controller inspection](../../servitor)
+**Shipped 16 December 2026.** [Trace a Work revision or instance](../cli-reference.md#explain-blocked-work) to find the pinned visit, controller action, launch, unmet inputs and evidence references. The trace uses the same prerequisite projection as the canvas. A recorded interview or feedback request identifies the operator. Technical recovery stays with Servitor.
 
-Provide a read-only trace from a Work ref or workflow instance. Include the pinned revision, active visit, current action or run, unmet prerequisites with their states, and evidence references. Use the existing records as the source for each fact. Make it clear when progress requires operator action, an outstanding dependency, or a retryable preparation fix.
+[Focused checks](../../tests/work-trace.t) cover transitive failures, prototype feedback, old revisions, project isolation and read-only inspection. Integration cases exercise the [preparation retry](../../tests/servitor-schedule.t), [shared job slot](../../tests/workflow-command.t) and [suspended return](../../tests/workflow-job-wait.t).
 
-**Acceptance.** Query a blocked dependent, an interview awaiting an answer, and a workflow visit with a preparation blocker. Each result names the reason, the relevant record, and any recorded action available to resolve it.
+All 682 checks passed across 16 suites. Two additional probes ran on Forge with disposable state. Answering an interview during inspection advanced the visit from 1 to 2. The trace discarded the obsolete question and exited 75 with empty stdout. A fresh query showed visit 2. Holding an exclusive workflow database lock through the SQLite timeout also returned 75 with empty stdout. Inspection succeeded after release.
 
 ## P2 · Predictable machine invocation
 
@@ -55,4 +55,5 @@ Give machine mode explicit noninteractive defaults. Make help succeed at each su
 1. Complete. Recover the same job ID and exact command exit code after the caller loses its response.
 2. Complete. Recover queue settlements with the original operation ID.
 3. Complete. Find outstanding launches from a fresh caller by project and parent.
-4. Build the read-only trace using the queue receipts and existing workflow job records. Fold explicit machine-mode and help behavior into the CLI changes, preserving existing consumers.
+4. Complete. Explain blocked work from the existing workflow, queue, job and controller records.
+5. Finish predictable machine invocation across the remaining command families, preserving existing consumers.

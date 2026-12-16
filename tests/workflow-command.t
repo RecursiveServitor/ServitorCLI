@@ -143,6 +143,11 @@ CHECK
     advance(sub { (check_action()->{job}{state}//'') eq 'waiting' });
     my $action = check_action();
     my $cwd = $action->{data}{cwd};
+    my $visit = one(qw(trace --instance example))->{visits}[0];
+    is($visit->{authorization_id},$id,'trace preserves measured Run identity');
+    is($visit->{next}{kind},'job','waiting on a command is visible without polling a provider');
+    is($visit->{action}{job}{state},'waiting','trace identifies the waiting check');
+    is($visit->{action}{job}{resource},'build-test','trace shows which resource must become available');
     ok(-f "$cwd/draft" && !-e 'checks','workspace held and command waiting on shared slot');
     is(balance($id)->{remaining},1,'provider settled before command entry');
     is(scalar @{lines('calls')},1,'no polling provider');

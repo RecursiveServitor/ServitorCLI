@@ -105,9 +105,25 @@ for (1..5) {step()}
 my ($first) = rows(qw(action list --instance b-delivery));
 is($first->{state},'linked','independent visit waits for its prerequisite');
 my $item = one(qw(queue first --id),$first->{data}{queue_id});
+my $broken = one(qw(trace --instance a-broken))->{visits}[0];
+my $failed = one(qw(action list --instance a-broken));
+is($broken->{next}{kind},'preparation','preparation failure named');
+is($broken->{next}{actor},'servitor','technical failure stays with Servitor');
+is($broken->{next}{reason},$failed->{blocker},'original blocker retained');
+is($broken->{action}{retry_at},$failed->{retry_at},'controller retry time from action');
+is_deeply([@{$broken->{retry}}{qw(action visit attempt available)}],
+    [$failed->{id},0,$failed->{id},JSON::PP::true],'retry identifies the exact current attempt');
+my $trace = one(qw(trace --work),$work->{ref});
+is($trace->{visits}[0]{action}{id},$first->{id},'Work resolves to current dispatch');
+is($trace->{visits}[0]{next}{queue_id},$item->{id},'dispatch waits for its own queue item');
+my ($waiting) = grep { $_->{id} eq $item->{id} } @{$trace->{queue}};
+is_deeply($waiting->{prerequisites},[{id=>$dependency->{id},state=>'pending'}],'names unresolved queue input');
 is_deeply($item->{tags},['implementation'],'handoff preserves tags');
 my $claim = one(qw(queue claim --id),$dependency->{id});
 one(qw(queue complete --id),$dependency->{id},'--token',$claim->{token},qw(--result ready));
+my $ready = one(qw(trace --instance b-delivery));
+is_deeply($ready->{queue}[0]{prerequisites},[],'settled input no longer blocks this visit');
+ok($ready->{queue}[0]{ready},'queue item ready before controller wakes');
 for (1..65) {
     step();
     last if one(qw(workflow instance show --id b-delivery))->{state} eq 'done';
