@@ -2,23 +2,19 @@
 
 ServitorCLI should let an agent dispatch work, lose its local context, and recover the same job, outcome, and reason for waiting from durable records. Keep the existing commands and the distinctions between Work, workflow visits, queue claims, jobs, runs, and provider attempts. Compose their records for inspection where an agent currently has to join them by hand. [Ownership contract](../ownership.md)
 
-The observations below were checked against `c5558ee`. The three P1 findings were reproduced with disposable state, a mock scheduler, and a mock provider where needed. The proposed commands and behavior describe future work.
+The observations below were checked against `c5558ee`. The three P1 findings were reproduced with disposable state, a mock scheduler, and a mock provider where needed. The dated updates below distinguish shipped behavior from remaining work.
 
 ## P1 · Complete submission receipts
 
-A keyed `schedule --json --continue` submission returns `run_id` on stdout. It prints `Job ID: …` on stderr only on the first successful submission. Repeating the same key recovers the run ID but gives a restarted caller no job ID to pass to `--after-job`. [Scheduler](../../schedule)
+**Shipped 16 December 2026.** [Job receipt tests](../../tests/job-receipt.t) reproduce a lost scheduler reply and let the replay start first. Both submissions now use the same persisted job ID, and the original cannot enter twice. See the [CLI contract](../cli-reference.md#scheduled-dispatch-receipts).
 
-Persist the complete submission receipt before handing off to the scheduler. Include `job_id` when a command was submitted. Return the same receipt on successful replay and support read-only lookup by launch key. Keep the existing JSON `run_id` field and human-readable diagnostics. A conflicting request with the same key should return a machine-readable conflict. A scheduler response lost after acceptance must preserve both identities and fence duplicate command entry.
-
-**Acceptance.** Drop the first response after submission commits. Start a fresh caller, replay the identical request, and look it up by key. Both paths recover the original run ID and job ID. A subscriber attaches using the recovered job ID. Record one command execution. Repeat with a conflicting body and verify that it cannot change the original receipt.
+Previously, replay could omit the job ID or allocate another one for an ambiguous submission. A subscriber could then wait for a result under the wrong ID. The [scheduler](../../schedule) now recovers the original ID before resubmitting. A conflicting request fails without changing the receipt.
 
 ## P1 · Inspect command results and continuation runs
 
-A command in the reproduction exited `7` and its mock continuation succeeded. `run show` reported `finished` and supplied no command exit status. The command result was retained as text under the job ID. An agent needs to distinguish command execution, provider execution, and the outcome that Workflow applies. [Run inspection](../../run) · [Job result capture](../../schedule)
+**Command result lookup shipped 16 December 2026.** [Run inspection](../../run) exposes the job ID, state, exit and available evidence separately from provider completion. It accepts a launch key without a cached receipt. The tests cover a command exiting 7 followed by a successful provider, a silent successful command followed by a failed provider, a pending job and a lost runner. The 15 related suites passed 431 checks.
 
-Expose the job's state, exact command exit status, and a durable evidence reference through the CLI. Keep the provider attempt and its result independently readable. Provide a project- and parent-filtered run listing so the caller can find outstanding work without a locally saved run ID. Describe an unresolved command result as pending or unavailable, according to the stored state. Agents should be able to query it on resume or arrange a continuation.
-
-**Acceptance.** Recover the result of a command that exits `7` after its provider finishes successfully. Also exercise a successful command followed by a failed provider, an output-less command, and a run awaiting a command result. Verify that each phase can be inspected on its own and that run discovery respects project scope.
+**Remaining acceptance case.** From a fresh caller without saved launch IDs, find outstanding runs by project and parent. Confirm that the listing respects project scope. Inspect each command result and provider attempt independently.
 
 ## P1 · Replay queue settlement
 
@@ -54,6 +50,6 @@ Give machine mode explicit noninteractive defaults. Make help succeed at each su
 
 ## Implementation order
 
-1. Ship complete submission receipts and separate command outcomes together. The first end-to-end milestone is recovering the same job ID and exact command exit code after the caller loses its response.
+1. Complete. Recover the same job ID and exact command exit code after the caller loses its response.
 2. Add replayable queue settlement. Reuse the operation-receipt pattern already used for workflow transitions.
 3. Build the read-only trace and the command-only resource path on those receipts. Fold explicit machine-mode and help behavior into the CLI changes, preserving existing consumers.

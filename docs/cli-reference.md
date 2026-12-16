@@ -211,7 +211,7 @@ Jobs that write large logs to their own files can opt in to live display. The jo
 
 ### Subscribe to an existing job
 
-A successful `job | schedule --continue` submission prints a separate **Job ID** on stderr. The producer's run timeline also includes a `job_id` event. Share the full job UUID with any executor using the same account and state directory.
+A successful `job | schedule --continue` submission prints a separate **Job ID** on stderr. With `schedule --json --continue`, stdout contains both `run_id` and `job_id`. The producer's run timeline also includes a `job_id` event. Share the full job UUID with any executor using the same account and state directory.
 
 ```sh
 servitor schedule --after-job "$job_id" --provider codex \
@@ -297,11 +297,27 @@ Use this class for builds and test suites that should run one at a time. Ordinar
 ## Scheduled dispatch receipts
 
 For machine-driven dispatch, `schedule --launch-key UUID --json --result-json`
-returns a JSON receipt containing `run_id`. Replaying an identical keyed request
-recovers its run. A conflicting request fails. An ambiguous `at` submission
-can be replayed because scheduler entry is fenced by run ID. `run show RUN_ID`
-reports state and the structured result together with its producing provider
-attempt. Structured adapters write `{"outcome":"ok","refs":{}}` to
+returns a JSON receipt containing `run_id`. For `--continue`, the receipt also
+includes `job_id`. Both IDs are stored before submission to `at`. Replaying an
+identical keyed request returns the same IDs, even if the caller lost the first
+reply. Only one runner can enter for that launch key. Conflicting inputs exit
+with status 2. In JSON mode, stderr carries the error code `launch_key_conflict`
+and stdout is empty.
+
+Use `servitor run show "$launch_key"` to recover the launch without submitting
+anything. The key is the run ID. A launch that produced a job includes a
+`job` object with its `id`, `resource`, `state` and `exit_status`.
+
+| Job state | Meaning |
+| --- | --- |
+| `pending` | No recorded exit yet. The job may still be queued or executing. |
+| `finished` | The command phase recorded an exit status, including a nonzero exit. If the result file exists, `job.evidence` gives its path. |
+| `unavailable` | The launch ended or the recorded job runner disappeared without a recorded exit. |
+
+A missing exit is null. A successful provider can follow a failed command.
+The top-level state, result and producing attempt describe the launch separately.
+
+Structured adapters write `{"outcome":"ok","refs":{}}` to
 `SERVITOR_RESULT_FILE` or emit the object on stdout. The Codex
 adapter captures its final message. `--guard PATH` optionally runs an executable
 with the run ID immediately before each provider attempt.

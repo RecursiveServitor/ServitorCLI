@@ -27,7 +27,7 @@ unless (-f $Runs::db) {
     exit 44;
 }
 my %tables = map { $_->{name} => 1 } @{Runs::query(1,
-    "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('runs','provider_attempts','run_continuations','provider_resume_modes','run_results','launch_attribution','admission_checkpoints','run_executor_routes','attempt_executor_routes','quota_reports','resource_usage')")};
+    "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('runs','jobs','provider_attempts','run_continuations','provider_resume_modes','run_results','launch_attribution','admission_checkpoints','run_executor_routes','attempt_executor_routes','quota_reports','resource_usage')")};
 if ($progress) {
     unless ($tables{runs}) { print STDERR $unknown; exit 44 }
     my ($attempt, $cursor) = @ARGV[2,3];
@@ -75,7 +75,9 @@ if ($progress) {
     print encode_json({%$state, %$page, attempt=>$entry, attempts=>$attempts}), "\n";
     exit;
 }
-die $unknown unless $tables{runs} && @{Runs::query(1,"SELECT id FROM runs WHERE id=$id")};
+die $unknown unless $tables{runs};
+my $job_id = $tables{jobs} && $ARGV[0] eq 'show' ? ',(SELECT id FROM jobs WHERE run=r.id) AS job_id' : '';
+my $launch = Runs::query(1,"SELECT r.id$job_id FROM runs r WHERE r.id=$id")->[0] or die $unknown;
 my $binding = $tables{launch_attribution} ? Runs::query(1,
     "SELECT authorization_id FROM launch_attribution WHERE run_id=$id")->[0] : undef;
 if ($binding) {
@@ -101,6 +103,28 @@ if ($ARGV[0] eq 'show') {
     $row->{result} = JSON::PP->new->decode($body) if defined $body;
     $row->{runner_lost} = JSON::PP::true if $row->{pid} && $row->{identity}
         && Runs::identity($row->{pid}) ne $row->{identity};
+    if ($launch->{job_id}) {
+        my $sql = "SELECT id,resource,runner,identity,exit_status FROM jobs WHERE run=$id";
+        my $job = Runs::query(1,$sql)->[0];
+        my $lost = !defined($job->{exit_status}) && $job->{runner}
+            && Runs::identity($job->{runner}) ne ($job->{identity} // '');
+        # The runner can publish and exit between the state and identity reads.
+        $job = Runs::query(1,$sql)->[0] if $lost;
+        delete @$job{qw(runner identity)};
+        if (defined $job->{exit_status}) {
+            # Older recorders stored literal double quotes around the decimal status.
+            $job->{exit_status} =~ s/^"([0-9]+)"$/$1/;
+            die "Invalid job exit status\n" unless $job->{exit_status} =~ /\A[0-9]{1,3}\z/ && $job->{exit_status} <= 255;
+            $job->{exit_status} = 0 + $job->{exit_status};
+            $job->{state} = 'finished';
+            my $path = "$Runs::dir/job-results/$job->{id}";
+            $job->{evidence} = $path if -f $path;
+        } else {
+            $job->{state} = $lost || $row->{state} =~ /^(?:finished|failed|rejected|stopped)$/
+                ? 'unavailable' : 'pending';
+        }
+        $row->{job} = $job;
+    }
     print encode_json($row), "\n";
     exit;
 }

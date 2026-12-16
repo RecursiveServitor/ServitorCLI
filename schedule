@@ -49,7 +49,7 @@ Usage: servitor schedule [OPTIONS] --provider NAME (--prompt TEXT | --role PATH 
   --shadow-authorization-id UUID  Trace this launch without changing admission.
   --launch-key UUID  Submit once with this stable run identity. Replay returns its receipt.
   --wait-resource    Checkpoint on resource refusal. Resume with servitor resource resume ENTRY.
-  --json             Print the run receipt as JSON.
+  --json             Print run_id and, for --continue, job_id as JSON.
   --guard PATH       Run PATH with the run ID before each provider attempt. A failure ends dispatch.
   --result-json      Require a final JSON object with outcome and refs.
   --result-contract JSON  Map outcomes to required ref names for a structured run.
@@ -353,7 +353,14 @@ if [[ -v options[--result-contract] ]]; then
 fi
 digest=
 replay_submission=0
-receipt_json() { printf '{"run_id":"%s"}\n' "$SERVITOR_RUN_ID"; }
+job_id=
+receipt_json() {
+  if (( continuation )); then
+    printf '{"run_id":"%s","job_id":"%s"}\n' "$SERVITOR_RUN_ID" "$job_id"
+  else
+    printf '{"run_id":"%s"}\n' "$SERVITOR_RUN_ID"
+  fi
+}
 if [[ -v options[--launch-key] ]]; then
   [[ $launch_key =~ ^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$ ]] || fail 'Expected a full launch key UUID.'
   state_dir=${XDG_STATE_HOME:-$HOME/.local/state}/servitor
@@ -378,9 +385,22 @@ if [[ -v options[--launch-key] ]]; then
   if [[ -f $state_dir/runs.sqlite3 ]] && [[ $(sqlite3 -readonly -cmd '.timeout 10000' "$state_dir/runs.sqlite3" "SELECT count(*) FROM sqlite_master WHERE name='launch_keys'") == 1 ]]; then
     prior=$(sqlite3 -readonly -cmd '.timeout 10000' "$state_dir/runs.sqlite3" "SELECT digest FROM launch_keys WHERE run_id='$launch_key'")
     if [[ -n $prior ]]; then
-      [[ $prior == "$digest" ]] || fail 'Launch key already used with different inputs.'
+      if [[ $prior != "$digest" ]]; then
+        if (( json_receipt )); then
+          printf '{"error":"launch_key_conflict","message":"Launch key already used with different inputs."}\n' >&2
+          exit 2
+        fi
+        fail 'Launch key already used with different inputs.'
+      fi
+      # Either submission can win the entry fence after a lost at receipt.
+      # Both must publish under the job ID committed with this launch.
+      if (( continuation )); then
+        job_id=$(sqlite3 -readonly -cmd '.timeout 10000' "$state_dir/runs.sqlite3" "SELECT id FROM jobs WHERE run='$launch_key'")
+        [[ $job_id =~ ^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$ ]] || fail 'Missing or invalid job identity for launch key.'
+      fi
       run_state=$(sqlite3 -readonly -cmd '.timeout 10000' "$state_dir/runs.sqlite3" "SELECT state FROM runs WHERE id='$launch_key'")
       if [[ $run_state != submitting ]]; then
+        if (( continuation )); then printf 'Job ID: %s\n' "$job_id" >&2; fi
         if (( json_receipt )); then receipt_json; else printf 'servitor monitor %s\n' "$launch_key" >&2; fi
         exit 0
       fi
@@ -407,8 +427,8 @@ unset SERVITOR_JOB_ID
 export SERVITOR_AFTER_JOB=$after_job
 export SERVITOR_RECORDER=${scheduler%/*}/lib/record
 if (( continuation )); then
-  read -r SERVITOR_JOB_ID < /proc/sys/kernel/random/uuid
-  export SERVITOR_JOB_ID
+  if [[ -z $job_id ]]; then read -r job_id < /proc/sys/kernel/random/uuid; fi
+  export SERVITOR_JOB_ID=$job_id
   printf -v SERVITOR_JOB '%q ' "${job[@]}"
   export SERVITOR_JOB
   export SERVITOR_JOB_RESOURCE=$job_resource
