@@ -1,0 +1,287 @@
+{
+  "controller": "4a5cd0e6dea84777ccf7bd085ad833dc85077063",
+  "observer": "731c2310b1f044b29bec527848d8a3ddf5ae51d0",
+  "acceptance_revision": "c0259ade5e6490b3876e016ab0d11e76961fb6a3",
+  "model": "gpt-6.2-sol",
+  "effort": "medium",
+  "spec": "telos:spec:7ad82faf-d369-4ee2-9a73-7e96b33150b7:1",
+  "decisions": [
+    {
+      "id": "decision:successor-b3f358b9-9e7e-4e99-9c72-47cf4850702b:1",
+      "choice": "redraft",
+      "subject": "sha256:01f143ff1f5f90e7483f900970ee101862835ce892c5af2e3d0269f853eba9d8"
+    },
+    {
+      "id": "decision:successor-b3f358b9-9e7e-4e99-9c72-47cf4850702b:3",
+      "choice": "approve",
+      "subject": "sha256:f17edffdafeef81622442071d52e6f946e853f94a7f1522eacd4dc1e0fe9b0cb"
+    }
+  ],
+  "workflow": {
+    "instance": "successor-76d95ad2-9e3c-4047-9ac1-e0dd9b1901cf-0",
+    "revision": "0c25a1e1116ae7c68b9544661e285f660e15466f85f02fd8d20c87075382c095",
+    "artifact_digest": "5ea5ab9336bf2c2bc668032e7519b62007997c1840c1c1ba9277afafb7c74cfe"
+  },
+  "delivery": {
+    "status": "verified",
+    "commit": "2f32a4af35e2ef7e04863d99a9cae4e3ecb67ce0",
+    "ref": "refs/heads/private/delivery-spec-id-dc0b2be1",
+    "changed": [
+      "docs/servitor.md",
+      "servitor",
+      "tests/project-deliveries.t",
+      "tests/spec-delivery.t"
+    ],
+    "review": "7216a9f5-f7f4-4fad-93e8-c967a4605f31",
+    "observations": [
+      {
+        "obligations": [
+          "row_selection"
+        ],
+        "outcome": "pass"
+      },
+      {
+        "obligations": [
+          "eligibility_and_regressions"
+        ],
+        "outcome": "pass"
+      },
+      {
+        "obligations": [
+          "filter_inputs"
+        ],
+        "outcome": "pass"
+      },
+      {
+        "obligations": [
+          "help_and_docs"
+        ],
+        "outcome": "pass"
+      },
+      {
+        "obligations": [
+          "committed_test_evidence"
+        ],
+        "outcome": "pass"
+      },
+      {
+        "obligations": [
+          "local_trial_boundaries"
+        ],
+        "outcome": "pass"
+      }
+    ]
+  },
+  "independent_checks": {
+    "history": "pass",
+    "expanded": "pass",
+    "verified_revisions": "pass",
+    "cli": 66,
+    "delivery_and_improvement": 165,
+    "quiescence_and_admission": 104,
+    "overlapping_baseline_delivery": 127
+  },
+  "run": "6fa559cf-f2b9-4369-a281-a6844cc5bfba",
+  "attempts": [
+    {
+      "launch": "437fc146-966c-45a3-a7b3-c784b7e612ea",
+      "attempt": "9ed3d64e-7255-4c08-958d-5e76f8d5ef56",
+      "visit": "interpret",
+      "outcome": "ready",
+      "session": "fresh",
+      "sandbox": "read-only",
+      "started": "2026-12-16T04:17:35.000Z",
+      "ended": "2026-12-16T04:18:34.000Z",
+      "exit": 0,
+      "usage": "reported",
+      "metrics": {
+        "cache_write_input_tokens": 0,
+        "cached_input_tokens": 308309,
+        "input_tokens": 349527,
+        "output_tokens": 2331,
+        "reasoning_output_tokens": 118
+      }
+    },
+    {
+      "launch": "2f6439dc-ed74-4dad-a3d7-031e1126b310",
+      "attempt": "5bcfcc15-a4e9-4d48-b001-147d58dfc789",
+      "visit": "draft",
+      "outcome": "propose",
+      "session": "fresh",
+      "sandbox": "read-only",
+      "started": "2026-12-16T04:18:36.000Z",
+      "ended": "2026-12-16T04:19:10.000Z",
+      "exit": 0,
+      "usage": "reported",
+      "metrics": {
+        "cache_write_input_tokens": 0,
+        "cached_input_tokens": 42360,
+        "input_tokens": 67269,
+        "output_tokens": 1477,
+        "reasoning_output_tokens": 67
+      }
+    },
+    {
+      "launch": "a450f2b7-d6bd-4b3b-a586-0bc26e06c757",
+      "attempt": "103dc0f5-8f5d-4c45-8096-9f6a142cd6cc",
+      "visit": "draft",
+      "outcome": "propose",
+      "session": "fresh",
+      "sandbox": "read-only",
+      "started": "2026-12-16T04:19:28.000Z",
+      "ended": "2026-12-16T04:19:57.000Z",
+      "exit": 0,
+      "usage": "reported",
+      "metrics": {
+        "cache_write_input_tokens": 0,
+        "cached_input_tokens": 0,
+        "input_tokens": 23311,
+        "output_tokens": 1306,
+        "reasoning_output_tokens": 49
+      }
+    },
+    {
+      "launch": "f5f24e0b-88d6-40c9-a21c-6f3ffdc7f9d1",
+      "attempt": "5c8b2884-3785-4721-acdd-6caa329dd5b3",
+      "visit": "design",
+      "outcome": "change",
+      "session": "fresh",
+      "sandbox": "read-only",
+      "started": "2026-12-16T04:20:04.000Z",
+      "ended": "2026-12-16T04:21:10.000Z",
+      "exit": 0,
+      "usage": "reported",
+      "metrics": {
+        "cache_write_input_tokens": 0,
+        "cached_input_tokens": 181943,
+        "input_tokens": 231398,
+        "output_tokens": 2887,
+        "reasoning_output_tokens": 266
+      }
+    },
+    {
+      "launch": "f3233aee-99c8-47a0-8c14-8c6823742d51",
+      "attempt": "018f5b53-b9ec-4119-a13d-ccd8015f8acd",
+      "visit": "design",
+      "outcome": "ready",
+      "session": "fresh",
+      "sandbox": "read-only",
+      "started": "2026-12-16T04:21:14.000Z",
+      "ended": "2026-12-16T04:21:38.000Z",
+      "exit": 0,
+      "usage": "reported",
+      "metrics": {
+        "cache_write_input_tokens": 0,
+        "cached_input_tokens": 68507,
+        "input_tokens": 106237,
+        "output_tokens": 931,
+        "reasoning_output_tokens": 0
+      }
+    },
+    {
+      "launch": "dc0b2be1-e181-4ebc-8e90-be79993e6462",
+      "attempt": "aef017a6-a5da-424e-af89-680bae575e72",
+      "visit": "implement",
+      "outcome": "submitted",
+      "session": "fresh",
+      "sandbox": "danger-full-access",
+      "started": "2026-12-16T04:21:41.000Z",
+      "ended": "2026-12-16T04:32:48.000Z",
+      "exit": 0,
+      "usage": "reported",
+      "metrics": {
+        "cache_write_input_tokens": 0,
+        "cached_input_tokens": 5119352,
+        "input_tokens": 5202059,
+        "output_tokens": 12686,
+        "reasoning_output_tokens": 3264
+      }
+    },
+    {
+      "launch": "7216a9f5-f7f4-4fad-93e8-c967a4605f31",
+      "attempt": "6aae6164-9989-4c0f-ae17-15b4579ce910",
+      "visit": "review",
+      "outcome": "verified",
+      "session": "fresh",
+      "sandbox": "read-only",
+      "started": "2026-12-16T04:32:50.000Z",
+      "ended": "2026-12-16T04:34:22.000Z",
+      "exit": 0,
+      "usage": "reported",
+      "metrics": {
+        "cache_write_input_tokens": 0,
+        "cached_input_tokens": 201011,
+        "input_tokens": 257963,
+        "output_tokens": 4183,
+        "reasoning_output_tokens": 680
+      }
+    }
+  ],
+  "balance": {
+    "authorization_id": "6fa559cf-f2b9-4369-a281-a6844cc5bfba",
+    "mode": "measured",
+    "resources": {
+      "subscription": {
+        "attempts": 7,
+        "grant": {
+          "access": "subscription",
+          "limits": {
+            "output_tokens": 30000
+          },
+          "origin": "run",
+          "providers": [
+            "codex-sol-medium-forge"
+          ]
+        },
+        "pending": 0,
+        "reconciled": 0,
+        "units": {
+          "cache_write_input_tokens": {
+            "allocated": 0,
+            "overrun": 0,
+            "remaining": null,
+            "reported": 0,
+            "reports": 7,
+            "unknown": 0
+          },
+          "cached_input_tokens": {
+            "allocated": 0,
+            "overrun": 0,
+            "remaining": null,
+            "reported": 5921482,
+            "reports": 7,
+            "unknown": 0
+          },
+          "input_tokens": {
+            "allocated": 0,
+            "overrun": 0,
+            "remaining": null,
+            "reported": 6237764,
+            "reports": 7,
+            "unknown": 0
+          },
+          "output_tokens": {
+            "allocated": 30000,
+            "overrun": 0,
+            "remaining": 4199,
+            "reported": 25801,
+            "reports": 7,
+            "unknown": 0
+          },
+          "reasoning_output_tokens": {
+            "allocated": 0,
+            "overrun": 0,
+            "remaining": null,
+            "reported": 4444,
+            "reports": 7,
+            "unknown": 0
+          }
+        }
+      }
+    },
+    "revision": 2,
+    "spending_enabled": false,
+    "state": "closed",
+    "unmetered_attempts": []
+  }
+}

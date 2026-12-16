@@ -2,7 +2,7 @@
 
 16 December 2026 · [Roadmap](../../../ROADMAP.md) · [Run contract](../budgeted-runs.md#r6-sequence) · [Operator guide](../../authorizations.md)
 
-**Preparation and [live metering](../../reviews/live-r6-metering-2026-12-16.md) complete.** The [DepartureCard amendment](../../reviews/live-spec-amendment-2026-12-15.md) required two revision-qualified queries to compare deliveries. Setup already creates and adapts workflows. Use this small CLI improvement to test whether Servitor can develop its own code, starting with operator intent and ending with an independently checked commit.
+**[Live trial complete](../../reviews/live-r6-development-2026-12-16.md).** The [DepartureCard amendment](../../reviews/live-spec-amendment-2026-12-15.md) required two revision-qualified queries to compare deliveries. Setup already creates and adapts workflows. Use this small CLI improvement to test whether Servitor can develop its own code, starting with operator intent and ending with an independently checked commit.
 
 ## Brief for the development Run
 
@@ -45,13 +45,13 @@ Each phase needs its own explicit authorization. Use measured mode with a Run-sp
 | Phase | Output allowance | Rationale |
 | --- | ---: | --- |
 | Metering probe (closed) | 1,000 | Seven output tokens reported. All five counters matched. |
-| Development (proposed) | 30,000 | The [RangeFold repeat](../../reviews/live-rangefold-2026-12-15.md) used 11,994 and the amendment used 15,807. Allow room for code inspection and repair. The [link checker](../../reviews/live-markdown-link-checker-2026-12-15.md) used about 67,767 known output tokens after adjusting for session reuse. Completion within 30,000 is uncertain. |
+| Development (closed) | 30,000 | The [RangeFold repeat](../../reviews/live-rangefold-2026-12-15.md) used 11,994 and the amendment used 15,807. Allow room for code inspection and repair. The [link checker](../../reviews/live-markdown-link-checker-2026-12-15.md) used about 67,767 known output tokens after adjusting for session reuse. Completion within 30,000 is uncertain. |
 
 **An admitted call can overshoot.** These allowances control new attempts. Input, elapsed time, cost and subscription quota are separate. Pending calls reserve no tokens. Use one objective at a time. Stop new dispatch on unknown usage, an unexpected route, unmetered activity, changed controls or exhausted budget. Drain in-flight work, reconcile it and preserve the evidence even if delivery is incomplete. Never increase a grant automatically.
 
 The [probe report](../../reviews/live-r6-metering-2026-12-16.md) documents the one-use recorder, read-only settings and ledger comparison. Its Run is closed.
 
-For development, use a fresh brief with the separately approved amount in `run_overrides.subscription.limits.output_tokens` and `run_overrides.subscription.access` set to `subscription`. Confirm the binding before dispatch. Follow the actual workflow through publication, selection, implementation and verification. Report the final commit or gap, interventions, attempts, grants, charges, overrun and remainder.
+The [development Run](../../reviews/live-r6-development-2026-12-16.md) used a fresh brief with the approved amount in `run_overrides.subscription.limits.output_tokens`. Its seven attempts reported 25,801 output tokens in total. The candidate passed the independent checks and remains local to the trial.
 
 ## Offline evidence
 

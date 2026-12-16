@@ -2,14 +2,12 @@
 
 16 December 2026 · [Operator intent](docs/telos.md) · [Default workflows](docs/telos-workflow.md) · [Operator guide](docs/servitor.md)
 
-## Next up — run the self-development trial
+## Next up — integrate the delivery history filter
 
-[R6 preparation](docs/plans/r6/README.md) is complete. Servitor's proposed first change to its own code is `project deliveries --spec-id UUID`. Compare every approved revision of one Spec in a single query, preserving the original evidence and Run bindings.
+The [self-development trial](docs/reviews/live-r6-development-2026-12-16.md) produced verified commit `2f32a4a` on a private branch in the isolated clone. The trial covered local delivery. The main CLI still has the original filters.
 
-- [ ] With a separate authorization, start the development brief in the isolated clone. The proposed allowance is 30,000 output tokens. Measure actual spend and preserve partial work if the Run stops.
-- [ ] Check the candidate against incomplete and verified deliveries using both independent fixtures. Report the result, technical interventions and remaining budget before integration.
-
-An active call can overshoot the allowance. Project defaults grant no spending in the trial checkout.
+- [ ] Once integration is authorized, compare the candidate's four changed files with current main and apply the reviewed change. Preserve unrelated work and keep trial configuration local.
+- [ ] Run the independent history check, the two-revision acceptance scenario and focused regressions against the integrated tree. Update the operator walkthrough to use the new filter.
 
 ## What works today
 
@@ -19,6 +17,7 @@ An active call can overshoot the allowance. Project defaults grant no spending i
 | [Prototype feedback](docs/telos-workflow.md#ask-for-prototype-feedback) | The [live departure board trial](docs/reviews/live-prototype-feedback-2026-12-15.md) preserved an open review across a restart, rejected a stale selection and delivered the chosen revision byte for byte. |
 | Amending a delivered Spec | [Setup adapted the installed workflow](docs/reviews/live-spec-amendment-2026-12-15.md) for a narrower screen and a replacement timetable. Both revisions retained separate artifacts, evidence and Run balances. |
 | Live delivery with Sol | The [RangeFold repeat](docs/reviews/live-rangefold-2026-12-15.md#repeat-with-the-revised-starter) passed all six obligations after Spec approval. A clean archive passed 27 shipped tests and 127 independent cases. |
+| Budgeted self-development | [Servitor developed a CLI filter](docs/reviews/live-r6-development-2026-12-16.md) within one measured Run. All six obligations passed with 4,199 of 30,000 output tokens left. |
 | Live Run metering | The [one-call Sol probe](docs/reviews/live-r6-metering-2026-12-16.md) matched all five counters and closed with 993 of 1,000 output tokens unused. |
 | [Run budgets and controls, R1–R5](docs/plans/budgeted-runs.md) | [Measured Runs](tests/measured-runs.t) enforce grants across launches. [Session replay](tests/codex-usage.t) checks incremental usage on resume. |
 | Verification without writable scratch space | [Software delivery](workflows/software-delivery.json) carries the test run with the candidate. The [scripted trial](tests/acceptance/duplicates-provider.cjs) tests and repairs a failed submission, then checks the exact source in memory. |
