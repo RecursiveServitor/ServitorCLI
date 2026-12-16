@@ -49,7 +49,9 @@ my $help = <<'HELP';
 Usage: servitor COMMAND [options]
   step [--policy PATH]
   run [--policy PATH] [--interval SECONDS]
+  run list [--parent RUN_ID] [--all] [--json]
   run {show|sessions} RUN_ID
+  run progress RUN_ID [ATTEMPT_ID [CURSOR]]
   pause | resume
   drain
   status

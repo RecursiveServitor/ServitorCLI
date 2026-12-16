@@ -23,7 +23,7 @@ Usage: servitor COMMAND [arguments...]
   authorization          Manage operator Runs, allocations and reported usage
   resource               Inspect budgets, record quota observations and read reported usage
   monitor | stop         Inspect or stop runs
-  run show | sessions | progress  Inspect a scheduled run, provider sessions or live progress
+  run list | show | sessions | progress  Find launches and inspect results, sessions or progress
   queue                  Submit, find and claim work
   telos                  Manage specifications, interviews, work and evidence
   project                Inspect project workflows and propose changes
@@ -56,7 +56,7 @@ HELP
   web) shift; exec node "$root/web/server.mjs" "$@" ;;
   run)
     case ${2:-} in
-      show|sessions|progress) shift; exec "$root/run" "$@" ;;
+      list|show|sessions|progress) shift; exec "$root/run" "$@" ;;
       *) exec "$root/servitor" "$@" ;;
     esac ;;
   workspace)

@@ -72,6 +72,7 @@ Run these commands from the project directory.
 | --- | --- |
 | `servitor status` | Check controller state. |
 | `servitor project subscriptions` | Inspect which workflows respond to project events. |
+| `servitor run list` | Find outstanding scheduled launches in the project. |
 | `servitor monitor --watch` | Follow scheduled runs and inspect live output. |
 | `servitor pause` | Hold new launches and publication while existing work continues. |
 | `servitor drain` | Wait for work already dispatched by the controller, reconcile results, and stop the controller. |
@@ -119,7 +120,7 @@ The bundled Copilot adapter uses a pinned SDK for structured workflow stages. Se
 
 ### Scheduled dispatch receipts
 
-The scheduler returns a run ID when it queues a task. Use `servitor run show RUN_ID` to inspect its state and structured result. See the [receipt and result format](docs/cli-reference.md#scheduled-dispatch-receipts).
+The scheduler returns a run ID when it queues a task. If you lose the receipt, [find the launch](docs/cli-reference.md#find-scheduled-launches) with `servitor run list --all`. Use `servitor run show RUN_ID` for the [command result](docs/cli-reference.md#scheduled-dispatch-receipts) and `servitor run sessions RUN_ID` for individual provider attempts.
 
 ## Guides and reference
 

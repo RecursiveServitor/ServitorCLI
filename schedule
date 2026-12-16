@@ -30,7 +30,7 @@ Usage: servitor schedule [OPTIONS] --provider NAME (--prompt TEXT | --role PATH 
 
   --provider NAME   Select a project or bundled provider (overrides the inherited provider with --reuse).
   --prompt TEXT     Optional with --role. Set the task, or append a handoff instruction with --reuse.
-  --generation N    Root's starting generation (0 or greater). If omitted, prompt for it.
+  --generation N    Root's starting generation. Defaults to 0 with --json, otherwise prompts.
   --countdown N|unbounded
                     Remaining descendant depth. Use 0 for a leaf.
                     Root defaults to unbounded. Children default to parent minus 1
@@ -210,7 +210,9 @@ if [[ -v SERVITOR_GENERATION || -v SERVITOR_COUNTDOWN ]]; then
 else
   [ "$#" -le 4 ] || fail 'Too many arguments.'
   generation=${options[--generation]-}
-  if [ -z "$generation" ]; then
+  if (( json_receipt )) && [[ ! -v options[--generation] ]]; then
+    generation=0
+  elif (( ! json_receipt )) && [ -z "$generation" ]; then
     printf 'Generation: ' >&2
     IFS= read -r generation
   fi

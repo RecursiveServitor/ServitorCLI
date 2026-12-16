@@ -9,32 +9,104 @@ use Authorization ();
 use AttemptProgress ();
 use ProjectScope;
 use StateDB;
+use Getopt::Long qw(GetOptionsFromArray :config no_auto_abbrev no_ignore_case);
 
-my $usage = "Usage: servitor run {sessions|show} RUN_ID\n       servitor run progress RUN_ID [ATTEMPT_ID [CURSOR]]\n";
-if (@ARGV && ($ARGV[0] eq '--help' || $ARGV[0] eq '-h')) {
+my $usage = <<'HELP';
+Usage: servitor run list [--parent RUN_ID] [--all] [--json]
+       servitor run {sessions|show} RUN_ID
+       servitor run progress RUN_ID [ATTEMPT_ID [CURSOR]]
+
+List outstanding launches in this project, oldest first. Use --all to include
+terminal launches and --parent to select direct children. Output is JSON lines.
+HELP
+my $uuid = qr{\A[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\z};
+sub invalid { print STDERR $usage; exit 2 }
+sub unknown { print STDERR "Unknown run: $ARGV[1]\n"; exit 44 }
+sub read_runs { StateDB::query($Runs::db,$_[0],1) }
+
+# Before root keys were recorded, runs.project held the original checkout.
+# Only consider paths that still belong to this project.
+sub legacy_paths {
+    my ($key) = @_;
+    return ($1) if $key =~ /\Adir:(.+)\z/s;
+    my ($dir) = $key =~ /\Agit:(.+)\z/s;
+    return () unless defined $dir && -d $dir;
+    open my $git, '-|', 'git', "--git-dir=$dir", 'worktree', 'list', '--porcelain', '-z'
+        or die "git: $!";
+    local $/;
+    my $list = <$git> // '';
+    close $git or die "Cannot list project worktrees\n";
+    return $list =~ /(?:\A|\0\0)worktree ([^\0]+)\0/g;
+}
+
+sub list_runs {
+    my ($tables,$parent,$all) = @_;
+    my $key = ProjectScope::key();
+    my @paths = map { Runs::quote_sql($_) } legacy_paths($key);
+    my $scope = @paths ? 'r.project IN (' . join(',',@paths) . ')' : '0';
+    if ($tables->{run_root_projects}) {
+        my $project = Runs::quote_sql($key);
+        $scope = "(r.root IN (SELECT root FROM run_root_projects WHERE project=$project)
+            OR ($scope AND NOT EXISTS (SELECT 1 FROM run_root_projects WHERE root=r.root)))";
+    } else {
+        # A concurrent first submission can upgrade a path-only database
+        # between schema inspection and this read. Never guess its scope.
+        $scope .= " AND NOT EXISTS (SELECT 1 FROM sqlite_master WHERE name='run_root_projects')";
+    }
+    $scope .= ' AND r.parent=' . Runs::quote_sql($parent) if defined $parent;
+    $scope .= " AND r.state NOT IN ('finished','failed','rejected','stopped')" unless $all;
+    my $job = $tables->{jobs} ? ',(SELECT id FROM jobs WHERE run=r.id) AS job_id' : '';
+    my $rows = read_runs("SELECT r.id AS run_id,r.parent AS parent_id,r.root AS root_id,
+        r.generation,r.state,r.updated AS updated_at,r.pid,r.identity$job
+        FROM runs r WHERE $scope ORDER BY r.rowid");
+    for my $row (@$rows) {
+        $row->{runner_lost} = JSON::PP::true if runner_lost($row);
+        delete @$row{qw(pid identity)};
+        delete $row->{job_id} unless defined $row->{job_id};
+        print encode_json($row), "\n";
+    }
+}
+
+sub runner_lost {
+    my ($row) = @_;
+    return $row->{state} ne 'stopped' && $row->{pid} && $row->{identity}
+        && Runs::identity($row->{pid}) ne $row->{identity};
+}
+
+my $action = $ARGV[0] // '';
+if ($action =~ /\A(?:-h|--help)\z/ || (@ARGV == 2 && $action =~ /\A(?:list|show|sessions|progress)\z/
+    && $ARGV[1] =~ /\A(?:-h|--help)\z/)) {
     print $usage;
     exit 0;
 }
-my $progress = ($ARGV[0] // '') eq 'progress';
-my $uuid = qr{\A[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\z};
-die $usage unless ($progress ? @ARGV >= 2 && @ARGV <= 4 :
-    @ARGV == 2 && $ARGV[0] =~ /\A(?:sessions|show)\z/) && $ARGV[1] =~ $uuid;
-my $id = Runs::quote_sql($ARGV[1]);
-my $unknown = "Unknown run: $ARGV[1]\n";
-unless (-f $Runs::db) {
-    die $unknown unless $progress;
-    print STDERR $unknown;
-    exit 44;
+my $progress = $action eq 'progress';
+my ($parent,$all);
+if ($action eq 'list') {
+    shift @ARGV;
+    my @parents;
+    invalid() unless GetOptionsFromArray(\@ARGV,'parent=s@'=>\@parents,'all'=>\$all,'json')
+        && !@ARGV && @parents <= 1;
+    $parent = $parents[0];
+    invalid() if defined $parent && $parent !~ $uuid;
+} else {
+    invalid() unless ($progress ? @ARGV >= 2 && @ARGV <= 4 :
+        @ARGV == 2 && $action =~ /\A(?:sessions|show)\z/) && $ARGV[1] =~ $uuid;
 }
-my %tables = map { $_->{name} => 1 } @{Runs::query(1,
-    "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('runs','jobs','provider_attempts','run_continuations','provider_resume_modes','run_results','launch_attribution','admission_checkpoints','run_executor_routes','attempt_executor_routes','quota_reports','resource_usage')")};
+my ($attempt, $cursor) = @ARGV[2,3];
 if ($progress) {
-    unless ($tables{runs}) { print STDERR $unknown; exit 44 }
-    my ($attempt, $cursor) = @ARGV[2,3];
     $cursor //= 0;
-    die $usage if (defined($attempt) && $attempt ne 'latest' && $attempt !~ $uuid)
+    invalid() if (defined($attempt) && $attempt ne 'latest' && $attempt !~ $uuid)
         || $cursor !~ /\A[0-9]{1,6}\z/ || $cursor > $AttemptProgress::limit;
-
+}
+my %tables = -f $Runs::db ? map { $_->{name} => 1 }
+    @{read_runs("SELECT name FROM sqlite_master WHERE type='table'")} : ();
+if ($action eq 'list') {
+    list_runs(\%tables,$parent,$all) if $tables{runs};
+    exit 0;
+}
+unknown() unless $tables{runs};
+my $id = Runs::quote_sql($ARGV[1]);
+if ($progress) {
     # Task workspaces can change the scheduler's working directory. Authorize
     # access through the project-owned records that link to the run.
     my $project = Runs::quote_sql(ProjectScope::key());
@@ -49,10 +121,10 @@ if ($progress) {
             WHERE json_extract(previous.value,'\$.id')=$id)) LIMIT 1", 1)};
     $linked ||= -f $telos && @{StateDB::query($telos,
         "SELECT 1 FROM executions WHERE project=$project AND run_id=$id LIMIT 1", 1)};
-    unless ($linked) { print STDERR $unknown; exit 44 }
-    my $state = Runs::query(1, "SELECT state FROM runs WHERE id=$id")->[0];
-    unless ($state) { print STDERR $unknown; exit 44 }
-    my $attempts = $tables{provider_attempts} ? Runs::query(1,
+    unknown() unless $linked;
+    my $state = read_runs("SELECT state FROM runs WHERE id=$id")->[0];
+    unknown() unless $state;
+    my $attempts = $tables{provider_attempts} ? read_runs(
         "SELECT attempt_id,provider,started_at,ended_at,exit_status FROM provider_attempts
          WHERE run_id=$id ORDER BY rowid DESC LIMIT 100") : [];
     my $entry = $attempts->[0];
@@ -68,24 +140,23 @@ if ($progress) {
         $entry->{latest} = AttemptProgress::latest($entry->{attempt_id});
         if ($tables{resource_usage}) {
             my $key = Runs::quote_sql($entry->{attempt_id});
-            my $usage = Runs::query(1,"SELECT state FROM resource_usage WHERE run=$id AND attempt=$key")->[0];
+            my $usage = read_runs("SELECT state FROM resource_usage WHERE run=$id AND attempt=$key")->[0];
             $entry->{usage_state} = $usage->{state} if $usage;
         }
     }
     print encode_json({%$state, %$page, attempt=>$entry, attempts=>$attempts}), "\n";
     exit;
 }
-die $unknown unless $tables{runs};
 my $job_id = $tables{jobs} && $ARGV[0] eq 'show' ? ',(SELECT id FROM jobs WHERE run=r.id) AS job_id' : '';
-my $launch = Runs::query(1,"SELECT r.id$job_id FROM runs r WHERE r.id=$id")->[0] or die $unknown;
-my $binding = $tables{launch_attribution} ? Runs::query(1,
+my $launch = read_runs("SELECT r.id$job_id FROM runs r WHERE r.id=$id")->[0] or unknown();
+my $binding = $tables{launch_attribution} ? read_runs(
     "SELECT authorization_id FROM launch_attribution WHERE run_id=$id")->[0] : undef;
 if ($binding) {
     $binding->{shadow_authorization_id} = delete $binding->{authorization_id};
     Authorization::project_bindings([$binding]);
 }
 if ($tables{run_executor_routes}) {
-    my $route = Runs::query(1,"SELECT route FROM run_executor_routes WHERE run_id=$id")->[0];
+    my $route = read_runs("SELECT route FROM run_executor_routes WHERE run_id=$id")->[0];
     $binding->{executor_route} = JSON::PP->new->decode($route->{route}) if $route;
 }
 if ($ARGV[0] eq 'show') {
@@ -96,20 +167,19 @@ if ($ARGV[0] eq 'show') {
            FROM runs r LEFT JOIN run_results x ON x.run_id=r.id
            LEFT JOIN provider_attempts a ON a.attempt_id=x.attempt_id WHERE r.id=$id"
         : "SELECT id AS run_id,state,detail,pid,identity FROM runs WHERE id=$id";
-    my $row = Runs::query(1,$query)->[0];
+    my $row = read_runs($query)->[0];
     delete $row->{admission_entry} unless defined $row->{admission_entry};
     $row = {%$row,%$binding} if $binding;
     my $body = delete $row->{body};
     $row->{result} = JSON::PP->new->decode($body) if defined $body;
-    $row->{runner_lost} = JSON::PP::true if $row->{pid} && $row->{identity}
-        && Runs::identity($row->{pid}) ne $row->{identity};
+    $row->{runner_lost} = JSON::PP::true if runner_lost($row);
     if ($launch->{job_id}) {
         my $sql = "SELECT id,resource,runner,identity,exit_status FROM jobs WHERE run=$id";
-        my $job = Runs::query(1,$sql)->[0];
+        my $job = read_runs($sql)->[0];
         my $lost = !defined($job->{exit_status}) && $job->{runner}
             && Runs::identity($job->{runner}) ne ($job->{identity} // '');
         # The runner can publish and exit between the state and identity reads.
-        $job = Runs::query(1,$sql)->[0] if $lost;
+        $job = read_runs($sql)->[0] if $lost;
         delete @$job{qw(runner identity)};
         if (defined $job->{exit_status}) {
             # Older recorders stored literal double quotes around the decimal status.
@@ -137,7 +207,7 @@ my $route = $tables{attempt_executor_routes}
     ? ',(SELECT route FROM attempt_executor_routes WHERE attempt_id=a.attempt_id) AS route' : '';
 my $quota = $tables{quota_reports}
     ? ',(SELECT report FROM quota_reports WHERE attempt=a.attempt_id) AS quota' : '';
-for my $row (@{Runs::query(1,"SELECT run_id,attempt_id,provider,started_at,session_handle,captured_at,
+for my $row (@{read_runs("SELECT run_id,attempt_id,provider,started_at,session_handle,captured_at,
     ended_at,exit_status,$source AS source_attempt_id,$mode AS session_mode$quota$route
     FROM provider_attempts a WHERE run_id=$id ORDER BY rowid")}) {
     my $actual = delete $row->{route};

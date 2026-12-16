@@ -186,7 +186,7 @@ The receipt includes a run ID and a command to follow that run. By default it st
 | Option | Effect |
 | --- | --- |
 | `--at "09:30 tomorrow"` | Choose a start time using Linux `at` syntax. The default is `"now + 1 minute"`. |
-| `--generation 1` | Start at generation 1. Omit it on a root submission to enter the generation interactively. |
+| `--generation 1` | Start at generation 1. When omitted on a root submission, `--json` defaults to generation 0 and interactive mode prompts. |
 | `--countdown 0` | Run once without delegation. Use `2` for up to two generations of descendants. Omitting the root countdown allows unlimited depth. |
 | `--role PATH` | Compose instructions in argument order. Roles alone can define the task. |
 | `--file PATH` | Attach a text file. Repeat for more files. |
@@ -327,6 +327,44 @@ servitor job --resource build-test --command make --arg test |
 `build-test` is a single shared slot per operating system user. It is coordinated by an OS file lock under `${XDG_STATE_HOME:-$HOME/.local/state}/servitor/resources/`, outside the repository, so all projects and Git worktrees run by that user share the same slot. A job waits for the slot, runs while holding it, then releases it before its continuation provider starts. Queue wait and command execution time are reported separately in the job result. Process exit or termination releases the lock automatically.
 
 Use this class for builds and test suites that should run one at a time. Ordinary jobs without a resource class remain parallel. The current lock serializes access without guaranteeing strict FIFO ordering.
+
+## Find scheduled launches
+
+From a fresh shell in the project, find outstanding launches and follow a parent ID.
+
+```sh
+servitor run list
+servitor run list --parent "$parent_id" --all
+servitor run show "$run_id"
+servitor run sessions "$run_id"
+```
+
+`run list` emits one JSON object per launch in submission order. It excludes
+`finished`, `failed`, `rejected` and `stopped`. Add `--all` if a launch may have
+finished while you were away. `--parent` takes a full launch UUID and selects
+only direct children. The parent can already have finished. You can also pass
+`--json` explicitly. An empty list, including an unknown parent, exits 0 with
+empty stdout.
+
+Each row contains `run_id`, `root_id`, nullable `parent_id`, `generation`,
+`state` and `updated_at` (Unix seconds). A launch that produced a command has
+a `job_id`. If the recorded runner has disappeared, `runner_lost: true` flags
+the observation. Check the latest command evidence with `run show`. A missing
+runner alone gives no command exit code. Use `run sessions` to check each
+provider attempt separately.
+
+The current project sets the scope, including when you supply a parent.
+Linked Git worktrees share a project. A separate clone has its own scope.
+Outside Git the submission directory identifies the project. Servitor records
+the control project on the root at submission, so children can change directories
+and a temporary worktree can disappear without breaking discovery. Older roots
+only carry their original checkout path. They rely on that path still being
+registered to the project. Listing leaves the database unchanged.
+
+For `run list`, `show`, `sessions` and `progress`, help exits 0, invalid arguments
+exit 2 and a busy runs database exits 75 after the SQLite timeout. A lookup
+by ID with no matching record exits 44. A known launch with no attempts
+returns an empty session list. Diagnostics go to stderr.
 
 ## Scheduled dispatch receipts
 

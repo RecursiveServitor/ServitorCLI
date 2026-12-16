@@ -73,13 +73,12 @@ case $action in
     ;;
   create)
     mkdir -p -- "$dir"
-    cd -P -- .
-    project_path=$PWD
-    while [[ ! -e $project_path/.git ]]; do
-      if [[ $project_path == / ]]; then project_path=$PWD; break; fi
-      project_path=${project_path%/*}
-      project_path=${project_path:-/}
-    done
+    # Keep the original checkout path for monitor. Discovery uses a stable
+    # project key on the root, even after a task checkout is removed.
+    {
+      IFS= read -r -d '' project_path
+      IFS= read -r -d '' scope
+    } < <(perl -I"$(dirname -- "$0")" -MProjectScope -e 'print Runs::project(), "\0", ProjectScope::key(), "\0"')
     project=$(quote "$project_path")
     parent=$(quote "$1")
     process_identity "$PPID"
@@ -111,6 +110,8 @@ case $action in
     if [[ -n ${SERVITOR_WORKSPACE_GATE:-} ]]; then
       job_sql+="INSERT INTO workspace_runs VALUES($id,$(quote "$SERVITOR_WORKSPACE_GATE"));"
     fi
+    job_sql+="INSERT INTO run_root_projects(root,project)
+        SELECT id,$(quote "$scope") FROM runs WHERE id=$id AND root=id;"
     guard_id=$parent
     provider=$(quote "$2")
     when=$(quote "$3")
@@ -136,6 +137,9 @@ case $action in
       CREATE TABLE IF NOT EXISTS runs(id TEXT PRIMARY KEY, parent TEXT, root TEXT, project TEXT,
         generation INTEGER, branch TEXT, state TEXT, detail TEXT, updated INTEGER, pid INTEGER,
         identity TEXT, output TEXT, skip INTEGER, at_id TEXT);
+      CREATE TABLE IF NOT EXISTS run_root_projects(root TEXT PRIMARY KEY,project TEXT NOT NULL);
+      CREATE INDEX IF NOT EXISTS project_roots ON run_root_projects(project,root);
+      CREATE INDEX IF NOT EXISTS by_root ON runs(root);
       CREATE INDEX IF NOT EXISTS active ON runs(project,state);
       CREATE INDEX IF NOT EXISTS children ON runs(parent);
       CREATE INDEX IF NOT EXISTS roots ON runs(project,root);

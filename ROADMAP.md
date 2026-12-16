@@ -2,12 +2,12 @@
 
 16 December 2026 · [Operator intent](docs/telos.md) · [Default workflows](docs/telos-workflow.md) · [Operator guide](docs/servitor.md)
 
-## Next up — find outstanding launches without saved IDs
+## Next up — explain blocked work
 
-The [agent ergonomics plan](docs/plans/agent-ergonomics.md#p1--inspect-command-results-and-continuation-runs) calls for recovery from a fresh process. The monitor already groups activity by root. A caller also needs a machine-readable way to find the launch to inspect.
+The [agent ergonomics plan](docs/plans/agent-ergonomics.md#p2--explain-blocked-work) calls for one read-only trace from a Work ref or workflow instance.
 
-- [ ] List outstanding scheduled launches by project and parent. Cover linked worktrees, a child that changes directories and an unrelated clone.
-- [ ] Recover the command result and inspect provider attempts separately. Exercise a failed command with a successful continuation and a lost runner. Check that empty queries work with closed stdin.
+- [ ] Show the pinned revision, visit, current action or run, unmet prerequisites and supporting evidence.
+- [ ] Exercise a blocked dependent, an interview awaiting an answer and a preparation failure. Identify the next available action and who can take it. Preserve legitimate workflow requests for operator feedback.
 
 ## What works today
 
@@ -23,6 +23,7 @@ The [agent ergonomics plan](docs/plans/agent-ergonomics.md#p1--inspect-command-r
 | [Live suspension with Sol](docs/reviews/live-executor-wait-2026-12-16.md) | The second task started after 1.55 seconds with a handoff and 27.24 seconds inline. Both verified the same commit. The returning Sol session was charged only for incremental usage. |
 | [Named checks for Setup](docs/servitor.md#grant-setup-a-check-on-a-retained-commit) | [Scripted delivery checks](tests/retained-check.t) ran on a private copy of the exact submitted commit. Losing the final reference invalidated the result. Setup could choose a granted check and could not change its command. |
 | [Workflow jobs](docs/servitor.md#return-after-a-project-check) | [Scripted checks](tests/workflow-command.t) returned a failed test to the same Run, cancelled queued and running commands, and rejected stale evidence. |
+| [Launch discovery](docs/cli-reference.md#find-scheduled-launches) | [Fresh callers](tests/run-list.t) found outstanding launches by project and parent, recovered separate command and provider exits and identified a lost runner. Removing the linked checkout preserved discovery. |
 | [Queue settlement](docs/cli-reference.md#recover-a-lost-queue-settlement-reply) | [Recovery tests](docs/reviews/queue-settlement-2026-12-16.md) recovered completion, failure and release from fresh processes. Replaying a release preserved a later claim. |
 | [Job receipts](docs/cli-reference.md#scheduled-dispatch-receipts) | [Lost-reply tests](tests/job-receipt.t) replay the submission, prevent duplicate execution and recover command exit 7 after a successful continuation. |
 | [Releasing a provider slot](docs/reviews/executor-wait-comparison-2026-12-16.md) | In three scripted trials, another task started in a median 1.3 seconds during a nine-second check. The handoff cost an extra provider call. |

@@ -14,7 +14,7 @@ Previously, replay could omit the job ID or allocate another one for an ambiguou
 
 **Command result lookup shipped 16 December 2026.** [Run inspection](../../run) exposes the job ID, state, exit and available evidence separately from provider completion. It accepts a launch key without a cached receipt. The tests cover a command exiting 7 followed by a successful provider, a silent successful command followed by a failed provider, a pending job and a lost runner. The 15 related suites passed 431 checks.
 
-**Remaining acceptance case.** From a fresh caller without saved launch IDs, find outstanding runs by project and parent. Confirm that the listing respects project scope. Inspect each command result and provider attempt independently.
+**Launch discovery shipped 16 December 2026.** [Run listing](../cli-reference.md#find-scheduled-launches) recovers outstanding launches by project and direct parent. [Fresh-process tests](../../tests/run-list.t) discard receipts, recover a command exit of 7 and a provider exit of 0, and identify an unavailable result after the runner disappears. Project ownership survives worktree cleanup.
 
 ## P1 · Replay queue settlement
 
@@ -44,7 +44,7 @@ Provide a read-only trace from a Work ref or workflow instance. Include the pinn
 
 ## P2 · Predictable machine invocation
 
-With closed stdin, root `schedule --json` stops at the `Generation:` prompt unless the caller supplies a generation. `run show --help` exits `255`, as does an unknown run. An empty queue lookup instead returns success with empty stdout. [Scheduler argument handling](../../schedule) · [Run argument handling](../../run) · [Queue output](../../queue)
+**Scheduled launch inspection shipped 16 December 2026.** With closed stdin, root `schedule --json` defaults to generation 0. [Run inspection](../../run) supports subcommand help and distinguishes invalid arguments (2), unknown IDs (44), busy storage (75) and successful empty queries (0). On Forge, 744 checks across 22 suites passed, including 74 launch discovery checks. A separate probe held an exclusive SQLite lock through the timeout. The list command exited 75 with empty stdout.
 
 Give machine mode explicit noninteractive defaults. Make help succeed at each supported command level, provide stable error codes for invalid input, missing records, conflicts, and busy storage, and document the empty-result contract. Preserve established JSON-lines output and keep human diagnostics off machine stdout.
 
@@ -54,5 +54,5 @@ Give machine mode explicit noninteractive defaults. Make help succeed at each su
 
 1. Complete. Recover the same job ID and exact command exit code after the caller loses its response.
 2. Complete. Recover queue settlements with the original operation ID.
-3. Find outstanding launches from a fresh caller by project and parent.
+3. Complete. Find outstanding launches from a fresh caller by project and parent.
 4. Build the read-only trace using the queue receipts and existing workflow job records. Fold explicit machine-mode and help behavior into the CLI changes, preserving existing consumers.
