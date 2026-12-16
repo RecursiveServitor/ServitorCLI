@@ -135,6 +135,40 @@ Release a claim with `queue release --id "$item_id" --token "$token"` to restore
 
 If you supply a token with `queue claim --id ID --token TOKEN`, repeat it only to recover the current claim. Use a fresh token for each new claim or reassignment. Releasing or transferring ownership retires the old token for that item, including after an operator override. An exact replay of `queue reassign --id ID --token OLD --new-token NEW` succeeds while that transfer is current. See the [claim and recovery tests](reviews/state-machines-2026-12-13.md) for upgrade behavior.
 
+### Recover a lost queue settlement reply
+
+For `complete`, `fail` and `release`, choose a fresh `--operation-id` and
+save it with the original arguments before sending the command. If the
+reply is lost, repeat the same request from the same project. For example,
+after a claim, use a UUID saved by the caller as `settlement_id`.
+
+```sh
+servitor queue complete --id "$item_id" --token "$token" \
+  --result 'commits/abc123' --operation-id "$settlement_id"
+```
+
+| Exit | Result |
+| --- | --- |
+| 0 | The settlement committed or the same request already committed. Both return the same JSON line. |
+| 49 | No current claim matched and this operation ID had no receipt. Check the current owner. |
+| 73 | The operation ID already identifies different arguments. Check the saved request before retrying. |
+| 75 | The database was busy. Retry with the same arguments. |
+
+A successful receipt includes `operation_id`, `action` and the item as it
+stood immediately after the change. It omits the claim token. An old release
+can return `pending` after another caller has claimed or completed the item.
+Use `servitor queue first --id "$item_id"` for its current state.
+
+All three verbs share the project's operation IDs. Match the original item,
+verb, token or override, and result or reason exactly. Linked worktrees
+share receipts. Separate clones have their own. An override applies to the
+current owner on first successful use. Replaying a committed override cannot
+release a later claim. Prefer a token when the intended owner matters.
+
+Omitting `--operation-id` keeps the original behavior. A later keyed call
+cannot recover a settlement originally issued without an ID. The controller
+records `queue_operation_id` for newly submitted dispatches.
+
 ## Use from any project
 
 With the [`reviewer` provider](../README.md#add-a-project-provider) installed, run these commands in your project directory. The scheduler uses `at` independently of the project controller.

@@ -134,7 +134,7 @@ sub cut_publication_receipt {
     close $fh;
     die "Publication cut missed: @out\n" unless ($? & 127) == 9 && -f "$tmp/git-cut";
 }
-my %cut = map { $_ => 0 } qw(submission_receipt launch_dispatched transition_receipt);
+my %cut = map { $_ => 0 } qw(submission_receipt launch_dispatched queue_result transition_receipt);
 my ($launch,$workflow_receipt,$publication,$retried);
 my $deadline = time + 35;
 while (time < $deadline) {
@@ -177,6 +177,11 @@ ok($launch && $publication && $cut{submission_receipt},'exercised queue, launch 
 my $launch_info = servitor('action','show',$launch);
 my @items = cli('queue','list','--key',$launch_info->{data}{submission_key});
 is(scalar @items,1,'submission is unique by handoff key');
+ok($cut{queue_result} >= 2,'restarted controller recovered a lost queue settlement');
+my $settled = $launch_info->{data};
+my $receipt = one('queue','complete','--id',$settled->{queue_id},'--token',$settled->{claim_token} // $settled->{launch_id},
+    '--result',$items[0]{result},'--operation-id',$settled->{queue_operation_id});
+is($receipt->{state},'completed','controller pinned a replayable completion');
 open my $log,'<',"$tmp/executions" or die $!;
 is(scalar(grep { /^\Q$launch\E$/ } <$log>),1,'recovered launch invokes its executor once');
 close $log;

@@ -128,11 +128,11 @@ sub replace_launch {
 sub restart {
     my ($d,$new,$provider) = @_;
     push @{$d->{previous_attempts}}, {map { $_=>$d->{$_} } grep { exists $d->{$_} }
-        qw(launch_id execution_id run_id attempt_id provider actual_provider executor_route actual_executor_route queue_id workspace_revision
+        qw(launch_id execution_id run_id attempt_id provider actual_provider executor_route actual_executor_route queue_id queue_operation_id workspace_revision
            result result_path failure evidence decision recovered_by proposal_error)};
     push @{$d->{investigations}}, delete $d->{recovery} if $d->{recovery};
     $d->{required_workspace_revision} = $d->{failure}{checkpoint};
-    delete @{$d}{qw(queue_id submission_key workspace_gate control_project)};
+    delete @{$d}{qw(queue_id queue_operation_id submission_key workspace_gate control_project)};
     replace_launch($d,$new,$provider);
     $d->{execution_id} = $new if $d->{work};
 }

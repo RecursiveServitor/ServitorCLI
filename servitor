@@ -737,6 +737,14 @@ sub claim_is_current {
     return component('queue','first','--id',$action->{data}{queue_id},'--claim-token',$action->{data}{claim_token} // $action->{data}{launch_id})->[0];
 }
 
+# New dispatches persist one settlement identity before claiming the item.
+# A controller upgraded mid-visit can still finish an unkeyed claim.
+sub settle_queue {
+    my ($data,@args) = @_;
+    push @args, '--operation-id', $data->{queue_operation_id} if defined $data->{queue_operation_id};
+    return component('queue',@args);
+}
+
 sub reserve_publication {
     my ($action) = @_;
     my $edge = $action->{data}{outcomes}{$action->{data}{effect} ? 'published' : 'integrated'};
@@ -991,7 +999,7 @@ sub restart_attempt {
     my ($action,$new,$provider) = @_;
     my $d = $action->{data};
     my $plan = WorkflowDispatch::retirement($action,$d->{queue_id} && claim_is_current($action));
-    component('queue',@{$plan->{queue}}) if $plan->{queue};
+    settle_queue($d,@{$plan->{queue}}) if $plan->{queue};
     component('telos',@{$plan->{telos}}) if $plan->{telos};
     WorkflowDispatch::restart($d,$new,$provider);
 }
@@ -1625,7 +1633,7 @@ sub advance {
                     component('queue','withdraw','--id',$item->{id},'--key',$d->{submission_key},'--reason','Workflow visit superseded');
                     return record($action,'discarding','stale_queue_closed');
                 } elsif ($item->{state} eq 'claimed' && claim_is_current($action)) {
-                    component('queue','fail','--id',$item->{id},'--token',$d->{claim_token} // $launch,'--reason','Workflow visit superseded');
+                    settle_queue($d,'fail','--id',$item->{id},'--token',$d->{claim_token} // $launch,'--reason','Workflow visit superseded');
                     return record($action,'discarding','stale_queue_closed');
                 }
             }
@@ -1737,6 +1745,7 @@ sub advance {
             '--provider',$d->{provider},
             (map { ('--tag',$_) } @{$d->{tags} // []}), (map { ('--after',$_) } @{$d->{prerequisites} // []}))->[0];
         $d->{queue_id} = $item->{id};
+        $d->{queue_operation_id} = uuid();
         return record($action,'queued','submission_receipt');
     }
     if ($state eq 'queued') {
@@ -1784,7 +1793,7 @@ sub advance {
             my $withdrawn = withdraw_followup($instance);
             return $withdrawn if $withdrawn;
             if (my $reason = ReflectionFollowup::strategy_guard($db,$project,$action)) {
-                component('queue','fail','--id',$d->{queue_id},'--token',$d->{claim_token} // $launch,'--reason',$reason)
+                settle_queue($d,'fail','--id',$d->{queue_id},'--token',$d->{claim_token} // $launch,'--reason',$reason)
                     if claim_is_current($action);
                 $d->{failure} = {reason=>$reason,settled=>1};
                 $d->{reflection_round} = 2;
@@ -1945,12 +1954,16 @@ sub advance {
     if ($state eq 'result_recorded') {
         if ($d->{queue_id}) {
             my $result = $d->{result_path} // "$run_dir/result.json";
-            my $item = component('queue','first','--id',$d->{queue_id})->[0];
-            die "Queue item is missing\n" unless $item;
-            unless ($item->{state} eq 'completed' && $item->{result} eq $result) {
-                # A branch may have disappeared while the controller was down.
-                # Preserve the runner's evidence and pin the disposition before settlement.
-                if ($d->{job} && ($d->{job}{source}//'') eq 'retained' && $d->{result}{outcome} ne 'incomplete') {
+            my $recheck = $d->{job} && ($d->{job}{source}//'') eq 'retained'
+                && $d->{result}{outcome} ne 'incomplete';
+            my $completed;
+            if ($recheck || !defined $d->{queue_operation_id}) {
+                # Preserve an already committed check disposition across a
+                # crash even if its retaining branch has since disappeared.
+                my $item = component('queue','first','--id',$d->{queue_id})->[0];
+                die "Queue item is missing\n" unless $item;
+                $completed = $item->{state} eq 'completed' && $item->{result} eq $result;
+                if ($recheck && !$completed) {
                     require WorkflowJob;
                     if (my $replacement = WorkflowJob::recheck($run_dir,$d)) {
                         $d->{result} = $replacement;
@@ -1959,8 +1972,9 @@ sub advance {
                         return record($action,'result_recorded','stale_job');
                     }
                 }
-                component('queue','complete','--id',$d->{queue_id},'--token',$d->{claim_token} // $launch,'--result',$result);
             }
+            settle_queue($d,'complete','--id',$d->{queue_id},'--token',$d->{claim_token} // $launch,'--result',$result)
+                if !$completed || defined $d->{queue_operation_id};
             return record($action,$d->{work} ? 'queue_resolved' : 'delivered','queue_result');
         }
         return record($action,'delivered','effect_result');

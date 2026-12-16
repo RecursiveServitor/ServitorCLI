@@ -154,6 +154,13 @@ subtest 'controller killed while detached executor is active' => sub {
         is($action->{state},'launch_requested','launch receipt did not commit');
         is(step()->{event},'launch_receipt','fresh controller sees the existing process');
         unlink "$dir/hold-0" or die $!;
+        ok(run_to_cut('queue_result'), 'SIGKILL after queue completion but before controller acknowledgement');
+        my $pending = call('action','show',$action->{id})->[0];
+        is($pending->{state},'result_recorded','completion is still pending in the controller');
+        my $item = call('queue','first','--id',$queued->{id})->[0];
+        is($item->{state},'completed','queue committed before controller interruption');
+        is(step()->{event},'queue_result','fresh process replays the original settlement');
+        is(call('queue','first','--id',$queued->{id})->[0]{result},$item->{result},'completion still names the same result');
         ok(run_to_cut('transition_receipt'), 'SIGKILL after applying the workflow transition');
         is(info()->{sequence},1,'workflow visit committed before the receipt');
         is(step()->{event},'transition_receipt','fresh controller recovers transition receipt');
@@ -194,7 +201,11 @@ subtest 'completed result from a superseded visit stays historical' => sub {
         ok(spin(85,sub { info()->{state} eq 'done' }),'later visit makes progress');
         my @first = grep { $_->{expected} == 0 } @{history()};
         is_deeply([map { $_->{operation_id} } @first],['operator'],'late result never gains a second transition');
-        is(call('action','show',$old)->[0]{data}{result}{refs}{result},'visit:0',
+        my $retired = call('action','show',$old)->[0]{data};
+        my $failure = call('queue','fail','--id',$retired->{queue_id},'--token',$retired->{launch_id},
+            '--operation-id',$retired->{queue_operation_id},'--reason','Workflow visit superseded')->[0];
+        is($failure->{state},'failed','superseded claim has a replayable failure receipt');
+        is($retired->{result}{refs}{result},'visit:0',
             'late output is still inspectable');
     });
 };

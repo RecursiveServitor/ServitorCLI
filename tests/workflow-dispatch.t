@@ -118,10 +118,14 @@ for my $different (undef,{%$route,profile=>'reviewer'},{%$route,model=>'new'},{%
     ok(!WorkflowDispatch::source_attempt($profiled,[prior(1,executor_route=>$different)]),
         'route settings participate in session identity');
 }
-my $moved = {%$profiled,launch_id=>'old',source_attempt=>'attempt-1',
+my $moved = {%$profiled,launch_id=>'old',source_attempt=>'attempt-1',queue_id=>'item',queue_operation_id=>'settle',
     replacement=>{from=>'old',to=>'new',provider=>'q'}};
 WorkflowDispatch::reassign($moved,'unused');
 is_deeply($moved->{reassignments}[0]{previous_route},$route,'preserve prior profile on reassignment');
 ok(!exists($moved->{executor_route}) && !exists($moved->{source_attempt}),
     'a different provider cannot inherit profile settings or session');
+is($moved->{queue_operation_id},'settle','reassignment keeps the settlement for the same item');
+WorkflowDispatch::restart($moved,'retry','q');
+ok(!exists($moved->{queue_operation_id}),'a new submission gets a separate settlement');
+is($moved->{previous_attempts}[0]{queue_operation_id},'settle','retired settlement is traceable');
 done_testing();

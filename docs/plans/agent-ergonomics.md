@@ -18,11 +18,7 @@ Previously, replay could omit the job ID or allocate another one for an ambiguou
 
 ## P1 · Replay queue settlement
 
-After a successful `queue complete`, repeating the write with the original claim token fails with `No matching current claim`. The current row can help reconstruct what happened, but the caller has to perform another read and interpret the outcome. [Queue settlement](../../queue) · [Workflow operation receipts](../../workflow)
-
-Give `complete`, `fail`, and `release` an operation ID and a durable receipt. Apply the settlement and write the receipt in the same transaction. An identical replay returns that receipt. Conflicting reuse and a stale claim should produce distinct results. Replaying a prior release after the item is claimed again should return the old receipt without touching the newer claim.
-
-**Acceptance.** Lose the response after each of the three settlement operations. Recover the original receipt from a new caller, try replaying a changed payload, and verify that an old token or replay cannot settle a new claim.
+**Shipped 16 December 2026.** [Queue settlement](../cli-reference.md#recover-a-lost-queue-settlement-reply) accepts a project-scoped operation ID on `complete`, `fail` and `release`. A successful change and its receipt commit together. The [recovery tests](../reviews/queue-settlement-2026-12-16.md) cover lost replies, conflicting reuse, concurrent calls, rollback and a newer owner. The controller retains the operation ID with each new queue submission.
 
 ## P2 · Resource-managed commands from workflow executors
 
@@ -57,5 +53,6 @@ Give machine mode explicit noninteractive defaults. Make help succeed at each su
 ## Implementation order
 
 1. Complete. Recover the same job ID and exact command exit code after the caller loses its response.
-2. Add replayable queue settlement. Reuse the operation-receipt pattern already used for workflow transitions.
-3. Build the read-only trace using the queue receipts and existing workflow job records. Fold explicit machine-mode and help behavior into the CLI changes, preserving existing consumers.
+2. Complete. Recover queue settlements with the original operation ID.
+3. Find outstanding launches from a fresh caller by project and parent.
+4. Build the read-only trace using the queue receipts and existing workflow job records. Fold explicit machine-mode and help behavior into the CLI changes, preserving existing consumers.
