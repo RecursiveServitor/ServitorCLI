@@ -54,7 +54,7 @@ The designer can reuse an existing workflow immediately or [propose changes](ser
 
 The [scripted integration test](../tests/workflow-setup.t) exercises installation, reuse, a new complementary workflow, changes to Improvement, competing designs, a registry change after selection, and interruptions before and after the successor transaction. It verifies orchestration. Judging the quality of an executor's strategy requires a live trial.
 
-In the [live amendment trial](reviews/live-spec-amendment-2026-12-15.md), a narrower screen and a replacement timetable made the installed prompts obsolete. Setup changed three prompts while keeping the transition graph and review choices. The two deliveries kept their own workflow revisions. To compare results, run `servitor project deliveries --spec "$spec"` once for each revision-qualified Spec reference.
+In the [live amendment trial](reviews/live-spec-amendment-2026-12-15.md), a narrower screen and a replacement timetable made the installed prompts obsolete. Setup changed three prompts while keeping the transition graph and review choices. The two deliveries kept their own workflow revisions. To compare the two results in publication order, run `servitor project deliveries --spec-id "$spec_id"` with the bare UUID. Use `--spec "$spec"` for a single revision-qualified reference.
 
 ## Ask for prototype feedback
 

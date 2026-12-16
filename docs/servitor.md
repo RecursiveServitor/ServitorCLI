@@ -745,11 +745,20 @@ The controller saves the checked definitions and policies with the selection, th
 
 ## Inspect delivery against an approved Spec
 
-Use `servitor project deliveries` to see each approved publication on the Setup path. For a single revision, use the exact subject from `servitor telos event list`.
+Use `servitor project deliveries` to see approved publications on the Setup path in the current project. To compare the reported revisions of one Spec in publication order, pass its bare UUID to `--spec-id`.
 
 ```bash
-servitor project deliveries --spec "$spec" | jq .
+servitor project deliveries --spec-id 7ad82faf-d369-4ee2-9a73-7e96b33150b7
 ```
+
+To inspect one revision, copy its exact `subject` from `servitor telos event list` and pass it to `--spec`. Use one filter per command.
+
+```bash
+servitor telos event list
+servitor project deliveries --spec telos:spec:7ad82faf-d369-4ee2-9a73-7e96b33150b7:1
+```
+
+UUID matching ignores letter case. Repeating `--spec-id` with different IDs is an error. Empty output from `--spec-id` means the current project report has no eligible rows for that ID. An unknown UUID also succeeds with empty output.
 
 Each report identifies the Spec, approval, publisher and publication. Its `workflows` list names the originating selection, pinned revision, execution instance and Run. Follow `checks` in order to see failed submissions, missing evidence, repairs and later verification. Each check identifies its candidate, issuing action, preceding operation, evidence or open gap. Use `servitor executor trace INSTANCE` for the whole history.
 

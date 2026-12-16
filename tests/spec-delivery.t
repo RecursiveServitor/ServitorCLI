@@ -26,12 +26,13 @@ sub put {
     close $fh or die $!;
     chmod 0700,$path or die $! if $executable;
 }
-sub rows {
+sub raw_lines {
     open my $fh,'-|',$cli,@_ or die $!;
-    my @out = map { decode_json($_) } <$fh>;
+    my @out = <$fh>;
     close $fh or die "@_ failed\n";
     return @out;
 }
+sub rows { map { decode_json($_) } raw_lines(@_) }
 sub one { (rows(@_))[0] }
 sub until_event {
     my ($wanted) = @_;
@@ -382,6 +383,28 @@ for my $kind (qw(document software)) {
         is(one(qw(workflow instance show --id),$resting)->{state},'resting','intentional rest');
         is(one(qw(project deliveries --spec),$rest)->{status},'incomplete','rest leaves the gap open');
         is(one('step')->{status},'idle','rest never loops');
+
+        my @raw = raw_lines(qw(project deliveries));
+        my %by_spec = map { decode_json($_)->{spec} => $_ } @raw;
+        my $original = decode_json($by_spec{$spec});
+        is($original->{status},'incomplete','compared original row is incomplete');
+        like($original->{gap},qr/lack a verified deliverable/,'compared original row has a report gap');
+        my $original_workflow = $original->{workflows}[0];
+        like($original_workflow->{gap},qr/no longer available/,'compared original row has an execution gap');
+        is_deeply([map { $_->{status} } @{$original_workflow->{checks}}],
+            [qw(incomplete verified)],'compared original row retains the verification history');
+        is($original_workflow->{authorization_id},$run,'compared original row retains its Run');
+        is_deeply([raw_lines(qw(project deliveries --spec-id),$id)],[$by_spec{$spec}],
+            'UUID filtering preserves the raw incomplete row with verification history');
+
+        my ($missing_id) = $missing =~ /\Atelos:spec:([^:]+):1\z/;
+        my $continued = decode_json($by_spec{$missing})->{workflows}[0];
+        is_deeply($continued->{previous},$absent->{workflows}[0],
+            'compared continuation row retains the previous execution, checks and gap');
+        is($continued->{authorization_id},$affected,'compared continuation retains its Run');
+        is($continued->{previous}{authorization_id},$affected,'compared previous execution retains the same Run');
+        is_deeply([raw_lines(qw(project deliveries --spec-id),$missing_id)],[$by_spec{$missing}],
+            'UUID filtering preserves the raw continuation row with previous evidence');
     } else {
         isnt($history->[0]{refs}{candidate},$delivery->{candidate},'defect repaired on fresh commit');
         is($item->{checks}[1]{candidate},$item->{checks}[2]{candidate},'test and review cover the same revision');

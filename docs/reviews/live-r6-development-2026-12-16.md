@@ -2,7 +2,11 @@
 
 16 December 2026 · [Trial plan](../plans/r6/README.md) · [Metering probe](live-r6-metering-2026-12-16.md) · [Run evidence](live-r6-development-2026-12-16.json)
 
-**Servitor delivered a verified local commit within the authorized Run.** All six obligations passed on the first review. After Spec approval, the workflow completed without technical intervention. The controller drained and the Run closed. The change remains on `private/delivery-spec-id-dc0b2be1` in the isolated Forge clone, pending integration.
+**Servitor delivered a verified local commit within the authorized Run.** All six obligations passed on the first review. After Spec approval, the workflow completed without technical intervention. The controller drained and the Run closed. The trial ended on the private branch `private/delivery-spec-id-dc0b2be1` in the isolated Forge clone.
+
+## Integration after the trial
+
+Applied the four-file change from 2f32a4af35e2ef7e04863d99a9cae4e3ecb67ce0 to main and updated the [walkthrough](../telos-workflow.md). Repeating an ID with different letter case still works. Conflicting IDs now fail before emitting any rows. Six assertions reproduced the conflict before the fix. All 344 checks across the five focused suites passed after integration, along with the independent history comparison and the two-revision acceptance scenario.
 
 ## Scope and decisions
 

@@ -2,12 +2,10 @@
 
 16 December 2026 · [Operator intent](docs/telos.md) · [Default workflows](docs/telos-workflow.md) · [Operator guide](docs/servitor.md)
 
-## Next up — integrate the delivery history filter
+## Next up — investigate asynchronous executor suspension
 
-The [self-development trial](docs/reviews/live-r6-development-2026-12-16.md) produced verified commit `2f32a4a` on a private branch in the isolated clone. The trial covered local delivery. The main CLI still has the original filters.
-
-- [ ] Once integration is authorized, compare the candidate's four changed files with current main and apply the reviewed change. Preserve unrelated work and keep trial configuration local.
-- [ ] Run the independent history check, the two-revision acceptance scenario and focused regressions against the integrated tree. Update the operator walkthrough to use the new filter.
+- [ ] Measure how much of the R6 implementation session involved waiting for commands. Separate model polling from gaps with unknown causes.
+- [ ] Test whether an existing workflow can yield to a local job across controller restarts, preserve evidence and resume under its original Run. Check that a paused Run prevents further provider spending.
 
 ## What works today
 
@@ -18,6 +16,7 @@ The [self-development trial](docs/reviews/live-r6-development-2026-12-16.md) pro
 | Amending a delivered Spec | [Setup adapted the installed workflow](docs/reviews/live-spec-amendment-2026-12-15.md) for a narrower screen and a replacement timetable. Both revisions retained separate artifacts, evidence and Run balances. |
 | Live delivery with Sol | The [RangeFold repeat](docs/reviews/live-rangefold-2026-12-15.md#repeat-with-the-revised-starter) passed all six obligations after Spec approval. A clean archive passed 27 shipped tests and 127 independent cases. |
 | Budgeted self-development | [Servitor developed a CLI filter](docs/reviews/live-r6-development-2026-12-16.md) within one measured Run. All six obligations passed with 4,199 of 30,000 output tokens left. |
+| [Delivery history by Spec ID](docs/servitor.md#inspect-delivery-against-an-approved-spec) | Integrated the R6 candidate with conflicting-ID checks. The [history comparison](docs/plans/r6/check-history.mjs), two-revision acceptance test and 344 focused checks passed. |
 | Live Run metering | The [one-call Sol probe](docs/reviews/live-r6-metering-2026-12-16.md) matched all five counters and closed with 993 of 1,000 output tokens unused. |
 | [Run budgets and controls, R1–R5](docs/plans/budgeted-runs.md) | [Measured Runs](tests/measured-runs.t) enforce grants across launches. [Session replay](tests/codex-usage.t) checks incremental usage on resume. |
 | Verification without writable scratch space | [Software delivery](workflows/software-delivery.json) carries the test run with the candidate. The [scripted trial](tests/acceptance/duplicates-provider.cjs) tests and repairs a failed submission, then checks the exact source in memory. |

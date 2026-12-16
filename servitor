@@ -56,7 +56,7 @@ Usage: servitor COMMAND [options]
   project brief --file PATH
   project composer [--file PATH]
   project subscriptions
-  project deliveries [--spec REF]
+  project deliveries [--spec REF | --spec-id UUID]
   project snapshot --ref snapshot:DIGEST
   project reflections
   project followups
@@ -100,7 +100,7 @@ my %options = (
     'actualization retry' => [qw(instance=s)],
     'project brief' => [qw(file=s)],
     'project composer' => [qw(file=s json)],
-    'project deliveries' => [qw(spec=s json)],
+    'project deliveries' => [qw(spec=s spec-id=s@ json)],
     'project subscriptions' => [], 'project snapshot' => [qw(ref=s json)], 'project reflections' => [qw(json)],
     'project assess' => [qw(id=s assessment=s grant=s)], 'project assessments' => [qw(id=s assessment=s json)],
     'project compare' => [qw(id=s case=s grant=s)], 'project comparison' => [qw(id=s case=s json)],
@@ -116,6 +116,16 @@ die $help unless exists $options{$command}
 my $takes_action = $command eq 'workflow check' || $command =~ /\Aaction (?:show|history|reassign)\z/;
 my $arg = shift @ARGV if $takes_action;
 die $help if @ARGV || ($takes_action && !defined $arg);
+
+my $delivery_spec_prefix;
+if (my $ids = $opt{'spec-id'}) {
+    die "--spec and --spec-id are mutually exclusive\n" if defined $opt{spec};
+    die "--spec-id requires a bare Spec UUID in 8-4-4-4-12 hexadecimal form\n"
+        if grep { !/\A[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\z/i } @$ids;
+    my $id = lc($ids->[0]);
+    die "Conflicting --spec-id values\n" if grep { lc($_) ne $id } @$ids;
+    $delivery_spec_prefix = "telos:spec:$id:";
+}
 
 umask 0077;
 STDOUT->autoflush(1);
@@ -2245,7 +2255,10 @@ if ($command eq 'workflow catalog') {
     line(Quiescence::snapshot($db,$project,$opt{ref}));
 } elsif ($command eq 'project deliveries') {
     require ProjectDeliveries;
-    line($_) for ProjectDeliveries::reports($db,$project,$opt{spec});
+    for my $report (ProjectDeliveries::reports($db,$project,$opt{spec})) {
+        next if defined($delivery_spec_prefix) && index($report->{spec},$delivery_spec_prefix) != 0;
+        line($report);
+    }
 } elsif ($command eq 'project subscriptions') {
     line($_) for ProjectWorkflows::receipts();
 } elsif ($command eq 'project composer' && !defined $opt{file}) {
