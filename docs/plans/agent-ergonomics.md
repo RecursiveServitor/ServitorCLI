@@ -26,11 +26,13 @@ Give `complete`, `fail`, and `release` an operation ID and a durable receipt. Ap
 
 ## P2 · Resource-managed commands from workflow executors
 
-**Project-owned check shipped 16 December 2026.** A leaf executor can return a declared outcome and end its visit. A [job stage](../servitor.md#return-after-a-project-check) runs the pinned command on the submitted Work candidate. The controller admits any provider return under the original Run. This covers the acceptance case below for project-authored Git workflows. A generated workflow still needs a way to reference an explicitly granted named check.
+**Project-owned check shipped 16 December 2026.** A leaf executor can return a declared outcome and end its visit. A [job stage](../servitor.md#return-after-a-project-check) runs the pinned command on the submitted Work candidate. The controller admits any provider return under the original Run. This covers the acceptance case below for project-authored Git workflows. Setup can also select a [named check](../servitor.md#grant-setup-a-check-on-a-retained-commit) for a retained Git commit.
 
 `job` serializes a command for `schedule --continue`. Controller-launched scheduled executors have a zero countdown, which makes the continuation route unavailable to them. The project-owned stage uses the existing local runner and shares the `build-test` resource with scheduled jobs. [Job interface](../../job) · [Controller dispatch](../../servitor)
 
-**Next case.** Let Setup select an existing project check by name. Resolve the name against the permitted checks for that workflow, pin the definition and reject unknown names, command overrides and access outside the grant. Keep direct command declarations restricted to project-authored policies.
+**Named checks shipped 16 December 2026.** The [retained commit trial](../reviews/retained-checks-2026-12-16.md) exercised an inline result and a return visit. Setup used a project grant scoped to one selection. Attempts to replace the command or borrow another selection's grant failed.
+
+**Next case.** Compare inline execution and a named check under measured Sol Runs. Track provider usage, elapsed time, availability for unrelated work and whether independent verification receives enough evidence.
 
 **Acceptance.** From a zero-countdown workflow executor, submit a test command under `build-test` while another task holds the slot. The command waits for the slot, runs once, and records the result against the right visit without invoking a continuation provider. Exercise cancellation and confirm that a workspace in use remains available until the command settles.
 

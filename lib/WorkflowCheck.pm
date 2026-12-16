@@ -21,7 +21,8 @@ my $json = JSON::PP->new->canonical->utf8;
 sub prepare {
     my ($root,$source,$selection,$validate,$scratch) = @_;
     my $project = Runs::project();
-    my $artifact = ProjectWorkflows::artifact($source,$project);
+    my $artifact = ProjectWorkflows::artifact($source,$project,
+        ProjectWorkflows::checks(ProjectWorkflows::registry(),$selection));
     return prepare_artifact($root,$source,$selection,$validate,$artifact,$scratch);
 }
 

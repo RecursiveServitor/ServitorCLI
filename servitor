@@ -321,6 +321,8 @@ sub policy {
         $config->{role_root} = abs_path(Runs::project());
     }
     for my $stage (values %{$config->{states}}) {
+        die "Named check requires a grant for this workflow selection\n"
+            if ref($stage) eq 'HASH' && exists $stage->{check};
         if (ref($stage) eq 'HASH' && exists $stage->{job}) {
             require WorkflowJob;
             WorkflowJob::pin($stage,\&pin_executor);
@@ -1590,6 +1592,9 @@ sub advance {
         if ($d->{job} && -d $run_dir && !-f "$run_dir/cancel.json" && !-f "$run_dir/result.json") {
             ServitorRunner::publish($run_dir,'cancel.json',{reason=>'visit superseded'});
         }
+        # A retained check has no task writer lock. Let its runner cancel
+        # and clean up before retiring the claim.
+        return if $d->{job} && !$d->{task} && ServitorRunner::observe($run_dir)->{state} eq 'running';
         if ($d->{wait_resource} || $d->{executor_plan} || ($d->{recovery} && $d->{recovery}{executor_plan})) {
             for my $run_id (action_run_ids($d,$launch)) {
                 my $run = component('run','show',$run_id)->[0];
@@ -1941,6 +1946,18 @@ sub advance {
             my $item = component('queue','first','--id',$d->{queue_id})->[0];
             die "Queue item is missing\n" unless $item;
             unless ($item->{state} eq 'completed' && $item->{result} eq $result) {
+                # A branch may have disappeared while the controller was down.
+                # Preserve the runner's evidence and pin the disposition before settlement.
+                if ($d->{job} && ($d->{job}{source}//'') eq 'retained' && $d->{result}{outcome} eq 'reported') {
+                    require WorkflowJob;
+                    my $receipt = ServitorRunner::read_record("$run_dir/job.json");
+                    if ($receipt->{state} eq 'stale' || !GitWorkspace::retained($d->{refs}{candidate})) {
+                        $d->{result} = WorkflowJob::stale($run_dir);
+                        $d->{result_path} = "$run_dir/handoff.json";
+                        ServitorRunner::publish($run_dir,'handoff.json',$d->{result});
+                        return record($action,'result_recorded','stale_job');
+                    }
+                }
                 component('queue','complete','--id',$d->{queue_id},'--token',$d->{claim_token} // $launch,'--result',$result);
             }
             return record($action,$d->{work} ? 'queue_resolved' : 'delivered','queue_result');

@@ -474,7 +474,7 @@ remote deletion failed, retry continues after the completed local cleanup.
 
 A project-authored workflow can offer a check as an outcome of a provider visit.
 The executor returns that outcome and ends its turn. Servitor checkpoints the
-candidate, runs the check in the task workspace and routes the result through
+candidate, runs the check and routes the result through
 the workflow. The executor can still choose an ordinary inline outcome.
 
 For example, add these states to a policy for a workflow with Git-backed Work.
@@ -508,8 +508,8 @@ edges in addition to the project's ordinary review path.
 | testing | resume_work | work | job_result |
 | testing | investigate | recovery | job_result |
 
-The controller supplies `candidate` from the preceding submission. Every incoming
-edge to a job must carry a managed candidate. A check uses a fixed argument
+For a workspace job, every incoming edge must carry the managed `candidate`
+from the preceding submission. A check uses a fixed argument
 list from the pinned policy. Executor output cannot change the program or
 its arguments. The runner checks the executable digest after acquiring the
 same `build-test` slot used by scheduled jobs. Only use trusted foreground
@@ -544,6 +544,71 @@ This stage works with countdown zero. It grants no provider delegation.
 Generated workflows cannot add a command to their own grants. See the
 [executable scenarios](../tests/workflow-command.t) and
 [comparison with inline waits](reviews/executor-wait-comparison-2026-12-16.md).
+
+### Grant Setup a check on a retained commit
+
+The software delivery starter keeps submitted commits on local branches.
+When a check needs a writable checkout, grant it to a specific selection in
+`.servitor/workflows.json`. Merge the following example into the existing
+registry, using the project's own profile, executable and test path.
+
+```json
+{
+  "installation": {
+    "implementation": {
+      "executor_profiles": ["default"],
+      "checks": {
+        "unit": {
+          "resource": "build-test",
+          "argv": ["/usr/bin/prove", "tests/project-deliveries.t"]
+        }
+      }
+    }
+  }
+}
+```
+
+Setup sees check names and definition digests in
+`workflow_catalog.writable.implementation.checks`. It can propose a stage
+like this in the policy for `implementation`.
+
+```json
+{
+  "check": "unit",
+  "outcomes": { "reported": "inspect", "incomplete": "repair" }
+}
+```
+
+Define both transitions and their destinations. Each transition into the
+check must require `candidate` from the immediately preceding scheduled
+provider. The provider submits the full commit ID without a managed Work
+workspace. Keep that commit reachable from a local branch or tag. Outgoing
+transitions can require `candidate` and `job_result`. Inspect the exit status
+on the reported route and preserve independent delivery verification.
+If you adapt the software delivery starter, its verifier expects `test_run`.
+Either return to the implementer to submit that evidence or adapt the
+verifier prompt to inspect `job_result` on this route. Match the receipt's
+candidate to the exact commit under review.
+
+The project controls the command. A generated stage can specify only
+`check` and `outcomes`. An installer can use a grant only while its pinned
+and current definitions agree. Changing a referenced definition changes
+the catalog revision. Already selected visits keep their pinned policy.
+Project-authored workflows can also specify `"source": "retained"` inside
+a direct `job` declaration. Omitting `source` uses the managed workspace.
+
+After acquiring the shared slot, Servitor fetches the exact commit into
+a temporary, depth-one repository without initializing submodules. Moving a
+branch never substitutes another commit. Servitor checks reachability before
+and after execution and again before queue settlement. Loss of reachability
+at any of these checks makes the result incomplete. Keep build products
+ignored or clean them up before exit. Changing the checked-out commit or
+source tree invalidates the result.
+
+The private checkout isolates ordinary Git operations. The command still
+has the local account's permissions, including access to other directories.
+Grant only trusted commands on trusted source. See the
+[retained check trial](reviews/retained-checks-2026-12-16.md).
 
 ## Decision evidence and applicability
 
@@ -812,8 +877,8 @@ The controller saves the checked definitions and policies with the selection, th
 
 ### Authority and recovery
 
-- The project grants named selections and profiles. A workflow can write only the subset named by its pinned installation stage. A later revocation takes effect before the write. A grant expansion cannot enlarge that stage's pinned profile list.
-- Candidates can use granted executor profiles, operator decisions, presentation fields and read-only recovery. They cannot add executable paths, direct providers, external effects, publication steps, installation authority or spending permissions. Existing composer triggers and subscriptions must remain identical. A replacement for a workflow triggered solely by stalled deliveries may retain the same installation and selection stages verbatim and keep existing catalog stages read-only. Adding or expanding those privileges is rejected.
+- The project grants named selections, profiles and optional checks. A workflow can write only the subset named by its pinned installation stage. A later revocation takes effect before the write. An existing installer cannot use newly added profiles or checks, or a changed check definition.
+- Candidates can use granted executor profiles, [named checks](#grant-setup-a-check-on-a-retained-commit), operator decisions, presentation fields and read-only recovery. They cannot add executable paths, direct providers, external effects, publication steps, installation authority or spending permissions. Existing composer triggers and subscriptions must remain identical. A replacement for a workflow triggered solely by stalled deliveries may retain the same installation and selection stages verbatim and keep existing catalog stages read-only. Adding or expanding those privileges is rejected.
 - Operator CLI access and project files remain trusted. The executor context rejects direct `workflow install` calls. Restrict filesystem and command access separately when running untrusted programs.
 - Servitor stores content-addressed artifacts in `.servitor/installed/`. The receipt's `previous` path preserves the prior artifact even if its original file later changes. To restore it, submit that artifact as a replacement against the current revision. Earlier visits keep their pinned definitions and policies.
 - Installers serialize on the `.servitor` directory lock. One rename commits the selection, `installation_heads` and `installations` receipts in `workflows.json`. Preserve these fields and the archive together. Coordinate manual edits with the same lock. A crash before the rename can leave an unselected artifact, which the retry can reuse.

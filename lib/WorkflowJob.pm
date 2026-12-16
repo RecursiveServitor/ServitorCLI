@@ -15,18 +15,28 @@ use POSIX qw(_exit setpgid WNOHANG);
 use Runs ();
 use ServitorRunner ();
 use WorkflowStore ();
+use TelosObligations ();
 use Time::HiRes qw(sleep clock_gettime CLOCK_MONOTONIC);
 
-sub pin {
-    my ($stage,$pin) = @_;
-    ExecutorProfiles::fields('job stage',$stage,qw(job outcomes));
-    my $job = $stage->{job};
-    ExecutorProfiles::fields('job',$job,qw(argv resource));
+sub validate_command {
+    my ($job,@extra) = @_;
+    ExecutorProfiles::fields('job',$job,qw(argv resource),@extra);
     die "Workflow jobs require the build-test resource\n" unless ($job->{resource}//'') eq 'build-test';
     my $argv = $job->{argv};
     die "Expected fixed job argv with an absolute executable\n"
         unless ref($argv) eq 'ARRAY' && @$argv
             && !(grep { !ExecutorProfiles::string($_) || /\0/ } @$argv) && $argv->[0] =~ m{\A/};
+}
+
+sub pin {
+    my ($stage,$pin) = @_;
+    ExecutorProfiles::fields('job stage',$stage,qw(job outcomes));
+    my $job = $stage->{job};
+    validate_command($job,qw(source name));
+    die "Expected workspace or retained job source\n"
+        if exists $job->{source} && ($job->{source}//'') !~ /\A(?:workspace|retained)\z/;
+    die "Invalid check name\n" if exists $job->{name} && !ExecutorProfiles::name($job->{name});
+    my $argv = $job->{argv};
     my $outcomes = $stage->{outcomes};
     ExecutorProfiles::fields('job outcomes',$outcomes,qw(reported incomplete));
     WorkflowStore::name($outcomes->{$_}) for qw(reported incomplete);
@@ -38,19 +48,22 @@ sub pin {
 sub validate_edges {
     my ($artifact,$policy,$visit) = @_;
     my $definition = $artifact->{definition};
+    my $retained = ($policy->{states}{$visit}{job}{source}//'') eq 'retained';
     my @incoming = grep { $_->{to} eq $visit } @{$definition->{transitions}};
     die "Job '$visit' requires a candidate submission\n"
         unless @incoming && $definition->{initial} ne $visit;
     for my $edge (@incoming) {
         my $prior = $policy->{states}{$edge->{from}};
         die "Job '$visit' requires a candidate submission from '$edge->{from}'\n"
-            unless $prior && ($prior->{candidate_transition}//'submit_candidate') eq $edge->{name}
+            unless $prior && ($retained ? ($prior->{provider} || $prior->{executor_profile})
+                : ($prior->{candidate_transition}//'submit_candidate') eq $edge->{name})
                 && grep { $_ eq 'candidate' } @{$edge->{requires} // []};
     }
     my %returns = map { $_=>1 } values %{$policy->{states}{$visit}{outcomes}};
     for my $edge (grep { $_->{from} eq $visit && $returns{$_->{name}} } @{$definition->{transitions}}) {
-        die "Job '$visit' returns only job_result and workspace_revision\n"
-            if grep { $_ ne 'job_result' && $_ ne 'workspace_revision' } @{$edge->{requires} // []};
+        my $extra = $retained ? 'candidate' : 'workspace_revision';
+        die "Job '$visit' returns only job_result and $extra\n"
+            if grep { $_ ne 'job_result' && $_ ne $extra } @{$edge->{requires} // []};
     }
 }
 
@@ -58,14 +71,20 @@ sub bind {
     my ($stage,$data,$incoming,$source) = @_;
     my $candidate = $data->{refs}{candidate} // '';
     my $prior = $source && $source->{data};
-    die "Job requires a submitted Work candidate from the preceding visit\n"
-        unless $data->{work} && $prior && $source->{state} eq 'applied'
-            && $source->{sequence}+1 == $data->{sequence}
+    die "Job requires a submitted candidate from the preceding visit\n"
+        unless $prior && $source->{state} eq 'applied' && $source->{sequence}+1 == $data->{sequence}
+            && TelosObligations::object_id($candidate)
+            && ($incoming->{refs}{candidate}//'') eq $candidate
+            && ($prior->{result}{refs}{candidate}//'') eq $candidate;
+    if (($stage->{job}{source}//'') eq 'retained') {
+        die "Retained checks require a provider submission without a Work workspace\n"
+            if $data->{work} || $prior->{task} || !$prior->{scheduled};
+    } else {
+        die "Job requires a submitted Work candidate\n" unless $data->{work}
             && ($prior->{task}//'') eq $data->{work}{id}
             && ($prior->{candidate_transition}//'') eq $incoming->{name}
-            && $candidate =~ /\A(?:[a-f0-9]{40}|[a-f0-9]{64})\z/
-            && ($prior->{result}{refs}{candidate}//'') eq $candidate
             && ($prior->{workspace_revision}//'') eq $candidate;
+    }
     return {%{$stage->{job}},source_action=>$source->{id}};
 }
 
@@ -73,7 +92,8 @@ sub result {
     my ($dir,$receipt) = @_;
     ServitorRunner::publish($dir,'job.json',$receipt);
     return {outcome=>$receipt->{state} eq 'finished' ? 'reported' : 'incomplete',
-        refs=>{job_result=>JSON::PP->new->canonical->encode($receipt)}};
+        refs=>{job_result=>JSON::PP->new->canonical->encode($receipt),
+            ($receipt->{source} ? (candidate=>$receipt->{candidate}) : ())}};
 }
 
 sub stale {
@@ -83,17 +103,24 @@ sub stale {
 }
 
 sub matches {
-    my ($dir,$candidate) = @_;
-    return GitWorkspace::working_tree('.',$dir) eq GitWorkspace::git('rev-parse',"$candidate^{tree}");
+    my ($dir,$candidate,$copy) = @_;
+    my $tree = $copy ? "$copy" : '.';
+    return 0 if $copy && (!GitWorkspace::retained($candidate)
+        || GitWorkspace::git('-C',$tree,'rev-parse','HEAD') ne $candidate);
+    return GitWorkspace::working_tree($tree,$dir) eq GitWorkspace::git('-C',$tree,'rev-parse',"$candidate^{tree}");
 }
 
 sub run {
     my ($request) = @_;
-    my $dir = $request->{workspace_gate} or die "Job needs a task workspace\n";
     my $job = $request->{job};
+    my $retained = ($job->{source}//'') eq 'retained';
+    my $dir = $retained ? dirname($ENV{SERVITOR_EXECUTOR_REQUEST}) : $request->{workspace_gate};
+    die "Missing job launch directory\n" unless $dir && -d $dir;
     my $candidate = $request->{refs}{candidate};
     my $receipt = {id=>$request->{launch_id},source_action=>$job->{source_action},candidate=>$candidate,
         resource=>$job->{resource},stage=>$request->{visit},state=>'waiting',
+        ($retained ? (source=>'retained') : ()),
+        (defined $job->{name} ? (check=>$job->{name}) : ()),
         map { $_=>$request->{$_} } grep { defined $request->{$_} }
             qw(instance sequence task authorization_id shadow_authorization_id)};
     ServitorRunner::publish($dir,'job.json',$receipt);
@@ -104,8 +131,18 @@ sub run {
         return result($dir,{%$receipt,state=>'cancelled'}) if -f "$dir/cancel.json";
         sleep .1;
     }
-    return result($dir,{%$receipt,state=>'stale'})
-        unless ($job->{revision}//'') eq $candidate && matches($dir,$candidate);
+    local %ENV = %ENV;
+    my $copy;
+    if ($retained) {
+        delete @ENV{qw(GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES)};
+        $ENV{GIT_NO_REPLACE_OBJECTS} = 1;
+        return result($dir,{%$receipt,state=>'stale'}) unless GitWorkspace::retained($candidate);
+        $copy = eval { GitWorkspace::checkout($dir,$candidate) };
+        return result($dir,{%$receipt,state=>'unavailable',error=>"$@"}) unless $copy;
+    } elsif (($job->{revision}//'') ne $candidate) {
+        return result($dir,{%$receipt,state=>'stale'});
+    }
+    return result($dir,{%$receipt,state=>'stale'}) unless matches($dir,$candidate,$copy);
     my @argv = map { encode_utf8($_) } @{$job->{argv}};
     return result($dir,{%$receipt,state=>'unavailable'}) unless -f $argv[0] && -x _;
     open my $binary,'<:raw',$argv[0] or return result($dir,{%$receipt,state=>'unavailable'});
@@ -116,15 +153,16 @@ sub run {
         unless LaunchEligibility::current($request,$dir) && !-f "$dir/cancel.json";
     $receipt->{state} = 'running';
     ServitorRunner::publish($dir,'job.json',$receipt);
-    my $details = execute($dir,\@argv);
-    $details->{state} = 'stale' if $details->{state} eq 'finished' && !matches($dir,$candidate);
+    my $details = execute($dir,\@argv,$copy);
+    $details->{state} = 'stale' if $details->{state} eq 'finished' && !eval { matches($dir,$candidate,$copy) };
+    undef $copy;
     return result($dir,{%$receipt,%$details});
 }
 
 # The supervisor owns the slot until the foreground command settles. Keep only
 # a bounded output tail while hashing every byte, including binary output.
 sub execute {
-    my ($dir,$argv) = @_;
+    my ($dir,$argv,$copy) = @_;
     pipe(my $read,my $write) or die $!;
     # Perl closes this second pipe on successful exec. A startup failure
     # must stay distinguishable from a command that itself exits 126 or 127.
@@ -135,6 +173,7 @@ sub execute {
         close $errors;
         my $fail = sub { syswrite($startup,"$!"); _exit(127) };
         setpgid(0,0) == 0 or $fail->();
+        if ($copy) { chdir("$copy") or $fail->() }
         open STDIN,'<','/dev/null' or $fail->();
         open STDOUT,'>&',$write or $fail->();
         open STDERR,'>&',$write or $fail->();

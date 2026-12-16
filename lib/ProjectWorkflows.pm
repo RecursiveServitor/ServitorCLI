@@ -49,14 +49,20 @@ sub read_artifact {
     return $body;
 }
 
+sub checks {
+    my ($registry,$selection) = @_;
+    my $grant = ($registry->{installation}//{})->{$selection} // {};
+    return $grant->{checks} // {};
+}
+
 sub artifact {
-    my ($source,$root) = @_;
+    my ($source,$root,$checks) = @_;
     $root //= Runs::project();
-    return normalize_artifact(read_artifact($source,$root),$root,$source);
+    return normalize_artifact(read_artifact($source,$root),$root,$source,$checks);
 }
 
 sub normalize_artifact {
-    my ($artifact,$root,$name) = @_;
+    my ($artifact,$root,$name,$checks) = @_;
     die "Invalid workflow artifact for '$name'\n" unless ref($artifact) eq 'HASH'
         && ($artifact->{version}//0) eq '1' && TelosObligations::token($artifact->{id})
         && ref($artifact->{definition}) eq 'HASH' && ref($artifact->{policy}) eq 'HASH'
@@ -84,6 +90,19 @@ sub normalize_artifact {
     $artifact->{policy}{definition} = $artifact->{id};
     for my $stage (values %{$artifact->{policy}{states}}) {
         die "Invalid workflow stage for '$name'\n" unless ref($stage) eq 'HASH';
+        if (exists $stage->{check}) {
+            ExecutorProfiles::fields('named check stage',$stage,qw(check outcomes));
+            my $key = $stage->{check};
+            die "Invalid check name\n" unless ExecutorProfiles::name($key);
+            # Defer a missing grant to policy validation. Other workflows'
+            # triggers and already pinned visits must still be readable.
+            if (ref($checks) eq 'HASH' && exists $checks->{$key}) {
+                require WorkflowJob;
+                WorkflowJob::validate_command($checks->{$key});
+                $stage->{job} = {argv=>[@{$checks->{$key}{argv}}],resource=>'build-test',
+                    name=>delete($stage->{check}),source=>'retained'};
+            }
+        }
         $stage->{executor} = File::Spec->rel2abs($stage->{executor},$root) if defined $stage->{executor};
         if (ref($stage->{effect}) eq 'HASH' && defined $stage->{effect}{adapter}
             && $stage->{effect}{adapter} !~ /\Abuiltin:/) {
@@ -128,7 +147,7 @@ sub configuration {
     for my $name (sort keys %{$registry->{workflows}}) {
         my $source = $registry->{workflows}{$name};
         die "Invalid selection '$name'\n" unless TelosObligations::token($name) && TelosObligations::text($source);
-        $registry->{workflows}{$name} = artifact($source,$root);
+        $registry->{workflows}{$name} = artifact($source,$root,checks($registry,$name));
     }
     if (exists $registry->{entry_points}{brief}) {
         my $name = $registry->{entry_points}{brief};
@@ -200,9 +219,10 @@ sub configured_policy {
 sub successor_artifact {
     my ($handoff) = @_;
     my $selection = $handoff->{selection};
-    my $source = registry()->{workflows}{$selection};
+    my $registry = registry();
+    my $source = $registry->{workflows}{$selection};
     die "Unknown workflow selection '$selection'\n" unless TelosObligations::text($source);
-    my $artifact = artifact($source,Runs::project());
+    my $artifact = artifact($source,Runs::project(),checks($registry,$selection));
     my $initial = $artifact->{policy}{states}{$artifact->{definition}{initial}};
     die "Successor '$selection' requires an initial policy stage that can run without a prior result\n"
         unless $initial && !exists $initial->{handoff};

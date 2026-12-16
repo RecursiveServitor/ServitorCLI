@@ -21,12 +21,34 @@ sub grant {
     my $grants = $registry->{installation} // {};
     die "Invalid installation grants\n" unless ref($grants) eq 'HASH';
     my $grant = $grants->{$selection} // die "Installation is not authorized for '$selection'\n";
-    fields("installation grant for '$selection'",$grant,'executor_profiles');
+    fields("installation grant for '$selection'",$grant,qw(executor_profiles checks));
     my $profiles = $grant->{executor_profiles};
     my %seen;
     die "Expected distinct executor profiles for '$selection'\n" unless ref($profiles) eq 'ARRAY'
         && !grep { !ExecutorProfiles::name($_) || $seen{$_}++ } @$profiles;
-    return $grant;
+    return $grant unless exists $grant->{checks};
+    require WorkflowJob;
+    my $checks = $grant->{checks};
+    die "Expected named checks for '$selection'\n" unless ref($checks) eq 'HASH';
+    my %checks;
+    for my $name (sort keys %$checks) {
+        die "Invalid check name\n" unless ExecutorProfiles::name($name);
+        WorkflowJob::validate_command($checks->{$name});
+        $checks{$name} = digest($checks->{$name});
+    }
+    # The designer needs names and stable identities, never raw arguments.
+    return {executor_profiles=>$profiles,checks=>\%checks};
+}
+
+sub intersection {
+    my ($pinned,$current) = @_;
+    my %permitted = map { $_=>1 } @{$pinned->{executor_profiles}};
+    my $scope = {executor_profiles=>[grep { $permitted{$_} } @{$current->{executor_profiles}}]};
+    for my $name (keys %{$pinned->{checks} // {}}) {
+        my $digest = $pinned->{checks}{$name};
+        $scope->{checks}{$name} = $digest if (($current->{checks}//{})->{$name}//'') eq $digest;
+    }
+    return $scope;
 }
 
 sub pin_stage {
@@ -70,7 +92,16 @@ sub selected {
     my $artifact = ProjectWorkflows::read_artifact($source);
     # A replacement followed by restoration is still a new selection.
     my $head = ($registry->{installation_heads} // {})->{$name};
-    return {source=>$source,artifact=>$artifact,revision=>digest([$source,$artifact,$head])};
+    my @revision = ($source,$artifact,$head);
+    my %checks;
+    for my $stage (values %{$artifact->{policy}{states}}) {
+        next unless ref($stage) eq 'HASH' && exists $stage->{check};
+        my $check = $stage->{check};
+        die "Invalid named check in '$name'\n" unless ExecutorProfiles::name($check);
+        $checks{$check} = ProjectWorkflows::checks($registry,$name)->{$check};
+    }
+    push @revision,\%checks if keys %checks;
+    return {source=>$source,artifact=>$artifact,revision=>digest(\@revision)};
 }
 
 sub catalog {
@@ -104,9 +135,7 @@ sub context {
         if (my $install = $stage->{workflow_install}) {
             for my $name (keys %{$install->{scope}}) {
                 my $current = $view->{installation}{$name} or next;
-                my %now = map { $_=>1 } @{$current->{executor_profiles}};
-                $writable{$name} = {executor_profiles=>[grep { $now{$_} }
-                    @{$install->{scope}{$name}{executor_profiles}}]};
+                $writable{$name} = intersection($install->{scope}{$name},$current);
             }
         }
     }
@@ -194,6 +223,12 @@ sub permitted {
             && digest($old) eq digest($s)) {
             next;
         }
+        if (ref($s) eq 'HASH' && exists $s->{check}) {
+            fields("stage '$name'",$s,qw(check outcomes));
+            die "Unauthorized check at '$name'\n" unless ExecutorProfiles::name($s->{check})
+                && $grant->{checks} && exists $grant->{checks}{$s->{check}};
+            next;
+        }
         fields("stage '$name'",$s,qw(executor_profile prompt outcomes include_history recovery decision delivery_check workflow_catalog));
         if (exists $s->{workflow_catalog}) {
             die "Installation cannot add catalog access\n"
@@ -223,13 +258,13 @@ sub check {
     my $grant = grant($registry,$selection);
     if ($scope) {
         die "Selection outside pinned installation scope\n" unless exists $scope->{$selection};
-        my %pinned = map { $_=>1 } @{$scope->{$selection}{executor_profiles}};
-        $grant = {executor_profiles=>[grep { $pinned{$_} } @{$grant->{executor_profiles}}]};
+        $grant = intersection($scope->{$selection},$grant);
     }
     permitted($artifact,$prior,$grant);
     # Normalization resolves local paths and annotates the policy. Keep
     # those details out of the portable artifact and its digest.
-    my $copy = ProjectWorkflows::normalize_artifact(decode_json(encode_json($artifact)),Runs::project(),$selection);
+    my $copy = ProjectWorkflows::normalize_artifact(decode_json(encode_json($artifact)),Runs::project(),$selection,
+        ProjectWorkflows::checks($registry,$selection));
     my ($prepared,$stages) = WorkflowCheck::prepare_artifact($root,'candidate',$selection,$validate,$copy);
     my %terminal = map { $_=>1 } @{$copy->{definition}{terminal} // []};
     for my $state (@{$copy->{definition}{states}}) {
