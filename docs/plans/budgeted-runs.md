@@ -2,7 +2,7 @@
 
 14 December 2026 · [Operator guide](../authorizations.md) · [Architecture audit](../reviews/budgeted-runs-2026-12-14.md) · [Roadmap](../../ROADMAP.md) · [Existing resource controls](../resources.md)
 
-**16 December 2026.** R1–R5 and [basic autonomous usage](basic-usage.md) are complete. [R6 preparation](r6/README.md) is complete. Live metering and development require separate authorizations.
+**16 December 2026.** R1–R5 and [basic autonomous usage](basic-usage.md) are complete. [R6 preparation](r6/README.md) is complete. Live metering passed. The development Run awaits separate authorization.
 
 ## The operator's first experiment
 
@@ -68,7 +68,7 @@ The trial will use authorization before interview, multiple linked Specs when de
 | R3 · Allocations (complete) | Add grants and usage by Run, resource and unit. Replay past and scripted attempts in shadow mode. | Spending by A leaves B's balance intact. Resource capacity is shared. Duplicates, late reports, missing data and simultaneous edits reconcile correctly. |
 | R4 · Suspension (complete) | Enable enforcement with durable waiting and resumption. | A refused attempt starts no provider and causes no Work failure. Replenishment resumes exactly once. Other eligible work progresses. Exercise pause, closure, reconfiguration, crash and denial after an earlier failed attempt. |
 | R5 · Operator experience (complete) | Provide start, inspect, pause, resume, increase and close on the canvas and through the CLI. | A first-time operator completes the experiment, sees uncertainty and overrun, and can reconnect without duplicating authority. No Run-level worker count. |
-| R6 · Self-development (prepared) | Pin the controller, isolate the checkout and verify metering with an approved probe. | Follow a bounded attempt to add Spec delivery history from brief to independently checked commit. Report gaps and remaining budget even if the trial stops early. |
+| R6 · Self-development (metering verified) | The controller is pinned, the checkout isolated and the live probe complete. | Follow a bounded attempt to add Spec delivery history from brief to independently checked commit. Report gaps and remaining budget even if the trial stops early. |
 
 ### R4 sequence
 
@@ -89,7 +89,7 @@ The trial will use authorization before interview, multiple linked Specs when de
 The [live amendment](../reviews/live-spec-amendment-2026-12-15.md) confirmed Setup can adapt workflows. The original workflow creator objective is superseded. The [trial plan](r6/README.md) records the replacement brief, route audit, grants and acceptance checks.
 
 1. **Prepared offline.** Pinned controller and clone at `4a5cd0e`, confirmed the missing delivery history query and [replayed usage](../../tests/codex-budget.t) through the scheduler.
-2. **Verify metering with approval.** Compare one fresh Sol completion with its measured Run and ledger. Resolve discrepancies before proceeding.
+2. **[Metering verified](../reviews/live-r6-metering-2026-12-16.md).** One fresh read-only Sol invocation used seven output tokens. All five counters matched.
 3. **Run the separately authorized experiment.** Track grants, approvals, delivery evidence, technical interventions, missing usage, overrun and remaining allocation. Preserve any unfinished work.
 
-Keep the [audit](../reviews/budgeted-runs-2026-12-14.md) as the pre-implementation baseline. Commit each increment with its tests and update the roadmap from the evidence. R6 still requires explicit authorization for real spending.
+Keep the [audit](../reviews/budgeted-runs-2026-12-14.md) as the pre-implementation baseline. Commit each increment with its tests and update the roadmap from the evidence. The development Run requires its own spending authorization.

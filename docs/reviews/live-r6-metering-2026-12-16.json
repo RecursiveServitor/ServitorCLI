@@ -1,0 +1,129 @@
+{
+  "controller": "4a5cd0e6dea84777ccf7bd085ad833dc85077063",
+  "preparation": "c0259ade5e6490b3876e016ab0d11e76961fb6a3",
+  "codex": "0.173.0",
+  "model": "gpt-6.2-sol",
+  "effort": "medium",
+  "sandbox": "read-only",
+  "tool_calls": 0,
+  "response": "R6_OK",
+  "session_mode": "fresh",
+  "completed": {
+    "usage": {
+      "input_tokens": 17481,
+      "cached_input_tokens": 13952,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 7,
+      "reasoning_output_tokens": 0
+    },
+    "attempt": "41085159-c74f-472e-9033-26b5e04cdebc"
+  },
+  "launch": {
+    "attempt_id": "41085159-c74f-472e-9033-26b5e04cdebc",
+    "authorization_id": "095d23ca-c7eb-4b84-b41b-ae54d36d59da",
+    "ended_at": 1797381481,
+    "exit_status": 0,
+    "launch_id": "a7d8198f-5229-43a5-a257-a93b1fc841e2",
+    "metrics": {
+      "cache_write_input_tokens": 0,
+      "cached_input_tokens": 13952,
+      "input_tokens": 17481,
+      "output_tokens": 7,
+      "reasoning_output_tokens": 0
+    },
+    "parent": null,
+    "provider": "codex-sol-medium-forge",
+    "resource": "subscription",
+    "started_at": 1797381476,
+    "state": "finished",
+    "usage_state": "reported"
+  },
+  "resource_usage": {
+    "attempt": "41085159-c74f-472e-9033-26b5e04cdebc",
+    "authorization_id": "095d23ca-c7eb-4b84-b41b-ae54d36d59da",
+    "authorization_revision": 1,
+    "metrics": {
+      "cache_write_input_tokens": 0,
+      "cached_input_tokens": 13952,
+      "input_tokens": 17481,
+      "output_tokens": 7,
+      "reasoning_output_tokens": 0
+    },
+    "provider": "codex-sol-medium-forge",
+    "resource": "subscription",
+    "run": "a7d8198f-5229-43a5-a257-a93b1fc841e2",
+    "started": 1797381476,
+    "state": "reported",
+    "units": [
+      "output_tokens"
+    ]
+  },
+  "refusals": [],
+  "closed_balance": {
+    "authorization_id": "095d23ca-c7eb-4b84-b41b-ae54d36d59da",
+    "mode": "measured",
+    "resources": {
+      "subscription": {
+        "attempts": 1,
+        "grant": {
+          "access": "subscription",
+          "limits": {
+            "output_tokens": 1000
+          },
+          "origin": "run",
+          "providers": [
+            "codex-sol-medium-forge"
+          ]
+        },
+        "pending": 0,
+        "reconciled": 0,
+        "units": {
+          "cache_write_input_tokens": {
+            "allocated": 0,
+            "overrun": 0,
+            "remaining": null,
+            "reported": 0,
+            "reports": 1,
+            "unknown": 0
+          },
+          "cached_input_tokens": {
+            "allocated": 0,
+            "overrun": 0,
+            "remaining": null,
+            "reported": 13952,
+            "reports": 1,
+            "unknown": 0
+          },
+          "input_tokens": {
+            "allocated": 0,
+            "overrun": 0,
+            "remaining": null,
+            "reported": 17481,
+            "reports": 1,
+            "unknown": 0
+          },
+          "output_tokens": {
+            "allocated": 1000,
+            "overrun": 0,
+            "remaining": 993,
+            "reported": 7,
+            "reports": 1,
+            "unknown": 0
+          },
+          "reasoning_output_tokens": {
+            "allocated": 0,
+            "overrun": 0,
+            "remaining": null,
+            "reported": 0,
+            "reports": 1,
+            "unknown": 0
+          }
+        }
+      }
+    },
+    "revision": 2,
+    "spending_enabled": false,
+    "state": "closed",
+    "unmetered_attempts": []
+  }
+}

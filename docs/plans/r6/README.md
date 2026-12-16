@@ -2,7 +2,7 @@
 
 16 December 2026 · [Roadmap](../../../ROADMAP.md) · [Run contract](../budgeted-runs.md#r6-sequence) · [Operator guide](../../authorizations.md)
 
-**Offline preparation complete.** The [DepartureCard amendment](../../reviews/live-spec-amendment-2026-12-15.md) required two revision-qualified queries to compare deliveries. Setup already creates and adapts workflows. Use this small CLI improvement to test whether Servitor can develop its own code, starting with operator intent and ending with an independently checked commit.
+**Preparation and [live metering](../../reviews/live-r6-metering-2026-12-16.md) complete.** The [DepartureCard amendment](../../reviews/live-spec-amendment-2026-12-15.md) required two revision-qualified queries to compare deliveries. Setup already creates and adapts workflows. Use this small CLI improvement to test whether Servitor can develop its own code, starting with operator intent and ending with an independently checked commit.
 
 ## Brief for the development Run
 
@@ -38,20 +38,20 @@ From `development`, set `XDG_STATE_HOME` to the absolute path of the trial's `st
 | Accounting | The [provider loop](../../../lib/provider-loop) checks each entry, including transient retries, through [Run admission](../../../lib/RunAccounting.pm). It settles the usage file after invocation. [Codex usage](../../../lib/CodexUsage.pm) calculates increments on resume. A missing baseline can leave consumption unknown. |
 | Outside the ledger | Unbound or shadow scheduling, an executable calling a model directly, and calls inside tools, tests, local stages or effect adapters can spend outside the measured Run. A grant cannot enforce isolation inside arbitrary programs. Use offline tests, inspect commands and report any such activity separately. |
 
-## Proposed authorizations
+## Run authorizations
 
 Each phase needs its own explicit authorization. Use measured mode with a Run-specific override on `subscription` and no other grants. Do not change project defaults.
 
-| Phase | Proposed output tokens | Rationale |
+| Phase | Output allowance | Rationale |
 | --- | ---: | --- |
-| Metering probe | 1,000 | One fresh, read-only Sol invocation with a short fixed reply and no tools. Check the raw report before authorizing development. |
-| Development | 30,000 | The [RangeFold repeat](../../reviews/live-rangefold-2026-12-15.md) used 11,994 and the amendment used 15,807. Allow room for code inspection and repair. The [link checker](../../reviews/live-markdown-link-checker-2026-12-15.md) used about 67,767 known output tokens after adjusting for session reuse. Completion within 30,000 is uncertain. |
+| Metering probe (closed) | 1,000 | Seven output tokens reported. All five counters matched. |
+| Development (proposed) | 30,000 | The [RangeFold repeat](../../reviews/live-rangefold-2026-12-15.md) used 11,994 and the amendment used 15,807. Allow room for code inspection and repair. The [link checker](../../reviews/live-markdown-link-checker-2026-12-15.md) used about 67,767 known output tokens after adjusting for session reuse. Completion within 30,000 is uncertain. |
 
 **An admitted call can overshoot.** These allowances control new attempts. Input, elapsed time, cost and subscription quota are separate. Pending calls reserve no tokens. Use one objective at a time. Stop new dispatch on unknown usage, an unexpected route, unmetered activity, changed controls or exhausted budget. Drain in-flight work, reconcile it and preserve the evidence even if delivery is incomplete. Never increase a grant automatically.
 
-For the probe, create a measured Run with `run_overrides.subscription` set to `{"access":"subscription","limits":{"output_tokens":1000}}`. Install [capture-codex](capture-codex) as `codex` first on PATH for this launch only. Set `R6_CODEX` to the absolute real CLI path and `R6_RECEIPT` to a new private file path outside the repository. The recorder claims that path exclusively before calling Codex and forwards the event stream. A duplicate cannot re-enter Codex. Set `SERVITOR_READ_ONLY=1`, bind the scheduled launch with `--authorization-id`, use `--countdown 0` and request only a fixed acknowledgement. Close the probe Run after settlement. Require one successful fresh attempt, one matching completion, identical counter values in the receipt, usage entry and balance, no missing or pending amounts, and no unrelated launch. Stop on any discrepancy.
+The [probe report](../../reviews/live-r6-metering-2026-12-16.md) documents the one-use recorder, read-only settings and ledger comparison. Its Run is closed.
 
-For development, use a fresh brief with the same override shape and the separately approved amount. Confirm the binding before dispatch. Follow the actual workflow through publication, selection, implementation and verification. Report the final commit or gap, interventions, attempts, grants, charges, overrun and remainder.
+For development, use a fresh brief with the separately approved amount in `run_overrides.subscription.limits.output_tokens` and `run_overrides.subscription.access` set to `subscription`. Confirm the binding before dispatch. Follow the actual workflow through publication, selection, implementation and verification. Report the final commit or gap, interventions, attempts, grants, charges, overrun and remainder.
 
 ## Offline evidence
 
@@ -63,5 +63,3 @@ The regression run passed 899 checks across ten suites. After adding three check
 prove tests/{codex-budget,codex-usage,measured-runs,authorization,project-init,executor-profiles,provider-quota,workflow-recovery,workflow-setup,spec-delivery}.t
 node --test tests/acceptance/duplicates.mjs
 ```
-
-These checks exercise parsing and accounting. Only an authorized live probe can establish what the installed CLI reports today.

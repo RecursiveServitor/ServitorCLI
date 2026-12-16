@@ -2,15 +2,14 @@
 
 16 December 2026 · [Operator intent](docs/telos.md) · [Default workflows](docs/telos-workflow.md) · [Operator guide](docs/servitor.md)
 
-## Next up — verify Sol metering for self-development
+## Next up — run the self-development trial
 
 [R6 preparation](docs/plans/r6/README.md) is complete. Servitor's proposed first change to its own code is `project deliveries --spec-id UUID`. Compare every approved revision of one Spec in a single query, preserving the original evidence and Run bindings.
 
-- [ ] With explicit approval for one Sol call, use a measured subscription Run with 1,000 output tokens. Compare the original event, attempt, ledger and balance. Stop on any discrepancy.
 - [ ] With a separate authorization, start the development brief in the isolated clone. The proposed allowance is 30,000 output tokens. Measure actual spend and preserve partial work if the Run stops.
 - [ ] Check the candidate against incomplete and verified deliveries using both independent fixtures. Report the result, technical interventions and remaining budget before integration.
 
-An active call can overshoot either allowance. Project defaults grant no spending in the trial checkout.
+An active call can overshoot the allowance. Project defaults grant no spending in the trial checkout.
 
 ## What works today
 
@@ -20,6 +19,7 @@ An active call can overshoot either allowance. Project defaults grant no spendin
 | [Prototype feedback](docs/telos-workflow.md#ask-for-prototype-feedback) | The [live departure board trial](docs/reviews/live-prototype-feedback-2026-12-15.md) preserved an open review across a restart, rejected a stale selection and delivered the chosen revision byte for byte. |
 | Amending a delivered Spec | [Setup adapted the installed workflow](docs/reviews/live-spec-amendment-2026-12-15.md) for a narrower screen and a replacement timetable. Both revisions retained separate artifacts, evidence and Run balances. |
 | Live delivery with Sol | The [RangeFold repeat](docs/reviews/live-rangefold-2026-12-15.md#repeat-with-the-revised-starter) passed all six obligations after Spec approval. A clean archive passed 27 shipped tests and 127 independent cases. |
+| Live Run metering | The [one-call Sol probe](docs/reviews/live-r6-metering-2026-12-16.md) matched all five counters and closed with 993 of 1,000 output tokens unused. |
 | [Run budgets and controls, R1–R5](docs/plans/budgeted-runs.md) | [Measured Runs](tests/measured-runs.t) enforce grants across launches. [Session replay](tests/codex-usage.t) checks incremental usage on resume. |
 | Verification without writable scratch space | [Software delivery](workflows/software-delivery.json) carries the test run with the candidate. The [scripted trial](tests/acceptance/duplicates-provider.cjs) tests and repairs a failed submission, then checks the exact source in memory. |
 | [Interrupted verification](docs/servitor.md#workflow-retry-and-recovery) | In a [controlled live Sol trial](docs/reviews/live-verification-deadline-2026-12-15.md), Servitor discarded a passing result at the deadline, recorded usage and verified the same commit in a fresh session. The [scripted test](tests/spec-delivery.t) covers missing usage. |
