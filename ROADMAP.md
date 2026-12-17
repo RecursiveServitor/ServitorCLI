@@ -19,7 +19,8 @@ Telos maintains the [living Project specification](docs/project-specification.md
 - [x] In [three live editions](docs/reviews/live-delegated-editions-2026-12-17.md), Sol reused the approval for a delegated date format and sought review for changed label text. Each edition passed its own delivery checks.
 - [x] In [StageCards](docs/reviews/live-stagecards-2026-12-17.md), live Telos opened corrective Work for a missing cue under the existing approval. Adding wait times went to Spec review. [Work traces](docs/cli-reference.md#explain-blocked-work) show the quoted commitment and exact acceptance evidence.
 - [x] A [scripted mixed brief](docs/reviews/mixed-brief-2026-12-18.md) let a repair proceed while a new capability awaited review. The Project workflow could also keep both requests together or delegate decomposition to a separate visit.
-- [ ] Compare two [mixed briefs](docs/plans/project-specification.md#mixed-brief) with live Telos. Check whether it distinguishes an independent repair from a request that only applies if the amendment is approved. Give it no routing hints.
+- [x] In [RowProof](docs/reviews/live-rowproof-2026-12-18.md), live Telos opened Work only when the operator also wanted the CSV corrected. Declining the PDF left the repair running under revision 1.
+- [ ] Test a [mixed brief with an open question](docs/plans/project-specification.md#mixed-brief). An independent repair should be able to proceed while Telos waits for the operator to clarify the new feature.
 
 See the [implementation plan](docs/plans/project-specification.md) for the first acceptance case, decomposition into Systems and Features, and how changes affect Work.
 

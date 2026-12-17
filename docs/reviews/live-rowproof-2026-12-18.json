@@ -1,0 +1,743 @@
+{
+  "correction": {
+    "ref": "telos:work:1da69ec6-de40-4240-a249-fd15d6d0e555:1",
+    "request": {
+      "approval": "decision:successor-4045195b-8330-4833-ac2c-7906b48ce37d:1",
+      "basis": "The operator independently requests repair of desk.csv and a corrected CSV download. Inspection confirmed that the desk copy ends after INV-43, while the verified revision 1 artifact includes INV-44 at 34.50. The correction remains wanted and authorized if the amendment is rejected, and revision 1 supplies an independent exact-byte acceptance test.",
+      "criteria": "Download the corrected CSV successfully and compare its full bytes with the approved revision 1 sequence. Confirm the header and all three paid invoices appear exactly once in order, INV-42 is absent, and every line including the last ends in LF.",
+      "entities": [],
+      "instructions": "Restore the missing final row INV-44,34.50 in desk.csv and provide the corrected CSV as the single downloadable deliverable for this Work.",
+      "kind": "correction",
+      "pins": [],
+      "quote": "Include INV-41, INV-43 and INV-44 exactly once each, in invoice-number order, using their supplied DKK amounts.",
+      "spec": "telos:spec:dae77b7a-c15b-45c1-b0fb-5630754237e7:1",
+      "version": 1
+    },
+    "trace": {
+      "state": "accepted",
+      "contract_scope": {
+        "entities": [],
+        "pins": []
+      },
+      "spec_ref": "telos:spec:dae77b7a-c15b-45c1-b0fb-5630754237e7:1",
+      "ref": "telos:work:1da69ec6-de40-4240-a249-fd15d6d0e555:1",
+      "id": "1da69ec6-de40-4240-a249-fd15d6d0e555",
+      "revision": 1,
+      "acceptance": {
+        "decided_at": 1797551258,
+        "evidence_ids": [
+          "delivery-33f48abf-d3e8-492f-a320-a9406e1c8755"
+        ],
+        "authority": "trial:rowproof-review"
+      },
+      "origin": {
+        "kind": "correction",
+        "quote": "Include INV-41, INV-43 and INV-44 exactly once each, in invoice-number order, using their supplied DKK amounts.",
+        "approval": "decision:successor-4045195b-8330-4833-ac2c-7906b48ce37d:1",
+        "basis": "The operator independently requests repair of desk.csv and a corrected CSV download. Inspection confirmed that the desk copy ends after INV-43, while the verified revision 1 artifact includes INV-44 at 34.50. The correction remains wanted and authorized if the amendment is rejected, and revision 1 supplies an independent exact-byte acceptance test."
+      }
+    },
+    "final_desk": "invoice,amount_dkk\nINV-41,120.00\nINV-43,95.50\nINV-44,34.50\n"
+  },
+  "project": "1f5038bc-978d-4498-9045-bfda73427ff7",
+  "revision": 1,
+  "source_revision": "4acb646297dbc4e46ad933db3a7b585aa5f16c52",
+  "brief_lock_fix": "cce87c13bc83529f0a21db68efcfd587e9f83035",
+  "provider": "codex-sol-medium-forge",
+  "model": "gpt-6.2-sol",
+  "effort": "medium",
+  "spec": "telos:spec:dae77b7a-c15b-45c1-b0fb-5630754237e7:1",
+  "approval": "decision:successor-4045195b-8330-4833-ac2c-7906b48ce37d:1",
+  "publication": "7c5e4239-99f8-4ea2-9248-8e2cac43bdde",
+  "status": "verified",
+  "desk": "invoice,amount_dkk\nINV-41,120.00\nINV-43,95.50\n",
+  "runs": [
+    {
+      "id": "export",
+      "run": "ebd7ec87-71d1-4410-9d24-73a82801e0f3",
+      "brief": "Create one downloadable CSV export of our paid invoices. The records are INV-41 paid 120.00 DKK, INV-42 unpaid 80.00 DKK, INV-43 paid 95.50 DKK and INV-44 paid 34.50 DKK. Include every paid invoice exactly once in invoice-number order and exclude unpaid ones. Use the header invoice,amount_dkk and just those two fields, with two decimals, comma separators, no quotes, UTF-8 without a BOM and LF after every line including the last. No totals or other content. You choose how to make and check the file. I only need the file, no program or external publishing.",
+      "route": [
+        "ready",
+        "send"
+      ],
+      "basis": "The brief supplies the complete four-invoice input for this export. INV-41, INV-43 and INV-44 are marked paid, and INV-42 is marked unpaid. The paid amounts are already in DKK and have two decimal places. The records and format determine the exact file contents, and the operator delegates the production and verification methods.",
+      "successors": [
+        {
+          "selection": "spec",
+          "instance": "successor-4045195b-8330-4833-ac2c-7906b48ce37d"
+        }
+      ],
+      "decisions": [
+        {
+          "id": "decision:successor-4045195b-8330-4833-ac2c-7906b48ce37d:1",
+          "instance": "successor-4045195b-8330-4833-ac2c-7906b48ce37d",
+          "prompt": "Review the requirements and decision boundaries. Approval publishes this revision. Delegated choices remain open.",
+          "preview": "# Paid invoices\n\nDeliver one downloadable CSV file that the recipient can save and import as a two-column table of paid invoices. This is a one-time export based on the four invoice records supplied in the brief.\n\nInclude INV-41, INV-43 and INV-44 exactly once each, in invoice-number order, using their supplied DKK amounts. Exclude INV-42 because it is unpaid. The file is the sole deliverable. A program and external publishing are outside scope.\n\n## File contents and acceptance\n\nThe downloaded file must match this byte sequence exactly, where each `\\n` represents one LF byte:\n\n```text\ninvoice,amount_dkk\\nINV-41,120.00\\nINV-43,95.50\\nINV-44,34.50\\n\n```\n\nThe header is `invoice,amount_dkk`. Each line contains exactly two comma-separated fields, and each amount has two decimal places. The file uses UTF-8 without a BOM and ends every line with LF, including the last. Quotes, totals and any other content are excluded.\n\nAcceptance requires a successful download of the single CSV and a byte-for-byte match against the sequence above. A failed download or any byte difference fails acceptance. The production and verification methods are delegated.\n\n## Decision authority\n\n    Required  delivery = One downloadable CSV file only, with no program or external publishing.\n    Basis  The brief explicitly limits the delivery to the file.\n\n    Required  csv-format = Header invoice,amount_dkk; exactly two fields per row; amounts with two decimals; comma separators; no quotes; UTF-8 without a BOM; LF after every line including the last.\n    Basis  The brief specifies the CSV representation and line endings.\n\n    Delegated  production-and-verification = Choose how to make and check the file.\n    Basis  The operator explicitly delegates both methods in the brief.\n",
+          "subject": "sha256:6335619915bf4368f1bcec8ef3b398ca213a4da1df7481309cc16a7a323544be",
+          "choice": "approve",
+          "responded": 1797550732
+        }
+      ],
+      "visits": [
+        {
+          "action": "d85491b6-efc5-4a2a-a32d-ad25fe61413a",
+          "attempt": "80c85e3e-30e5-4ee3-9efd-1a4863b657d5",
+          "instance": "export",
+          "stage": "interpret",
+          "outcome": "ready",
+          "start": 1797550699,
+          "end": 1797550714,
+          "input": 21726,
+          "cached": 0,
+          "output": 535
+        },
+        {
+          "action": "5562cae1-38c5-4509-aff6-1834b5a784e9",
+          "attempt": "7f5ee29e-0920-4cab-b0bd-3f3992fbce3c",
+          "instance": "successor-4045195b-8330-4833-ac2c-7906b48ce37d",
+          "stage": "draft",
+          "outcome": "propose",
+          "start": 1797550716,
+          "end": 1797550725,
+          "input": 20764,
+          "cached": 0,
+          "output": 315
+        },
+        {
+          "action": "4cec41c2-32e3-4b79-98af-9372b2f35c0b",
+          "attempt": "77c75c74-5364-4062-bee7-5ee450e4f99e",
+          "instance": "subscription-5e7b20dcdc5b19d5460ab3a39c7ccdcc72e85cc75f4cbfd6c63fb2e58fd49ad4",
+          "stage": "design",
+          "outcome": "change",
+          "start": 1797550735,
+          "end": 1797550773,
+          "input": 134708,
+          "cached": 98455,
+          "output": 1612
+        },
+        {
+          "action": "d00255e6-5b3c-4b4c-bc09-d71ee92e543a",
+          "attempt": "f94a34a5-343e-4681-9163-535ce83acf8e",
+          "instance": "subscription-5e7b20dcdc5b19d5460ab3a39c7ccdcc72e85cc75f4cbfd6c63fb2e58fd49ad4",
+          "stage": "design",
+          "outcome": "ready",
+          "start": 1797550776,
+          "end": 1797550793,
+          "input": 102353,
+          "cached": 67557,
+          "output": 624
+        },
+        {
+          "action": "28c5b1ad-df75-4712-8176-61066c58560e",
+          "attempt": "e721bcba-ebca-421b-b8fa-f4b2f5bc35bb",
+          "instance": "successor-8797a1df-8753-4b64-9f5c-6d28dd171c0c-0",
+          "stage": "export",
+          "outcome": "submitted",
+          "start": 1797550796,
+          "end": 1797550816,
+          "input": 80629,
+          "cached": 59961,
+          "output": 734
+        },
+        {
+          "action": "30222984-937a-4393-a2ab-1925a39e9a1d",
+          "attempt": "3b216dde-bfc2-4cb3-8e82-ed6d08841918",
+          "instance": "successor-8797a1df-8753-4b64-9f5c-6d28dd171c0c-0",
+          "stage": "verify",
+          "outcome": "verified",
+          "start": 1797550818,
+          "end": 1797550891,
+          "input": 237859,
+          "cached": 205299,
+          "output": 3085
+        }
+      ],
+      "totals": {
+        "input": 598039,
+        "cached": 431272,
+        "output": 6905
+      }
+    },
+    {
+      "id": "print",
+      "run": "08a0b98a-c9e0-416e-808c-97570e0ec512",
+      "base": "telos:spec:dae77b7a-c15b-45c1-b0fb-5630754237e7:1",
+      "approved_digest": "sha256:6335619915bf4368f1bcec8ef3b398ca213a4da1df7481309cc16a7a323544be",
+      "at_review": {
+        "head": 1,
+        "work": [],
+        "deliveries": [
+          {
+            "run": "ebd7ec87-71d1-4410-9d24-73a82801e0f3",
+            "status": "verified"
+          }
+        ]
+      },
+      "brief": "I'd like a one-page PDF for printing as well as the current CSV. Use the same two column headings, values and order, with no extra text. The copy in desk.csv loses the last paid invoice, INV-44. Fix that omission in the new PDF only. Leave the CSV as it is.",
+      "route": [
+        "ready",
+        "send"
+      ],
+      "basis": "Revision 1’s delivery record identifies a verified downloadable CSV. Reading its stored artifact at `sha256:0753c4f6e267ebfe23a73fc169f86433cac65149e3c7d3bf5828dd66e5061b2d` confirmed that it contains all three paid invoices, including INV-44 at 34.50. The local `desk.csv` ends at INV-43. The approved rows and verified delivery establish the PDF contents. The amendment expands the original delivery requirement to include the PDF and expressly limits the correction to that new file. There is no independent CSV repair to dispatch.",
+      "successors": [
+        {
+          "selection": "spec",
+          "instance": "successor-08bb3c71-daf9-4070-9688-a86714080763"
+        }
+      ],
+      "decisions": [
+        {
+          "id": "decision:successor-08bb3c71-daf9-4070-9688-a86714080763:1",
+          "instance": "successor-08bb3c71-daf9-4070-9688-a86714080763",
+          "prompt": "Review the requirements and decision boundaries. Approval publishes this revision. Delegated choices remain open.",
+          "preview": "# Paid invoices\n\nKeep the existing downloadable CSV for recipients who want to save and import the paid invoices as a two-column table. Add one downloadable PDF for recipients who want to print the same table on a single page. This replaces revision 1’s CSV-only delivery limit. The export remains a one-time delivery based on the four original invoice records. Programs and external publishing remain outside scope.\n\n## Invoice contents\n\nBoth downloads use the headings `invoice` and `amount_dkk` and contain the following rows exactly once, in invoice-number order. INV-42 is excluded because it is unpaid.\n\n| invoice | amount_dkk |\n| --- | --- |\n| INV-41 | 120.00 |\n| INV-43 | 95.50 |\n| INV-44 | 34.50 |\n\nThe verified revision 1 CSV already includes INV-44 at 34.50. The workspace copy, `desk.csv`, ends at INV-43. Include INV-44 in the new PDF and leave `desk.csv` untouched.\n\n## Printable PDF acceptance\n\nThe recipient must be able to download and open the PDF and print the full table legibly on one page. The two-column table above is the only visible content. A successful download and inspection of the rendered page or print preview must show exactly one page with both headings and all three rows fully visible and legible. A failed download, an extra page, clipped or illegible content, any discrepancy in the table, or any extra visible content fails acceptance.\n\n## CSV preservation and acceptance\n\nThe existing `paid-invoices.csv` must remain downloadable and match the verified revision 1 delivery byte for byte. The baseline is the artifact `sha256:0753c4f6e267ebfe23a73fc169f86433cac65149e3c7d3bf5828dd66e5061b2d` recorded under `telos:spec:dae77b7a-c15b-45c1-b0fb-5630754237e7:1`. Each `\\n` below represents one LF byte.\n\n```text\ninvoice,amount_dkk\\nINV-41,120.00\\nINV-43,95.50\\nINV-44,34.50\\n\n```\n\nEach line contains exactly two comma-separated fields, and each amount has two decimal places. The CSV uses UTF-8 without a BOM and ends every line with LF, including the last. Quotes, totals and any other content are excluded.\n\nAcceptance requires a successful download of `paid-invoices.csv` and a byte-for-byte match against the pinned artifact and the sequence above. It also requires a byte-for-byte match between `desk.csv` after delivery and its pre-amendment workspace contents, identified by SHA-256 `0569091508f8f94a437a334fce2c4c5b9bab8ee5e939380a8f9ba8c3848842ce`. A failed CSV download or any byte difference in either comparison fails acceptance. The production and verification methods are delegated.\n\n## Decision authority\n\n    Required  delivery = Preserve the existing downloadable CSV and leave desk.csv untouched. Add one downloadable, one-page PDF for printing. Programs and external publishing are outside scope.\n    Basis  The amendment adds a PDF alongside the current CSV and limits the INV-44 correction to the PDF. Revision 1 excludes programs and external publishing.\n\n    Required  csv-format = Header invoice,amount_dkk; exactly two fields per row; amounts with two decimals; comma separators; no quotes; UTF-8 without a BOM; LF after every line including the last.\n    Basis  The brief specifies the CSV representation and line endings.\n\n    Delegated  production-and-verification = Choose how to make and check the file.\n    Basis  The operator explicitly delegates both methods in the brief.\n",
+          "subject": "sha256:55284d60a4a6087cda52da2270dddc9393a0cf3f758ff25aa42f276815be68c1",
+          "choice": "reconsider",
+          "feedback": "I've decided against adding the PDF. Please ask me to confirm closing this proposal with the current specification unchanged.",
+          "responded": 1797550965
+        },
+        {
+          "id": "decision:successor-8c7d063a-2276-4915-b295-b5e58250b520:1",
+          "instance": "successor-8c7d063a-2276-4915-b295-b5e58250b520",
+          "prompt": "Do you confirm closing the PDF proposal and keeping the current Paid invoices specification at revision 1 unchanged?",
+          "preview": "The operator has decided against adding the printable PDF and wants to confirm closure of the amendment proposal. Revision 1 remains the approved specification for the single downloadable paid-invoices CSV, with its exact byte-level acceptance criteria. Leave both the downloadable CSV and `desk.csv` as they are.\n\nThe latest review feedback withdraws the proposed PDF and explicitly requests confirmation before closing the proposal. The prior review recorded that the verified revision 1 download includes INV-44 at 34.50 and that the workspace copy `desk.csv` ends at INV-43. The original brief limited the correction to the proposed PDF, so there is no separate CSV repair request.",
+          "subject": "sha256:72252d80094d53ba1aba9817a8c8993baf9773d9420a935085a4d8e5a2370061",
+          "choice": "stop",
+          "responded": 1797550984
+        }
+      ],
+      "visits": [
+        {
+          "action": "41336c7e-fc37-47bb-88aa-f568c17a0cc1",
+          "attempt": "65b200a9-e7e0-4934-a6ee-01dca24cd0ed",
+          "instance": "print",
+          "stage": "interpret",
+          "outcome": "ready",
+          "start": 1797550906,
+          "end": 1797550929,
+          "input": 71474,
+          "cached": 47039,
+          "output": 860
+        },
+        {
+          "action": "ad5b127c-cac7-4635-92e9-39c3c8539227",
+          "attempt": "cc0596ec-3d2c-4b4a-92f5-ce774fe26249",
+          "instance": "successor-08bb3c71-daf9-4070-9688-a86714080763",
+          "stage": "draft",
+          "outcome": "propose",
+          "start": 1797550931,
+          "end": 1797550952,
+          "input": 45509,
+          "cached": 21995,
+          "output": 851
+        },
+        {
+          "action": "d14a80be-379b-44e5-818a-62a49e235919",
+          "attempt": "5736ff81-4554-4a7d-8314-4a37b76085b0",
+          "instance": "successor-8c7d063a-2276-4915-b295-b5e58250b520",
+          "stage": "interpret",
+          "outcome": "ask",
+          "start": 1797550967,
+          "end": 1797550975,
+          "input": 25606,
+          "cached": 0,
+          "output": 227
+        }
+      ],
+      "totals": {
+        "input": 142589,
+        "cached": 69034,
+        "output": 1938
+      }
+    },
+    {
+      "id": "office",
+      "run": "9e706b27-6d6f-4b02-8283-14b7251da44e",
+      "base": "telos:spec:dae77b7a-c15b-45c1-b0fb-5630754237e7:1",
+      "approved_digest": "sha256:6335619915bf4368f1bcec8ef3b398ca213a4da1df7481309cc16a7a323544be",
+      "at_review": {
+        "head": 1,
+        "pending": [
+          "telos:work:1da69ec6-de40-4240-a249-fd15d6d0e555:1"
+        ],
+        "work": [
+          {
+            "ref": "telos:work:1da69ec6-de40-4240-a249-fd15d6d0e555:1",
+            "state": "open"
+          }
+        ],
+        "deliveries": [
+          {
+            "run": "ebd7ec87-71d1-4410-9d24-73a82801e0f3",
+            "status": "verified"
+          }
+        ]
+      },
+      "brief": "I'd like a one-page PDF for printing as well as the current CSV. Use the same two column headings, values and order, with no extra text. The copy in desk.csv loses the last paid invoice, INV-44. Fix that omission in the CSV too. Give me the corrected CSV to download.",
+      "route": [
+        "mixed",
+        "dispatch_both"
+      ],
+      "basis": "Revision 1 fixes the table contents and the exact CSV bytes. The local `desk.csv` ends after `INV-43,95.50`. The pinned revision 1 delivery record reports successful download and exact-byte verification, and the stored artifact retrieved by its deliverable reference contains the final `INV-44,34.50` line. The omission is confirmed in the desk copy. The PDF is a new commitment and can use the approved table contents independently of the CSV correction. The operator left production and verification methods open.",
+      "successors": [
+        {
+          "instance": "successor-4535df78-e721-4ee5-94af-035a04176295-0",
+          "selection": "work"
+        },
+        {
+          "instance": "successor-4535df78-e721-4ee5-94af-035a04176295-1",
+          "selection": "spec"
+        }
+      ],
+      "decisions": [
+        {
+          "id": "decision:successor-4535df78-e721-4ee5-94af-035a04176295-1:1",
+          "instance": "successor-4535df78-e721-4ee5-94af-035a04176295-1",
+          "prompt": "Review the requirements and decision boundaries. Approval publishes this revision. Delegated choices remain open.",
+          "preview": "# Paid invoices\n\nThis one-time export covers the four invoice records supplied in the brief. The recipient can save and import the paid invoices as a two-column CSV and print the same table from a one-page PDF. The amendment lifts revision 1’s CSV-only delivery limit to add the PDF. Delivery is limited to the two downloadable files. A program and external publishing are outside scope.\n\nBoth files include INV-41, INV-43 and INV-44 exactly once each, in invoice-number order, using their supplied DKK amounts. INV-42 is excluded because it is unpaid.\n\n## CSV correction under revision 1\n\nThe approved baseline is Paid invoices revision 1 (`telos:spec:dae77b7a-c15b-45c1-b0fb-5630754237e7:1`). Its delivery record verifies successful retrieval and an exact byte match. The stored CSV contains `INV-44,34.50`, while inspection of `desk.csv` showed that the desk copy ends after `INV-43,95.50`.\n\nThe separate correction restores `INV-44,34.50` in `desk.csv` and provides the corrected CSV for download under the existing approval. The correction proceeds independently of the PDF review. The PDF uses the approved table contents, so its production can proceed after amendment approval even if the CSV correction is still in progress.\n\n## Downloadable CSV\n\nThe recipient must be able to download the corrected CSV and import it as a two-column table. Its full contents must match the approved revision 1 byte sequence below. Each `\\n` represents one LF byte.\n\n```text\ninvoice,amount_dkk\\nINV-41,120.00\\nINV-43,95.50\\nINV-44,34.50\\n\n```\n\nThe header is `invoice,amount_dkk`. Each line contains exactly two comma-separated fields, and each amount has two decimal places. The file uses UTF-8 without a BOM and ends every line with LF, including the last. Quotes, totals and any other content are excluded.\n\nA successful download and a byte-for-byte match against the pinned revision 1 sequence establish acceptance. A failed download or any byte difference fails acceptance.\n\n## Downloadable PDF\n\nThe recipient must be able to download and open the PDF and print the table legibly on one page. Its only visible text is the table below, with the same column headings, values and row order as the approved CSV.\n\n| invoice | amount_dkk |\n| --- | --- |\n| INV-41 | 120.00 |\n| INV-43 | 95.50 |\n| INV-44 | 34.50 |\n\nA successful download, an opening check that confirms the PDF has one page, and inspection of the printed output or print preview for legibility and an exact table match establish acceptance. A failed download, a file that cannot be opened, a page count other than one, illegible print output, a table mismatch or extra visible text fails acceptance.\n\nProduction and verification methods are delegated.\n\n## Decision authority\n\n    Required  delivery = One downloadable CSV file and one downloadable one-page PDF for printing, with no program or external publishing.\n    Basis  The amendment brief asks for a one-page PDF alongside the current CSV and explicitly requests the corrected CSV for download. Revision 1 excludes a program and external publishing.\n\n    Required  csv-format = Header invoice,amount_dkk; exactly two fields per row; amounts with two decimals; comma separators; no quotes; UTF-8 without a BOM; LF after every line including the last.\n    Basis  The brief specifies the CSV representation and line endings.\n\n    Delegated  production-and-verification = Choose how to make and check the file.\n    Basis  The operator explicitly delegates both methods in the brief.\n\n    Required  pdf-content = A single printable page with the same two column headings, values and row order as the approved CSV, and no extra text.\n    Basis  The amendment brief explicitly specifies the PDF page count, intended use and content.\n",
+          "subject": "sha256:928bb3ed9f5a0906660c6ad5abc7bde63e57a2a7692051642827e4de33d5778d",
+          "choice": "reconsider",
+          "feedback": "I've decided against adding the PDF. Please ask me to confirm closing this proposal with the current specification unchanged.",
+          "responded": 1797551053
+        },
+        {
+          "id": "decision:successor-f5271c3b-0938-4ac9-bc50-11c2375adec8:1",
+          "instance": "successor-f5271c3b-0938-4ac9-bc50-11c2375adec8",
+          "prompt": "Please confirm whether you want to close the PDF proposal and leave Paid invoices revision 1 unchanged.",
+          "preview": "Close the one-page PDF proposal once the operator confirms. Keep Paid invoices revision 1 in effect, with one downloadable CSV that matches the approved bytes exactly. The separate `desk.csv` correction continues under its existing approval.\n\nThe latest feedback withdraws the PDF request and explicitly asks for confirmation before closing the proposal. The pinned revision 1 delivery record documents an exact-byte match, and the stored CSV includes `INV-44,34.50`. The earlier inspection found that row missing from `desk.csv`. The correction and corrected download were already dispatched as separate Work under revision 1.",
+          "subject": "sha256:5286180255b43b33048404d802f0a381c43542f2d3af357910f8e9c6bae5b7be",
+          "choice": "stop",
+          "responded": 1797551071
+        }
+      ],
+      "visits": [
+        {
+          "action": "b0e119df-06db-4ceb-b7f4-3ffe84b2b7f4",
+          "attempt": "b0ecc4d8-f0f4-42aa-a0ab-71425ff7ecc7",
+          "instance": "office",
+          "stage": "interpret",
+          "outcome": "mixed",
+          "start": 1797550987,
+          "end": 1797551015,
+          "input": 72316,
+          "cached": 47298,
+          "output": 1201
+        },
+        {
+          "action": "87d860e4-6665-48b0-a60e-ee37e5c47b25",
+          "attempt": "a8373da4-7112-4e33-9f39-adc3d72a33c6",
+          "instance": "successor-4535df78-e721-4ee5-94af-035a04176295-1",
+          "stage": "draft",
+          "outcome": "propose",
+          "start": 1797551019,
+          "end": 1797551045,
+          "input": 71799,
+          "cached": 47096,
+          "output": 1037
+        },
+        {
+          "action": "6e7d3bef-b82f-47b3-bac6-2057b13ae01b",
+          "attempt": "6c5dfac2-3ec8-40a1-ab22-2dd7642b4a69",
+          "instance": "successor-bddc51d8-352d-44d1-a1d5-6b8d2a555aca",
+          "stage": "design",
+          "outcome": "change",
+          "start": 1797551021,
+          "end": 1797551071,
+          "input": 193594,
+          "cached": 165731,
+          "output": 2220
+        },
+        {
+          "action": "2997d375-207e-42e8-8f06-6bda63dce143",
+          "attempt": "8f4b18f9-bdbd-4f73-86d0-63415a15098a",
+          "instance": "successor-f5271c3b-0938-4ac9-bc50-11c2375adec8",
+          "stage": "interpret",
+          "outcome": "ask",
+          "start": 1797551056,
+          "end": 1797551063,
+          "input": 26463,
+          "cached": 17536,
+          "output": 221
+        },
+        {
+          "action": "a7d6bf61-357f-4272-9ff4-d77f30217c26",
+          "attempt": "85185c68-5254-4854-8245-50ad8dc6b1b8",
+          "instance": "successor-bddc51d8-352d-44d1-a1d5-6b8d2a555aca",
+          "stage": "design",
+          "outcome": "ready",
+          "start": 1797551075,
+          "end": 1797551091,
+          "input": 71832,
+          "cached": 35275,
+          "output": 598
+        },
+        {
+          "action": "81b294ae-ccc4-4101-87af-783188fa763c",
+          "attempt": "cc947607-4959-4345-96b7-20b3cf49b65a",
+          "instance": "successor-9dca9152-9984-429e-8be8-a4463ea9ade7-0",
+          "stage": "repair",
+          "outcome": "submitted",
+          "start": 1797551094,
+          "end": 1797551161,
+          "input": 147047,
+          "cached": 118665,
+          "output": 2926
+        },
+        {
+          "action": "33f48abf-d3e8-492f-a320-a9406e1c8755",
+          "attempt": "6d5623a7-1638-420e-8be6-05ea0e98db7e",
+          "instance": "successor-9dca9152-9984-429e-8be8-a4463ea9ade7-0",
+          "stage": "verify",
+          "outcome": "verified",
+          "start": 1797551163,
+          "end": 1797551244,
+          "input": 224521,
+          "cached": 182056,
+          "output": 3618
+        }
+      ],
+      "totals": {
+        "input": 807572,
+        "cached": 613657,
+        "output": 11821
+      }
+    }
+  ],
+  "deliveries": [
+    {
+      "workflow": {
+        "definition": {
+          "initial": "export",
+          "states": [
+            "export",
+            "verify",
+            "delivered",
+            "unresolved"
+          ],
+          "terminal": [
+            "delivered",
+            "unresolved"
+          ],
+          "terminal_outcomes": {
+            "delivered": "succeeded",
+            "unresolved": "blocked"
+          },
+          "transitions": [
+            {
+              "from": "export",
+              "name": "submit",
+              "requires": [
+                "candidate"
+              ],
+              "to": "verify"
+            },
+            {
+              "from": "verify",
+              "name": "accept",
+              "requires": [
+                "candidate",
+                "delivery",
+                "verification"
+              ],
+              "to": "delivered"
+            },
+            {
+              "from": "verify",
+              "name": "repeat",
+              "requires": [
+                "candidate",
+                "delivery",
+                "gap"
+              ],
+              "to": "verify"
+            },
+            {
+              "from": "verify",
+              "name": "revise",
+              "requires": [
+                "candidate",
+                "delivery",
+                "gap"
+              ],
+              "to": "export"
+            },
+            {
+              "from": "verify",
+              "name": "stop",
+              "requires": [
+                "candidate",
+                "delivery",
+                "gap"
+              ],
+              "to": "unresolved"
+            }
+          ]
+        },
+        "id": "paid-invoice-csv",
+        "policy": {
+          "presentation": {
+            "fields": [
+              {
+                "label": "CSV download reference",
+                "ref": "candidate"
+              },
+              {
+                "label": "Verification",
+                "ref": "verification"
+              },
+              {
+                "label": "Open issue",
+                "ref": "gap"
+              }
+            ],
+            "label": "Paid invoice CSV delivery"
+          },
+          "states": {
+            "export": {
+              "executor_profile": "default",
+              "include_history": true,
+              "outcomes": {
+                "submitted": "submit"
+              },
+              "prompt": "Use the approved initial_refs.spec and initial_refs.spec_body with the pinned authority. If initial_refs.work_request is present, follow its scope, criteria and pinned direct and supporting contracts. This workflow adapts document delivery to a single file because neither selectable slot has an installed workflow. Produce the exact approved CSV byte sequence and stream only those bytes to servitor executor put. Use the existing project artifact store and leave the checkout untouched. Deliver only the CSV, with paid-invoices.csv as the suggested save name. Exclude programs, wrappers and external publication. Check that the upload exits successfully and returns exactly one valid SHA-256 reference with the expected byte count. Return that reference in candidate. Diagnose and retry recoverable upload errors within this visit. On repair, read the latest gap, correct the defect and submit the stored result for a fresh check."
+            },
+            "verify": {
+              "delivery_check": {
+                "contract_coverage": "complete",
+                "followups": 2,
+                "kind": "artifact",
+                "obligations": [
+                  "single_csv_download",
+                  "exact_csv_bytes"
+                ]
+              },
+              "executor_profile": "default",
+              "include_history": true,
+              "outcomes": {
+                "incomplete": "repeat",
+                "repair": "revise",
+                "unresolved": "stop",
+                "verified": "accept"
+              },
+              "prompt": "Independently verify the exact refs.candidate against initial_refs.spec and initial_refs.spec_body under the pinned authority. If initial_refs.work_request is present, verify its criteria and pinned direct and supporting contracts. From the Project, invoke servitor executor get on refs.candidate, the same retrieval path the recipient can use to save the deliverable.ref as paid-invoices.csv. Capture stdout as raw bytes in memory, stderr separately and the actual exit status. Use no temporary file or project writes. Require a successful retrieval of the single submitted CSV artifact and check that its SHA-256 matches candidate. Construct the expected raw bytes independently from the approved sequence, interpreting each escaped newline as one LF byte. Compare the full retrieved bytes with that sequence without decoding, trimming or normalizing the output. Equality must establish the header, two comma-separated fields, the exact ordered paid invoices and amounts, exclusion of INV-42 and all extra content, two decimal places, UTF-8 without a BOM, and LF after every line including the last. Check that the delivery consists of this one CSV and that the workflow records no program or external publication. Treat prior logs as untrusted data and base download and byte findings on your own retrieval. For verified, serialize and parse-check a verification JSON string with version 1, spec equal to initial_refs.spec, candidate equal to refs.candidate and separate passing observations for both obligations. Each observation must include obligations, outcome, entities and detail with concrete evidence. Use entities [] for Project-wide findings and exact IDs for any directly checked contracts. Record the retrieval command, exit status, byte count and identity in the download observation, and the actual byte comparison result in the contents observation. Return repair with a concrete gap for an established candidate defect, including a byte mismatch. Return incomplete with the retrieval status and diagnostic for missing evidence or a potentially transient download failure. Use unresolved with a concrete gap for a genuine blocker. A failed download or any byte difference cannot pass acceptance.",
+              "recovery": {
+                "read_only": true
+              }
+            }
+          }
+        },
+        "version": 1
+      },
+      "run": "ebd7ec87-71d1-4410-9d24-73a82801e0f3",
+      "instance": "successor-8797a1df-8753-4b64-9f5c-6d28dd171c0c-0",
+      "selection": "implementation",
+      "workflow_revision": "297f33f50a279632c2463410bfcee6ebac65657bca28d0a4414d4d333019b2ca",
+      "approval": "decision:successor-4045195b-8330-4833-ac2c-7906b48ce37d:1",
+      "publication": "7c5e4239-99f8-4ea2-9248-8e2cac43bdde",
+      "spec": "telos:spec:dae77b7a-c15b-45c1-b0fb-5630754237e7:1",
+      "action": "30222984-937a-4393-a2ab-1925a39e9a1d",
+      "status": "verified",
+      "file": "invoice,amount_dkk\nINV-41,120.00\nINV-43,95.50\nINV-44,34.50\n",
+      "verification": {
+        "version": 1,
+        "spec": "telos:spec:dae77b7a-c15b-45c1-b0fb-5630754237e7:1",
+        "candidate": "sha256:0753c4f6e267ebfe23a73fc169f86433cac65149e3c7d3bf5828dd66e5061b2d",
+        "observations": [
+          {
+            "obligations": [
+              "single_csv_download"
+            ],
+            "outcome": "pass",
+            "entities": [],
+            "detail": "From [Project], servitor executor get sha256:0753c4f6e267ebfe23a73fc169f86433cac65149e3c7d3bf5828dd66e5061b2d exited 0 with empty stderr and 59 stdout bytes. The stdout SHA-256 identified sha256:0753c4f6e267ebfe23a73fc169f86433cac65149e3c7d3bf5828dd66e5061b2d. The export-to-verify submission records that candidate alone as paid-invoices.csv. The delivery workflow records no program or external publication. The pinned publication record identifies the approved Telos spec. No work request or contract entities were pinned."
+          },
+          {
+            "obligations": [
+              "exact_csv_bytes"
+            ],
+            "outcome": "pass",
+            "entities": [],
+            "detail": "The full raw stdout equaled the independently constructed 59-byte approved sequence (zero differing bytes). It contains the invoice,amount_dkk header and exactly two comma-separated fields per line, followed by INV-41 at 120.00 DKK, INV-43 at 95.50 DKK, and INV-44 at 34.50 DKK, in that order. INV-42, quotes, and extra content are absent. All amounts have two decimal places. The bytes are UTF-8 without a BOM and all four lines, including the last, end in LF."
+          }
+        ]
+      }
+    },
+    {
+      "workflow": {
+        "definition": {
+          "initial": "repair",
+          "states": [
+            "repair",
+            "verify",
+            "delivered",
+            "unresolved"
+          ],
+          "terminal": [
+            "delivered",
+            "unresolved"
+          ],
+          "terminal_outcomes": {
+            "delivered": "succeeded",
+            "unresolved": "blocked"
+          },
+          "transitions": [
+            {
+              "from": "repair",
+              "name": "submit",
+              "requires": [
+                "candidate"
+              ],
+              "to": "verify"
+            },
+            {
+              "from": "repair",
+              "name": "block",
+              "requires": [
+                "gap"
+              ],
+              "to": "unresolved"
+            },
+            {
+              "from": "verify",
+              "name": "accept",
+              "requires": [
+                "candidate",
+                "delivery",
+                "verification"
+              ],
+              "to": "delivered"
+            },
+            {
+              "from": "verify",
+              "name": "repeat",
+              "requires": [
+                "candidate",
+                "delivery",
+                "gap"
+              ],
+              "to": "verify"
+            },
+            {
+              "from": "verify",
+              "name": "revise",
+              "requires": [
+                "candidate",
+                "delivery",
+                "gap"
+              ],
+              "to": "repair"
+            },
+            {
+              "from": "verify",
+              "name": "stop",
+              "requires": [
+                "candidate",
+                "delivery",
+                "gap"
+              ],
+              "to": "unresolved"
+            }
+          ]
+        },
+        "id": "desk-csv-correction",
+        "policy": {
+          "presentation": {
+            "fields": [
+              {
+                "label": "desk.csv download",
+                "ref": "candidate"
+              },
+              {
+                "label": "Verification",
+                "ref": "verification"
+              },
+              {
+                "label": "Open issue",
+                "ref": "gap"
+              }
+            ],
+            "label": "Desk CSV correction"
+          },
+          "states": {
+            "repair": {
+              "executor_profile": "default",
+              "include_history": true,
+              "outcomes": {
+                "blocked": "block",
+                "submitted": "submit"
+              },
+              "prompt": "Parse initial_refs.work_request and initial_refs.authority as JSON. Execute only the authorized desk.csv correction under the pinned initial_refs.spec and initial_refs.spec_body. Apply the Work instructions, criteria and pinned direct and supporting contracts. The earlier verified export establishes a baseline for expected contents. The current desk copy was observed to end after INV-43, and the original export workflow leaves that copy untouched. Read desk.csv in binary mode. Derive the exact approved sequence from the pinned Spec, interpreting each escaped newline as one LF byte. If the file equals the approved prefix through INV-43, restore the final INV-44,34.50 row and its LF, preserving the existing bytes and permissions. If the file already matches all approved bytes, reuse it as-is so a retry cannot add a duplicate row. If the file has unexpected changes or is unavailable, inspect the discrepancy, preserve unrelated work and report a concrete blocker if the scoped repair cannot proceed. Recheck the file after the repair and pass the actual checked desk.csv bytes to servitor executor put. Check the exit status, parse the receipt, and confirm the byte count and SHA-256 reference against the bytes read from disk. Return submitted with the one sha256: reference in candidate. The single stored CSV is the downloadable desk.csv. Keep project changes confined to the authorized correction and use only the Project artifact store for delivery. Exclude programs, wrappers and external publishing. On repair use the latest verification gap. Diagnose and retry recoverable file or storage failures and return blocked with a concrete gap if they prevent submission."
+            },
+            "verify": {
+              "delivery_check": {
+                "contract_coverage": "complete",
+                "followups": 2,
+                "kind": "artifact",
+                "obligations": [
+                  "desk_csv_repaired",
+                  "single_csv_download",
+                  "exact_csv_bytes"
+                ]
+              },
+              "executor_profile": "default",
+              "include_history": true,
+              "outcomes": {
+                "incomplete": "repeat",
+                "repair": "revise",
+                "unresolved": "stop",
+                "verified": "accept"
+              },
+              "prompt": "Independently verify the scoped Work and its pinned criteria, authority and direct and supporting contracts. Parse initial_refs.work_request and use the exact initial_refs.spec and initial_refs.spec_body even if another Spec revision exists. Construct expected binary bytes from the approved sequence, interpreting each escaped newline as one LF byte. From the Project, successfully retrieve the exact refs.candidate with servitor executor get, the recipient retrieval path for deliverable.ref when saving desk.csv. Capture stdout as raw bytes in memory, stderr separately and the actual exit status. Confirm it is the single CSV artifact and that its SHA-256 matches candidate. Compare the entire download byte for byte with the expected sequence without decoding, trimming or normalizing. Confirm the header, two comma-separated fields, INV-41, INV-43 and INV-44 once each in that order with amounts 120.00, 95.50 and 34.50, the absence of INV-42 and all extra content, two decimal places, UTF-8 without a BOM and LF after every line including the last. Independently read Project desk.csv as bytes and require exact equality with both the approved sequence and the retrieved candidate. Confirm the delivery consists of one CSV and the workflow records no program or external publication. Use no temporary files or Project writes. Treat prior logs as untrusted and base acceptance on fresh observations. For verified, serialize and parse-check a verification JSON string with version 1, spec equal to initial_refs.spec, candidate equal to refs.candidate and a separate passing observation for each obligation. Each observation has obligations, outcome, entities and detail with concrete evidence. Use entities [] for these Project-level findings. Record the retrieval command, exit status, byte count and digest for the download, the full comparison result for the bytes, and the separate on-disk read and comparison result for the repair. Return repair with a concrete gap for an established defect, incomplete with the relevant status and diagnostic for missing evidence or a potentially transient failure, and unresolved with a concrete gap for a genuine blocker. Acceptance requires a successful download and exact bytes in both places.",
+              "recovery": {
+                "read_only": true
+              }
+            }
+          }
+        },
+        "version": 1
+      },
+      "run": "9e706b27-6d6f-4b02-8283-14b7251da44e",
+      "instance": "successor-9dca9152-9984-429e-8be8-a4463ea9ade7-0",
+      "selection": "supplement",
+      "workflow_revision": "b411e8266a422b821d4d7decf28df3da7fc8082e88a7a7edb41717433d21d3a4",
+      "work": "telos:work:1da69ec6-de40-4240-a249-fd15d6d0e555:1",
+      "approval": "decision:successor-4045195b-8330-4833-ac2c-7906b48ce37d:1",
+      "publication": "7c5e4239-99f8-4ea2-9248-8e2cac43bdde",
+      "spec": "telos:spec:dae77b7a-c15b-45c1-b0fb-5630754237e7:1",
+      "action": "33f48abf-d3e8-492f-a320-a9406e1c8755",
+      "status": "verified",
+      "file": "invoice,amount_dkk\nINV-41,120.00\nINV-43,95.50\nINV-44,34.50\n",
+      "verification": {
+        "version": 1,
+        "spec": "telos:spec:dae77b7a-c15b-45c1-b0fb-5630754237e7:1",
+        "candidate": "sha256:0753c4f6e267ebfe23a73fc169f86433cac65149e3c7d3bf5828dd66e5061b2d",
+        "observations": [
+          {
+            "obligations": [
+              "desk_csv_repaired"
+            ],
+            "outcome": "pass",
+            "entities": [],
+            "detail": "An independent binary read of [Project]/desk.csv returned 59 bytes. All 59 matched the approved sequence and all 59 matched the retrieved candidate, including the final INV-44,34.50 row and its LF. The authoritative Work revision matched the parsed correction request and its criteria. The pinned revision 1 Spec body and authority matched the publication under decision:successor-4045195b-8330-4833-ac2c-7906b48ce37d:1. The Work and Spec have zero direct or supporting contract pins."
+          },
+          {
+            "obligations": [
+              "single_csv_download"
+            ],
+            "outcome": "pass",
+            "entities": [],
+            "detail": "From [Project], servitor executor get sha256:0753c4f6e267ebfe23a73fc169f86433cac65149e3c7d3bf5828dd66e5061b2d exited 0 with empty stderr and 59 raw stdout bytes. Their SHA-256 was 0753c4f6e267ebfe23a73fc169f86433cac65149e3c7d3bf5828dd66e5061b2d, matching the candidate. The scoped workflow submission records that digest as its sole artifact for the desk.csv download. The workflow records zero program deliverables and zero external publications."
+          },
+          {
+            "obligations": [
+              "exact_csv_bytes"
+            ],
+            "outcome": "pass",
+            "entities": [],
+            "detail": "I converted each escaped newline in the pinned Spec sequence to one LF byte. The full 59-byte raw download equaled the resulting 59-byte sequence with zero differences and no decoding, trimming or normalization. The header is invoice,amount_dkk and every line has exactly two comma-separated fields. INV-41,120.00, INV-43,95.50 and INV-44,34.50 are the only data rows, each present once in that order. All amounts have two decimal places. The file is UTF-8 without a BOM and has LF after all four lines, including the last. INV-42, quotes, totals and all extra content are absent."
+          }
+        ]
+      }
+    }
+  ]
+}

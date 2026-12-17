@@ -47,7 +47,9 @@ The [starter](../telos-workflow.md#mixed-briefs) supports the [design's](../proj
 - Exercise approval and rejection of the new capability while the independent correction is in flight. Preserve the correction and keep the new scope out of the old delivery. Verify that replay cannot duplicate either outcome or expand the Run grant.
 - Keep a workflow that sends the whole brief to review available. The controller must not infer the split. Exercise a separate decomposition stage on just the amendment.
 
-Next, give live Telos two comparable briefs against the same approved baseline. In one, an existing export loses a row and the operator also wants PDF. In the other, the change to row handling applies only to a proposed PDF export. Leave routing up to Telos. Check the exact Work scope, review text and delivery evidence in both cases. Reject the new commitment and verify that only the independently authorized repair survives.
+[RowProof](../reviews/live-rowproof-2026-12-18.md) compared two live briefs against the same revision and damaged copy. Telos sent a PDF-only change through review. When asked for the corrected CSV too, it opened independent Work that completed after the PDF proposal was withdrawn.
+
+The current starter requires the amendment to be ready for drafting before it can split the brief. Next, exercise the [design's feedback rule](../project-specification.md#interpret-every-brief-in-context) when the amendment still needs clarification. Let the Project choose whether to start independent Work while asking a question or hold the whole request. An answer, correction of the premise, cancellation or restart must preserve existing Work without duplicating it. A repair that depends on the answer must wait.
 
 ## Reconciliation checkpoint
 
