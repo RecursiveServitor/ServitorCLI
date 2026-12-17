@@ -267,6 +267,9 @@ is($snapshot->{spec},$refs->{spec},'Setup receives the exact approved target');
 is_deeply($snapshot,one(qw(project reconcile)),'workflow receives the same evidence visible at intake');
 is_deeply([map { $_->{id} } @{$snapshot->{affected}}],[qw(export import ledger report)],
     'both Features affected through a shared System, cycle terminates and theme unaffected');
+my ($changed) = grep { $_->{reason} eq 'changed' } @{$snapshot->{affected}};
+is_deeply($changed->{changes},[{kind=>'operator',change=>'changed'}],
+    'Setup can distinguish a change to the ledger promise from a technical edit');
 my ($initial_delivery) = grep { !$_->{work} } @{$snapshot->{deliveries}};
 my %findings = map { $_->{entities}[0]=>$_ } @{$initial_delivery->{coverage}};
 is($findings{theme}{applicability},'unchanged','retain an unrelated finding in the same initial delivery');

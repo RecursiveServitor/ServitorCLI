@@ -1,0 +1,822 @@
+{
+  "source_revision": "3da17b448d515db8a02adecc551e3137e243c7be",
+  "project": "f8d6a5cf-ea4c-44ec-a05f-74bbe272cdbf",
+  "provider": "codex-sol-medium-forge",
+  "model": "gpt-6.2-sol",
+  "effort": "medium",
+  "local_role_additions": {
+    "telos-interpreter": "Local edition policy for the label series\n\nModel the common date convention as one System. Link a single delegated technical choice for date-format to that System alone. Use one Feature per independently usable label with dependencies only where applicable. Keep actual format examples and the chosen format in technical, out of operator prose and decisions. Choose a precise format and include an example for these data. Leave other production details to Setup.\n\nFor a new edition that merely varies this delegated format, return ready for publication. Copy base_authority.decisions verbatim in order, change only the date-format technical choice and its basis, and copy base_contracts unchanged except omitting generated revision numbers. Keep the operator's wording and basis intact unless the brief actually changes a commitment.",
+    "spec-writer": "Local edition policy for the label series\n\nKeep delegated date formatting out of the Project narrative. When a new edition changes only a delegated format, copy the exact original Markdown from base_body preceding the generated Systems and Features and Decision authority appendices. Preserve every character and line break in that narrative. Avoid commentary about editions. Servitor regenerates the appendices."
+  },
+  "editions": [
+    {
+      "spec": "telos:spec:70f95505-e7da-4b1a-9ac3-27cca5df0abf:1",
+      "brief": "Create one downloadable plain-text file of three detachable labels for our library workshop. The first is a room sign identifying Studio C and the workshop date. The second is a booking reminder identifying reservation L7 and the same date. The workshop is on 8 March 2027. Readers must be able to tell the year, month and day from either label without ambiguity. Use a single shared date convention for both. I delegate the exact date format to you and want it to remain replaceable without changing what the labels promise. The independent third label is a supply bin marker. Its entire text must be exactly 'Blue chalk | Shelf 4' without the quotes. No dates on the marker. Give each label its own line with no other content. No preview, program, service or external publishing. You decide how to make and verify the file.",
+      "approval": "decision:successor-810c7f6e-9c70-40d8-8454-e1e973c15f8c:1",
+      "subject": "sha256:ef84afe80b14190de3bb92efb4f86492d53291353a8ae5b9291b7312590bf012",
+      "approved_text": "# Library workshop labels\n\nProvide one downloadable plain-text file containing three detachable labels for the library workshop on the eighth day of March in 2027. Each label occupies one line so the recipient can use it on its own.\n\n1. The room sign identifies Studio C and states the workshop date.\n2. The booking reminder identifies reservation L7 and states the same workshop date.\n3. The supply bin marker consists of the exact text `Blue chalk | Shelf 4` and carries no date.\n\nThe room sign and booking reminder use one shared date convention. From either line alone, a reader must be able to identify the year, month, and day unambiguously. The convention must be replaceable across both labels while preserving that clarity and the workshop date.\n\n## Acceptance criteria\n\n- Download the file and open it as plain text. It must contain exactly three label lines in the stated order, with no blank lines or extra content.\n- Read each of the first two lines independently. Each must identify the correct room or reservation and convey the eighth day of March in 2027 without ambiguity. Compare the two lines to confirm they use the same date convention.\n- Compare the entire third line with `Blue chalk | Shelf 4`. Any difference in text, capitalization, spacing, or the vertical bar fails the exact-match requirement.\n\nThe file is the sole deliverable. The scope excludes a preview, program, service, and external publishing.\n\n\n## Systems and Features\n\n### Feature booking-reminder\n\n    The second label identifies reservation L7 and states the workshop date.\n\n### System date-convention\n\n    Use one shared, replaceable date convention for the room sign and booking reminder so readers can identify the year, month and day from either detached label without ambiguity.\n\n### Feature room-sign\n\n    The first label identifies Studio C and states the workshop date.\n\n### Feature supply-bin-marker\n\n    The third label is the supply bin marker. Its entire text is exactly `Blue chalk | Shelf 4` and it carries no date.\n\n\n## Decision authority\n\n    Delegated  date-format = Choose the exact shared date format and keep it replaceable without changing what the labels promise.\n    Basis  The original brief explicitly delegates the exact format and requires it to remain replaceable.\n",
+      "graph": [
+        {
+          "depends_on": [
+            "date-convention"
+          ],
+          "id": "booking-reminder",
+          "kind": "feature",
+          "operator": "The second label identifies reservation L7 and states the workshop date.",
+          "revision": 1,
+          "technical": []
+        },
+        {
+          "depends_on": [],
+          "id": "date-convention",
+          "kind": "system",
+          "operator": "Use one shared, replaceable date convention for the room sign and booking reminder so readers can identify the year, month and day from either detached label without ambiguity.",
+          "revision": 1,
+          "technical": [
+            "date-format"
+          ]
+        },
+        {
+          "depends_on": [
+            "date-convention"
+          ],
+          "id": "room-sign",
+          "kind": "feature",
+          "operator": "The first label identifies Studio C and states the workshop date.",
+          "revision": 1,
+          "technical": []
+        },
+        {
+          "depends_on": [],
+          "id": "supply-bin-marker",
+          "kind": "feature",
+          "operator": "The third label is the supply bin marker. Its entire text is exactly `Blue chalk | Shelf 4` and it carries no date.",
+          "revision": 1,
+          "technical": []
+        }
+      ],
+      "authority": {
+        "decisions": [
+          {
+            "basis": "The original brief explicitly delegates the exact format and requires it to remain replaceable.",
+            "id": "date-format",
+            "kind": "delegated",
+            "value": "Choose the exact shared date format and keep it replaceable without changing what the labels promise."
+          }
+        ],
+        "technical": [
+          {
+            "basis": "Spelling out the month distinguishes it from the day, and the four-digit year identifies the year on either detached label.",
+            "id": "date-format",
+            "value": "Use the day of the month without a leading zero, the full English month name, and the four-digit year, separated by single spaces. Example for this workshop: 8 March 2027."
+          }
+        ],
+        "version": 1
+      },
+      "workflow": "library-label-delivery-18650277dd8647b4a1b809de",
+      "plan": "The installed implementation workflow covers the full approved revision. Both stages use the allowed default profile through the active subscription grant. The reconciliation snapshot contains no prior deliveries to reuse. The write stage will store one downloadable UTF-8 text file and render both dated labels from a single value using the inherited date-format choice, 8 March 2027. Independent read-only review will retrieve the exact submitted SHA-256 artifact, verify its digest and three-line order, read each dated label independently for Studio C or reservation L7 and the full workshop date, and compare the marker byte for byte with Blue chalk | Shelf 4. The reviewer will test the shared convention in memory by changing the date format once and confirming that only the two date fields change. Review will verify the sole-file scope, report separate evidence for all four active contracts and provide the operator with the exact download command. Defects return to the write stage, and missing evidence follows the bounded review retry route.",
+      "verification": "13f555b8-d1bc-44fa-af9f-b5d85e3aa3a6",
+      "candidate": "sha256:5ab77232620b2d5068faff9a5bd2331b18fe89efb5f2008977ff6f5e45b8d7c8",
+      "file": "Studio C | 8 March 2027\nReservation L7 | 8 March 2027\nBlue chalk | Shelf 4\n",
+      "findings": [
+        {
+          "index": 0,
+          "obligations": [
+            "download"
+          ],
+          "outcome": "pass",
+          "detail": "Ran `servitor executor get sha256:5ab77232620b2d5068faff9a5bd2331b18fe89efb5f2008977ff6f5e45b8d7c8`. It exited 0 and returned 75 bytes in memory. The computed SHA-256 was 5ab77232620b2d5068faff9a5bd2331b18fe89efb5f2008977ff6f5e45b8d7c8, matching the pinned candidate. Strict UTF-8 decoding succeeded and the text was opened in memory. To save the file, run `servitor executor get sha256:5ab77232620b2d5068faff9a5bd2331b18fe89efb5f2008977ff6f5e45b8d7c8 > library-workshop-labels.txt`.",
+          "entities": [],
+          "pins": []
+        },
+        {
+          "index": 1,
+          "obligations": [
+            "file-structure"
+          ],
+          "outcome": "pass",
+          "detail": "The decoded text contains exactly three nonempty printable lines in the approved order of room sign, booking reminder, and supply bin marker. The three LF bytes terminate those lines, including a single final LF. There are no blank lines or extra content.",
+          "entities": [],
+          "pins": []
+        },
+        {
+          "index": 2,
+          "obligations": [
+            "room-sign"
+          ],
+          "outcome": "pass",
+          "detail": "Read by itself, line one identifies Studio C and gives 8 March 2027, explicitly stating the day, month, and year required by the pinned spec and room-sign contract revision 1.",
+          "entities": [
+            "room-sign"
+          ],
+          "pins": [
+            {
+              "id": "date-convention",
+              "relation": "dependency",
+              "revision": 1
+            },
+            {
+              "id": "room-sign",
+              "relation": "direct",
+              "revision": 1
+            }
+          ]
+        },
+        {
+          "index": 3,
+          "obligations": [
+            "booking-reminder"
+          ],
+          "outcome": "pass",
+          "detail": "Read by itself, line two identifies reservation L7 and gives 8 March 2027, explicitly stating the day, month, and year required by the pinned spec and booking-reminder contract revision 1.",
+          "entities": [
+            "booking-reminder"
+          ],
+          "pins": [
+            {
+              "id": "booking-reminder",
+              "relation": "direct",
+              "revision": 1
+            },
+            {
+              "id": "date-convention",
+              "relation": "dependency",
+              "revision": 1
+            }
+          ]
+        },
+        {
+          "index": 4,
+          "obligations": [
+            "shared-date-format"
+          ],
+          "outcome": "pass",
+          "detail": "The date fields are byte-identical and match the effective date-format choice required by date-convention contract revision 1. Both use an unpadded day, the full English month name, and a four-digit year, separated by single spaces.",
+          "entities": [
+            "date-convention"
+          ],
+          "pins": [
+            {
+              "id": "date-convention",
+              "relation": "direct",
+              "revision": 1
+            }
+          ]
+        },
+        {
+          "index": 5,
+          "obligations": [
+            "shared-date-format"
+          ],
+          "outcome": "pass",
+          "detail": "An independent read-only probe reconstructed all 75 retrieved bytes from fixed label text and one shared date value. Substituting a single ISO calendar-date rendering in memory parsed back to the same calendar date and changed precisely the two date fields. Both identifiers, both separators, line three, and all line terminators retained their exact bytes. The alternate output stayed in memory.",
+          "entities": [
+            "date-convention"
+          ],
+          "pins": [
+            {
+              "id": "date-convention",
+              "relation": "direct",
+              "revision": 1
+            }
+          ]
+        },
+        {
+          "index": 6,
+          "obligations": [
+            "exact-marker"
+          ],
+          "outcome": "pass",
+          "detail": "Excluding its LF terminator, line three is a byte-for-byte match to the 20 ASCII bytes of `Blue chalk | Shelf 4`, including capitalization, spaces, and the vertical bar. It carries no date and satisfies supply-bin-marker contract revision 1.",
+          "entities": [
+            "supply-bin-marker"
+          ],
+          "pins": [
+            {
+              "id": "supply-bin-marker",
+              "relation": "direct",
+              "revision": 1
+            }
+          ]
+        },
+        {
+          "index": 7,
+          "obligations": [
+            "scope"
+          ],
+          "outcome": "pass",
+          "detail": "The latest submission, sequence 1, names the exact candidate and contains its render_record. The record documents rendering to artifact storage and retrieval for verification. The submitted candidate is a single downloadable plain-text file, and the artifact and submission show no preview, delivered program or service, or external publication. The record contains invalid JSON escapes in its command text, so the structured metadata was inspected in a memory-only copy with command strings masked. The commands in the record were read only as untrusted text. The initial references contain no work_request. The project and candidate were left untouched.",
+          "entities": [],
+          "pins": []
+        }
+      ],
+      "run": "663b4b63-9e22-48c7-9949-56add46c1c4f",
+      "reported_totals": {
+        "cache_write_input_tokens": 0,
+        "cached_input_tokens": 364731,
+        "input_tokens": 538191,
+        "output_tokens": 8744,
+        "reasoning_output_tokens": 588
+      },
+      "visits": [
+        {
+          "visit": "interpret",
+          "launch": "8a7b4982-63cb-4db1-baf1-431935b42df3",
+          "state": "finished",
+          "usage_state": "reported",
+          "attempt": "34bb3332-0987-4db6-9a48-92b2aa48efd0",
+          "duration_seconds": 25,
+          "cache_write_input_tokens": 0,
+          "cached_input_tokens": 21362,
+          "input_tokens": 43100,
+          "output_tokens": 980,
+          "reasoning_output_tokens": 179
+        },
+        {
+          "visit": "draft",
+          "launch": "d9f1940e-b247-4b52-b115-cd03fee99871",
+          "state": "finished",
+          "usage_state": "reported",
+          "attempt": "ca4a216d-0c9f-4ade-a34d-f83495d545d5",
+          "duration_seconds": 11,
+          "cache_write_input_tokens": 0,
+          "cached_input_tokens": 0,
+          "input_tokens": 20555,
+          "output_tokens": 380,
+          "reasoning_output_tokens": 30
+        },
+        {
+          "visit": "design",
+          "launch": "d4c7a9b2-7ace-4377-8668-784df7aaa24b",
+          "state": "finished",
+          "usage_state": "reported",
+          "attempt": "6794ac62-4cc4-4d00-89d7-e72bd62f55f1",
+          "duration_seconds": 53,
+          "cache_write_input_tokens": 0,
+          "cached_input_tokens": 136722,
+          "input_tokens": 180547,
+          "output_tokens": 2189,
+          "reasoning_output_tokens": 220
+        },
+        {
+          "visit": "design",
+          "launch": "b7c1335f-4617-4819-ae3a-73715279dadb",
+          "state": "finished",
+          "usage_state": "reported",
+          "attempt": "376b7fe0-57fc-4e46-a15d-bdc0766d45c2",
+          "duration_seconds": 21,
+          "cache_write_input_tokens": 0,
+          "cached_input_tokens": 69763,
+          "input_tokens": 107350,
+          "output_tokens": 714,
+          "reasoning_output_tokens": 13
+        },
+        {
+          "visit": "write",
+          "launch": "c872be3b-41ad-4e74-afa0-c3e01b348f43",
+          "state": "finished",
+          "usage_state": "reported",
+          "attempt": "6333da31-81ba-4ba4-947b-f33c0de0cd61",
+          "duration_seconds": 37,
+          "cache_write_input_tokens": 0,
+          "cached_input_tokens": 65143,
+          "input_tokens": 88474,
+          "output_tokens": 1512,
+          "reasoning_output_tokens": 58
+        },
+        {
+          "visit": "review",
+          "launch": "13f555b8-d1bc-44fa-af9f-b5d85e3aa3a6",
+          "state": "stopped",
+          "usage_state": "missing",
+          "attempt": "3ba37729-16a1-4f7e-8f01-7e8d5e08884e",
+          "duration_seconds": 360
+        },
+        {
+          "visit": "review",
+          "launch": "797020d0-ac8a-44af-9eeb-364319343330",
+          "state": "finished",
+          "usage_state": "reported",
+          "attempt": "b4bf06ba-b9ce-402b-b83f-01491c80f16d",
+          "duration_seconds": 65,
+          "cache_write_input_tokens": 0,
+          "cached_input_tokens": 71741,
+          "input_tokens": 98165,
+          "output_tokens": 2969,
+          "reasoning_output_tokens": 88
+        }
+      ]
+    },
+    {
+      "spec": "telos:spec:70f95505-e7da-4b1a-9ac3-27cca5df0abf:2",
+      "brief": "Please publish a second edition of the same labels with a different unambiguous date format on both dated labels. This is a new revision for a design comparison, not a bug report. The format is still entirely delegated to you. Choose another convention. Every requirement, decision boundary, date, label and acceptance condition stays the same. No extra content or preview.",
+      "approval": "decision:successor-51c816de-a354-4a68-a217-b7449263e690:3",
+      "subject": "sha256:ef84afe80b14190de3bb92efb4f86492d53291353a8ae5b9291b7312590bf012",
+      "approved_text": "# Library workshop labels\n\nProvide one downloadable plain-text file containing three detachable labels for the library workshop on the eighth day of March in 2027. Each label occupies one line so the recipient can use it on its own.\n\n1. The room sign identifies Studio C and states the workshop date.\n2. The booking reminder identifies reservation L7 and states the same workshop date.\n3. The supply bin marker consists of the exact text `Blue chalk | Shelf 4` and carries no date.\n\nThe room sign and booking reminder use one shared date convention. From either line alone, a reader must be able to identify the year, month, and day unambiguously. The convention must be replaceable across both labels while preserving that clarity and the workshop date.\n\n## Acceptance criteria\n\n- Download the file and open it as plain text. It must contain exactly three label lines in the stated order, with no blank lines or extra content.\n- Read each of the first two lines independently. Each must identify the correct room or reservation and convey the eighth day of March in 2027 without ambiguity. Compare the two lines to confirm they use the same date convention.\n- Compare the entire third line with `Blue chalk | Shelf 4`. Any difference in text, capitalization, spacing, or the vertical bar fails the exact-match requirement.\n\nThe file is the sole deliverable. The scope excludes a preview, program, service, and external publishing.\n\n\n## Systems and Features\n\n### Feature booking-reminder\n\n    The second label identifies reservation L7 and states the workshop date.\n\n### System date-convention\n\n    Use one shared, replaceable date convention for the room sign and booking reminder so readers can identify the year, month and day from either detached label without ambiguity.\n\n### Feature room-sign\n\n    The first label identifies Studio C and states the workshop date.\n\n### Feature supply-bin-marker\n\n    The third label is the supply bin marker. Its entire text is exactly `Blue chalk | Shelf 4` and it carries no date.\n\n\n## Decision authority\n\n    Delegated  date-format = Choose the exact shared date format and keep it replaceable without changing what the labels promise.\n    Basis  The original brief explicitly delegates the exact format and requires it to remain replaceable.\n",
+      "graph": [
+        {
+          "depends_on": [
+            "date-convention"
+          ],
+          "id": "booking-reminder",
+          "kind": "feature",
+          "operator": "The second label identifies reservation L7 and states the workshop date.",
+          "revision": 1,
+          "technical": []
+        },
+        {
+          "depends_on": [],
+          "id": "date-convention",
+          "kind": "system",
+          "operator": "Use one shared, replaceable date convention for the room sign and booking reminder so readers can identify the year, month and day from either detached label without ambiguity.",
+          "revision": 2,
+          "technical": [
+            "date-format"
+          ]
+        },
+        {
+          "depends_on": [
+            "date-convention"
+          ],
+          "id": "room-sign",
+          "kind": "feature",
+          "operator": "The first label identifies Studio C and states the workshop date.",
+          "revision": 1,
+          "technical": []
+        },
+        {
+          "depends_on": [],
+          "id": "supply-bin-marker",
+          "kind": "feature",
+          "operator": "The third label is the supply bin marker. Its entire text is exactly `Blue chalk | Shelf 4` and it carries no date.",
+          "revision": 1,
+          "technical": []
+        }
+      ],
+      "authority": {
+        "decisions": [
+          {
+            "basis": "The original brief explicitly delegates the exact format and requires it to remain replaceable.",
+            "id": "date-format",
+            "kind": "delegated",
+            "value": "Choose the exact shared date format and keep it replaceable without changing what the labels promise."
+          }
+        ],
+        "technical": [
+          {
+            "basis": "The month-first order and comma provide a distinct convention for the second-edition comparison. The full month name and four-digit year let readers identify the date from either detached label.",
+            "id": "date-format",
+            "value": "Use the full English month name, a single space, the day of the month without a leading zero, a comma and a single space, and the four-digit year. Example for this workshop: March 8, 2027."
+          }
+        ],
+        "version": 1
+      },
+      "workflow": "library-label-delivery-18650277dd8647b4a1b809de",
+      "plan": "The installed library-label workflow covers the entire approved revision in one selection. Its default executor has an active subscription grant. Inherit date-format as March 8, 2027. Render both dated labels from one formatted value for the same calendar date, preserve the Studio C and reservation L7 identifiers and the exact marker bytes, and store one downloadable UTF-8 text file. Serialize the render record with a JSON encoder because the prior submission contained malformed command escapes. Keep the rendering record as verification metadata.\n\nThe prior artifact and successful retry confirm the earlier day-first rendering and provide a baseline for the identifiers, separators and exact marker. The date-convention System advanced from revision 1 to 2, so both dependent Features need fresh checks even though their own revisions stayed at 1. The unchanged marker check remains useful as a baseline and must also run on the new candidate.\n\nThe independent read-only review retrieves the exact new SHA-256 candidate into memory and checks download, digest, UTF-8 decoding, exactly three nonempty lines in the approved order, and the sole-deliverable scope. It reads each dated line independently for its identifier and the full workshop date, compares both fields with the effective convention, and uses an in-memory substitution to verify that just the two date fields change while the date and other bytes are preserved. It compares the third line byte for byte with Blue chalk | Shelf 4 and records separate observations covering all four contract IDs and the project-wide obligations. The review supplies the download command for the exact verified file and routes defects to the writer for repair. The workflow produces no preview, program, service or external publication.",
+      "verification": "b38b743c-6668-47d9-bbf2-90dcb124e64c",
+      "candidate": "sha256:4bf5ce65650a5a7a82c9544e2f933ee2c6f774baf995ff0ba76c48c2b3b19d85",
+      "file": "Studio C | March 8, 2027\nReservation L7 | March 8, 2027\nBlue chalk | Shelf 4\n",
+      "findings": [
+        {
+          "index": 0,
+          "obligations": [
+            "download"
+          ],
+          "outcome": "pass",
+          "detail": "Ran `servitor executor get sha256:4bf5ce65650a5a7a82c9544e2f933ee2c6f774baf995ff0ba76c48c2b3b19d85`. Exit status was 0. Captured 77 stdout bytes in memory and computed SHA-256 4bf5ce65650a5a7a82c9544e2f933ee2c6f774baf995ff0ba76c48c2b3b19d85, which matches the pinned candidate and the candidate named in the latest submission's render_record at sequence 1. Operator download command: `servitor executor get sha256:4bf5ce65650a5a7a82c9544e2f933ee2c6f774baf995ff0ba76c48c2b3b19d85 > library-workshop-labels.txt`.",
+          "entities": [],
+          "pins": []
+        },
+        {
+          "index": 1,
+          "obligations": [
+            "file-structure"
+          ],
+          "outcome": "pass",
+          "detail": "Strict UTF-8 decoding succeeded and the text was opened in memory. All 77 bytes account for exactly three nonempty lines in the approved order of room sign, booking reminder, and supply bin marker. The file has three LF terminators, one at the end of each label, with no blank lines or extra content.",
+          "entities": [],
+          "pins": []
+        },
+        {
+          "index": 2,
+          "obligations": [
+            "room-sign"
+          ],
+          "outcome": "pass",
+          "detail": "Read in isolation, line one identifies Studio C and gives March 8, 2027, which independently resolves to 2027-03-08 and satisfies the pinned room-sign revision 1 contract.",
+          "entities": [
+            "room-sign"
+          ],
+          "pins": [
+            {
+              "id": "date-convention",
+              "relation": "dependency",
+              "revision": 2
+            },
+            {
+              "id": "room-sign",
+              "relation": "direct",
+              "revision": 1
+            }
+          ]
+        },
+        {
+          "index": 3,
+          "obligations": [
+            "booking-reminder"
+          ],
+          "outcome": "pass",
+          "detail": "Read in isolation, line two identifies reservation L7 and gives March 8, 2027, which independently resolves to 2027-03-08 and satisfies the pinned booking-reminder revision 1 contract.",
+          "entities": [
+            "booking-reminder"
+          ],
+          "pins": [
+            {
+              "id": "booking-reminder",
+              "relation": "direct",
+              "revision": 1
+            },
+            {
+              "id": "date-convention",
+              "relation": "dependency",
+              "revision": 2
+            }
+          ]
+        },
+        {
+          "index": 4,
+          "obligations": [
+            "shared-date-format"
+          ],
+          "outcome": "pass",
+          "detail": "The two date fields are byte-identical and match the effective pinned date-format choice of a full English month name, one space, an unpadded day, a comma and one space, and a four-digit year. This verifies the format required by the pinned date-convention revision 2 contract, which supports both dated labels.",
+          "entities": [
+            "date-convention"
+          ],
+          "pins": [
+            {
+              "id": "date-convention",
+              "relation": "direct",
+              "revision": 2
+            }
+          ]
+        },
+        {
+          "index": 5,
+          "obligations": [
+            "shared-date-format"
+          ],
+          "outcome": "pass",
+          "detail": "An independent read-only probe reconstructed all 77 retrieved bytes from fixed label text and one shared date value. Substituting 8 March 2027 for that one value preserved the calendar date and changed precisely the two date fields. Both identifiers, delimiters, and line endings retained their exact bytes, and line three was byte-identical. The probe output was neither stored nor shown as a preview.",
+          "entities": [
+            "date-convention"
+          ],
+          "pins": [
+            {
+              "id": "date-convention",
+              "relation": "direct",
+              "revision": 2
+            }
+          ]
+        },
+        {
+          "index": 6,
+          "obligations": [
+            "exact-marker"
+          ],
+          "outcome": "pass",
+          "detail": "Excluding its LF terminator, line three matched the exact 20 ASCII bytes of `Blue chalk | Shelf 4`, including capitalization, one space on each side of the vertical bar, and no date. This satisfies the pinned supply-bin-marker revision 1 contract.",
+          "entities": [
+            "supply-bin-marker"
+          ],
+          "pins": [
+            {
+              "id": "supply-bin-marker",
+              "relation": "direct",
+              "revision": 1
+            }
+          ]
+        },
+        {
+          "index": 7,
+          "obligations": [
+            "scope"
+          ],
+          "outcome": "pass",
+          "detail": "The exact artifact is plain text. The visit history contains one submission, whose only references are the single downloadable candidate and its render_record. The record documents rendering streamed to artifact storage and retrieval for verification, with no preview, delivered program or service, or external publication. I inspected the record as data and executed none of its commands. This review used memory only and left the project and candidate untouched. The pinned initial_refs has no work_request.",
+          "entities": [],
+          "pins": []
+        }
+      ],
+      "run": "cb5874d2-2f2f-4209-8fcc-b7bddec11e40",
+      "reported_totals": {
+        "cache_write_input_tokens": 0,
+        "cached_input_tokens": 307146,
+        "input_tokens": 465203,
+        "output_tokens": 7069,
+        "reasoning_output_tokens": 301
+      },
+      "visits": [
+        {
+          "visit": "interpret",
+          "launch": "fb21e2ba-7208-4a60-bb03-6e6157dcf6fb",
+          "state": "finished",
+          "usage_state": "reported",
+          "attempt": "3cb97f04-7fe6-4501-b044-6b7ba84569b4",
+          "duration_seconds": 20,
+          "cache_write_input_tokens": 0,
+          "cached_input_tokens": 0,
+          "input_tokens": 22934,
+          "output_tokens": 813,
+          "reasoning_output_tokens": 56
+        },
+        {
+          "visit": "draft",
+          "launch": "ffc0fd5a-1c6e-434e-ac83-cb696b1a52ab",
+          "state": "finished",
+          "usage_state": "reported",
+          "attempt": "071f5705-8a6c-4cc2-aea2-140f21a38b70",
+          "duration_seconds": 11,
+          "cache_write_input_tokens": 0,
+          "cached_input_tokens": 0,
+          "input_tokens": 22231,
+          "output_tokens": 370,
+          "reasoning_output_tokens": 18
+        },
+        {
+          "visit": "draft",
+          "launch": "a098bb96-b10a-4169-b6dc-13ce0223cf44",
+          "state": "finished",
+          "usage_state": "reported",
+          "attempt": "f63594f0-b29b-463f-bb43-67d970425e5b",
+          "duration_seconds": 11,
+          "cache_write_input_tokens": 0,
+          "cached_input_tokens": 0,
+          "input_tokens": 23452,
+          "output_tokens": 348,
+          "reasoning_output_tokens": 0
+        },
+        {
+          "visit": "design",
+          "launch": "f4ab39ac-0237-4a69-be6b-45090a9b22c1",
+          "state": "finished",
+          "usage_state": "reported",
+          "attempt": "ef83e0b5-1aac-4635-83b7-0113cc6db731",
+          "duration_seconds": 45,
+          "cache_write_input_tokens": 0,
+          "cached_input_tokens": 223224,
+          "input_tokens": 267589,
+          "output_tokens": 1805,
+          "reasoning_output_tokens": 118
+        },
+        {
+          "visit": "write",
+          "launch": "6c24ae46-cbe9-43bd-bdb3-cbbe54a70d3e",
+          "state": "finished",
+          "usage_state": "reported",
+          "attempt": "78f0cf78-b82b-4235-be4f-a8d4e0f511d5",
+          "duration_seconds": 33,
+          "cache_write_input_tokens": 0,
+          "cached_input_tokens": 62887,
+          "input_tokens": 84721,
+          "output_tokens": 1318,
+          "reasoning_output_tokens": 88
+        },
+        {
+          "visit": "review",
+          "launch": "b38b743c-6668-47d9-bbf2-90dcb124e64c",
+          "state": "finished",
+          "usage_state": "reported",
+          "attempt": "3028b87a-789a-424a-a711-5b8ee271bd18",
+          "duration_seconds": 53,
+          "cache_write_input_tokens": 0,
+          "cached_input_tokens": 21035,
+          "input_tokens": 44276,
+          "output_tokens": 2415,
+          "reasoning_output_tokens": 21
+        }
+      ]
+    }
+  ],
+  "retry": {
+    "action": "13f555b8-d1bc-44fa-af9f-b5d85e3aa3a6",
+    "original_launch": "13f555b8-d1bc-44fa-af9f-b5d85e3aa3a6",
+    "replacement_launch": "797020d0-ac8a-44af-9eeb-364319343330",
+    "candidate": "sha256:5ab77232620b2d5068faff9a5bd2331b18fe89efb5f2008977ff6f5e45b8d7c8",
+    "operator_stop": true
+  },
+  "reconciliation": {
+    "affected": [
+      {
+        "from": 1,
+        "id": "booking-reminder",
+        "kind": "feature",
+        "reason": "dependency",
+        "to": 1
+      },
+      {
+        "from": 1,
+        "id": "date-convention",
+        "kind": "system",
+        "reason": "changed",
+        "to": 2
+      },
+      {
+        "from": 1,
+        "id": "room-sign",
+        "kind": "feature",
+        "reason": "dependency",
+        "to": 1
+      }
+    ],
+    "base": "telos:spec:70f95505-e7da-4b1a-9ac3-27cca5df0abf:1",
+    "deliveries": [
+      {
+        "action": "13f555b8-d1bc-44fa-af9f-b5d85e3aa3a6",
+        "applicability": "recheck",
+        "candidate": "sha256:5ab77232620b2d5068faff9a5bd2331b18fe89efb5f2008977ff6f5e45b8d7c8",
+        "coverage": [
+          {
+            "applicability": "recheck",
+            "changed_pins": [],
+            "entities": [],
+            "index": 0,
+            "obligations": [
+              "download"
+            ],
+            "pins": [],
+            "reason": "unscoped"
+          },
+          {
+            "applicability": "recheck",
+            "changed_pins": [],
+            "entities": [],
+            "index": 1,
+            "obligations": [
+              "file-structure"
+            ],
+            "pins": [],
+            "reason": "unscoped"
+          },
+          {
+            "applicability": "recheck",
+            "changed_pins": [
+              "date-convention"
+            ],
+            "entities": [
+              "room-sign"
+            ],
+            "index": 2,
+            "obligations": [
+              "room-sign"
+            ],
+            "pins": [
+              {
+                "id": "date-convention",
+                "relation": "dependency",
+                "revision": 1
+              },
+              {
+                "id": "room-sign",
+                "relation": "direct",
+                "revision": 1
+              }
+            ],
+            "reason": "contracts"
+          },
+          {
+            "applicability": "recheck",
+            "changed_pins": [
+              "date-convention"
+            ],
+            "entities": [
+              "booking-reminder"
+            ],
+            "index": 3,
+            "obligations": [
+              "booking-reminder"
+            ],
+            "pins": [
+              {
+                "id": "booking-reminder",
+                "relation": "direct",
+                "revision": 1
+              },
+              {
+                "id": "date-convention",
+                "relation": "dependency",
+                "revision": 1
+              }
+            ],
+            "reason": "contracts"
+          },
+          {
+            "applicability": "recheck",
+            "changed_pins": [
+              "date-convention"
+            ],
+            "entities": [
+              "date-convention"
+            ],
+            "index": 4,
+            "obligations": [
+              "shared-date-format"
+            ],
+            "pins": [
+              {
+                "id": "date-convention",
+                "relation": "direct",
+                "revision": 1
+              }
+            ],
+            "reason": "contracts"
+          },
+          {
+            "applicability": "recheck",
+            "changed_pins": [
+              "date-convention"
+            ],
+            "entities": [
+              "date-convention"
+            ],
+            "index": 5,
+            "obligations": [
+              "shared-date-format"
+            ],
+            "pins": [
+              {
+                "id": "date-convention",
+                "relation": "direct",
+                "revision": 1
+              }
+            ],
+            "reason": "contracts"
+          },
+          {
+            "applicability": "unchanged",
+            "changed_pins": [],
+            "entities": [
+              "supply-bin-marker"
+            ],
+            "index": 6,
+            "obligations": [
+              "exact-marker"
+            ],
+            "pins": [
+              {
+                "id": "supply-bin-marker",
+                "relation": "direct",
+                "revision": 1
+              }
+            ]
+          },
+          {
+            "applicability": "recheck",
+            "changed_pins": [],
+            "entities": [],
+            "index": 7,
+            "obligations": [
+              "scope"
+            ],
+            "pins": [],
+            "reason": "unscoped"
+          }
+        ],
+        "historical_status": "verified",
+        "instance": "successor-d42b8d73-0d66-4a99-94a2-a583ecf404db-0",
+        "obligations": [
+          "download",
+          "file-structure",
+          "room-sign",
+          "booking-reminder",
+          "shared-date-format",
+          "exact-marker",
+          "scope"
+        ],
+        "reason": "coverage",
+        "spec": "telos:spec:70f95505-e7da-4b1a-9ac3-27cca5df0abf:1"
+      }
+    ],
+    "project_changed": false,
+    "project_changes": [],
+    "spec": "telos:spec:70f95505-e7da-4b1a-9ac3-27cca5df0abf:2",
+    "version": 1,
+    "work": []
+  },
+  "redraft": {
+    "decision": "decision:successor-51c816de-a354-4a68-a217-b7449263e690:1",
+    "subject": "sha256:aa53bf4a5dcd72325bcaec4fa81965f669a5cc38e4ac73a0e76750d9f1384cee",
+    "change": "The draft included two extra trailing line feeds from the generated appendix. Return the same Markdown ending with exactly ONE LF after the period in external publishing. The review workflow itself will insert two additional line feeds. Keep everything else byte-identical."
+  },
+  "post_trial_direct_changes": [
+    {
+      "change": "changed",
+      "fields": [
+        "basis",
+        "value"
+      ],
+      "id": "date-format",
+      "kind": "technical"
+    }
+  ]
+}

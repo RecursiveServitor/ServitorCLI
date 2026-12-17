@@ -62,6 +62,31 @@ is_deeply(pin(graph(reverse @{$shared->{entities}}),$base),$base,'order has no e
 is_deeply(pin($base,undef,undef,1),$base,'the controller accepts its own revision assignments');
 my $changed = pin($shared,$base,{%$authority,technical=>[{%{$authority->{technical}[0]},basis=>'Avoid float drift'}]});
 is_deeply([map { $_->{revision} } @{$changed->{entities}}],[1,1,2,1],'only the contract citing the changed choice advances');
+# A format-only amendment must preserve the reviewed bytes exactly.
+{
+    my $prose = "Invoice totals \x{2014} due today.\n";
+    my $rule = {id=>'rounding',kind=>'delegated',value=>'Choose the method',basis=>'Operator delegates'};
+    my $first = {%$authority,decisions=>[$rule]};
+    my $next = {%$first,technical=>[{%{$first->{technical}[0]},basis=>'Avoid float drift'}]};
+    my $published = $prose . TelosContracts::appendix($base) . TelosAuthority::appendix($first);
+    my $initial = {spec_id=>'accounts',base_revision=>'1',base_body=>$published,
+        base_authority=>$json->encode($first),base_contracts=>$json->encode($base),
+        authority=>$json->encode($next),contracts=>$json->encode($changed)};
+    my $refs = {reuse_revision=>'1'};
+    TelosContracts::reuse_prose({refs=>$initial},$refs);
+    is($refs->{draft},$published,'a technical amendment keeps review bytes and terminal LF unchanged');
+    is(TelosContracts::project_prose($prose,graph(),$authority),$prose,'no generated section to remove');
+    for my $bad (
+        [{base_revision=>undef},{reuse_revision=>'1'},qr/pinned publication/],
+        [{},{reuse_revision=>'2'},qr/exact revision/],
+        [{},{reuse_revision=>'1',draft=>'override'},qr/only reuse_revision/],
+        [{base_body=>$published.'tail'},{reuse_revision=>'1'},qr/Cannot recover/],
+        [{base_contracts=>undef},{reuse_revision=>'1'},qr/pinned publication/]
+    ) {
+        eval { TelosContracts::reuse_prose({refs=>{%$initial,%{$bad->[0]}}},$bad->[1]) };
+        like($@,$bad->[2],'fail closed on missing, inconsistent or ambiguous reuse inputs');
+    }
+}
 my $retired = pin({%{graph($ledger,$report,$import)},retired=>['export']},$base);
 for my $bad (
     [graph($ledger,$ledger),undef,qr/Repeated/],
@@ -134,12 +159,15 @@ SCRIPT
             put('result',{outcome=>'ready',refs=>{contracts=>$json->encode($proposal),authority=>'forged'}});
             $writer = until_event('successor_started')->{detail};
         }
-        put('result',{outcome=>'propose',refs=>{draft=>'Invoice totals.',contracts=>'forged'}});
+        put('result',$rev == 2 ? {outcome=>'reuse_prose',refs=>{reuse_revision=>'1'}} :
+            {outcome=>'propose',refs=>{draft=>"Invoice totals.\n",contracts=>'forged'}});
         until_event('decision_requested');
         my $review = one(qw(workflow decision list --id),$writer,'--open');
         my $text = $review->{request}{preview};
         like($text,$route eq 'inline' ? qr/Feature totals/ : qr/System ledger/,'review reflects workflow boundaries');
         unlike($text,qr/Decimal|Exact money/,'technical choices stay separate');
+        is($text,"Invoice totals.\n" . TelosContracts::appendix(pin(graph({%$ledger,operator=>$brief},$report,$import,$export),$base)),
+            'reuse preserves the original LF and regenerates the revised System appendix') if $rev == 2;
         put('approval',{expected=>$review->{visit},subject=>$review->{request}{subject},operation_id=>"sign-$rev",choice=>'approve'});
         one(qw(workflow decision respond --id),$review->{id},qw(--file approval));
         until_event('transition_receipt');

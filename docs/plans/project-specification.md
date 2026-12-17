@@ -6,7 +6,7 @@ The starter implements one Project root, decision authority and configurable dec
 
 ## Current implementation
 
-[Project scope](../../lib/ProjectScope.pm) locates the Project by Git common directory or plain directory. [ProjectSpecification](../../lib/ProjectSpecification.pm) assigns separate UUIDs for the Project and its specification. The first brief reserves a draft. The draft's text and subsequent proposals live in workflow records until approval publishes the first revision. A later brief pins that same specification at an exact revision. Work refers to a published revision or an exact provisional snapshot. The [Spec writer](../../workflows/spec-writer-v1.md) still produces complete Markdown.
+[Project scope](../../lib/ProjectScope.pm) locates the Project by Git common directory or plain directory. [ProjectSpecification](../../lib/ProjectSpecification.pm) assigns separate UUIDs for the Project and its specification. The first brief reserves a draft. The draft's text and subsequent proposals live in workflow records until approval publishes the first revision. A later brief pins that same specification at an exact revision. Work refers to a published revision or an exact provisional snapshot. The [Spec writer](../../workflows/spec-writer-v1.md) can supply complete Markdown or [reuse the pinned Project narrative](../telos-workflow.md#reuse-the-project-narrative) for review.
 
 Keep the proven [amendment history](../reviews/live-spec-amendment-2026-12-15.md), [obligation assessments](../../lib/TelosObligations.pm) and [delivery evidence](../../lib/ProjectDeliveries.pm). Workflow and queue prerequisites already describe execution order. They cannot establish which product promises depend on a System.
 
@@ -43,7 +43,16 @@ The [exploration test](../../tests/telos-exploration.t) records two drafts under
 
 The [reconciliation tests](../../tests/project-reconciliation.t) cover technical changes, late evidence, retirement, Project constraints, historical targets and delayed or omitted workflow inputs. The [delivery scenario](../../tests/telos-work.t) holds an independent review across a change to ledger rounding. Setup sees the affected Features and records a plan to keep the theme. A late success stays on the earlier publication. Replaying its verification against the same candidate on the new revision requires another check. The fixture supplies the workflow judgment.
 
-In the [live StallClose trial](../reviews/live-stallclose-2026-12-17.md), Setup cited the original verification action, changed the writer and reviewer instructions and checked both dependent payouts. The new Project text also required a byte comparison against the old card. All prior findings required review. A follow-up should isolate a delegated technical change to test selective reuse under unchanged Project terms.
+In the [live StallClose trial](../reviews/live-stallclose-2026-12-17.md), Setup cited the original verification action, changed the writer and reviewer instructions and checked both dependent payouts. The new Project text also required a byte comparison against the old card. All prior findings required review. The [LabelPair follow-up](../reviews/live-labelpair-2026-12-17.md) isolated a delegated format change. Setup kept the unrelated marker finding as a baseline while verifying both changed labels and the exact marker on the new candidate.
+
+## Next acceptance case for technical revisions
+
+LabelPair required two decisions with the same approval digest. The new prose reuse route still goes through review. A configurable technical revision route should be able to carry forward the existing approval of the unchanged operator commitments.
+
+- Start with a published, approved Spec and an explicitly delegated topic already cited by one System. Change only that choice and its basis. Keep Project prose, operator decisions, contract identities, operator text, dependencies and topic bindings fixed for this first case.
+- Validate against the exact Project head at publication. Preserve the approval reference and record the technical revision's own publisher, operation and inputs. Show that replay returns the same publication, concurrent changes cannot overwrite the head and a missing approval cannot be supplied by an executor.
+- Let Setup use the new contract revisions and reconcile evidence under the new Run. Preserve every earlier delivery and its accounting. A reused approval grants no additional resources or external effects.
+- Exercise a changed requirement, a new topic, a different dependency and a stale proposal. Keep operator review available for changes beyond this route. Workflows may still ask for feedback.
 
 ## Subsequent acceptance cases
 

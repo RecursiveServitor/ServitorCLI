@@ -83,6 +83,7 @@ The Project controls where this work happens. Each interpreter below is a named 
 | --- | --- | --- |
 | Telos returns `ready` | `telos.contracts.v1` | Validate `authority`, account for previous decisions and check the `contracts` proposal. |
 | Spec returns `propose` | `telos.review.v1` | Append operator-facing contracts, retirements and decisions from the immutable handoff to the writer’s Markdown before computing the review digest. |
+| Spec returns `reuse_prose` | `telos.reuse-prose.v1` | Recover the pinned Project narrative and present it with the proposed contracts and decisions for review. |
 | Setup returns `ready` | `telos.technical.v1` | Validate the optional replacement `technical` JSON array against the pinned authority. Otherwise inherit the initial choices. |
 
 The [Interpreter role](../workflows/telos-interpreter-v2.md) describes the version 1 record and gives an example. Use consistent topic IDs across both parts. Checks compare explicit IDs and exact values. They cannot infer that two aliases denote the same subject or detect contradictions buried in prose.
@@ -90,6 +91,14 @@ The [Interpreter role](../workflows/telos-interpreter-v2.md) describes the versi
 `servitor telos spec show --id SPEC_ID --revision N` returns the reviewed `body` and the structured `authority` record. Its `decisions` appear in the review. Its `technical` array is the initial proposal. Inspect `servitor executor trace INSTANCE` for the effective choices passed to implementation. Changing a technical plan leaves the approval and its published text intact. A later brief receives the publication's original record as `base_authority`.
 
 A Project may bind `invalid_result` to a correction transition on an interpreted read-only stage with history. Only `diagnostic` crosses that transition. The rejected attempt stays in the action record. The starter routes corrections back to the same stage, under the same Run and grants. Without a configured transition, invalid results retain the usual failure and retry behavior.
+
+## Reuse the Project narrative
+
+On an amendment, the starter Spec writer can return `{"outcome":"reuse_prose","refs":{"reuse_revision":"1"}}` for a pinned base at revision 1. This keeps the original Project prose, including its trailing whitespace. Servitor removes the exact old generated appendices using `base_contracts` and `base_authority`, then renders the new ones from the current proposal. A change to a System promise therefore appears in the preview even when the Project narrative stays the same.
+
+This route requires the matching revision, a pinned Spec ID, body, graph and authority. If the original narrative cannot be recovered, the starter sends a diagnostic to the writer. Use `propose` for a fresh narrative. Both routes go to the same operator review. The [LabelPair trial](reviews/live-labelpair-2026-12-17.md) illustrates how copying the generated separator can accidentally trigger a Project-wide change.
+
+Existing projects can adopt the new outcome, transition, interpreter binding and prompt from [spec.json](../workflows/spec.json) together with the [writer instructions](../workflows/spec-writer-v1.md). A workflow with only `propose` continues to work.
 
 ## Configurable decomposition
 
@@ -147,10 +156,13 @@ Run `servitor project reconcile` to compare the latest published revision with e
 | --- | --- |
 | `spec` and `base` | Target and preceding publication. The first publication has no base or prior results. |
 | `affected` | Contracts added, retired or changed since the preceding revision, plus their dependents. For example, changing ledger rounding reaches both reports and exports even when their own revision numbers stay the same. |
+| `affected[].changes` | For a directly changed contract, identifies edits to operator text, added or removed dependencies, and technical choices attached, detached or edited. An edited choice names the fields that changed. Dependents keep their own revisions unless they also changed directly. |
 | `project_changed` | A change to Project prose, operator decisions or technical choices outside the graph affects every contract. Generated contract text is compared through the graph. |
 | `project_changes` | On amendments, lists changes since `base` to prose, decisions and unscoped technical choices. Entries identify additions, removals, edits and changes in relative order. Edited records name the ID and changed fields, such as `basis` or `value`. An empty list means no Project-wide change. |
 | `work` | Each earlier Work revision, its original Spec, state, direct entities, changed pins and recorded evidence. A Work item from revision 1 is compared directly to revision 3 even when revision 2 was identical to revision 3. Provisional Work stays outside this comparison. |
 | `deliveries` | Earlier workflow selections with their historical status and latest check references. Follow `action` with `servitor action show` or read all attempts with `servitor project deliveries --spec REF`. |
+
+Read `changes` relative to the preceding publication. For example, a System can advance when a delegated format changes even if the operator reads exactly the same text. Its consumers appear with `reason: dependency`. To judge a finding from an older revision, use its own `changed_pins` and `applicability` in `deliveries[].coverage`. Those compare the original evidence directly to the target.
 
 `unchanged` identifies candidates for reuse. `recheck` flags a changed basis or missing assurance. Examples include a lost quotation, a retired dependency, superseded instructions, manual Work without pins, an unavailable candidate and an implementation override of the published technical choices. A Project-wide request or an initial delivery without coverage links needs review on amendment. Only a verification bound to the target revision can satisfy its delivery check.
 

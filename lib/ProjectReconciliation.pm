@@ -17,9 +17,7 @@ sub snapshot {
     my ($row) = @_;
     my $graph = defined $row->{contracts} ? $json->decode($row->{contracts}) : TelosContracts::empty();
     my $authority = defined $row->{authority} ? $json->decode($row->{authority}) : TelosAuthority::empty();
-    my $suffix = TelosContracts::appendix($graph) . TelosAuthority::appendix($authority);
-    my $body = $row->{body};
-    substr($body,-length($suffix)) = '' if length($suffix) && substr($body,-length($suffix)) eq $suffix;
+    my $body = TelosContracts::project_prose($row->{body},$graph,$authority) // $row->{body};
     my %index = map { $_->{id}=>$_ } @{$graph->{entities}};
     my %cited = map { $_=>1 } map { @{$_->{technical}} } values %index;
     my @global = grep { !$cited{$_->{id}} } @{$authority->{technical}};
@@ -35,30 +33,52 @@ sub project_changes {
     my ($old,$new) = map { $json->decode($_->{project}) } ($prior,$target);
     my @changes;
     push @changes,{kind=>'prose',change=>'changed'} if $old->{prose} ne $new->{prose};
-    for my $kind (qw(decision technical)) {
-        my %before = map { $_->{id}=>$_ } @{$old->{$kind}};
-        my %after = map { $_->{id}=>$_ } @{$new->{$kind}};
-        my %ids = (%before,%after);
-        for my $id (sort keys %ids) {
-            my ($a,$b) = ($before{$id},$after{$id});
-            if (!$a || !$b) {
-                push @changes,{kind=>$kind,id=>$id,change=>$a ? 'removed' : 'added'};
-                next;
-            }
-            my @fields = grep { $a->{$_} ne $b->{$_} } sort keys %$a;
-            push @changes,{kind=>$kind,id=>$id,change=>'changed',fields=>\@fields} if @fields;
+    push @changes,record_changes($_,$old->{$_},$new->{$_}) for qw(decision technical);
+    return \@changes;
+}
+
+# Record lists are keyed by stable IDs. Contract references are already
+# sorted at publication, while Project decisions can change order.
+sub record_changes {
+    my ($kind,$old,$new) = @_;
+    my @changes;
+    my %before = map { $_->{id}=>$_ } @{$old};
+    my %after = map { $_->{id}=>$_ } @{$new};
+    my %ids = (%before,%after);
+    for my $id (sort keys %ids) {
+        my ($a,$b) = ($before{$id},$after{$id});
+        if (!$a || !$b) {
+            push @changes,{kind=>$kind,id=>$id,change=>$a ? 'removed' : 'added'};
+            next;
         }
-        my @from = map { $_->{id} } grep { $after{$_->{id}} } @{$old->{$kind}};
-        my @to = map { $_->{id} } grep { $before{$_->{id}} } @{$new->{$kind}};
-        push @changes,{kind=>$kind,change=>'reordered'} if join(' ',@from) ne join(' ',@to);
+        my @fields = grep { $a->{$_} ne $b->{$_} } sort keys %$a;
+        push @changes,{kind=>$kind,id=>$id,change=>'changed',fields=>\@fields} if @fields;
     }
+    my @from = map { $_->{id} } grep { $after{$_->{id}} } @{$old};
+    my @to = map { $_->{id} } grep { $before{$_->{id}} } @{$new};
+    push @changes,{kind=>$kind,change=>'reordered'} if join(' ',@from) ne join(' ',@to);
+    return @changes;
+}
+
+# Describe only the direct edits that advanced this contract's revision.
+# Resolve each choice against its own publication, even for an unchanged ID.
+sub contract_changes {
+    my ($old,$new,$before,$after) = @_;
+    my @changes;
+    push @changes,{kind=>'operator',change=>'changed'} if $old->{operator} ne $new->{operator};
+    push @changes,record_changes('dependency',
+        [map { +{id=>$_} } @{$old->{depends_on}}], [map { +{id=>$_} } @{$new->{depends_on}}]);
+    push @changes,record_changes('technical',
+        [map { $before->{$_} } @{$old->{technical}}], [map { $after->{$_} } @{$new->{technical}}]);
     return \@changes;
 }
 
 # Walk reverse product links on both sides, including removed links.
 # Cycles are valid. A dependent's own revision does not have to change.
 sub affected {
-    my ($old,$new,$global) = @_;
+    my ($prior,$target,$global) = @_;
+    my ($old,$new) = map { $_->{index} } ($prior,$target);
+    my ($before,$after) = map { TelosContracts::choices($_) } ($prior,$target);
     my (%incoming,%change);
     for my $side ($old,$new) {
         for my $entry (values %$side) {
@@ -84,6 +104,7 @@ sub affected {
     }
     return [map { my $id = $_;
         +{id=>$id,kind=>($new->{$id}//$old->{$id})->{kind},reason=>$change{$id},
+            ($change{$id} eq 'changed' ? (changes=>contract_changes($old->{$id},$new->{$id},$before,$after)) : ()),
             from=>$old->{$id} ? $old->{$id}{revision} : undef,
             to=>$new->{$id} ? $new->{$id}{revision} : undef}
     } sort keys %change];
@@ -194,7 +215,7 @@ sub report {
     my $global = $prior->{project} ne $target->{project};
     $result->{project_changed} = $global ? JSON::PP::true : JSON::PP::false;
     $result->{project_changes} = project_changes($prior,$target);
-    $result->{affected} = affected($prior->{index},$target->{index},$global);
+    $result->{affected} = affected($prior,$target,$global);
     my %work;
     for my $row (@{prior_work($project,$key,$rev)}) {
         my $item = assess_work($row,$sources{$row->{spec}},$target);

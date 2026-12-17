@@ -78,6 +78,9 @@ publish();
 my $second = reconcile(2);
 is_deeply([map { [$_->{id},$_->{reason}] } @{$second->{affected}}],
     [['ledger','changed'],['report','dependency']],'technical change affects only the cited System and its consumer');
+is_deeply($second->{affected}[0]{changes},[{kind=>'technical',id=>'decimal',change=>'changed',fields=>['value']}],
+    'explain a local technical edit even when the approval text is identical');
+ok(!exists $second->{affected}[1]{changes},'a dependent has no direct edits');
 is_deeply(work($second,'report')->{changed_pins},['ledger'],'names the changed dependency');
 is(work($second,'theme')->{applicability},'unchanged','unrelated contract retained');
 is(scalar @{$second->{work}},7,'each prior Work revision included once, no draft');
@@ -153,8 +156,32 @@ my $probe = TelosWork::derive({spec=>'source',approval=>'ok',spec_body=>'Terms',
 my $delta = ProjectReconciliation::assess_work({spec=>'source',ref=>'work',revision=>1,current_revision=>1,
     state=>'open',record=>$json->encode($probe),evidence=>'[]'},$old,$new);
 is_deeply($delta->{changed_pins},[qw(ledger palette theme)],'a new edge brings its transitive dependencies into scope');
-is_deeply([map { $_->{reason} } @{ProjectReconciliation::affected($old->{index},$new->{index},0)}],
+is_deeply([map { $_->{reason} } @{ProjectReconciliation::affected($old,$new,0)}],
     [qw(added changed)],'new System and modified Feature both require inspection');
+is_deeply(ProjectReconciliation::affected($old,$new,0)->[1]{changes},
+    [{kind=>'dependency',id=>'palette',change=>'added'}],'identify the new edge');
+{
+    my ($updated,$choices) = map { $json->decode($json->encode($_)) } ($graph,$authority);
+    my ($entry) = grep { $_->{id} eq 'theme' } @{$updated->{entities}};
+    $entry->{operator} = 'Support bright mode too.';
+    $entry->{depends_on} = [];
+    $entry->{technical} = ['decimal','host'];
+    $choices->{technical}[0]{basis} = 'Revised explanation';
+    my $published = TelosContracts::snapshot($json->encode($updated),$choices,$expanded,$authority,0);
+    my $next = ProjectReconciliation::snapshot({body=>'Terms',contracts=>$json->encode($published),
+        authority=>$json->encode($choices)});
+    my $edits = ProjectReconciliation::affected($new,$next,0);
+    is_deeply($edits->[0]{changes},[{kind=>'technical',id=>'decimal',change=>'changed',fields=>['basis']}],
+        'a change to the explanation of a shared choice stays separate from a value edit');
+    is_deeply($edits->[-1]{changes},[
+        {kind=>'operator',change=>'changed'},
+        {kind=>'dependency',id=>'palette',change=>'removed'},
+        {kind=>'technical',id=>'decimal',change=>'added'},
+        {kind=>'technical',id=>'host',change=>'added'}],
+        'compare references within each contract even when another System shares the choice');
+    is_deeply(ProjectReconciliation::affected($next,$new,0)->[-1]{changes}[-1],
+        {kind=>'technical',id=>'host',change=>'removed'},'distinguish removing a reference from changing its value');
+}
 {
     no warnings qw(once redefine);
     local *ProjectDeliveries::reports = sub {

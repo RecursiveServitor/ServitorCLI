@@ -14,7 +14,8 @@ Telos maintains the [living Project specification](docs/project-specification.md
 - [x] [Reconciliation](docs/telos-workflow.md#reconcile-a-changed-specification) follows dependencies to affected Work. [Tests](tests/project-reconciliation.t) cover retained results and late evidence.
 - [x] [Contract coverage](docs/telos-workflow.md#link-findings-to-contracts) links initial verification and manual Work to exact revisions. [Delegated acceptance](docs/cli-reference.md#accept-verified-work) can cite the final checks for a request.
 - [x] In the [live StallClose trial](docs/reviews/live-stallclose-2026-12-17.md), Telos identified a shared settlement System. Changing its rounding rule updated both dependent Features. Setup preserved a separate card byte for byte.
-- [ ] Test selective reuse with live executors. Change a delegated technical choice scoped to one System while preserving Project prose, decisions and unrelated acceptance criteria. Check which prior findings Setup actually uses.
+- [x] In [LabelPair](docs/reviews/live-labelpair-2026-12-17.md), Setup retained one unaffected finding as a planning baseline and verified the new file. [Exact prose reuse](docs/telos-workflow.md#reuse-the-project-narrative) prevents an extra separator from changing the review.
+- [ ] Let a configured workflow publish a revision of an explicitly delegated technical choice under the existing approval. Keep the original authority and approval link, reject stale bases, and require review for any change to operator commitments.
 
 See the [implementation plan](docs/plans/project-specification.md) for the first acceptance case, decomposition into Systems and Features, and how changes affect Work.
 

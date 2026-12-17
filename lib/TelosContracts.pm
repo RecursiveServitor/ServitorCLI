@@ -143,6 +143,33 @@ sub appendix {
     return @lines ? "\n\n## Systems and Features\n\n" . join("\n\n",@lines) . "\n" : '';
 }
 
+# Remove exactly the appendices generated from this publication. Recover
+# the writer's original trailing whitespace without parsing Markdown.
+sub project_prose {
+    my ($body,$graph,$authority) = @_;
+    my $suffix = appendix($graph) . TelosAuthority::appendix($authority);
+    return $body unless length $suffix;
+    return undef if length($body) < length($suffix) || substr($body,-length($suffix)) ne $suffix;
+    return substr($body,0,length($body)-length($suffix));
+}
+
+sub reuse_prose {
+    my ($instance,$refs) = @_;
+    my $initial = $instance->{refs};
+    die "Reuse requires a pinned publication and its exact revision\n"
+        unless defined $initial->{spec_id} && defined $initial->{base_body}
+            && defined $initial->{base_contracts} && defined $initial->{base_authority}
+            && defined $initial->{base_revision} && $initial->{base_revision} =~ /\A[1-9][0-9]*\z/
+            && ($refs->{reuse_revision}//'') eq $initial->{base_revision};
+    die "Return only reuse_revision to reuse Project prose\n" unless keys(%$refs) == 1;
+    my $prose = project_prose($initial->{base_body},$json->decode($initial->{base_contracts}),
+        TelosAuthority::parse($initial->{base_authority}));
+    die "Cannot recover the original Project prose. Propose a complete draft instead.\n"
+        unless TelosObligations::text($prose);
+    $refs->{draft} = $prose;
+    prepare_review($instance,$refs);
+}
+
 sub prepare_review {
     my ($instance,$refs) = @_;
     my $initial = $instance->{refs};

@@ -9,6 +9,7 @@
     "transitions": [
       {"from": "draft", "name": "correct_result", "to": "draft", "requires": ["diagnostic"]},
       {"from": "draft", "name": "propose", "to": "review", "requires": ["draft"]},
+      {"from": "draft", "name": "reuse_prose", "to": "review", "requires": ["reuse_revision"]},
       {"from": "review", "name": "redraft", "to": "draft", "requires": ["changes"]},
       {"from": "review", "name": "reconsider", "to": "return", "requires": ["feedback", "previous_draft"]},
       {"from": "return", "name": "send", "to": "returned", "requires": ["successor"]},
@@ -24,10 +25,10 @@
         "executor_profile": "default",
         "include_history": true,
         "recovery": {"read_only": true},
-        "prompt": "Write the complete proposed Spec as Markdown in draft. Incorporate the Telos record and any requested changes. Leave publication to the operator decision.",
+        "prompt": "Incorporate the Telos record and any requested changes. Use propose with the complete Project narrative as Markdown in draft. If that narrative remains exactly right and base_body, base_revision, base_contracts and base_authority are present, you may instead return reuse_prose with only reuse_revision set to the pinned base_revision. Both routes regenerate current appendices and require operator review.",
         "invalid_result": "correct_result",
-        "result_interpreters": {"propose": "telos.review.v1"},
-        "outcomes": {"propose": "propose"}
+        "result_interpreters": {"propose": "telos.review.v1", "reuse_prose": "telos.reuse-prose.v1"},
+        "outcomes": {"propose": "propose", "reuse_prose": "reuse_prose"}
       },
       "review": {
         "decision": {
