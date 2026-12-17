@@ -94,7 +94,7 @@ cat >/dev/null
 cp "$FIXTURE/result" "$SERVITOR_RESULT_FILE"
 SCRIPT
     one(qw(init --provider mock --executable fixture --subscription));
-    my $registry = {telos=>'.servitor/workflows/telos.json',spec=>'.servitor/workflows/spec.json'};
+    my $registry = {work=>'builtin:work',telos=>'.servitor/workflows/telos.json',spec=>'.servitor/workflows/spec.json'};
     if ($route eq 'separate') {
         $registry->{partition} = 'builtin:decompose';
         open my $fh,'<:raw',$registry->{telos} or die $!;

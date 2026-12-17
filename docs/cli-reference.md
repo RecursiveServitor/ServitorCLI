@@ -119,6 +119,8 @@ For a bound Project, the low-level `spec publish --title` form below can publish
 
 Use `servitor telos spec contracts --id SPEC_ID [--revision N] [--entity ID]` to inspect [Systems and Features](telos-workflow.md#configurable-decomposition), their technical choices and dependencies in both directions. The default is the current Project revision. Older publications without contracts return an empty list.
 
+For [Work derived from an approved commitment](telos-workflow.md#work-against-an-approved-commitment), `telos work list`, `telos work show` and `telos resolve` include the original `work_request`. Its `pins` distinguish direct contracts from dependencies. Inspect `servitor trace --work "$work_ref"` for execution visits and `servitor project deliveries` for pending requests and verification.
+
 `servitor telos` stores published specs, derived work, executions,
 evidence, and acceptance decisions in `telos.sqlite3` alongside the queue and
 run databases. It shares the work queue's project scope. The author supplies

@@ -80,7 +80,16 @@ sub reports {
     }
     my %instances = map { $_->{id}=>$_ } TelosInterview::rows('workflow','instance','list');
     %$index = %instances if $index;
-    my %replacements;
+    my (%replacements,%assigned);
+    my %pending;
+    # A previous successful delivery does not cover a new correction that
+    # Setup has yet to assign. Only workflow-derived requests participate.
+    for my $request (@{TelosObligations::read_rows("SELECT w.ref,
+          'telos:spec:'||w.spec_id||':'||w.spec_revision AS spec
+          FROM work_requests q JOIN telos_work w ON w.id=q.work_id
+          WHERE w.project=" . TelosObligations::project() . " AND w.revision=1 AND w.state='open' ORDER BY w.id")}) {
+        push @{$pending{$request->{spec}}},$request->{ref};
+    }
     for my $a (@$actions) {
         next unless $a->{successors} && $a->{choice};
         my $source = $instances{$a->{instance}} or next;
@@ -101,6 +110,15 @@ sub reports {
             # every older artifact on every idle tick could be expensive.
             my $item = member($child,$target,\@evidence,$publication{$child->{id}},defined $index);
             $item->{source} = $source->{id};
+            if (defined $source->{refs}{requested_work}) {
+                $item->{requested_work} = $source->{refs}{requested_work};
+                $assigned{$item->{requested_work}} = 1;
+                if (grep { ($child->{refs}{$_}//'') ne ($source->{refs}{$_}//'') } qw(requested_work work_request)) {
+                    $item->{status} = 'incomplete';
+                    $item->{gap} = 'Selected workflow lost its Work binding.';
+                    delete $item->{deliverable};
+                }
+            }
             if (defined $a->{replaces}) {
                 die "Duplicate continuation\n" if $replacements{$a->{replaces}};
                 $replacements{$a->{replaces}} = $item;
@@ -110,16 +128,24 @@ sub reports {
         }
     }
     for my $report (@reports) {
-        next unless @{$report->{workflows}};
+        my @waiting = grep { !$assigned{$_} } @{$pending{$report->{spec}} // []};
+        $report->{pending_work} = \@waiting if @waiting;
+        next unless @{$report->{workflows}} || @waiting;
         # A continuation discharges exactly one selected obligation. Keep
         # the previous evidence, including gaps, behind its replacement.
         for my $item (@{$report->{workflows}}) {
             my $next = $replacements{$item->{instance}} or next;
             die "Continuation changed Run\n" unless $next->{authorization_id}
                 && $next->{authorization_id} eq $item->{authorization_id};
+            if (($next->{requested_work}//'') ne ($item->{requested_work}//'')) {
+                $item->{gap} = 'Continuation changed the Work request.';
+                next;
+            }
             $item = {%$next,previous=>$item};
         }
-        if (grep { $_->{status} ne 'verified' } @{$report->{workflows}}) {
+        if (@waiting) {
+            $report->{gap} = 'A Work request is awaiting workflow selection.';
+        } elsif (grep { $_->{status} ne 'verified' } @{$report->{workflows}}) {
             $report->{gap} = 'One or more selected workflows lack a verified deliverable.';
         } else {
             delete $report->{gap};
@@ -153,8 +179,10 @@ sub stalled {
             my $id = $item->{instance};
             next if $item->{previous} || $excluded{$id} || $item->{status} eq 'verified';
             my $run = $item->{authorization_id} or next;
-            next if grep { ($instances{$_}{authorization_id}//'') ne $run }
-                $report->{publisher},$item->{source};
+            # A later request has its own Run. Only the original dispatch
+            # inherits the publisher's authorization.
+            next unless ($instances{$item->{source}}{authorization_id}//'') eq $run;
+            next unless $item->{requested_work} || ($instances{$report->{publisher}}{authorization_id}//'') eq $run;
             my $child = $instances{$id};
             next if ($child->{outcome}//'') =~ /\A(?:cancelled|rejected)\z/;
             my $last = $item->{checks}[-1];
@@ -166,12 +194,17 @@ sub stalled {
             }
             my $refs = $child->{refs};
             next if grep { ($refs->{$_}//'') ne $report->{$_} } qw(spec approval publication publisher);
+            next if ($item->{requested_work}//'') ne ($refs->{requested_work}//'');
             next unless eval { DeliveryEvidence::publication($refs) };
             my %inputs = map { $_=>$refs->{$_} } qw(spec spec_body approval publisher publication title);
+            if (defined $item->{requested_work}) {
+                @inputs{qw(requested_work work_request)} = @$refs{qw(requested_work work_request)};
+            }
             $inputs{contracts} = $refs->{contracts} // TelosContracts::serialize(TelosContracts::empty());
             $inputs{authority} = $refs->{authority} // TelosAuthority::serialize(TelosAuthority::empty());
             $inputs{technical} = $refs->{technical} // '[]';
-            my @siblings = sort map { $_->{selection} } grep { $_->{instance} ne $id } @items;
+            my @siblings = sort map { $_->{selection} } grep { $_->{instance} ne $id
+                && ($_->{requested_work}//'') eq ($item->{requested_work}//'') } @items;
             push @stalled,{version=>1,delivery=>$item,inputs=>\%inputs,siblings=>\@siblings};
         }
     }

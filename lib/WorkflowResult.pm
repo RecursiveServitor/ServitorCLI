@@ -6,6 +6,7 @@ use Encode qw(encode_utf8);
 use TelosInterview ();
 use TelosAuthority ();
 use TelosContracts ();
+use TelosWork ();
 use TelosObligations ();
 use Reflection ();
 use VerificationDisposition ();
@@ -20,6 +21,7 @@ my %interpreters = (
     'reflection.observation.v1' => {check=>\&Reflection::check_observation,diagnostic=>'observation_error'},
     'reflection.v1' => {check=>\&Reflection::check,diagnostic=>'assessment_error',
         context=>\&Reflection::context,field=>'reflection'},
+    'telos.work.v1' => {check=>\&TelosWork::interpret,diagnostic=>'work_error'},
     'telos.contracts.v1' => {check=>\&TelosContracts::check_interpretation,diagnostic=>'contract_error'},
     'telos.decompose.v1' => {check=>\&TelosContracts::check_decomposition,diagnostic=>'contract_error'},
     'telos.review.v1' => {check=>\&TelosContracts::prepare_review,diagnostic=>'contract_error'},

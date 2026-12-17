@@ -1,6 +1,6 @@
 # Default project workflows
 
-The [current starter](servitor.md#initialize-and-start-a-project) installs Telos, Spec, Setup and Improvement as separate project workflows. Each can be edited or replaced. The [Telos artifact](../workflows/telos.json) accepts a composer brief and an optional Spec revision. Its [Interpreter role](../workflows/telos-interpreter-v2.md) describes how to infer requirements, inspect project evidence, distinguish assumptions from commitments and decide when to ask. The project selects the executor through its `default` profile.
+The [current starter](servitor.md#initialize-and-start-a-project) installs Telos, Spec, Work, Setup and Improvement as separate project workflows. Each can be edited or replaced. The [Telos artifact](../workflows/telos.json) accepts a composer brief and an optional Spec revision. Its [Interpreter role](../workflows/telos-interpreter-v2.md) describes how to infer requirements, inspect project evidence, distinguish assumptions from commitments and decide when to ask. The project selects the executor through its `default` profile.
 
 ## One specification per Project
 
@@ -16,6 +16,31 @@ Run `servitor project specification` to inspect the binding without changing it.
 | `ambiguous` | Inspect the listed candidates. Use `servitor telos spec show --id SPEC_ID` to read each one. Once you know which represents the Project, run `servitor project specification --adopt SPEC_ID` and resubmit the brief. |
 
 Adoption is permanent for this binding. It preserves independent histories and never combines their contents. An attachment cannot choose a different root. Linked worktrees share the binding in the same Servitor state directory. A separate clone starts with a separate scope.
+
+## Work against an approved commitment
+
+Suppose a prototype omits the last row of an export. If the approved Spec promises every matching row, Telos can open corrective Work. A request to add PDF output changes the promise and goes to Spec review. Feedback can also prompt a question when the desired outcome is unclear. The [Interpreter](../workflows/telos-interpreter-v2.md) makes that judgment in the Project workflow.
+
+The starter offers the `work` outcome alongside `ask` and `ready`. Its `telos.work.v1` interpreter takes one `request` JSON string.
+
+```json
+{
+  "kind": "correction",
+  "quote": "Export every matching row.",
+  "basis": "The last row disappears when the export spans pages.",
+  "instructions": "Reproduce the loss and correct pagination.",
+  "criteria": "Compare the matching and exported IDs across page boundaries.",
+  "entities": ["export"]
+}
+```
+
+Use `correction` or `investigation`. The quote must occur verbatim in the pinned approved body. The publication must belong to this Project and carry a workflow approval without a legacy delivery admission. A draft or a direct publication goes through Spec review first. Telos must still judge whether the passage actually supports the request. The controller checks identity, text and dependencies.
+
+The controller derives `pins` for direct contracts and their transitive dependencies at the same Project revision. Shared Systems appear once. An empty `entities` array means Project-wide Work. All Project constraints remain in force. An explicitly attached earlier revision stays pinned even when the head moves.
+
+The [Work workflow](../workflows/work.json) records the request once and hands it to Setup under the new brief's Run. No Spec publication or repeat approval occurs. Setup forwards `initial_refs.requested_work` (the revision-qualified Work reference) and `initial_refs.work_request` (the JSON record), along with the approved Spec and its contracts. Implementation and review can inspect the same scope. The separate `work` input continues to select task workspace management. Improvement carries the request through recovery with optional subscription inputs.
+
+Use `servitor telos work list` to see the request and `servitor trace --work REF` to follow the visits. `servitor project deliveries` lists pending requests until workflow selection and associates verification receipts with the Work reference. Delivery verification and the low-level `telos work accept` command record different decisions. Verification alone leaves the Work record open.
 
 ## Decision authority
 
@@ -84,9 +109,10 @@ Fresh projects already have these files. For an [existing project](servitor.md#u
 | [Telos](../workflows/telos.json) | `.servitor/workflows/telos.json` |
 | [Interpreter role](../workflows/telos-interpreter-v2.md) | `.servitor/roles/telos-interpreter.md` |
 | [Spec](../workflows/spec.json) | `.servitor/workflows/spec.json` |
+| [Work](../workflows/work.json) | `.servitor/workflows/work.json` |
 | [Spec writer role](../workflows/spec-writer-v1.md) | `.servitor/roles/spec-writer.md` |
 
-For an earlier copy of the starter, update Telos, Spec, Setup, Improvement and their role files together for authority and decomposition. Merge local changes. Existing copies keep their installed workflow policy until updated. The Telos artifact declares `project_specification: true`, binds `project.id` and `project.draft_id` at intake and forwards them through handoffs. The Spec artifact carries the draft ID into publication and back through reconsideration. Existing custom workflows keep their own intake behavior. Once a Project is bound, publishers must use its root for new Project revisions.
+For an earlier copy of the starter, update Telos, Spec, Work, Setup, Improvement and their role files together for authority and decomposition. Merge local changes. Existing copies keep their installed workflow policy until updated. The Telos artifact declares `project_specification: true`, binds `project.id` and `project.draft_id` at intake and forwards them through handoffs. The Spec artifact carries the draft ID into publication and back through reconsideration. Existing custom workflows keep their own intake behavior. Once a Project is bound, publishers must use its root for new Project revisions.
 
 Merge the selections and entry points into `.servitor/workflows.json`. Selection names are editable. Keep each handoff's destination in sync with the registry.
 
@@ -94,11 +120,11 @@ Merge the selections and entry points into `.servitor/workflows.json`. Selection
 {
   "version": 1,
   "entry_points": {"brief": "telos", "composer": {"selection": "telos", "trigger": "intake"}},
-  "workflows": {"telos": ".servitor/workflows/telos.json", "spec": ".servitor/workflows/spec.json"}
+  "workflows": {"telos": ".servitor/workflows/telos.json", "spec": ".servitor/workflows/spec.json", "work": ".servitor/workflows/work.json"}
 }
 ```
 
-Run `servitor workflow check telos` and `servitor workflow check spec`. Start the controller and submit a brief with **Telos** selected. The two workflows cover interpretation through publication. Existing subscriptions still govern what starts on publication. This pair does not install Setup or request a legacy delivery admission.
+Configure [Setup](#add-setup-after-approval) below or point the Work handoff to your own planning workflow. Run `servitor workflow check telos`, `servitor workflow check spec` and `servitor workflow check work`. To keep a review-only installation, remove the Work outcome and its interpreter, the open_work stage and its transitions from Telos. Existing subscriptions still govern what starts on publication.
 
 The earlier `starter-v1` bundle and `servitor telos interview` retain the [combined interview](telos-interview.md). Existing visits continue under their pinned policies.
 

@@ -24,6 +24,18 @@ For `ready`, include `refs.authority` as a JSON string. Use this shape, with the
 - When the workflow requests `contracts`, propose boundaries in the operator’s domain. Use the supplied format and link technical topics by ID. Keep dependencies explicit even when entities share a technical choice. Otherwise leave decomposition to the configured workflow.
 - If the last transition carries a `diagnostic`, correct the rejected result using the pinned inputs and history. Resolve technical issues yourself.
 
+## Recognize existing commitments
+
+When the workflow offers `work`, compare this brief and any prototype feedback to the approved `base_body`. If the operator reports missing promised behavior or asks for investigation within existing commitments, return `work` with only `refs.request` as a JSON string. For example, an export silently omitting rows could yield the following request.
+
+```json
+{"kind":"correction","quote":"Export every matching row.","basis":"The operator reports missing rows in long exports.","instructions":"Reproduce and correct truncation.","criteria":"Compare exported and matching row IDs across page boundaries.","entities":["export"]}
+```
+
+Choose `correction` or `investigation`. Cite the exact applicable passage from `base_body`, explain why the request falls within it, and identify affected entities by ID from `base_contracts`. Use an empty array for Project-wide Work. Servitor resolves dependencies and versions. Preserve the operator’s authority. Do not use Work to add a capability, weaken a requirement, or release a decision.
+
+For a new commitment, a mix of changes and repairs, or an unapproved draft, use `ready` to propose a complete revision. A diagnostic about a missing approval calls for the Spec route. When returning from review, account for the original brief and the latest feedback. Use `ask` when the desired outcome needs clarification.
+
 ## Decide whether to ask
 
 Establish scope before detail. Consider priorities, exclusions, failure cases, conflicting constraints, deliverables and evidence of success. Look for consequential implications the operator may have missed. Before asking, consider a finite set of candidate questions together. For each, determine what the answer would change and why the operator must decide now.

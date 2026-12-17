@@ -2334,7 +2334,7 @@ scenario("follow-renamed-interview-and-review-across-reloads", async ({ ctx, dir
       edge.to = rename[edge.to];
     }
     artifact.policy.states = Object.fromEntries(Object.entries(artifact.policy.states).map(([s, stage]) => {
-      if (stage.handoff) stage.handoff.selection = selections[stage.handoff.selection];
+      if (stage.handoff) stage.handoff.selection = selections[stage.handoff.selection] ?? stage.handoff.selection;
       return [rename[s], stage];
     }));
     artifact.policy.presentation.label = type === "telos" ? "Discovery" : "Editorial";
@@ -2343,7 +2343,7 @@ scenario("follow-renamed-interview-and-review-across-reloads", async ({ ctx, dir
   for (const [role, version] of [["telos-interpreter", "v2"], ["spec-writer", "v1"]])
     writeFileSync(join(dir, ".servitor/roles/" + role + ".md"), source(role + "-" + version + ".md"));
   put("workflows.json", { version: 1, entry_points: { brief: "north" },
-    workflows: { north: ".servitor/workflows/north.json", south: ".servitor/workflows/south.json" } });
+    workflows: { north: ".servitor/workflows/north.json", south: ".servitor/workflows/south.json", work: "builtin:work" } });
   put("executors.json", { version: 1, executors: { default: { providers: [{ provider: "scripted" }] } } });
   put("resources.json", { version: 1, providers: { scripted: "pool" }, resources: { pool: {} } });
   put("run-defaults.json", { version: 1, grants: { pool: { access: "subscription" } } });

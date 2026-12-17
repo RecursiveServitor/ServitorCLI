@@ -176,13 +176,13 @@ my @evidence = rows(qw(telos evidence list --work-id),$work->{id});
 is($evidence[0]{execution_id},'historical','pre-upgrade evidence exists');
 my @history = rows(qw(telos event list));
 my $resolved = one(qw(telos resolve --ref),$work->{ref});
-run('sqlite3',$db,'DROP TABLE spec_contracts; DROP TABLE spec_authority; DROP TRIGGER project_specification_root; DROP TABLE project_specifications; PRAGMA user_version=6;');
+run('sqlite3',$db,'DROP TABLE work_requests; DROP TABLE spec_contracts; DROP TABLE spec_authority; DROP TRIGGER project_specification_root; DROP TABLE project_specifications; PRAGMA user_version=6;');
 is(root()->{state},'ambiguous','several independent roots require a choice');
 is(run('sqlite3',$db,'PRAGMA user_version;'),"6\n",'inspection leaves the legacy schema untouched');
 is_deeply([sort map { $_->{id} } @{root()->{candidates}}],[sort ($older->{id},$newer->{id})],'both candidates exposed');
 put('ambiguous',{id=>'legacy',title=>'Another change',brief=>'Improve it.'});
 reject(qr/Multiple Specs.*--adopt/,qw(project brief --file ambiguous));
-is(run('sqlite3',$db,'PRAGMA user_version;'),"9\n",'intake upgrades the old schema');
+is(run('sqlite3',$db,'PRAGMA user_version;'),"10\n",'intake upgrades the old schema');
 is(scalar rows(qw(workflow instance list)),1,'ambiguous intake opens no additional workflow');
 reject(qr/unknown_project_specification/,qw(project specification --adopt),$head->{spec_id});
 my $adopted = root('--adopt',$older->{id});
@@ -204,7 +204,7 @@ is_deeply(one(qw(telos resolve --ref),$work->{ref}),$resolved,'Work on the other
 my $authority = {version=>1,decisions=>[],technical=>[
     {id=>'storage',value=>'SQLite',basis=>'Existing deployment'}]};
 my $record = JSON::PP->new->canonical->encode($authority);
-run('sqlite3',$db,"DROP TABLE spec_contracts;
+run('sqlite3',$db,"DROP TABLE work_requests; DROP TABLE spec_contracts;
     INSERT INTO spec_authority VALUES('$older->{id}',1,'$record');
     PRAGMA user_version=8;");
 my $upgraded = brief('upgrade-eight');

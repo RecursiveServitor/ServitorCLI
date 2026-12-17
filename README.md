@@ -6,11 +6,12 @@ ServitorCLI coordinates AI executors on Linux. Describe a project, answer any op
 
 ## How Servitor works
 
-Each project owns four [editable workflows](docs/telos-workflow.md).
+Each project owns five [editable workflows](docs/telos-workflow.md).
 
 - **Telos** interprets a brief, asks about consequential choices and records the intended result.
 - **Spec** turns that understanding into a proposal for review. You can request changes, return to Telos or approve the exact text.
-- **Setup** runs after approval. It inspects the project, chooses or builds workflows and starts work on that revision.
+- **Work** opens a correction or investigation under an existing commitment. For example, a missing export row can be fixed under the original promise to export every row.
+- **Setup** runs after approval or a Work request. It inspects the project, chooses or builds workflows and starts work on that revision.
 - **Improvement** can investigate a stalled delivery and change the strategy under the same Run. [Earlier checks and completed work](docs/servitor.md#observe-one-stalled-delivery) remain available.
 
 By default, you can leave Servitor to deliver after approval. Workflows can also involve you throughout the project. For example, a workflow can show you a prototype, collect feedback and revise it before verification. The controller runs independently of the browser and the web server.

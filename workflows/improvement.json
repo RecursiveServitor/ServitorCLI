@@ -7,6 +7,7 @@
       "event": "project.quiescent",
       "version": 1,
       "scope": "stalled_delivery",
+      "optional_inputs": {"requested_work": "requested_work", "work_request": "work_request"},
       "inputs": {
         "spec": "spec",
         "title": "title",
@@ -119,6 +120,7 @@
           "selected": "record",
           "rejected": "rejected",
           "handoff": {
+            "optional_inputs": {"requested_work": "initial.requested_work", "work_request": "initial.work_request"},
             "inputs": {
               "spec": "initial.spec",
               "title": "initial.title",

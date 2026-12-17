@@ -24,6 +24,7 @@ my %sources = (
             # immutable revision requested by this particular binding.
             my @fields = (@{$sub->{require} // []},values %{$sub->{inputs}});
             return $event if grep { !$derived{$_} && !defined $event->{$_} } @fields;
+            push @fields,values %{$sub->{optional_inputs} // {}};
             if (grep { $derived{$_} } @fields) {
                 my ($id,$rev) = $event->{subject} =~ /\Atelos:spec:(.+):([0-9]+)\z/
                     or die "Invalid publication subject\n";
@@ -61,7 +62,7 @@ sub source {
     die "Unsupported subscription scope\n" unless $key eq 'project.quiescent/1'
         && ($sub->{scope}//'') eq 'stalled_delivery';
     return {%$source,origin_instance=>'instance',fields=>{
-        %{$source->{fields}},map { $_=>1 } qw(instance selection evidence spec spec_body title approval publisher publication authority technical contracts)
+        %{$source->{fields}},map { $_=>1 } qw(instance selection evidence spec spec_body title approval publisher publication authority technical contracts requested_work work_request)
     }};
 }
 

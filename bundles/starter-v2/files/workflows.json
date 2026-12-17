@@ -5,6 +5,7 @@
   "workflows": {
     "telos": ".servitor/workflows/telos.json",
     "spec": ".servitor/workflows/spec.json",
+    "work": ".servitor/workflows/work.json",
     "setup": ".servitor/workflows/setup.json",
     "improvement": ".servitor/workflows/improvement.json"
   },

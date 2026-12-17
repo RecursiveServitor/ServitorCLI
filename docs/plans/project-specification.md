@@ -2,7 +2,7 @@
 
 17 December 2026 · [Approved design](../project-specification.md) · [Roadmap](../../ROADMAP.md) · Baseline `156d84f`
 
-The starter implements one Project root, decision authority and configurable decomposition. Next, distinguish changes to intent from Work against existing commitments.
+The starter implements one Project root, decision authority and configurable decomposition. Telos can route an existing commitment to Work under the original approval.
 
 ## Current implementation
 
@@ -23,7 +23,7 @@ Keep the proven [amendment history](../reviews/live-spec-amendment-2026-12-15.md
 
 The [original design](https://github.com/RecursiveServitor/Servitor/blob/bd87f9a6c4cea0cfccaad7dbdbc066cc25ba07b1/telos/README.md) keeps canonical records in protected Git history under `Telos/`. That would allow rebuilding projections from a portable history. The CLI already commits revisions, publication receipts, approvals by reference and delivery admissions in SQLite. Moving only the root to Git would require coordinating two writers and recovering partial commits, including for projects without a source repository.
 
-For this increment, [Telos schema 9](../../lib/telos.sql) is authoritative for the local binding and publication history. First intake resolves the binding in a write transaction. The [adapter](../../effect-providers/telos-publish-spec) checks for an existing receipt before checking for drift. Publication checks the draft identity or expected revision inside the write transaction. A lost acknowledgement can be recovered by operation ID even after the head changes. Earlier briefs retain their inputs.
+For this increment, [Telos schema 10](../../lib/telos.sql) is authoritative for the local binding and publication history. First intake resolves the binding in a write transaction. The [adapter](../../effect-providers/telos-publish-spec) checks for an existing receipt before checking for drift. Publication checks the draft identity or expected revision inside the write transaction. A lost acknowledgement can be recovered by operation ID even after the head changes. Earlier briefs retain their inputs.
 
 The canvas and delivery reports can be regenerated from the state databases. To recover the Project after storage loss, restore a consistent backup of the Servitor state directory, including workflow decisions, submission receipts and artifacts. A source checkout alone cannot reconstruct the binding or approvals. Project IDs are independent of paths, but discovery still uses the local scope. Relocation, sharing a Project across multiple repositories and a portable Git history remain open. See [adoption instructions](../telos-workflow.md#one-specification-per-project).
 
@@ -33,11 +33,16 @@ The [scripted authority test](../../tests/telos-authority.t) exercises two proje
 
 [Workflow policy](../telos-workflow.md#decision-authority) selects the interpreters and correction transitions. The approved text and the initial technical proposal are recoverable per Spec revision. Subsequent implementation choices are pinned to workflow history. Independent technical revisions and dependency reconciliation are still open.
 
+## Work checkpoint
+
+The [scripted comparison](../../tests/telos-work.t) delivers an approved statement, opens Work for a missing row, and sends a PDF request to review. It checks exact quotations, invalid IDs, dependency cycles, a lost acknowledgement, a fresh Run, the pending delivery gap and Work-bound verification. It exercises feedback submitted as a follow-up brief. An in-workflow feedback decision still follows the routes its author configured. A live trial is needed to evaluate semantic classification.
+
 ## Subsequent acceptance cases
 
 - [x] **Authority.** In two otherwise identical projects, let Telos choose SQLite or PostgreSQL when storage is delegated. Require PostgreSQL in one project and reject an autonomous switch there. Distinguish a preference, a requirement and a report about an existing installation. Preserve technical discretion over indexes in both.
 - [x] **[Configurable decomposition](../telos-workflow.md#configurable-decomposition).** Define a Project-configured workflow that proposes independently versioned Project, System and Feature contracts. Run the same brief through the default and a replacement with different stages and different boundaries. Neither the controller nor storage should infer the split. Validate references, revisions and authority consistently across both workflows. Exercise a Feature spanning two Systems and two Features sharing a System. Trace each technical decision to its basis. The [scripted comparison](../../tests/telos-contracts.t) checks an empty draft, both workflow routes, invalid proposals, retirement and historical dependency resolution. Live quality of the split remains untested.
 - [ ] **Exploration.** Keep an undecomposed Project draft usable for exploratory Work. Intake can retain a draft today. Recorded Work still requires a publication.
-- [ ] **Brief interpretation.** Compare a request for a new capability with a defect already covered by an approved requirement. The latter should open corrective Work without republishing unchanged intent. Show how prototype feedback can lead to either outcome.
-- [ ] **Work and evidence.** Pin the relevant contract revisions when planning and dispatching. Exercise one Work item affecting several entities, including the constraints inherited from the Project. Show the applicable contracts to implementation and independent review.
+- [x] **Brief interpretation.** Compare a request for a new capability with a defect already covered by an approved requirement. The latter should open corrective Work without republishing unchanged intent. Show how prototype feedback can lead to either outcome.
+- [x] **Work and evidence for a covered brief.** Pin the relevant contract revisions when planning and dispatching. Exercise one Work item affecting several entities, including the constraints inherited from the Project. Show the applicable contracts to implementation and independent review.
+- [ ] **Coverage beyond follow-up briefs.** Decide how to give initial delivery, arbitrary manual Work and later revisions the same contract-level evidence links. Verified workflow delivery currently leaves the low-level Work record open.
 - [ ] **Reconciliation.** Change a shared ledger rule during delivery. Identify the affected Features, reassess evidence against the new rule and retain unrelated results. Verify that a stale success cannot silently satisfy the changed contract.

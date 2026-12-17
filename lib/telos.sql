@@ -187,4 +187,10 @@ CREATE TABLE IF NOT EXISTS spec_contracts (
     PRIMARY KEY (spec_id, revision),
     FOREIGN KEY (spec_id, revision) REFERENCES spec_authority(spec_id, revision)
 );
-PRAGMA user_version=9;
+-- A request is the immutable reason for opening Work. Instructions can
+-- subsequently be revised without changing that original basis.
+CREATE TABLE IF NOT EXISTS work_requests (
+    work_id TEXT PRIMARY KEY NOT NULL REFERENCES work_items(id),
+    record TEXT NOT NULL CHECK(json_valid(record))
+);
+PRAGMA user_version=10;

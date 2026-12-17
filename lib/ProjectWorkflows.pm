@@ -133,8 +133,11 @@ sub normalize_artifact {
             && (!$source->{read} || ref($sub->{unless_present}) ne 'ARRAY'
                 || grep { !defined || ref || !$source->{fields}{$_} || $source->{derived}{$_} }
                     @{$sub->{unless_present}});
+        my $optional = $sub->{optional_inputs} // {};
+        die "Invalid optional subscription inputs\n" unless ref($optional) eq 'HASH'
+            && !grep { exists $sub->{inputs}{$_} || !TelosObligations::token($_) } keys %$optional;
         die "Unknown event field in subscription '$sub->{id}'\n"
-            if grep { !defined || ref || !$source->{fields}{$_} } (@{$sub->{require} // []},values %{$sub->{inputs}});
+            if grep { !defined || ref || !$source->{fields}{$_} } (@{$sub->{require} // []},values %{$sub->{inputs}},values %$optional);
         die "Invalid subscription input name\n"
             if grep { !TelosObligations::token($_) } keys %{$sub->{inputs}};
         next unless exists $sub->{prepare};
@@ -601,6 +604,11 @@ sub receipt_sql {
             : [ProjectScope::key(),@$source{qw(selection subscription)},$event->{id}];
         $instance = 'subscription-' . sha256_hex($json->encode($identity));
         my $refs = {map { $_=>$event->{$sub->{inputs}{$_}} } keys %{$sub->{inputs}}};
+        my $optional = $sub->{optional_inputs} // {};
+        for my $dest (keys %$optional) {
+            my $value = $event->{$optional->{$dest}};
+            $refs->{$dest} = $value if defined $value;
+        }
         $refs->{title} //= $source->{selection};
         $refs->{trigger} = $event->{id};
         $body->{refs} = $refs;

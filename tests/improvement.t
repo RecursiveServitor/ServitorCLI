@@ -82,10 +82,21 @@ sub rejection {
         return {%$refs,workflows=>[$item,{instance=>'other',selection=>'notes',status=>'verified'}]};
     };
     my $observe = sub { [ProjectDeliveries::stalled('test','project')] };
-    is_deeply($observe->(),[{version=>1,inputs=>$refs,delivery=>$item,siblings=>['notes']}],
+    my $published = {%$refs,contracts=>TelosContracts::serialize(TelosContracts::empty()),
+        authority=>TelosAuthority::serialize(TelosAuthority::empty()),technical=>'[]'};
+    is_deeply($observe->(),[{version=>1,inputs=>$published,delivery=>$item,siblings=>['notes']}],
         'no checks on terminal work is a gap and sibling names are reserved');
     { local $execution->{terminal}=0; is_deeply($observe->(),[],'parked work is still active') }
     { local $owner->{authorization_id}='second'; is_deeply($observe->(),[],'publisher belongs to another Run') }
+    {
+        local $owner->{authorization_id}='original';
+        local $item->{requested_work}='telos:work:repair:1';
+        local $refs->{requested_work}=$item->{requested_work};
+        local $refs->{work_request}='scope';
+        is_deeply($observe->(),[{version=>1,inputs=>{%$published,requested_work=>$item->{requested_work},
+            work_request=>'scope'},delivery=>$item,siblings=>[]}],
+            'corrective Work keeps its own Run and scope apart from earlier delivery');
+    }
     { local $item->{authorization_id}; is_deeply($observe->(),[],'no implicit Run') }
     { local $item->{previous}={}; is_deeply($observe->(),[],'no recursive improvement') }
     { local $item->{checks}=[{status=>'verified'}]; is_deeply($observe->(),[],'never repeat a verified submission') }

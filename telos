@@ -172,7 +172,8 @@ sub work_row {
     my ($where) = @_;
     my $tags = tags_expression("telos_work");
     return "SELECT id,spec_id,spec_revision,created_at,state,current_revision,revision,
-                   instructions,criteria,revision_created_at,ref,$tags AS tags
+                   instructions,criteria,revision_created_at,ref,$tags AS tags,
+                   (SELECT record FROM work_requests WHERE work_id=telos_work.id) AS work_request
             FROM telos_work WHERE project=$project AND $where ORDER BY created_at,id;";
 }
 
@@ -423,7 +424,8 @@ sub create_work {
            INSERT INTO work_revision_tags SELECT $id,1,$tags WHERE changes()=1;"
         . StateDB::guard('work_create_conflict', "EXISTS (SELECT 1 FROM telos_work
            WHERE project=$project AND id=$id AND revision=1 AND spec_id=$spec
-             AND spec_revision=$rev AND instructions=$instructions AND criteria=$criteria AND $stored=$tags)")
+             AND spec_revision=$rev AND instructions=$instructions AND criteria=$criteria AND $stored=$tags
+             AND NOT EXISTS (SELECT 1 FROM work_requests WHERE work_id=$id))")
         . work_row("id=$id AND revision=1");
 }
 
@@ -556,7 +558,8 @@ sub resolve_work {
     my ($id, $rev) = parse_ref();
     my $tags = tags_expression("w");
     return "SELECT w.id,w.revision,w.current_revision,w.state,w.ref,w.instructions,w.criteria,
-                   w.spec_id,w.spec_revision,s.title AS spec_title,r.body AS spec_body,$tags AS tags
+                   w.spec_id,w.spec_revision,s.title AS spec_title,r.body AS spec_body,$tags AS tags,
+                   (SELECT record FROM work_requests WHERE work_id=w.id) AS work_request
             FROM telos_work w JOIN spec_revisions r ON r.spec_id=w.spec_id AND r.revision=w.spec_revision
             JOIN specs s ON s.id=w.spec_id WHERE w.project=$project AND w.id=$id AND w.revision=$rev;";
 }
@@ -608,6 +611,8 @@ for my $row (@$rows) {
         else { delete $row->{contracts} }
         $row = TelosContracts::view($row,$opt{entity}) if $command eq 'spec contracts';
     }
+    if (defined $row->{work_request}) { $row->{work_request} = JSON::PP->new->decode($row->{work_request}) }
+    else { delete $row->{work_request} }
     $row->{tags} = decode_json($row->{tags}) if exists $row->{tags};
     $row->{evidence_ids} = decode_json($row->{evidence_ids}) if exists $row->{evidence_ids};
     print $json->encode($row), "\n";

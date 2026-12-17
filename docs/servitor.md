@@ -14,7 +14,7 @@ Use `servitor run` without `--policy` for the bundled Telos workflows. The contr
 
 Run `servitor init` from the directory you want to use. Inside Git, Servitor selects the checkout root. Outside Git, it uses the current directory and leaves it outside version control.
 
-The [starter bundle](../bundles/starter-v2/manifest.json) installs four [editable workflows](telos-workflow.md), three role files and three optional examples. The [project registry](../bundles/starter-v2/files/workflows.json) selects Telos for new briefs and composer submissions. Setup receives approved publications. Improvement observes stalled deliveries. The controller activates subscriptions during reconciliation, before it dispatches the first Spec workflow. Examples stay dormant until an executor selects or adapts them.
+The [starter bundle](../bundles/starter-v2/manifest.json) installs five [editable workflows](telos-workflow.md), three role files and three optional examples. The [project registry](../bundles/starter-v2/files/workflows.json) selects Telos for new briefs and composer submissions. Setup receives approved publications and [requests covered by existing commitments](telos-workflow.md#work-against-an-approved-commitment). Improvement observes stalled deliveries. The controller activates subscriptions during reconciliation, before it dispatches the first Spec workflow. Examples stay dormant until an executor selects or adapts them.
 
 Choose one form of initialization for a new project.
 

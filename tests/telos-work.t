@@ -1,0 +1,203 @@
+#!/usr/bin/env perl
+use strict;
+use warnings;
+use File::Temp qw(tempdir);
+use FindBin;
+use lib "$FindBin::Bin/../lib";
+use JSON::PP;
+use Test::More;
+use TelosWork ();
+use WorkflowCheck ();
+use TelosAuthority ();
+
+my $cli = "$FindBin::Bin/../bin/servitor";
+my $dir = tempdir(CLEANUP=>1);
+END { chdir '/' }
+delete @ENV{grep { /^SERVITOR_/ } keys %ENV};
+local $ENV{XDG_STATE_HOME} = "$dir/state";
+local $ENV{PATH} = "$dir:$ENV{PATH}";
+my $json = JSON::PP->new->canonical;
+sub put {
+    my ($file,$body,$executable) = @_;
+    open my $fh,'>:raw',$file or die $!;
+    print {$fh} ref $body ? encode_json($body) : $body;
+    close $fh or die $!;
+    chmod 0700,$file or die $! if $executable;
+}
+sub rows {
+    my ($status,$out,$err) = WorkflowCheck::command('',$cli,@_);
+    die "@_: $err" if $status;
+    return map { decode_json($_) } split /\n/,$out;
+}
+sub one { (rows(@_))[0] }
+sub until_event {
+    my ($event) = @_;
+    for (1..80) {
+        my $step = one('step');
+        my $got = $step->{event}//$step->{status}//'';
+        return $step if $got eq $event;
+        die encode_json($step) if $got =~ /blocked|failed|recovery|idle/;
+    }
+    die "Never reached $event\n";
+}
+
+my $request = {kind=>'correction',quote=>'Export every matching row.',basis=>'The prototype omits the last row.',
+    instructions=>"Restore the last row \x{2014} including zero balances.",criteria=>'Compare all row IDs.',
+    entities=>['export','report']};
+my $contracts = {version=>1,retired=>[],entities=>[
+    {id=>'export',operator=>$request->{quote},kind=>'feature',depends_on=>['ledger'],technical=>[]},
+    {id=>'report',operator=>'Show the same rows.',kind=>'feature',depends_on=>['ledger'],technical=>[]},
+    {id=>'ledger',operator=>'Preserve all balances.',kind=>'system',depends_on=>['import'],technical=>['store']},
+    {id=>'import',operator=>'Import rows.',kind=>'system',depends_on=>['ledger'],technical=>[]},
+    {id=>'theme',operator=>'Use dark mode.',kind=>'feature',depends_on=>[],technical=>[]}
+]};
+my $authority = {version=>1,decisions=>[],technical=>[{id=>'store',value=>'SQLite',basis=>'Portable project'}]};
+my $ready = {outcome=>'ready',refs=>{authority=>$json->encode($authority),contracts=>$json->encode($contracts),
+    intent=>'Complete exports',basis=>'Operator feedback',deliverables=>'A statement'}};
+my $work = {outcome=>'work',refs=>{request=>$json->encode($request),candidate=>'forged',approval=>'forged'}};
+my $source = {spec=>'telos:spec:one:1',approval=>'decision',spec_body=>$request->{quote},contracts=>$json->encode($contracts)};
+for my $bad ({kind=>'amend'}, {quote=>'Add CSV.'}, {basis=>' '}, {entities=>['other']}, {entities=>['export','export']},
+        {instructions=>2},{authority=>'different'}) {
+    eval { TelosWork::derive($source,{%$request,%$bad}) };
+    ok($@,'reject invalid or out-of-scope proposal');
+}
+my $investigation = TelosWork::derive($source,{%$request,kind=>'investigation',entities=>[]});
+is_deeply($investigation->{pins},[],'Project investigation needs no artificial System');
+
+chdir $dir or die $!;
+local $ENV{FIXTURE} = $dir;
+put('at',"#!/bin/sh\nsh || :\necho 'job 1 at now' >&2\n",1);
+put('fixture',<<'SCRIPT',1);
+#!/usr/bin/env perl
+use strict;
+use warnings;
+use JSON::PP;
+sub call {
+    open my $cmd,'-|',$ENV{SERVITOR_CLI},@_ or die $!;
+    local $/;
+    my $out = <$cmd>;
+    close $cmd or die "@_ failed";
+    return $out;
+}
+my $ctx = decode_json(call(qw(executor context)));
+my $visit = $ctx->{visit};
+my $initial = $ctx->{initial_refs};
+my $result;
+if ($visit eq 'design') {
+    $result = {outcome=>'ready',refs=>{plan=>'{"selections":["implementation"],"rationale":"Produce the requested statement."}'}};
+} elsif ($visit eq 'write') {
+    open STDIN,'<',"$ENV{FIXTURE}/sample" or die $!;
+    $result = {outcome=>'submitted',refs=>{candidate=>decode_json(call(qw(executor put)))->{ref}}};
+} elsif ($visit eq 'review') {
+    my $candidate = $ctx->{refs}{candidate};
+    my $body = call('executor','get',$candidate);
+    die unless $body eq 'Rows 1, 2 and 3.';
+    my $report = {version=>1,spec=>$initial->{spec},candidate=>$candidate,
+        observations=>[{obligations=>$ctx->{delivery_check}{obligations},outcome=>'pass',detail=>$body}]};
+    $result = {outcome=>'verified',refs=>{verification=>encode_json($report)}};
+} else {
+    open my $file,'<',"$ENV{FIXTURE}/result" or die $!;
+    $result = decode_json(<$file>);
+}
+open my $out,'>',$ENV{SERVITOR_RESULT_FILE} or die $!;
+print {$out} encode_json($result);
+SCRIPT
+put('sample','Rows 1, 2 and 3.');
+one(qw(init --provider mock --executable fixture --subscription));
+my $path = '.servitor/workflows.json';
+open my $fh,'<',$path or die $!;
+my $registry = decode_json(do { local $/; <$fh> });
+close $fh;
+$registry->{workflows}{implementation} = '.servitor/examples/document-delivery.json';
+put($path,$registry);
+sub brief {
+    my ($id,$brief,$result) = @_;
+    put('brief',{id=>$id,title=>'Invoices',brief=>$brief});
+    put('result',$result);
+    one(qw(project brief --file brief));
+    return one(qw(workflow instance show --id),$id)->{authorization_id};
+}
+sub diagnostic {
+    my ($instance,$why) = @_;
+    until_event('transition_receipt');
+    my $last = (rows(qw(workflow transition history --id),$instance))[-1];
+    like($last->{refs}{diagnostic},$why,'correct unsafe routing in Telos');
+}
+my $run = brief('start','Produce a complete statement.',$work);
+diagnostic('start',qr/approved Project revision/);
+put('result',$ready);
+until_event('successor_started');
+put('result',{outcome=>'propose',refs=>{draft=>'Statement of invoices.'}});
+my $decision = until_event('decision_requested')->{decision};
+my $review = one(qw(workflow decision show --id),$decision);
+put('approval',{expected=>$review->{visit},subject=>$review->{request}{subject},operation_id=>'sign',choice=>'approve'});
+one(qw(workflow decision respond --id),$decision,qw(--file approval));
+until_event('idle');
+my $before = one(qw(project deliveries));
+is($before->{status},'verified','initial delivery verified');
+my @history = rows(qw(telos event list));
+my $db = "$ENV{XDG_STATE_HOME}/servitor/telos.sqlite3";
+system('sqlite3',$db,'DROP TABLE work_requests; PRAGMA user_version=9;') == 0 or die;
+is(scalar rows(qw(telos work list)),0,'schema 9 upgrade does not fabricate earlier requests');
+my $next = brief('repair','The prototype drops the last row.',{outcome=>'work',refs=>{
+    request=>$json->encode({%$request,quote=>'Add PDF output.'})}});
+isnt($next,$run,'the follow-up has its own Run');
+diagnostic('repair',qr/Quote the existing commitment/);
+is(scalar rows(qw(telos work list)),0,'invalid claim opened no Work');
+put('result',$work);
+my $record = until_event('successor_started')->{detail};
+my $prepared = one(qw(workflow instance show --id),$record)->{refs};
+is($prepared->{approval},$decision,'source approval comes from the pinned publication');
+like($prepared->{candidate},qr/^sha256:/,'controller derived the request identity');
+until_event('effect_apply_intent');
+my $action = (grep { $_->{instance} eq $record } rows(qw(action list)))[0];
+my $effect = one(qw(action show),$action->{id})->{data}{effect};
+sub adapter {
+    my ($op,$intent) = @_;
+    my ($status,$out,$err) = WorkflowCheck::command(encode_json($intent),$intent->{adapter},$op);
+    die $err if $status;
+    return decode_json($out);
+}
+my $receipt = adapter('apply',$effect);
+is_deeply(adapter('apply',$effect),$receipt,'replay after losing acknowledgement creates no duplicate');
+my $other = $json->decode($effect->{inputs}{request});
+$other->{criteria} = 'Different criteria';
+my $conflict = {%$effect,inputs=>{request=>$json->encode($other)},
+    candidate=>'sha256:' . TelosObligations::digest($other)};
+is(adapter('observe',$conflict)->{state},'conflict','same operation cannot stand for different criteria');
+my $pending = one(qw(project deliveries));
+is($pending->{status},'incomplete','past delivery cannot satisfy newly opened Work');
+is_deeply($pending->{pending_work},[$receipt->{release}],'reports the request before workflow selection');
+my $setup = until_event('successor_started')->{detail};
+until_event('idle');
+my @items = rows(qw(telos work list));
+is(scalar @items,1,'one correction for the original Project revision');
+my $item = $items[0];
+is($item->{ref},$receipt->{release},'observed the original receipt');
+is($item->{instructions},$request->{instructions},'Unicode instructions survive the effect');
+is_deeply($item->{work_request}{pins},[map { +{id=>$_,revision=>1,relation=>/export|report/ ? 'direct':'dependency'} }
+    qw(export import ledger report)],'two direct Features and shared transitive Systems pinned once, even with a cycle');
+is_deeply(one(qw(telos resolve --ref),$item->{ref})->{work_request},$item->{work_request},'resolve includes the exact basis');
+my $report = one(qw(project deliveries));
+ok(!exists $report->{pending_work},'dispatch clears the pending reference');
+is($report->{status},'verified','corrected delivery verified');
+my ($member) = grep { $_->{requested_work} } @{$report->{workflows}};
+is($member->{checks}[-1]{requested_work},$item->{ref},'independent check refers to the same Work');
+for my $id ($setup,$member->{instance}) {
+    my $instance = one(qw(workflow instance show --id),$id);
+    is($instance->{authorization_id},$next,'no spending from the original Run');
+    is($instance->{refs}{requested_work},$item->{ref},'Work follows the handoff');
+    is_deeply($json->decode($instance->{refs}{work_request}),$item->{work_request},'criteria and context available at dispatch');
+}
+my $trace = one(qw(trace --work),$item->{ref});
+is_deeply([sort map { $_->{id} } @{$trace->{visits}}],[sort ($setup,$member->{instance})],
+    'trace includes planning and independent delivery without a task workspace');
+is_deeply([rows(qw(telos event list))],\@history,'no republication');
+is(scalar rows(qw(workflow decision list)),1,'no repeat approval');
+brief('feature','The prototype should also export PDF.',$ready);
+until_event('successor_started');
+put('result',{outcome=>'propose',refs=>{draft=>'Statement of invoices with PDF export.'}});
+my $amend = until_event('decision_requested');
+like(one(qw(workflow decision show --id),$amend->{decision})->{request}{preview},qr/PDF/,'new capability goes to review');
+is(scalar rows(qw(telos work list)),1,'no Work opened from an unapproved proposal');
+done_testing;

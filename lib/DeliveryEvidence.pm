@@ -8,6 +8,7 @@ use ObligationEvidence ();
 use TelosObligations ();
 use TelosAuthority ();
 use TelosContracts ();
+use TelosWork ();
 use WorkflowRecovery ();
 use WorkflowStore ();
 
@@ -74,6 +75,7 @@ sub publication {
     die "Delivery inputs differ from the approved publication\n"
         unless $row && !grep { !defined($row->{$_}) || !defined($initial->{$_}) || $row->{$_} ne $initial->{$_} }
             qw(approval publisher publication spec_body);
+    TelosWork::verify($initial);
     my $blank = TelosContracts::serialize(TelosContracts::empty());
     die "Delivery contracts differ from the publication\n"
         unless ($initial->{contracts} // $blank) eq ($row->{contracts} // $blank);
@@ -194,6 +196,7 @@ sub assess {
     my $receipt = {
         version=>1,kind=>$rule->{kind},obligations=>$rule->{obligations},
         (map { $_=>$initial->{$_} } qw(spec approval publication publisher)),
+        (defined $initial->{requested_work} ? (requested_work=>$initial->{requested_work}) : ()),
         candidate=>$candidate,basis=>$origin->{operation_id},status=>$outcome,
         ($data->{job_basis} ? (job_basis=>$data->{job_basis}) : ()),
         (defined $raw ? (verification=>$raw) : ()),

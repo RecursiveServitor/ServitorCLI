@@ -32,8 +32,10 @@ my $frontier = 40;
 local *TelosObligations::publication_frontier = sub { $frontier };
 my $validate = sub { $_[1] };
 my $ordinary = artifact($pub,'subject');
-my $watch = artifact($quiet,'snapshot');
-for my $case ([$quiet,'approval'],[$pub,'snapshot'],[$quiet,'digest',{version=>2}],
+my $watch = artifact($quiet,'snapshot',{optional_inputs=>{observed=>'digest'}});
+for my $case ([$quiet,'snapshot',{optional_inputs=>{input=>'digest'}}],
+    [$quiet,'snapshot',{optional_inputs=>{extra=>'unknown'}}],[$quiet,'snapshot',{optional_inputs=>[]}],
+    [$quiet,'approval'],[$pub,'snapshot'],[$quiet,'digest',{version=>2}],
     [$quiet,'digest',{prepare=>{operation=>'telos.delivery'}}],['unknown','id']) {
     eval { artifact(@$case) };
     ok($@,'invalid subscription rejected');
@@ -65,6 +67,7 @@ my $pending = rows("SELECT * FROM workflow_subscription_receipts WHERE state='pe
 is(scalar @$pending,2,'two subscriber receipts');
 isnt($pending->[0]{instance},$pending->[1]{instance},'distinct workflow identities');
 is(decode_json($pending->[0]{detail})->{refs}{input},$event->{snapshot},'snapshot mapped into workflow inputs');
+is(decode_json($pending->[0]{detail})->{refs}{observed},$event->{digest},'available optional input mapped');
 is_deeply(decode_json(head('SELECT body FROM project_snapshots')->{body}),$snapshot,'immutable input stored');
 ok(!ProjectWorkflows::offer_quiescence({evidence=>['E'],purpose=>'P'}),'unchanged projection suppressed');
 activate(a=>$watch,b=>$watch,c=>$watch);

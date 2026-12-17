@@ -47,7 +47,8 @@ sub bindings {
     for my $r ($read->('workflow',"SELECT i.id,coalesce(
         (SELECT ref FROM transition_refs t WHERE t.project=i.project AND t.instance=i.id
          AND t.name='work' AND t.sequence<=i.sequence ORDER BY t.sequence DESC LIMIT 1),
-        (SELECT ref FROM instance_refs r WHERE r.project=i.project AND r.instance=i.id AND r.name='work')
+        (SELECT ref FROM instance_refs r WHERE r.project=i.project AND r.instance=i.id AND r.name='work'),
+        (SELECT ref FROM instance_refs r WHERE r.project=i.project AND r.instance=i.id AND r.name='requested_work')
         ) AS work FROM instances i WHERE i.project=$project")) {
         $work{$r->{id}} = $r->{work} if defined $r->{work};
     }

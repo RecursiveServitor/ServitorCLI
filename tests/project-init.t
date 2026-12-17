@@ -61,10 +61,10 @@ is($created->{bundle},'starter-v2','new starter');
 is($created->{preset},'codex','default subscription preset');
 is_deeply(run_cli(qw(resource defaults))->{grants}{subscription}{providers},['codex'],'subscription limited to default route');
 my $catalog = run_cli(qw(workflow catalog));
-is_deeply([sort keys %{$catalog->{workflows}}],[qw(improvement setup spec telos)],'four active selections');
+is_deeply([sort keys %{$catalog->{workflows}}],[qw(improvement setup spec telos work)],'five active selections');
 is_deeply([sort keys %{$catalog->{examples}}],[qw(document-delivery draft-review software-delivery)],'optional examples');
 is_deeply([sort keys %{$catalog->{installation}}],[qw(implementation improvement supplement)],'limited installer');
-for my $slot (qw(telos spec setup improvement)) {
+for my $slot (qw(telos spec setup improvement work)) {
     is(read_file(".servitor/workflows/$slot.json"),read_file("$root/workflows/$slot.json"),"$slot copied");
     ok(run_cli('workflow','check',$slot)->{ok},"$slot validates");
 }

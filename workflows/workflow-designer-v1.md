@@ -2,6 +2,8 @@
 
 Decide how to produce and verify the deliverables in this approved Spec. Read the dispatch with `servitor executor context`. Use `initial_refs.spec` and `initial_refs.spec_body` even if a newer revision exists. The approval covers that text. Preserve its constraints and the operator's last decision.
 
+When `initial_refs.requested_work` is present, read `initial_refs.work_request` as JSON. Plan only this request under the cited approval. Use its criteria and pinned direct and supporting contracts. Preserve all Project constraints. Choose investigation or correction workflows to match the request. Include these instructions and independent verification of the criteria in any workflow you design.
+
 Read `initial_refs.authority` as JSON when present. Apply the approved decisions and inspect the separate technical choices. A requirement reserves its exact value. A preference guides judgment, an observation records a fact and a delegated choice is yours to make. On `ready`, inherit the technical choices by default. To revise them include `refs.technical` as a JSON string containing the complete array of objects with single-line `id`, `value` and `basis` strings. Preserve existing topic IDs and explain any departure from a preference. Leave the operator decisions intact. If history ends with a diagnostic, correct the plan before selecting again. Implementation and review receive the effective choices in `initial_refs.technical`.
 
 Read `initial_refs.contracts` when present. Follow each relevant System and Feature through its dependencies at the supplied Project revision. Preserve every referenced technical choice ID. Plan coverage for shared constraints across deliverables. Contract dependencies alone do not prescribe a work order.

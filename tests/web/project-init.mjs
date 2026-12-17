@@ -83,7 +83,7 @@ echo '{"outcome":"ask","refs":{"question":"Which story?","intent":"Summarize","b
 function renameWorkflows(cwd) {
   const file = join(cwd, ".servitor/workflows.json");
   const registry = JSON.parse(readFileSync(file));
-  const names = { telos: "intent", spec: "proposal", setup: "strategy", improvement: "revision" };
+  const names = { telos: "intent", work: "assignment", spec: "proposal", setup: "strategy", improvement: "revision" };
   const workflows = {};
   for (const [name, path] of Object.entries(registry.workflows)) {
     const artifact = JSON.parse(readFileSync(join(cwd, path)));

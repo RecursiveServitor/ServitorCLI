@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "id": "work",
+  "definition": {
+    "initial": "open",
+    "states": ["open", "dispatch", "sent"],
+    "terminal": ["sent"],
+    "terminal_outcomes": {"sent": "succeeded"},
+    "transitions": [
+      {"from": "open", "name": "record", "to": "dispatch", "requires": ["candidate", "release"]},
+      {"from": "dispatch", "name": "send", "to": "sent", "requires": ["successor"]}
+    ]
+  },
+  "policy": {
+    "presentation": {"label": "Open Work"},
+    "states": {
+      "open": {
+        "effect": {
+          "adapter": "builtin:telos-open-work", "target": "project-work",
+          "inputs": {"request": "initial.request"}
+        },
+        "outcomes": {"published": "record"}
+      },
+      "dispatch": {
+        "handoff": {
+          "selection": "setup",
+          "transition": "send",
+          "inputs": {
+            "requested_work": "result.release", "work_request": "initial.request",
+            "spec": "initial.spec", "title": "initial.title", "spec_body": "initial.spec_body",
+            "authority": "initial.authority", "contracts": "initial.contracts",
+            "publication": "initial.publication", "approval": "initial.approval", "publisher": "initial.publisher"
+          }
+        }
+      }
+    }
+  }
+}

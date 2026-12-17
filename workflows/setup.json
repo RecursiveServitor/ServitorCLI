@@ -54,6 +54,7 @@
           "selections": ["implementation", "supplement"],
           "request_ref": "plan", "selected": "record", "rejected": "reconsider",
           "handoff": {
+            "optional_inputs": {"requested_work": "initial.requested_work", "work_request": "initial.work_request"},
             "inputs": {
               "spec": "initial.spec", "title": "initial.title", "spec_body": "initial.spec_body",
               "contracts": "initial.contracts", "authority": "initial.authority", "technical": "result.technical",
