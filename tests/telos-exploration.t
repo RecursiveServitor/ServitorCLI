@@ -134,6 +134,8 @@ my $snapshot = one(qw(telos graph --node),$w->{draft_ref});
 is($snapshot->{snapshot}{draft},$proposal->{draft},'draft node is inspectable');
 my $trace = one(qw(trace --work),$w->{ref});
 is($trace->{work}{spec_ref},$w->{draft_ref},'trace points to the draft');
+is_deeply($trace->{work}{origin},{map { $_=>$w->{work_request}{$_} } qw(kind mode interview visit)},
+    'exploration trace points to the interview without copying a draft or inventing approval');
 is($trace->{visits}[0]{next}{actor},'operator','workflow is parked on feedback');
 is(one('step')->{status},'idle','feedback holds the experiment across restarts');
 eval { respond($review,'comment','wrong','Changed premise.','sha256:'.('0' x 64)) };

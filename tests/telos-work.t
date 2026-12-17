@@ -212,6 +212,11 @@ for my $id ($setup,$member->{instance}) {
     is_deeply($json->decode($instance->{refs}{work_request}),$item->{work_request},'criteria and context available at dispatch');
 }
 my $trace = one(qw(trace --work),$item->{ref});
+my $origin = {map { $_=>$item->{work_request}{$_} } qw(kind approval quote basis)};
+is_deeply($trace->{work}{origin},$origin,'trace explains the existing obligation behind the request');
+is_deeply(one(qw(trace --instance),$member->{instance})->{work}{origin},$origin,
+    'trace by delivery instance retains the same origin');
+ok(!exists $trace->{work}{acceptance},'delivery has no implicit acceptance');
 is_deeply([sort map { $_->{id} } @{$trace->{visits}}],[sort ($setup,$member->{instance})],
     'trace includes planning and independent delivery without a task workspace');
 is_deeply([rows(qw(telos event list))],\@history,'no republication');
@@ -221,6 +226,10 @@ my ($unsigned) = WorkflowCheck::command('',$cli,@accept);
 ok($unsigned,'acceptance based on delivery requires explicit authority');
 my $accepted = one(@accept,@delegate);
 is($accepted->{authority},'policy:review','delegated decision stays attributable');
+my $closed = one(qw(trace --work),$item->{ref});
+is_deeply($closed->{work}{acceptance},{map { $_=>$accepted->{$_} } qw(decided_at authority evidence_ids)},
+    'trace identifies the decision and the exact evidence it used');
+is_deeply($closed->{work}{origin},$origin,'acceptance preserves the original authority');
 my ($proof) = rows(qw(telos evidence list --work-id),$item->{id});
 is_deeply($accepted->{evidence_ids},[$proof->{id}],'acceptance points to the exact verification');
 is($proof->{ref},$member->{checks}[-1]{action},'actual verifier action is the evidence reference');

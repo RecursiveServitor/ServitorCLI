@@ -5,17 +5,38 @@ use warnings;
 use Fcntl qw(LOCK_EX);
 use File::Path qw(make_path);
 use File::Temp ();
+use POSIX ();
 use JSON::PP qw(decode_json);
 use Runs;
+
+# Read-only executor visits can lack a writable temporary directory.
+# Keep the same seekable input and diagnostic streams for large queries.
+sub query_stream {
+    my ($readonly) = @_;
+    return File::Temp->new(TMPDIR => 1) unless $readonly;
+    my $file = eval { File::Temp->new(TMPDIR => 1) };
+    return $file if $file;
+    my $error = $@;
+    require 'syscall.ph';
+    my $name = 'servitor-sqlite';
+    my $fd = syscall(&SYS_memfd_create, $name, 1); # MFD_CLOEXEC
+    die "$error\nCannot open SQLite memory stream: $!\n" if $fd < 0;
+    open my $stream, '+<&=', $fd or do {
+        my $why = "$!";
+        POSIX::close($fd);
+        die "SQLite memory stream: $why\n";
+    };
+    return $stream;
+}
 
 # Feed SQL on stdin so document bodies are not constrained by argv size.
 # Keep temporary handles scoped to each query in long-running controllers.
 sub query {
     my ($db, $sql, $readonly) = @_;
-    my $input = File::Temp->new(TMPDIR => 1);
+    my $input = query_stream($readonly);
     print {$input} "PRAGMA foreign_keys=ON;\n", $sql, "\n" or die "SQLite input: $!\n";
     seek($input, 0, 0) or die "SQLite input: $!\n";
-    my $errors = File::Temp->new(TMPDIR => 1);
+    my $errors = query_stream($readonly);
     my $pid = open my $pipe, '-|';
     die "Fork SQLite: $!\n" unless defined $pid;
     if (!$pid) {

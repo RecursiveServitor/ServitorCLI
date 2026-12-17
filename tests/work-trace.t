@@ -140,6 +140,15 @@ is(instance('manual')->{visits}[0]{next}{kind},'failed_prerequisite','failure on
 one(qw(workflow transition apply --id manual --name accept --expected 0 --operation-id pin --ref),"work=$revised->{ref}");
 is(work($revised->{ref})->{visits}[0]{id},'manual','Work bound by transition found');
 is_deeply(instance('manual')->{queue},[],'older handoff cannot block a newer visit');
+ok(!exists work($ref)->{work}{origin},'manual Work has no inferred request');
+one(qw(telos execution create --id next-run --ref),$revised->{ref});
+for my $id (qw(retained other)) {
+    one(qw(telos evidence add --id),$id,qw(--execution-id next-run --kind test --ref),"$id.log");
+}
+my $accept = one(qw(telos work accept --id),$w->{id},qw(--expected 2 --evidence retained --rationale-file body));
+is_deeply(instance('manual')->{work}{acceptance},{decided_at=>$accept->{decided_at},evidence_ids=>['retained']},
+    'only selected evidence and recorded attribution on the accepted revision');
+ok(!exists work($ref)->{work}{acceptance},'old Work cannot inherit the new revision decision');
 system('sqlite3',"$dir/telos.sqlite3",'PRAGMA user_version=5') == 0 or die $!;
 my $old = snapshot();
 is(work($ref)->{executions}[0]{id},'test-run','prior schema remains inspectable');

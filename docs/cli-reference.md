@@ -42,8 +42,12 @@ controller action, scheduled launches, job receipt summary and retry descriptor.
 | `prerequisites` and `blockers` | Follow instance IDs into `upstream`. Direct prerequisites include unfinished work. Blockers identify the underlying visits that need attention, once per visit even if several paths lead to them. |
 | `queue_ids` | Follow the IDs into `queue`. Each pending item lists unmet prerequisite IDs and states. Its `blockers` identify failed items even through intermediate waits. A failed item retains its recorded reason. Reusing the same Work ref can create several independent items. |
 | `action.job` or `runs` | Check the local command state and resource, or follow a scheduled launch with `run show` and `run sessions`. The operator Run has its own `authorization_id`. |
+| `work.origin` | For a workflow request, inspect the original kind and basis. Corrections and investigations cite the approval and quote the commitment. Explorations identify the interview visit and mode. |
 | `executions` | Inspect the evidence IDs, kinds and references recorded for the exact Work revision. |
+| `work.acceptance` | Match `evidence_ids` to those executions. Only an accepted revision has this decision time and any recorded authority. Use `telos work acceptance --id ID` for the rationale. |
 | `controller` | Check pause and drain separately from the cause of an individual wait. |
+
+The origin stays with the Work when its instructions change. Use `telos work show` for the current instructions. Manual Work has no workflow origin. Trace omits these two fields on Telos stores older than schema 10 and never migrates storage.
 
 `next` describes an observed wait or available response. It grants no authority
 and makes no promise that a retry will succeed. For the full transition history

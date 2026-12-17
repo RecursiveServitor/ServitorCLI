@@ -572,6 +572,7 @@ for my $key (values %instances) {
 delete @{$_}{qw(retrying_prerequisite dispatch_wait)} for values %nodes;
 
 if ($trace) {
+    $trace->{telos_version} = $schema->{user_version};
     print encode_json(WorkTrace::report($trace,\%nodes,\%instances,\%operator_decisions,\&rows,$scope,controller())),"\n";
 } elsif (defined $selected) {
     my $n=$nodes{$selected};

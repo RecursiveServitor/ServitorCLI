@@ -68,6 +68,35 @@ sub executions {
         WHERE w.project=$project AND w.ref=$ref ORDER BY e.seq")];
 }
 
+# The request explains why the Work was opened. Acceptance belongs only
+# to the exact revision and only cites the evidence selected at decision time.
+sub work_record {
+    my ($read,$project,$work,$version) = @_;
+    my $ref = $work->{key};
+    my $record = {ref=>$ref,%{fields($work,qw(id revision spec_ref state contract_scope))}};
+    return $record if $version < 10;
+    my $key = Runs::quote_sql($ref);
+    my ($row) = $read->('telos',"SELECT
+        CASE WHEN w.current_revision=w.revision THEN w.state ELSE 'superseded' END AS state,
+        q.record,a.decided_at,u.authority,
+        (SELECT json_group_array(evidence_id) FROM
+            (SELECT evidence_id FROM acceptance_evidence WHERE work_id=a.work_id ORDER BY evidence_id)) AS evidence_ids
+        FROM telos_work w LEFT JOIN work_requests q ON q.work_id=w.id
+        LEFT JOIN acceptances a ON a.work_id=w.id AND a.work_revision=w.revision
+        LEFT JOIN acceptance_authorities u ON u.work_id=a.work_id
+        WHERE w.project=$project AND w.ref=$key");
+    changed() unless $row && $row->{state} eq $work->{state};
+    if (defined $row->{record}) {
+        my $request = JSON::PP->new->decode($row->{record});
+        $record->{origin} = fields($request,qw(kind approval quote basis mode interview visit));
+    }
+    if (defined $row->{decided_at}) {
+        $record->{acceptance} = { %{fields($row,qw(decided_at authority))},
+            evidence_ids=>JSON::PP->new->decode($row->{evidence_ids}) };
+    }
+    return $record;
+}
+
 # Only follow unsatisfied edges. UNION bounds traversal even if the same
 # prerequisite is reachable by several paths. Never select claim tokens.
 sub queue {
@@ -198,8 +227,8 @@ sub report {
     my $out = {controller=>$controller,visits=>[],upstream=>[],executions=>[]};
     my @ids;
     if ($work && $work->{kind} eq 'work') {
-        $out->{work} = {ref=>$ref,%{fields($work,qw(id revision spec_ref state contract_scope))}};
         $out->{executions} = executions($read,$project,$work);
+        $out->{work} = work_record($read,$project,$work,$ctx->{telos_version});
         for my $e (@{$out->{executions}}) {
             $e->{evidence} = JSON::PP->new->decode($e->{evidence});
             push @ids,$e->{queue_id} if defined $e->{queue_id};
