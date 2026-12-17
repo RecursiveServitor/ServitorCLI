@@ -37,7 +37,7 @@ The [Explore workflow](../workflows/explore.json) records Work against that snap
 - **Feedback** is the default. The operator sees the assumptions and sample together, can give feedback, continue without comments, or end the exploration. A response binds to the digest of that exact preview. Telos receives the preview, its subject, the Work reference and any comments.
 - **Research** uses `"mode":"research"` in the request. The workflow sends the findings and digest directly back to Telos. Use it for factual questions that can be resolved without operator judgment.
 
-The Project can change this routing in `outcomes_by_input` or replace Explore. Telos can ask another question, propose a new experiment or produce a Spec for review. Only the separate Spec approval publishes a revision. The original draft remains inspectable after publication, and exploratory Work does not count toward delivery. Ending exploration leaves its historical Work record open.
+The Project can change this routing in `outcomes_by_input` or replace Explore. Telos can ask another question, propose a new experiment or produce a Spec for review. The separate Spec approval publishes the first revision. The original draft remains inspectable after publication, and exploratory Work does not count toward delivery. Ending exploration leaves its historical Work record open.
 
 Inspect the Work item on the canvas and choose **Open provisional draft**, or use `servitor telos resolve --ref WORK_REF` and `servitor trace --work WORK_REF`. The latter identifies the workflow instance for `servitor workflow decision list --id INSTANCE`.
 
@@ -84,6 +84,7 @@ The Project controls where this work happens. Each interpreter below is a named 
 | Telos returns `ready` | `telos.contracts.v1` | Validate `authority`, account for previous decisions and check the `contracts` proposal. |
 | Spec returns `propose` | `telos.review.v1` | Append operator-facing contracts, retirements and decisions from the immutable handoff to the writer’s Markdown before computing the review digest. |
 | Spec returns `reuse_prose` | `telos.reuse-prose.v1` | Recover the pinned Project narrative and present it with the proposed contracts and decisions for review. |
+| Spec returns `technical` | `telos.revise-technical.v1` | Check the one delegated topic against the approved publication and bind the technical proposal to that revision. |
 | Setup returns `ready` | `telos.technical.v1` | Validate the optional replacement `technical` JSON array against the pinned authority. Otherwise inherit the initial choices. |
 
 The [Interpreter role](../workflows/telos-interpreter-v2.md) describes the version 1 record and gives an example. Use consistent topic IDs across both parts. Checks compare explicit IDs and exact values. They cannot infer that two aliases denote the same subject or detect contradictions buried in prose.
@@ -91,6 +92,27 @@ The [Interpreter role](../workflows/telos-interpreter-v2.md) describes the versi
 `servitor telos spec show --id SPEC_ID --revision N` returns the reviewed `body` and the structured `authority` record. Its `decisions` appear in the review. Its `technical` array is the initial proposal. Inspect `servitor executor trace INSTANCE` for the effective choices passed to implementation. Changing a technical plan leaves the approval and its published text intact. A later brief receives the publication's original record as `base_authority`.
 
 A Project may bind `invalid_result` to a correction transition on an interpreted read-only stage with history. Only `diagnostic` crosses that transition. The rejected attempt stays in the action record. The starter routes corrections back to the same stage, under the same Run and grants. Without a configured transition, invalid results retain the usual failure and retry behavior.
+
+## Revise a delegated technical choice
+
+A Project can authorize a different date format while continuing to require the same unambiguous date on two labels. Suppose the approved decisions mark `date-format` as `delegated`. One System cites that choice and both labels depend on the System. Telos can change the notation and its rationale in the technical record. On its first visit the Spec writer can then return
+
+```json
+{"outcome":"technical","refs":{"topic":"date-format"}}
+```
+
+The [starter workflow](../workflows/spec.json) binds that outcome to [a validator](../lib/TelosTechnical.pm) and a [publication effect](../effect-providers/telos-revise-technical). The writer supplies only the topic ID. Servitor recovers the approval and exact operator text from the prior Project publication. It checks the complete proposed authority and graph against that publication.
+
+- The topic must already have an explicit delegation and a technical value. Exactly one System must cite it. Other Features and Systems can depend on that System.
+- Only that value, its basis or both may change. The System advances one revision. Operator decisions including their bases, Project text, contract wording, identities, links and other choices stay fixed.
+- The first publication, redrafts, returns from operator review, legacy admissions and revisions with separate obligations use review. A rejected technical attempt returns a diagnostic to the writer. Use `propose` or `reuse_prose` for the reviewed path. A workflow can still ask for feedback.
+- Publication checks the reserved workflow visit, the recorded interpreter result and the exact head. A stale base cannot publish. Repeating an acknowledged operation recovers its own receipt even if the Project later advances.
+
+Use `servitor telos event list` to see the same approval ID with a new publisher, operation and revision. Inspect the new record with `servitor telos spec show --id SPEC_ID --revision N`. Setup receives the new revision, reconciliation and the new brief's Run. Earlier deliveries remain attached to their own revisions. No resource grant or external action is authorized by carrying forward the approval.
+
+Setup can also override technical choices for a particular execution. That changes the implementation inputs for that execution only. A published technical revision becomes the base for future briefs.
+
+Existing Projects can merge the `technical` outcome, interpreter binding, transition, `revise_technical` stage and its outgoing transition from the starter together with the Telos and Spec writer instructions. Projects that keep the earlier Spec workflow continue to review every publication. Run `servitor workflow check spec` after merging.
 
 ## Reuse the Project narrative
 
@@ -200,7 +222,7 @@ Merge the selections and entry points into `.servitor/workflows.json`. Selection
 }
 ```
 
-Configure [Setup](#add-setup-after-approval) below or point the Work handoff to your own planning workflow. Run `servitor workflow check NAME` for each selection. To keep a review-only installation, remove the `work` and `explore` outcomes and interpreters, the `open_work` and `exploration` stages and their transitions from Telos. Existing subscriptions still govern what starts on publication.
+Configure [Setup](#add-setup-after-approval) below or point the Work handoff to your own planning workflow. Run `servitor workflow check NAME` for each selection. To keep a review-only installation, omit the technical route described [above](#revise-a-delegated-technical-choice) from Spec and remove the `work` and `explore` outcomes and interpreters, the `open_work` and `exploration` stages and their transitions from Telos. Existing subscriptions still govern what starts on publication.
 
 The earlier `starter-v1` bundle and `servitor telos interview` retain the [combined interview](telos-interview.md). Existing visits continue under their pinned policies.
 

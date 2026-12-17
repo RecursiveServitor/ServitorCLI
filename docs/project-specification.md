@@ -17,6 +17,8 @@ The specification has two complementary parts. Both are inspectable and the oper
 
 A topic can cross this boundary. In a finance application the operator might specify how to round transactions and leave storage to Telos. If the operator later requires PostgreSQL, that requirement belongs in the operator-facing specification. The technical specification links the storage design to that constraint. Telos can still choose an indexing strategy. It can no longer replace PostgreSQL on its own.
 
+The starter supports [technical revisions under an existing approval](telos-workflow.md#revise-a-delegated-technical-choice) for one explicitly delegated choice cited by one System. The original decision continues to govern the operator-facing text. Publication and delivery history distinguish each technical revision.
+
 Preserve the force of the operator's words. “I prefer PostgreSQL” leaves room for judgment. “Production must use PostgreSQL” reserves the choice. “We're using PostgreSQL today” is evidence about the current system. Keep the provenance of each, including any earlier delegated decision. Surface genuine unresolved conflicts and continue independent Work.
 
 ## Keep specification work configurable

@@ -3,13 +3,15 @@
   "id": "spec",
   "definition": {
     "initial": "draft",
-    "states": ["draft", "review", "return", "publish", "returned", "published"],
+    "states": ["draft", "review", "return", "publish", "revise_technical", "returned", "published"],
     "terminal": ["returned", "published"],
     "terminal_outcomes": {"returned": "rejected", "published": "succeeded"},
     "transitions": [
       {"from": "draft", "name": "correct_result", "to": "draft", "requires": ["diagnostic"]},
       {"from": "draft", "name": "propose", "to": "review", "requires": ["draft"]},
       {"from": "draft", "name": "reuse_prose", "to": "review", "requires": ["reuse_revision"]},
+      {"from": "draft", "name": "technical", "to": "revise_technical", "requires": ["topic"]},
+      {"from": "revise_technical", "name": "publish", "to": "published", "requires": ["candidate", "release"]},
       {"from": "review", "name": "redraft", "to": "draft", "requires": ["changes"]},
       {"from": "review", "name": "reconsider", "to": "return", "requires": ["feedback", "previous_draft"]},
       {"from": "return", "name": "send", "to": "returned", "requires": ["successor"]},
@@ -25,10 +27,10 @@
         "executor_profile": "default",
         "include_history": true,
         "recovery": {"read_only": true},
-        "prompt": "Incorporate the Telos record and any requested changes. Use propose with the complete Project narrative as Markdown in draft. If that narrative remains exactly right and base_body, base_revision, base_contracts and base_authority are present, you may instead return reuse_prose with only reuse_revision set to the pinned base_revision. Both routes regenerate current appendices and require operator review.",
+        "prompt": "Incorporate the Telos record and any requested changes. Use propose with the complete Project narrative as Markdown in draft. If that narrative remains exactly right and base_body, base_revision, base_contracts and base_authority are present, you may instead return reuse_prose with only reuse_revision set to the pinned base_revision. Both routes regenerate current appendices and require operator review. Only on the first visit, for a change solely to an existing explicitly delegated technical choice cited by one System, use technical with only topic set to its ID. Never use technical for operator feedback or changes to commitments. If uncertain, use review.",
         "invalid_result": "correct_result",
-        "result_interpreters": {"propose": "telos.review.v1", "reuse_prose": "telos.reuse-prose.v1"},
-        "outcomes": {"propose": "propose", "reuse_prose": "reuse_prose"}
+        "result_interpreters": {"propose": "telos.review.v1", "reuse_prose": "telos.reuse-prose.v1", "technical": "telos.revise-technical.v1"},
+        "outcomes": {"propose": "propose", "reuse_prose": "reuse_prose", "technical": "technical"}
       },
       "review": {
         "decision": {
@@ -59,6 +61,14 @@
             "base_body": "initial.base_body", "base_obligations": "initial.base_obligations"
           }
         }
+      },
+      "revise_technical": {
+        "effect": {
+          "adapter": "builtin:telos-revise-technical",
+          "target": "project-spec",
+          "inputs": {"spec_id": "initial.spec_id", "base_revision": "initial.base_revision"}
+        },
+        "outcomes": {"published": "publish"}
       },
       "publish": {
         "effect": {

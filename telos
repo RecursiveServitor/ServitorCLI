@@ -11,6 +11,7 @@ use TelosInterview ();
 use TelosAuthority ();
 use TelosContracts ();
 use TelosWork ();
+use TelosTechnical ();
 use Actualization ();
 use Digest::SHA qw(sha256_hex);
 use Encode qw(decode encode_utf8 FB_CROAK LEAVE_SRC);
@@ -54,6 +55,7 @@ my %options = (
     'event list' => [qw(after=s)],
     'spec admit' => [qw(interview=s approval=s operation-id=s decision=s)],
     'spec receipt' => [qw(operation-id=s)],
+    'spec revise-technical' => [qw(id=s expected=s operation-id=s source-instance=s source-visit=s candidate=s)],
     'spec list' => [],
     'spec show' => [qw(id=s revision=s)],
     'spec contracts' => [qw(id=s revision=s entity=s)],
@@ -211,13 +213,13 @@ sub preserve_contracts {
 }
 
 sub publish_spec {
-    my $document = markdown('body-file',1);
-    my $body = qsql($document);
+    my $technical = $command eq 'spec revise-technical';
+    my $document = $technical ? undef : markdown('body-file',1);
     my $op = defined($opt{'operation-id'}) ? qsql(required('operation-id')) : 'NULL';
     my $receipt = "SELECT spec_id,revision FROM spec_publications WHERE project=$project AND operation_id=$op";
     my $new = "NOT EXISTS ($receipt)";
     my ($source,$visit,$approval) = ('NULL','NULL','NULL');
-    if (defined $opt{'source-instance'} || defined $opt{'source-visit'} || defined $opt{'source-approval'}) {
+    if ($technical || defined $opt{'source-instance'} || defined $opt{'source-visit'} || defined $opt{'source-approval'}) {
         my $instance = required('source-instance');
         $visit = number('source-visit',0);
         my $operation = required('operation-id');
@@ -241,7 +243,13 @@ sub publish_spec {
         }
     }
     my ($authority,$contracts);
-    if ($opt{'source-authority'}) {
+    if ($technical) {
+        my $change = TelosTechnical::from_visit(required('source-instance'),$visit,required('id'),
+            number('expected',1),required('candidate'));
+        $document = encode_utf8($change->{body});
+        $approval = TelosObligations::quote($change->{approval});
+        ($authority,$contracts) = @$change{qw(authority contracts)};
+    } elsif ($opt{'source-authority'}) {
         die "Authority requires an approved workflow visit\n" if $approval eq 'NULL';
         my ($origin) = TelosInterview::rows('workflow','instance','show','--id',required('source-instance'));
         $authority = TelosAuthority::parse($origin->{refs}{authority});
@@ -269,6 +277,7 @@ sub publish_spec {
         die "Authority differs from the operator preview\n"
             if length($section) && substr($document,-length($section)) ne $section;
     }
+    my $body = qsql($document);
     my ($id, $sql);
     if (defined $opt{id}) {
         die "--title and --draft-id apply to the first publication\n" if defined $opt{title} || defined $opt{'draft-id'};
@@ -279,6 +288,17 @@ sub publish_spec {
         $sql .= StateDB::guard('publication_replay_conflict',"($new) OR EXISTS
             (SELECT 1 FROM ($receipt) p JOIN spec_revisions r USING(spec_id,revision)
              WHERE p.spec_id=$id AND p.revision=$expected+1 AND r.body=$body)");
+        if ($technical) {
+            $sql .= StateDB::guard('technical_base_conflict',"NOT ($new) OR (
+                EXISTS (SELECT 1 FROM publications p JOIN project_specifications b
+                    ON b.scope=p.project AND b.spec_id=p.spec_id
+                    WHERE p.project=$project AND p.spec_id=$id AND p.revision=$expected
+                        AND p.approval=$approval AND p.admission IS NULL)
+                AND NOT EXISTS (SELECT 1 FROM obligations WHERE project=$project AND spec=$id AND revision=$expected))");
+            $sql .= StateDB::guard('technical_replay_conflict',"($new) OR EXISTS (
+                SELECT 1 FROM publications WHERE project=$project AND operation_id=$op AND spec_id=$id
+                    AND revision=$expected+1 AND instance=$source AND visit=$visit AND approval=$approval)");
+        }
         $sql .= preserve_authority($new,$id,$expected,$authority);
         $sql .= preserve_contracts($new,$id,$expected) unless $contracts;
         $sql .= "UPDATE specs SET current_revision=current_revision+1 WHERE id=$id AND $new;";
@@ -622,6 +642,7 @@ sub resolve_work {
 }
 
 my %writes = (
+    'spec revise-technical' => \&publish_spec,
     'spec publish' => \&publish_spec, 'spec admit' => \&admit_spec, 'work create' => \&create_work,
     'work revise' => \&change_work, 'work supersede' => \&change_work, 'work accept' => \&change_work,
     'execution create' => \&create_execution, 'execution update' => \&update_execution,

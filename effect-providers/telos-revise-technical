@@ -1,0 +1,44 @@
+#!/usr/bin/env perl
+use strict;
+use warnings;
+use FindBin;
+use lib "$FindBin::Bin/../lib";
+use JSON::PP;
+use TelosAuthority ();
+use TelosContracts ();
+use TelosInterview ();
+use TelosTechnical ();
+use TelosWork ();
+
+my $command = shift // '';
+die "Expected observe or apply\n" unless $command eq 'observe' || $command eq 'apply';
+my $intent = decode_json(do { local $/; <STDIN> });
+my ($instance,$visit,$candidate,$operation) = @$intent{qw(instance visit candidate operation_id)};
+my ($id,$rev) = @{$intent->{inputs}}{qw(spec_id base_revision)};
+my $change = TelosTechnical::from_visit($instance,$visit,$id,$rev,$candidate);
+my @scope = ('--operation-id',$operation);
+sub observe {
+    my ($receipt) = TelosInterview::rows('telos','spec','receipt',@scope);
+    if ($receipt) {
+        my $conflict = {state=>'conflict',detail=>'Technical publication differs from the reserved proposal'};
+        return $conflict unless $receipt->{spec_id} eq $id && $receipt->{revision} == $rev+1;
+        my $record = TelosWork::publication($id,$rev+1);
+        return $conflict unless $record->{publisher} eq $instance && $record->{publication} eq $operation
+            && $record->{approval} eq $change->{approval} && $record->{spec_body} eq $change->{body}
+            && $record->{authority} eq TelosAuthority::serialize($change->{authority})
+            && $record->{contracts} eq TelosContracts::serialize($change->{contracts});
+        return {state=>'present',target=>$intent->{target},candidate=>$candidate,release=>$record->{spec}};
+    }
+    my ($head) = TelosInterview::rows('telos','spec','show','--id',$id);
+    return {state=>'conflict',detail=>'Spec advanced since this visit pinned its revision'}
+        unless $head->{current_revision} == $rev;
+    return {state=>'absent'};
+}
+
+my $result = observe();
+if ($command eq 'apply' && $result->{state} eq 'absent') {
+    TelosInterview::rows('telos','spec','revise-technical',@scope,'--id',$id,'--expected',$rev,
+        '--source-instance',$instance,'--source-visit',$visit,'--candidate',$candidate);
+    $result = observe();
+}
+print encode_json($result),"\n";

@@ -7,6 +7,7 @@ use TelosInterview ();
 use TelosAuthority ();
 use TelosContracts ();
 use TelosWork ();
+use TelosTechnical ();
 use TelosExploration ();
 use TelosObligations ();
 use Reflection ();
@@ -28,6 +29,7 @@ my %interpreters = (
     'telos.contracts.v1' => {check=>\&TelosContracts::check_interpretation,diagnostic=>'contract_error'},
     'telos.decompose.v1' => {check=>\&TelosContracts::check_decomposition,diagnostic=>'contract_error'},
     'telos.reuse-prose.v1' => {check=>\&TelosContracts::reuse_prose,diagnostic=>'contract_error'},
+    'telos.revise-technical.v1' => {check=>\&TelosTechnical::interpret,diagnostic=>'contract_error'},
     'telos.review.v1' => {check=>\&TelosContracts::prepare_review,diagnostic=>'contract_error'},
     'telos.authority.v1' => {check=>\&TelosAuthority::check_interpretation,diagnostic=>'authority_error'},
     'telos.operator.v1' => {check=>\&TelosAuthority::prepare_review,diagnostic=>'authority_error'},

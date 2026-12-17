@@ -31,7 +31,7 @@ The canvas and delivery reports can be regenerated from the state databases. To 
 
 The [scripted authority test](../../tests/telos-authority.t) exercises two projects through approval and technical planning. The proposed SQLite switch reaches implementation where the choice is delegated. Where PostgreSQL is required, the workflow rejects the switch, accepts a corrected plan and keeps the index choice delegated, all under the same operator approval. The test supplies classifications. Semantic accuracy on live interviews still needs evaluation.
 
-[Workflow policy](../telos-workflow.md#decision-authority) selects the interpreters and correction transitions. The approved text and the initial technical proposal are recoverable per Spec revision. Subsequent implementation choices are pinned to workflow history. Independent technical revisions remain open.
+[Workflow policy](../telos-workflow.md#decision-authority) selects the interpreters and correction transitions. The approved text and the initial technical proposal are recoverable per Spec revision. Subsequent implementation choices are pinned to workflow history. A [delegated technical revision](../telos-workflow.md#revise-a-delegated-technical-choice) can also persist a changed choice as the basis for future briefs.
 
 ## Work checkpoint
 
@@ -45,9 +45,9 @@ The [reconciliation tests](../../tests/project-reconciliation.t) cover technical
 
 In the [live StallClose trial](../reviews/live-stallclose-2026-12-17.md), Setup cited the original verification action, changed the writer and reviewer instructions and checked both dependent payouts. The new Project text also required a byte comparison against the old card. All prior findings required review. The [LabelPair follow-up](../reviews/live-labelpair-2026-12-17.md) isolated a delegated format change. Setup kept the unrelated marker finding as a baseline while verifying both changed labels and the exact marker on the new candidate.
 
-## Next acceptance case for technical revisions
+## Technical revision checkpoint
 
-LabelPair required two decisions with the same approval digest. The new prose reuse route still goes through review. A configurable technical revision route should be able to carry forward the existing approval of the unchanged operator commitments.
+LabelPair required two decisions with the same approval digest. The configurable Spec workflow now offers a separate `technical` route. The [scripted scenario](../../tests/telos-technical.t) exercises the following acceptance cases. A read-only replay of the saved LabelPair handoff selected the first approval and advanced only the date System. A live repeat with the new route remains open.
 
 - Start with a published, approved Spec and an explicitly delegated topic already cited by one System. Change only that choice and its basis. Keep Project prose, operator decisions, contract identities, operator text, dependencies and topic bindings fixed for this first case.
 - Validate against the exact Project head at publication. Preserve the approval reference and record the technical revision's own publisher, operation and inputs. Show that replay returns the same publication, concurrent changes cannot overwrite the head and a missing approval cannot be supplied by an executor.
