@@ -39,8 +39,18 @@ unless ($trace) {
     $actualization = eval { Actualization::configuration() };
     %admissions = map { ("telos:spec:$_->{spec_id}:$_->{revision}" => $_) } TelosObligations::admissions();
 }
+# The controller may create a database during this read. If its schema
+# was absent at inspection, leave that store for the next graph refresh.
+my %unready;
+sub schema {
+    my ($db) = @_;
+    my ($row) = rows($db,'PRAGMA user_version;');
+    $unready{$db} = 1 unless $row && $row->{user_version};
+    return $row // {user_version=>0};
+}
 sub rows {
     my ($db,$sql)=@_;
+    return () if $unready{$db};
     my $path="$Runs::dir/$db.sqlite3";
     return () unless -f $path;
     return @{StateDB::query($path,$sql,1)};
@@ -56,6 +66,7 @@ sub edge {
     return if $seen{encode_json([$from,$to,$relation])}++;
     push @edges,{from=>$from,to=>$to,relation=>$relation};
 }
+my $schema = schema('telos');
 for my $s (rows('telos',"SELECT s.id,s.title,r.revision,s.current_revision FROM specs s JOIN spec_revisions r ON s.id=r.spec_id WHERE s.project=$project ORDER BY s.created_at,r.revision")) {
     my ($id,$rev)=@$s{qw(id revision)};
     my $ref = "telos:spec:$id:$rev";
@@ -64,7 +75,6 @@ for my $s (rows('telos',"SELECT s.id,s.title,r.revision,s.current_revision FROM 
         id=>$id,revision=>$rev,historical=>($rev==$s->{current_revision}?JSON::PP::false:JSON::PP::true),($automatic ? (actualization=>JSON::PP::true) : ()));
     edge("telos:spec:$id:".($rev-1),$key,'revised') if $rev>1;
 }
-my ($schema) = rows('telos','PRAGMA user_version;');
 my $draft_column = ($schema->{user_version}//0) >= 11 ? 'draft_ref' : 'NULL AS draft_ref';
 if (($schema->{user_version}//0) >= 11) {
     for my $s (rows('telos',"SELECT d.spec_id,d.digest,json_extract(d.record,'\$.title') AS title
@@ -79,7 +89,7 @@ for my $w (rows('telos',"SELECT id,revision,current_revision,spec_id,spec_revisi
     edge($source,$key,'derived work');
     edge("telos:work:$w->{id}:".($w->{revision}-1),$key,'revised') if $w->{revision}>1;
 }
-my ($controller_schema) = rows('servitor','PRAGMA user_version;');
+my $controller_schema = schema('servitor');
 if (($controller_schema->{user_version} // 0) >= 7) {
     for my $r (rows('servitor',"SELECT instance,definition,state,error,
             json_extract(request,'\$.authorization_id') AS authorization_id,
@@ -94,7 +104,7 @@ if (($controller_schema->{user_version} // 0) >= 7) {
     }
 }
 # Graph reads can precede the first workflow command that upgrades a v7 store.
-my ($workflow_schema) = rows('workflow','PRAGMA user_version;');
+my $workflow_schema = schema('workflow');
 # A successor has its own identity and Run binding. Only the recorded input
 # mapping can identify a forwarded brief. Equal text is not evidence.
 my (%successors,%presentation);

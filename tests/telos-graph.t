@@ -20,6 +20,15 @@ sub graph { row('telos','graph',@_) }
 my $empty=graph();
 is_deeply($empty->{nodes},[],'empty canvas');
 ok(!-e "$root/state",'opening graph creates no storage');
+# SQLite creates the file before committing the controller's first schema.
+mkdir "$root/state" or die $!;
+mkdir "$root/state/servitor" or die $!;
+for my $store (qw(workflow servitor telos)) {
+    open my $file,'>',"$root/state/servitor/$store.sqlite3" or die $!;
+    close $file or die $!;
+}
+is_deeply(graph()->{nodes},[],'canvas can start before the first schema transaction commits');
+ok(!-s "$root/state/servitor/workflow.sqlite3",'graph does not initialize the workflow store');
 open my $text,'>','body' or die $!;print {$text} "Rules\n";close $text;
 my $spec=row(qw(telos spec publish --title Lending --body-file body));
 my $work=row(qw(telos work create --spec-id),$spec->{id},qw(--spec-revision 1 --instructions-file body --criteria-file body));
