@@ -19,6 +19,12 @@ A topic can cross this boundary. In a finance application the operator might spe
 
 Preserve the force of the operator's words. “I prefer PostgreSQL” leaves room for judgment. “Production must use PostgreSQL” reserves the choice. “We're using PostgreSQL today” is evidence about the current system. Keep the provenance of each, including any earlier delegated decision. Surface genuine unresolved conflicts and continue independent Work.
 
+## Keep specification work configurable
+
+Telos owns the meaning of the specification. The Project chooses the workflows that maintain it. Interpretation, authority assessment and decomposition into Systems and Features belong in configurable workflow definitions. The starter can provide defaults. A Project can replace those workflows, split a stage into several visits, add a prototype feedback round or keep a small specification undecomposed.
+
+Servitor records inputs, proposals, approvals and revisions. It validates declared constraints, identity, dependencies and concurrency at the write boundary. The runtime has no fixed design sequence and makes no semantic decision about where a System ends. A replacement must preserve the same approval and history guarantees.
+
 ## Decompose by meaning
 
 Telos owns specification decomposition. The two parts above describe **who decides**. The entities below describe **what the decision concerns**. A System can have operator requirements and a Feature can have technical constraints.

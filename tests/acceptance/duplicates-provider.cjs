@@ -34,7 +34,7 @@ if (visit === "interpret") {
   if (!initial.base_body && !ctx.refs.answer)
     result("ask", { intent, basis: "Copy accounting affects savings.",
       question: "Count logical bytes per duplicate path or physical space after filesystem sharing?" });
-  result("ready", { intent, basis: ctx.refs.answer || initial.base_body,
+  result("ready", { authority: JSON.stringify({ version: 1, decisions: [], technical: [] }), intent, basis: ctx.refs.answer || initial.base_body,
     deliverables: "An executable ./dupes, USAGE.md and checks in a Git commit." });
 }
 if (visit === "draft") {

@@ -7,8 +7,8 @@
 Telos maintains the [living Project specification](docs/project-specification.md). The operator's domain of interest determines which commitments require operator approval and which technical decisions Telos can make.
 
 - [x] The [current starter](docs/telos-workflow.md#one-specification-per-project) reserves one draft and pins the same specification on later briefs. [Regression tests](tests/project-specification.t) cover replay, concurrent publication and adoption of existing Specs.
-- [ ] Have Telos distinguish operator requirements, preferences, observations and delegated technical choices. Verify that changing a reserved decision requires approval.
-- [ ] Decompose the Project into versioned System and Feature specifications with explicit dependencies. Keep the operator-facing and technical parts connected.
+- [x] [Decision authority](docs/telos-workflow.md#decision-authority) distinguishes requirements, preferences, observations and delegation. [Scripted tests](tests/telos-authority.t) exercise correction of a conflicting storage choice under the same approval.
+- [ ] Let a [Project-configured workflow](docs/project-specification.md#keep-specification-work-configurable) decompose the Project into versioned System and Feature specifications with explicit dependencies. Exercise a replacement workflow with a different split.
 
 See the [implementation plan](docs/plans/project-specification.md) for the first acceptance case, decomposition into Systems and Features, and how changes affect Work.
 

@@ -13,7 +13,7 @@
       "project_id": "project.id", "draft_id": "project.draft_id",
       "brief": "text", "title": "title", "spec_id": "spec.id",
       "base_revision": "spec.revision", "base_body": "spec.body",
-      "base_obligations": "spec.obligations"
+      "base_obligations": "spec.obligations", "base_authority": "spec.authority"
     }
   }],
   "definition": {
@@ -22,11 +22,12 @@
     "terminal": ["sent", "stopped"],
     "terminal_outcomes": {"sent": "succeeded", "stopped": "cancelled"},
     "transitions": [
+      {"from": "interpret", "name": "correct_result", "to": "interpret", "requires": ["diagnostic"]},
       {"from": "interpret", "name": "ask", "to": "clarify", "requires": ["intent", "basis", "question"]},
       {"from": "clarify", "name": "answer", "to": "interpret", "requires": ["answer"]},
       {"from": "clarify", "name": "correct", "to": "interpret", "requires": ["correction"]},
       {"from": "clarify", "name": "stop", "to": "stopped", "requires": []},
-      {"from": "interpret", "name": "ready", "to": "handoff", "requires": ["intent", "basis", "deliverables"]},
+      {"from": "interpret", "name": "ready", "to": "handoff", "requires": ["intent", "basis", "deliverables", "authority"]},
       {"from": "handoff", "name": "send", "to": "sent", "requires": ["successor"]}
     ]
   },
@@ -46,6 +47,8 @@
         "include_history": true,
         "recovery": {"read_only": true},
         "prompt": "Reconcile the brief and latest operator input with project evidence. Return ask for a consequential unresolved choice or ready for drafting. Follow the Interpreter role for the contents of each reference.",
+        "invalid_result": "correct_result",
+        "result_interpreters": {"ready": "telos.authority.v1"},
         "outcomes": {"ask": "ask", "ready": "ready"}
       },
       "clarify": {
@@ -66,11 +69,13 @@
           "transition": "send",
           "inputs": {
             "brief": "initial.brief", "title": "initial.title",
-            "intent": "result.intent", "basis": "result.basis", "deliverables": "result.deliverables"
+            "intent": "result.intent", "basis": "result.basis", "deliverables": "result.deliverables",
+            "authority": "result.authority"
           },
           "optional_inputs": {
             "project_id": "initial.project_id", "draft_id": "initial.draft_id",
             "spec_id": "initial.spec_id", "base_revision": "initial.base_revision",
+            "base_authority": "initial.base_authority", "previous_authority": "initial.previous_authority",
             "base_body": "initial.base_body", "base_obligations": "initial.base_obligations",
             "previous_draft": "initial.previous_draft", "feedback": "initial.feedback"
           }

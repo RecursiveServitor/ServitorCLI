@@ -4,6 +4,7 @@ use warnings;
 use Digest::SHA qw(sha256_hex);
 use Encode qw(encode_utf8);
 use TelosInterview ();
+use TelosAuthority ();
 use TelosObligations ();
 use Reflection ();
 use VerificationDisposition ();
@@ -18,6 +19,9 @@ my %interpreters = (
     'reflection.observation.v1' => {check=>\&Reflection::check_observation,diagnostic=>'observation_error'},
     'reflection.v1' => {check=>\&Reflection::check,diagnostic=>'assessment_error',
         context=>\&Reflection::context,field=>'reflection'},
+    'telos.authority.v1' => {check=>\&TelosAuthority::check_interpretation,diagnostic=>'authority_error'},
+    'telos.operator.v1' => {check=>\&TelosAuthority::prepare_review,diagnostic=>'authority_error'},
+    'telos.technical.v1' => {check=>\&TelosAuthority::check_technical,diagnostic=>'authority_error'},
     'telos.proposal.v1' => {check=>\&TelosInterview::check_proposal,diagnostic=>'proposal_error'},
 );
 
@@ -36,6 +40,13 @@ sub validate_stage {
     if (exists $stage->{delivery_check}) {
         require DeliveryEvidence;
         DeliveryEvidence::validate($stage);
+    }
+    if (exists $stage->{invalid_result}) {
+        die "An invalid-result transition requires interpreted read-only visits with history\n"
+            unless TelosObligations::token($stage->{invalid_result})
+                && ref($stage->{result_interpreters}) eq 'HASH' && keys %{$stage->{result_interpreters}}
+                && ($stage->{provider} || $stage->{executor_profile})
+                && $stage->{include_history} && $stage->{recovery}{read_only};
     }
     if (exists $stage->{result_interpreters}) {
         my $bindings = $stage->{result_interpreters};
@@ -70,7 +81,7 @@ sub validate_stage {
 }
 
 # Return controller fields, never executor-supplied fields. Delivery checks
-# have explicit follow-up edges. Other invalid results stay on the same visit.
+# and configured correction stages can route a rejection back to the workflow.
 sub interpret {
     my ($instance,$data) = @_;
     if ($data->{delivery_check}) {
@@ -88,6 +99,12 @@ sub interpret {
         unless (eval { $handler->{check}->($instance,$data->{result}{refs},$data); 1 }) {
             my $reason = $@;
             chomp $reason;
+            if (my $edge = $data->{invalid_result}) {
+                # Retain the rejected attempt for inspection, but forward only
+                # the trusted diagnostic. Never merge its refs into history.
+                return {edge=>$edge,rejected_result=>$data->{result},
+                    result=>{outcome=>'rejected',refs=>{diagnostic=>$reason}}};
+            }
             return {failure=>{reason=>$reason,settled=>1},$handler->{diagnostic}=>$reason};
         }
     }

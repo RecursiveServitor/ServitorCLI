@@ -7,6 +7,7 @@
     "terminal": ["returned", "published"],
     "terminal_outcomes": {"returned": "rejected", "published": "succeeded"},
     "transitions": [
+      {"from": "draft", "name": "correct_result", "to": "draft", "requires": ["diagnostic"]},
       {"from": "draft", "name": "propose", "to": "review", "requires": ["draft"]},
       {"from": "review", "name": "redraft", "to": "draft", "requires": ["changes"]},
       {"from": "review", "name": "reconsider", "to": "return", "requires": ["feedback", "previous_draft"]},
@@ -24,11 +25,13 @@
         "include_history": true,
         "recovery": {"read_only": true},
         "prompt": "Write the complete proposed Spec as Markdown in draft. Incorporate the Telos record and any requested changes. Leave publication to the operator decision.",
+        "invalid_result": "correct_result",
+        "result_interpreters": {"propose": "telos.operator.v1"},
         "outcomes": {"propose": "propose"}
       },
       "review": {
         "decision": {
-          "prompt": "Review this Spec. Approval publishes this revision for the project to act on.",
+          "prompt": "Review the requirements and decision boundaries. Approval publishes this revision. Delegated choices remain open.",
           "preview_ref": "draft",
           "subject_digest_ref": "draft",
           "choices": [
@@ -50,6 +53,7 @@
           "optional_inputs": {
             "project_id": "initial.project_id", "draft_id": "initial.draft_id",
             "spec_id": "initial.spec_id", "base_revision": "initial.base_revision",
+            "base_authority": "initial.base_authority", "previous_authority": "initial.authority",
             "base_body": "initial.base_body", "base_obligations": "initial.base_obligations"
           }
         }
@@ -60,7 +64,7 @@
           "target": "project-spec",
           "approved_input": "body",
           "inputs": {"title": "initial.title", "body": "draft"},
-          "optional_inputs": {"draft_id": "initial.draft_id", "spec_id": "initial.spec_id", "base_revision": "initial.base_revision"}
+          "optional_inputs": {"authority": "initial.authority", "draft_id": "initial.draft_id", "spec_id": "initial.spec_id", "base_revision": "initial.base_revision"}
         },
         "outcomes": {"published": "publish"}
       }

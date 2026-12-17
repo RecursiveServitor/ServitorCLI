@@ -9,6 +9,7 @@ use File::Temp;
 use JSON::PP;
 use TelosInterview ();
 use ProjectSpecification ();
+use TelosAuthority ();
 
 my $command = shift // '';
 die "Expected observe or apply\n" unless $command eq 'observe' || $command eq 'apply';
@@ -22,6 +23,7 @@ die "Spec publication requires body, plus title or an exact base revision\n"
 my @scope = ('--operation-id',$intent->{operation_id});
 my @base = defined($inputs->{spec_id})
     ? ('--id',$inputs->{spec_id},'--expected',$inputs->{base_revision}) : ('--title',$inputs->{title});
+push @base,'--source-authority' if defined $inputs->{authority};
 push @base,'--draft-id',$inputs->{draft_id} if defined $inputs->{draft_id};
 my $delivery = defined($inputs->{delivery_target})
     ? TelosInterview::delivery_proposal(@$inputs{qw(body obligations delivery_target)}) : undef;
@@ -32,6 +34,8 @@ sub observe {
         my ($spec) = TelosInterview::rows('telos','spec','show','--id',$receipt->{spec_id},'--revision',$receipt->{revision});
         return {state=>'conflict',detail=>'Published spec differs from pinned inputs'}
             unless $spec->{body} eq $inputs->{body}
+                && (!defined($inputs->{authority}) || TelosAuthority::serialize($spec->{authority})
+                    eq TelosAuthority::serialize(TelosAuthority::parse($inputs->{authority})))
                 && (!defined($inputs->{draft_id}) || $spec->{id} eq $inputs->{draft_id})
                 && (defined($inputs->{spec_id})
                     ? $spec->{id} eq $inputs->{spec_id} && $spec->{revision} == $inputs->{base_revision}+1

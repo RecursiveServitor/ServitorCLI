@@ -189,6 +189,12 @@ sub validate_stages {
                     declared_outcome=>($artifact->{definition}{terminal_outcomes} // {})->{$_}}) } keys %terminal;
                 DeliveryEvidence::edges($stage,[grep { $_->{from} eq $visit } values %edges],\%ends);
             }
+            if (my $name = $stage->{invalid_result}) {
+                my $edge = $edges{"$visit\0$name"};
+                die "$label/$visit: invalid_result must name a correction transition accepting a diagnostic\n"
+                    unless $edge && !$terminal{$edge->{to}}
+                        && !grep { $_ ne 'diagnostic' } @{$edge->{requires} // []};
+            }
             my @outcomes = ($stage->{outcomes});
             push @outcomes, values %$_ for values %{$stage->{outcomes_by_input} // {}};
             for my $mapping (@outcomes) {

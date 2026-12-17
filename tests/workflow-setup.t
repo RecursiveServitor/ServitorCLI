@@ -84,7 +84,7 @@ sub result {
 }
 sub approve {
     my ($op,$body) = @_;
-    result('ready',intent=>$body,basis=>'Explicit brief',deliverables=>'Field guide');
+    result('ready',authority=>{version=>1,decisions=>[],technical=>[]},intent=>$body,basis=>'Explicit brief',deliverables=>'Field guide');
     my $origin = submit($op,"Produce guide $op");
     my $writer = until_event('successor_started')->{detail};
     result('propose',draft=>$body);
@@ -162,8 +162,8 @@ sub finish {
         my $child = instance($member->{instance});
         is($child->{predecessor}{instance},$id,'child links to the design visit');
         is($child->{authorization_id},$origin->{authorization_id},'same Run for each selection');
-        is_deeply($child->{refs},{map { $_=>$origin->{refs}{$_} }
-            qw(spec spec_body title approval publisher publication)},'exact approved inputs forwarded');
+        is_deeply($child->{refs},{technical=>'[]',map { $_=>$origin->{refs}{$_} }
+            qw(spec spec_body title approval publisher publication authority)},'exact approved inputs forwarded');
     }
     for (1..100) {
         my $step = one('step');

@@ -110,6 +110,7 @@ print {$out} encode_json({%$request,prompt=>$prompt,read_only=>$ENV{SERVITOR_REA
 close $out or die $!;
 sub result {
     my ($outcome,%refs) = @_;
+    $refs{authority} = encode_json({version=>1,decisions=>[],technical=>[]}) if $outcome eq 'ready';
     open my $result,'>',$ENV{SERVITOR_RESULT_FILE} or die $!;
     print {$result} encode_json({outcome=>$outcome,refs=>\%refs});
     close $result or die $!;
@@ -291,7 +292,7 @@ my $apply = until_event('effect_apply_intent');
 my $action = one(qw(action show),$apply->{action});
 is($action->{data}{authorization_id},$run,'publication is attributed to the same Run');
 is($action->{data}{effect}{approval},$final->{id},'effect carries approval identity');
-is_deeply($action->{data}{effect}{inputs},{title=>$title,body=>$final->{request}{preview},draft_id=>$root_spec->{spec_id}},
+is_deeply($action->{data}{effect}{inputs},{title=>$title,body=>$final->{request}{preview},draft_id=>$root_spec->{spec_id},authority=>'{"decisions":[],"technical":[],"version":1}'},
     'executor extras cannot change the approved text, title or destination');
 my ($sqlite) = grep { -x $_ } map { "$_/sqlite3" } split /:/,$ENV{PATH};
 mkdir 'cut' or die $!;

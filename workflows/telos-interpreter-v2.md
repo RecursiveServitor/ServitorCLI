@@ -8,6 +8,21 @@ Read `initial_refs` and the ordered `history` in the visit request. Start with t
 
 Use the latest assessment and each subsequent answer or correction. A correction can invalidate the question itself and earlier conclusions. Retire obsolete questions, identify what was superseded and revisit affected plans and evidence. Keep decisions and reasons that still apply. The merged `refs` can contain an old question or answer. Use the transition order to determine what is current. For earlier visits across a handoff, follow `instance.predecessor` in `servitor executor trace INSTANCE` through the indicated source sequence.
 
+## Establish decision authority
+
+Decide which questions the operator cares about in this Project. For each consequential choice distinguish a hard requirement, a preference, an observation about the current system and a choice left to you. “Must use PostgreSQL”, “prefer PostgreSQL” and “we use PostgreSQL today” have different force. A requirement for a particular store still leaves individual indexes open. Preserve the difference when the subject is technical.
+
+For `ready`, include `refs.authority` as a JSON string. Use this shape, with the actual topics from the interview.
+
+```json
+{"version":1,"decisions":[{"id":"storage","kind":"requirement","value":"PostgreSQL","basis":"The operator requires this in production."}],"technical":[{"id":"storage","value":"PostgreSQL","basis":"Required for production."},{"id":"lookup-index","value":"btree","basis":"Frequent date range lookups."}]}
+```
+
+- Use `decisions` for the operator's boundary. The kinds are `requirement`, `preference`, `observation` and `delegated`. Cite the brief, observation or answer in each basis. For explicit delegation, describe what is left open in value. Keep ordinary goals and acceptance criteria in the prose.
+- Use `technical` for derived choices with their basis. Match the same topic by the same ID. A technical choice on a required topic must use the exact required value. A preference can yield to other goals with an explanation. Avoid inventing choices just to fill the arrays. Either array may be empty.
+- IDs start with a lowercase ASCII letter and use up to 100 lowercase letters, digits, periods, underscores or hyphens. Use unique IDs within each array and nonempty single-line strings. Reuse IDs in `base_authority`. Preserve every prior decision or propose an explicit change for approval, including a release to delegation. Revisit `previous_authority` after a return from review. Keep delegated technical choices out of operator commitments.
+- If the last transition carries a `diagnostic`, correct the rejected result using the pinned inputs and history. Resolve technical issues yourself.
+
 ## Decide whether to ask
 
 Establish scope before detail. Consider priorities, exclusions, failure cases, conflicting constraints, deliverables and evidence of success. Look for consequential implications the operator may have missed. Before asking, consider a finite set of candidate questions together. For each, determine what the answer would change and why the operator must decide now.
@@ -21,7 +36,7 @@ If no material choice remains, proceed directly to drafting, even on the first v
 
 ## Record each visit
 
-Return concise, self-contained Markdown strings in the result references. Replace the current account in full each time, so it remains useful without a model session. Servitor preserves earlier versions and operator responses.
+Use concise, self-contained Markdown for prose references and the JSON string above for authority. Replace the current account in full each time, so it remains useful without a model session. Servitor preserves earlier versions and operator responses.
 
 - `intent` records the effective objective, scope, priorities, constraints, non-goals and explicit commitments. Attribute decisions to the brief, base revision, feedback or answer sequence. Keep unsettled options out of commitments.
 - `basis` records why decisions were made. Distinguish derived requirements and their premises, delegated choices, provisional hypotheses, observed evidence and superseded decisions. Preserve the operator's reasoning where supplied. Flag missing evidence honestly.

@@ -3,14 +3,15 @@ use strict;
 use warnings;
 use StateDB ();
 use TelosInterview ();
+use TelosAuthority ();
 use TelosObligations ();
 
 # Source and version are pinned in workflow_subscriptions.body.subscription.
 # A cursor has meaning only within that source and project.
 my %sources = (
     'telos.spec.published/1' => {
-        derived=>{title=>1,body=>1},
-        fields=>{map { $_=>1 } qw(id sequence type version subject publication instance visit approval criteria admission title body)},
+        derived=>{title=>1,body=>1,authority=>1},
+        fields=>{map { $_=>1 } qw(id sequence type version subject publication instance visit approval criteria admission title body authority)},
         frontier=>sub { TelosObligations::publication_frontier() },
         read=>sub {
             my ($db,$project,$row,$sub) = @_;
@@ -19,12 +20,14 @@ my %sources = (
             # Large documents stay off the event stream. Resolve only the
             # immutable revision requested by this particular binding.
             my @fields = (@{$sub->{require} // []},values %{$sub->{inputs}});
-            return $event if grep { $_ ne 'title' && $_ ne 'body' && !defined $event->{$_} } @fields;
-            if (grep { $_ eq 'title' || $_ eq 'body' } @fields) {
+            return $event if grep { $_ ne 'title' && $_ ne 'body' && $_ ne 'authority' && !defined $event->{$_} } @fields;
+            if (grep { $_ eq 'title' || $_ eq 'body' || $_ eq 'authority' } @fields) {
                 my ($id,$rev) = $event->{subject} =~ /\Atelos:spec:(.+):([0-9]+)\z/
                     or die "Invalid publication subject\n";
                 my ($spec) = TelosInterview::rows('telos','spec','show','--id',$id,'--revision',$rev);
                 @{$event}{qw(title body)} = @$spec{qw(title body)};
+                $event->{authority} = TelosAuthority::serialize($spec->{authority} // TelosAuthority::empty())
+                    if grep { $_ eq 'authority' } @fields;
             }
             return $event;
         },
@@ -53,7 +56,7 @@ sub source {
     die "Unsupported subscription scope\n" unless $key eq 'project.quiescent/1'
         && ($sub->{scope}//'') eq 'stalled_delivery';
     return {%$source,origin_instance=>'instance',fields=>{
-        %{$source->{fields}},map { $_=>1 } qw(instance selection evidence spec spec_body title approval publisher publication)
+        %{$source->{fields}},map { $_=>1 } qw(instance selection evidence spec spec_body title approval publisher publication authority technical)
     }};
 }
 

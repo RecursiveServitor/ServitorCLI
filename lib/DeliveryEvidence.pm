@@ -6,6 +6,7 @@ use ExecutorArtifact ();
 use ExecutorProfiles ();
 use ObligationEvidence ();
 use TelosObligations ();
+use TelosAuthority ();
 use WorkflowRecovery ();
 use WorkflowStore ();
 
@@ -64,12 +65,20 @@ sub publication {
     my $project = TelosObligations::project();
     my $spec = TelosObligations::quote($id);
     my ($row) = @{TelosObligations::read_rows("SELECT p.approval,p.instance AS publisher,
-        coalesce(p.operation_id,'publication:'||p.sequence) AS publication,r.body AS spec_body
+        coalesce(p.operation_id,'publication:'||p.sequence) AS publication,r.body AS spec_body,a.record AS authority
         FROM publications p JOIN spec_revisions r ON p.spec_id=r.spec_id AND p.revision=r.revision
+        LEFT JOIN spec_authority a ON a.spec_id=p.spec_id AND a.revision=p.revision
         WHERE p.project=$project AND p.spec_id=$spec AND p.revision=$rev")};
     die "Delivery inputs differ from the approved publication\n"
         unless $row && !grep { !defined($row->{$_}) || !defined($initial->{$_}) || $row->{$_} ne $initial->{$_} }
             qw(approval publisher publication spec_body);
+    my $empty = TelosAuthority::serialize(TelosAuthority::empty());
+    my $authority = $row->{authority} // $empty;
+    die "Delivery authority differs from the publication\n"
+        unless ($initial->{authority} // $empty) eq $authority;
+    if (defined $initial->{technical}) {
+        TelosAuthority::check_technical({refs=>{authority=>$authority}},{technical=>$initial->{technical}});
+    }
     return {id=>$id,revision=>0+$rev};
 }
 

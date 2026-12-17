@@ -8,6 +8,7 @@ use ProjectScope;
 use StateDB;
 use TelosObligations ();
 use TelosInterview ();
+use TelosAuthority ();
 use Actualization ();
 use Digest::SHA qw(sha256_hex);
 use Encode qw(decode encode_utf8 FB_CROAK LEAVE_SRC);
@@ -46,7 +47,7 @@ Output is one JSON object per line. A busy database exits with status 75.
 HELP
 
 my %options = (
-    'spec publish' => [qw(title=s draft-id=s id=s expected=s body-file=s operation-id=s source-instance=s source-visit=s source-approval=s)],
+    'spec publish' => [qw(title=s draft-id=s id=s expected=s body-file=s operation-id=s source-instance=s source-visit=s source-approval=s source-authority)],
     'event list' => [qw(after=s)],
     'spec admit' => [qw(interview=s approval=s operation-id=s decision=s)],
     'spec receipt' => [qw(operation-id=s)],
@@ -142,8 +143,9 @@ my $db = "$Runs::dir/telos.sqlite3";
 
 sub spec_row {
     my ($where) = @_;
-    return "SELECT s.id,s.title,s.created_at,s.current_revision,r.revision,r.body,r.published_at
+    return "SELECT s.id,s.title,s.created_at,s.current_revision,r.revision,r.body,r.published_at,a.record AS authority
             FROM specs s JOIN spec_revisions r ON r.spec_id=s.id
+            LEFT JOIN spec_authority a ON a.spec_id=r.spec_id AND a.revision=r.revision
             WHERE s.project=$project AND $where ORDER BY s.created_at,s.id;";
 }
 
@@ -183,6 +185,16 @@ sub evidence_rows {
             WHERE e.project=$project AND $where ORDER BY e.seq,v.rowid;";
 }
 
+sub preserve_authority {
+    my ($new,$id,$expected,$authority) = @_;
+    my $proposed = TelosObligations::quote(TelosAuthority::serialize($authority // TelosAuthority::empty()));
+    return StateDB::guard('missing_prior_authority',"NOT ($new) OR NOT EXISTS (
+        SELECT 1 FROM spec_authority a,json_each(a.record,'\$.decisions') old
+        WHERE a.spec_id=$id AND a.revision=$expected AND NOT EXISTS (
+            SELECT 1 FROM json_each($proposed,'\$.decisions') next
+            WHERE json_extract(next.value,'\$.id')=json_extract(old.value,'\$.id')))");
+}
+
 sub publish_spec {
     my $document = markdown('body-file',1);
     my $body = qsql($document);
@@ -213,6 +225,15 @@ sub publish_spec {
             $approval = qsql(required('source-approval'));
         }
     }
+    my $authority;
+    if ($opt{'source-authority'}) {
+        die "Authority requires an approved workflow visit\n" if $approval eq 'NULL';
+        my ($origin) = TelosInterview::rows('workflow','instance','show','--id',required('source-instance'));
+        $authority = TelosAuthority::parse($origin->{refs}{authority});
+        my $section = encode_utf8(TelosAuthority::appendix($authority));
+        die "Authority differs from the operator preview\n"
+            if length($section) && substr($document,-length($section)) ne $section;
+    }
     my ($id, $sql);
     if (defined $opt{id}) {
         die "--title and --draft-id apply to the first publication\n" if defined $opt{title} || defined $opt{'draft-id'};
@@ -223,6 +244,7 @@ sub publish_spec {
         $sql .= StateDB::guard('publication_replay_conflict',"($new) OR EXISTS
             (SELECT 1 FROM ($receipt) p JOIN spec_revisions r USING(spec_id,revision)
              WHERE p.spec_id=$id AND p.revision=$expected+1 AND r.body=$body)");
+        $sql .= preserve_authority($new,$id,$expected,$authority);
         $sql .= "UPDATE specs SET current_revision=current_revision+1 WHERE id=$id AND $new;";
     } else {
         die "--expected requires --id\n" if defined $opt{expected};
@@ -239,9 +261,15 @@ sub publish_spec {
              JOIN specs s ON s.id=p.spec_id WHERE p.revision=1 AND r.body=$body AND s.title=$title $match)");
         $sql .= "INSERT INTO specs SELECT $id,$project,$title,unixepoch(),1 WHERE $new;";
     }
-    return $sql . "INSERT INTO spec_revisions
-        SELECT id,current_revision,$body,unixepoch() FROM specs WHERE id=$id AND $new;
-        INSERT INTO publications(project,spec_id,revision,operation_id,instance,visit,approval)
+    $sql .= "INSERT INTO spec_revisions
+        SELECT id,current_revision,$body,unixepoch() FROM specs WHERE id=$id AND $new;";
+    if ($authority) {
+        my $record = TelosObligations::quote(TelosAuthority::serialize($authority));
+        $sql .= StateDB::guard('authority_replay_conflict',"($new) OR EXISTS
+            (SELECT 1 FROM ($receipt) p JOIN spec_authority a USING(spec_id,revision) WHERE a.record=$record)");
+        $sql .= "INSERT INTO spec_authority SELECT id,current_revision,$record FROM specs WHERE id=$id AND $new;";
+    }
+    return $sql . "INSERT INTO publications(project,spec_id,revision,operation_id,instance,visit,approval)
         SELECT $project,id,current_revision,$op,$source,$visit,$approval FROM specs WHERE id=$id AND $new;"
         . ($op ne 'NULL' ? "INSERT INTO spec_publications SELECT $project,$op,id,current_revision FROM specs WHERE id=$id AND $new;" : '')
         . spec_row($op eq 'NULL' ? "s.id=$id AND r.revision=s.current_revision"
@@ -314,6 +342,7 @@ sub admit_spec {
     if ($base->{spec_id}) {
         $sql = StateDB::guard('spec_revision_conflict', "NOT ($new) OR EXISTS
             (SELECT 1 FROM specs WHERE project=$project AND id=$id AND current_revision=" . ($rev-1) . ")")
+            . preserve_authority($new,$id,$rev-1,undef)
             . "UPDATE specs SET current_revision=$rev WHERE project=$project AND id=$id AND $new;";
     } else {
         $sql = "INSERT INTO specs SELECT $id,$project,$title,unixepoch(),1 WHERE $new;";
@@ -531,6 +560,10 @@ for my $row (@$rows) {
     $row = Actualization::delivery_status($row,$delivery_instances) if $command eq 'delivery list';
     delete @{$row}{qw(admission proposal target interview approval)}
         if $command eq 'spec receipt' && !defined $row->{admission};
+    if (exists $row->{authority} && exists $row->{published_at}) {
+        if (defined $row->{authority}) { $row->{authority} = JSON::PP->new->decode($row->{authority}) }
+        else { delete $row->{authority} }
+    }
     $row->{tags} = decode_json($row->{tags}) if exists $row->{tags};
     $row->{evidence_ids} = decode_json($row->{evidence_ids}) if exists $row->{evidence_ids};
     print $json->encode($row), "\n";

@@ -10,7 +10,7 @@
     "require": ["approval", "instance"],
     "unless_present": ["admission"],
     "inputs": {
-      "spec": "subject", "title": "title", "spec_body": "body",
+      "spec": "subject", "title": "title", "spec_body": "body", "authority": "authority",
       "publication": "publication", "approval": "approval", "publisher": "instance"
     }
   }],
@@ -20,6 +20,7 @@
     "terminal": ["ready"],
     "terminal_outcomes": {"ready": "succeeded"},
     "transitions": [
+      {"from": "design", "name": "correct_result", "to": "design", "requires": ["diagnostic"]},
       {"from": "design", "name": "propose", "to": "install", "requires": ["proposal"]},
       {"from": "install", "name": "installed", "to": "design", "requires": ["installation"]},
       {"from": "install", "name": "revise", "to": "design", "requires": ["installation"]},
@@ -38,6 +39,8 @@
         "include_history": true,
         "recovery": {"read_only": true},
         "prompt": "Choose workflows for this approved Spec using the Workflow Designer role. Inspect the project and workflow_catalog. Propose one necessary change or return the complete plan.",
+        "invalid_result": "correct_result",
+        "result_interpreters": {"ready": "telos.technical.v1"},
         "outcomes": {"change": "propose", "ready": "choose"}
       },
       "install": {
@@ -53,6 +56,7 @@
           "handoff": {
             "inputs": {
               "spec": "initial.spec", "title": "initial.title", "spec_body": "initial.spec_body",
+              "authority": "initial.authority", "technical": "result.technical",
               "publication": "initial.publication", "approval": "initial.approval", "publisher": "initial.publisher"
             }
           }

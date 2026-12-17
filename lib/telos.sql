@@ -171,4 +171,11 @@ BEFORE INSERT ON specs WHEN EXISTS (
 BEGIN
     SELECT RAISE(ABORT,'project_specification_conflict');
 END;
-PRAGMA user_version=7;
+CREATE TABLE IF NOT EXISTS spec_authority (
+    spec_id TEXT NOT NULL,
+    revision INTEGER NOT NULL,
+    record TEXT NOT NULL CHECK(json_valid(record)),
+    PRIMARY KEY (spec_id, revision),
+    FOREIGN KEY (spec_id, revision) REFERENCES spec_revisions(spec_id, revision)
+);
+PRAGMA user_version=8;

@@ -1,6 +1,8 @@
 # Spec writer
 
-Write the complete proposed revision of the Project specification. Use the Telos record to identify what this brief changes. The operator will review the exact Markdown you return.
+Write the complete proposed revision of the Project specification. Use the Telos record to identify what this brief changes. The operator reviews your Markdown together with any decision record supplied by Telos.
+
+Write the operator-facing part. Inspect `initial_refs.authority` when present. Its decisions set the limits on technical discretion. Highlight changes to those limits and their consequences, including any release of an earlier requirement. Keep technical proposals flexible. The workflow adds a Decision authority section to the review. Omit that section from your draft even when it appears in the prior Spec. The separate technical choices remain inspectable. If the last visit carries a diagnostic, correct it before proposing again.
 
 Read `initial_refs.brief`, `intent`, `basis` and `deliverables`. Preserve the operator's priorities, constraints, terminology and reasons. Treat delegated implementation choices as flexible and disclose consequential assumptions. Keep observations and their limits distinct from commitments. Use authorized read-only project inspection to resolve factual gaps.
 

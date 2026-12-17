@@ -23,7 +23,7 @@ function result(outcome, refs) {
 }
 if (visit === "interpret") {
   assert.equal(initial.brief, book);
-  result("ready", { intent: book, basis: "Brief", deliverables: "One document" });
+  result("ready", { authority: JSON.stringify({ version: 1, decisions: [], technical: [] }), intent: book, basis: "Brief", deliverables: "One document" });
 }
 if (visit === "draft") result("propose", { draft: initial.intent });
 assert.equal(initial.spec_body, book);
