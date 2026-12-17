@@ -6,6 +6,7 @@ use StateDB ();
 use TelosObligations ();
 use TelosInterview ();
 use TelosAuthority ();
+use TelosContracts ();
 
 my $db = $TelosObligations::db;
 
@@ -77,6 +78,7 @@ sub pin {
     return {%refs,draft_id=>$id} unless defined $rev;
     my ($spec) = TelosInterview::rows('telos','spec','show','--id',$id,'--revision',$rev);
     return {%refs,title=>$spec->{title},spec_id=>$id,base_revision=>$rev,
+        $spec->{contracts} ? (base_contracts=>TelosContracts::serialize($spec->{contracts})) : (),
         $spec->{authority} ? (base_authority=>TelosAuthority::serialize($spec->{authority})) : (),
         length($spec->{body}) ? (base_body=>$spec->{body}) : ()};
 }

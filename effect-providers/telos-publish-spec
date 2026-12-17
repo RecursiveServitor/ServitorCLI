@@ -10,6 +10,7 @@ use JSON::PP;
 use TelosInterview ();
 use ProjectSpecification ();
 use TelosAuthority ();
+use TelosContracts ();
 
 my $command = shift // '';
 die "Expected observe or apply\n" unless $command eq 'observe' || $command eq 'apply';
@@ -18,6 +19,7 @@ my $inputs = $intent->{inputs};
 die "Spec publication requires body, plus title or an exact base revision\n"
     unless ref($inputs) eq 'HASH' && defined $inputs->{body}
     && (defined($inputs->{title}) || defined($inputs->{spec_id}))
+    && (!defined($inputs->{contracts}) || (defined($inputs->{authority}) && !defined($inputs->{delivery_target})))
     && (defined($inputs->{spec_id}) == defined($inputs->{base_revision}))
     && !(defined $inputs->{draft_id} && (defined $inputs->{spec_id} || defined $inputs->{delivery_target}));
 my @scope = ('--operation-id',$intent->{operation_id});
@@ -36,6 +38,7 @@ sub observe {
             unless $spec->{body} eq $inputs->{body}
                 && (!defined($inputs->{authority}) || TelosAuthority::serialize($spec->{authority})
                     eq TelosAuthority::serialize(TelosAuthority::parse($inputs->{authority})))
+                && (!defined($inputs->{contracts}) || TelosContracts::serialize($spec->{contracts}) eq $inputs->{contracts})
                 && (!defined($inputs->{draft_id}) || $spec->{id} eq $inputs->{draft_id})
                 && (defined($inputs->{spec_id})
                     ? $spec->{id} eq $inputs->{spec_id} && $spec->{revision} == $inputs->{base_revision}+1

@@ -5,6 +5,7 @@ use Digest::SHA qw(sha256_hex);
 use Encode qw(encode_utf8);
 use TelosInterview ();
 use TelosAuthority ();
+use TelosContracts ();
 use TelosObligations ();
 use Reflection ();
 use VerificationDisposition ();
@@ -19,9 +20,12 @@ my %interpreters = (
     'reflection.observation.v1' => {check=>\&Reflection::check_observation,diagnostic=>'observation_error'},
     'reflection.v1' => {check=>\&Reflection::check,diagnostic=>'assessment_error',
         context=>\&Reflection::context,field=>'reflection'},
+    'telos.contracts.v1' => {check=>\&TelosContracts::check_interpretation,diagnostic=>'contract_error'},
+    'telos.decompose.v1' => {check=>\&TelosContracts::check_decomposition,diagnostic=>'contract_error'},
+    'telos.review.v1' => {check=>\&TelosContracts::prepare_review,diagnostic=>'contract_error'},
     'telos.authority.v1' => {check=>\&TelosAuthority::check_interpretation,diagnostic=>'authority_error'},
     'telos.operator.v1' => {check=>\&TelosAuthority::prepare_review,diagnostic=>'authority_error'},
-    'telos.technical.v1' => {check=>\&TelosAuthority::check_technical,diagnostic=>'authority_error'},
+    'telos.technical.v1' => {check=>\&TelosContracts::check_technical,diagnostic=>'authority_error'},
     'telos.proposal.v1' => {check=>\&TelosInterview::check_proposal,diagnostic=>'proposal_error'},
 );
 

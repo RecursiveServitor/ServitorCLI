@@ -68,6 +68,12 @@ for my $kind (qw(requirement preference observation delegated)) {
     my $allowed = {technical=>$json->encode([@{record($kind)->{technical}},$index])};
     is(interpret('telos.technical.v1',$initial,$allowed)->{edge},'continue',"index choice stays delegated with $kind");
 }
+my $contracts = $json->encode({version=>1,entities=>[
+    {id=>'ledger',kind=>'system',operator=>'Store invoices',technical=>['storage'],depends_on=>[]}
+],retired=>[]});
+like(interpret('telos.technical.v1',{contracts=>$contracts,authority=>$json->encode(record('delegated'))},
+    {technical=>$json->encode([$index])})->{authority_error},qr/Missing technical choice 'storage'/,
+    'technical override preserves topics referenced by a System');
 my $prior = $json->encode(record('requirement'));
 my $empty = $json->encode(TelosAuthority::empty());
 like(interpret('telos.authority.v1',{base_authority=>$prior},{authority=>$empty})->{authority_error},
@@ -100,7 +106,7 @@ SCRIPT
     my $decision = record($kind);
     my $brief = $kind eq 'delegated' ? 'Choose the store.' : 'Production must use PostgreSQL.';
     put('brief',{id=>'intro',title=>'Ledger',brief=>"Save invoices. $brief"});
-    put('result',{outcome=>'ready',refs=>{authority=>$json->encode($decision),intent=>'Save invoices',
+    put('result',{outcome=>'ready',refs=>{contracts=>$contracts,authority=>$json->encode($decision),intent=>'Save invoices',
         basis=>$brief,deliverables=>'A ledger'}});
     one(qw(project brief --file brief));
     my $writer = until_event('successor_started')->{detail};
@@ -120,6 +126,7 @@ SCRIPT
     is_deeply($published->{authority},$decision,'same revision stores the decision record and technical basis');
     my $initial = one(qw(workflow instance show --id),$setup)->{refs};
     is_deeply($json->decode($initial->{authority}),$decision,'renamed subscriber pins the exact authority');
+    is_deeply($json->decode($initial->{contracts}),$published->{contracts},'subscriber pins approved contracts');
     my ($status,undef,$err) = WorkflowCheck::command('',$cli,qw(telos spec publish --id),$id,qw(--expected 1 --body-file brief));
     ok($status && $err =~ /missing_prior_authority/,'unstructured amendment cannot erase the decision');
     put('result',{outcome=>'ready',refs=>{plan=>$json->encode({selections=>['implementation'],rationale=>'Record invoices'}),
@@ -137,6 +144,7 @@ SCRIPT
     until_event('transition_receipt');
     my ($child) = grep { ($_->{predecessor}{instance}//'') eq $setup } rows(qw(workflow instance list));
     my $refs = one(qw(workflow instance show --id),$child->{id})->{refs};
+    is($refs->{contracts},$initial->{contracts},'implementation receives the pinned System');
     my $store = $kind eq 'requirement' ? $decision->{technical}[0] : $sqlite;
     is_deeply($json->decode($refs->{technical}),[$store,$index],'implementation receives the updated technical choices');
     is($refs->{spec_body},$text,'choice preserves the operator-facing Spec');
@@ -145,6 +153,7 @@ SCRIPT
     put('next',{id=>'next',title=>'Change',brief=>'Show the balance.'});
     one(qw(project brief --file next));
     my $follow = one(qw(workflow instance show --id next))->{refs};
+    is($follow->{base_contracts},$initial->{contracts},'next brief inherits the pinned System');
     is_deeply($json->decode($follow->{base_authority}),$decision,'later brief inherits the decision record');
 }
 done_testing;

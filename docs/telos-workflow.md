@@ -32,8 +32,8 @@ The Project controls where this work happens. Each interpreter below is a named 
 
 | Starter workflow and outcome | Interpreter | Result |
 | --- | --- | --- |
-| Telos returns `ready` | `telos.authority.v1` | Validate the `authority` JSON string and account for every previous decision ID. |
-| Spec returns `propose` | `telos.operator.v1` | Append the operator decisions from the immutable handoff to the writer’s Markdown before computing the review digest. |
+| Telos returns `ready` | `telos.contracts.v1` | Validate `authority`, account for previous decisions and check the `contracts` proposal. |
+| Spec returns `propose` | `telos.review.v1` | Append operator-facing contracts, retirements and decisions from the immutable handoff to the writer’s Markdown before computing the review digest. |
 | Setup returns `ready` | `telos.technical.v1` | Validate the optional replacement `technical` JSON array against the pinned authority. Otherwise inherit the initial choices. |
 
 The [Interpreter role](../workflows/telos-interpreter-v2.md) describes the version 1 record and gives an example. Use consistent topic IDs across both parts. Checks compare explicit IDs and exact values. They cannot infer that two aliases denote the same subject or detect contradictions buried in prose.
@@ -41,6 +41,39 @@ The [Interpreter role](../workflows/telos-interpreter-v2.md) describes the versi
 `servitor telos spec show --id SPEC_ID --revision N` returns the reviewed `body` and the structured `authority` record. Its `decisions` appear in the review. Its `technical` array is the initial proposal. Inspect `servitor executor trace INSTANCE` for the effective choices passed to implementation. Changing a technical plan leaves the approval and its published text intact. A later brief receives the publication's original record as `base_authority`.
 
 A Project may bind `invalid_result` to a correction transition on an interpreted read-only stage with history. Only `diagnostic` crosses that transition. The rejected attempt stays in the action record. The starter routes corrections back to the same stage, under the same Run and grants. Without a configured transition, invalid results retain the usual failure and retry behavior.
+
+## Configurable decomposition
+
+The starter asks Telos to propose Systems, Features and dependencies in its existing interview visit. An exploratory Project can use an empty list. A different workflow can make the split in a later visit or after prototype feedback. Servitor checks the proposal and assigns revisions. The workflow decides which boundaries are useful.
+
+For a separate visit, edit the Project's copy of [Telos](../workflows/telos.json) and its registry as follows.
+
+1. In `.servitor/workflows.json`, add `"partition": "builtin:decompose"` to `workflows`. To customize the prompt or stages, copy [decompose.json](../workflows/decompose.json) into the Project and use its relative path instead.
+2. In `.servitor/workflows/telos.json`, change `policy.states.interpret.result_interpreters.ready` to `telos.authority.v1`. End the prompt after the Interpreter role instructions. Leave the interview responsible for intent, basis, deliverables and authority.
+3. Remove `contracts` from the `ready` transition's `requires` and from `policy.states.handoff.handoff.inputs`. Set that handoff's `selection` to `partition`. Keep the optional base and feedback inputs. Run `servitor workflow check telos` and `servitor workflow check partition`.
+
+The [separate visit](../workflows/decompose.json) binds `telos.decompose.v1`. It reads the pinned authority and returns only a `contracts` JSON string. Both routes use the same proposal format.
+
+```json
+{
+  "version": 1,
+  "entities": [
+    {"id":"ledger","kind":"system","operator":"Round each invoice once.","technical":["rounding"],"depends_on":[]},
+    {"id":"report","kind":"feature","operator":"Show invoice totals.","technical":[],"depends_on":["ledger"]}
+  ],
+  "retired": []
+}
+```
+
+Here `rounding` must identify a choice in `authority.technical` with its value and basis. Keep operator commitments in prose. A purely technical entry may use empty operator text. IDs start with a lowercase ASCII letter and contain up to 100 lowercase letters, digits, dots, underscores or hyphens. The ID `project` is reserved for the root. Dependencies point to other active entities in this revision. They describe reliance between contracts and can be mutual. Execution prerequisites are separate.
+
+A later proposal receives `base_contracts`. Return the complete set without revision numbers. Keep IDs and kinds stable. Explicitly list retired IDs, including earlier retirements. Reconsideration supplies `previous_contracts` for context. The writer omits the generated Systems and Features section. Ask for a return to Telos at review to change the split. Approval covers the displayed commitments and retirements. Technical choices stay inspectable separately.
+
+```sh
+servitor telos spec contracts --id "$spec_id" --revision 2 --entity ledger
+```
+
+Omit `--entity` for the whole graph. Each entry includes its own revision, the cited technical choices with their basis, and both `depends_on` and `required_by` with exact target revisions. A change to operator text, cited technical choices or direct dependency IDs advances that entry. A change in a dependency's content alone leaves the referring entry's revision intact. Use the enclosing Project revision to resolve the pair. Later Setup choices are available in the workflow trace.
 
 ## Opt in
 
@@ -53,7 +86,7 @@ Fresh projects already have these files. For an [existing project](servitor.md#u
 | [Spec](../workflows/spec.json) | `.servitor/workflows/spec.json` |
 | [Spec writer role](../workflows/spec-writer-v1.md) | `.servitor/roles/spec-writer.md` |
 
-For an earlier copy of the starter, update Telos, Spec, Setup, Improvement and their role files together for the authority flow. Merge local changes. Existing copies keep their installed workflow policy until updated. The Telos artifact declares `project_specification: true`, binds `project.id` and `project.draft_id` at intake and forwards them through handoffs. The Spec artifact carries the draft ID into publication and back through reconsideration. Existing custom workflows keep their own intake behavior. Once a Project is bound, publishers must use its root for new Project revisions.
+For an earlier copy of the starter, update Telos, Spec, Setup, Improvement and their role files together for authority and decomposition. Merge local changes. Existing copies keep their installed workflow policy until updated. The Telos artifact declares `project_specification: true`, binds `project.id` and `project.draft_id` at intake and forwards them through handoffs. The Spec artifact carries the draft ID into publication and back through reconsideration. Existing custom workflows keep their own intake behavior. Once a Project is bound, publishers must use its root for new Project revisions.
 
 Merge the selections and entry points into `.servitor/workflows.json`. Selection names are editable. Keep each handoff's destination in sync with the registry.
 
@@ -145,7 +178,7 @@ After publication, **View approval** reopens the decision that authorized that e
 
 ## What survives a restart
 
-Each Interpreter visit receives the original inputs and the ordered transitions. An amendment retains its resolved Spec's ID, revision, body, authority and obligations even if the current revision changes. The Interpreter can inspect the project within its existing authority. It can proceed directly to drafting.
+Each Interpreter visit receives the original inputs and the ordered transitions. An amendment retains its resolved Spec's ID, revision, body, authority, contracts and obligations even if the current revision changes. The Interpreter can inspect the project within its existing authority. It can proceed directly to drafting.
 
 | Result | Durable record | Next step |
 | --- | --- | --- |

@@ -8,7 +8,8 @@ Telos maintains the [living Project specification](docs/project-specification.md
 
 - [x] The [current starter](docs/telos-workflow.md#one-specification-per-project) reserves one draft and pins the same specification on later briefs. [Regression tests](tests/project-specification.t) cover replay, concurrent publication and adoption of existing Specs.
 - [x] [Decision authority](docs/telos-workflow.md#decision-authority) distinguishes requirements, preferences, observations and delegation. [Scripted tests](tests/telos-authority.t) exercise correction of a conflicting storage choice under the same approval.
-- [ ] Let a [Project-configured workflow](docs/project-specification.md#keep-specification-work-configurable) decompose the Project into versioned System and Feature specifications with explicit dependencies. Exercise a replacement workflow with a different split.
+- [x] [Configurable decomposition](docs/telos-workflow.md#configurable-decomposition) supports versioned Systems and Features with explicit dependencies. [Two workflow configurations](tests/telos-contracts.t) produce different splits for the same brief.
+- [ ] Distinguish briefs that change commitments from requests for Work already covered by the specification. Connect Work to the applicable contract revisions and support exploratory Work against a draft.
 
 See the [implementation plan](docs/plans/project-specification.md) for the first acceptance case, decomposition into Systems and Features, and how changes affect Work.
 

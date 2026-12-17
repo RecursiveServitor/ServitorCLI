@@ -7,6 +7,7 @@ use JSON::PP;
 use ProjectScope ();
 use ProjectSpecification ();
 use TelosAuthority ();
+use TelosContracts ();
 use ExecutorProfiles ();
 use Authorization ();
 use Runs ();
@@ -18,7 +19,7 @@ use TelosObligations ();
 
 my $json = JSON::PP->new->canonical->utf8;
 my $db = "$Runs::dir/servitor.sqlite3";
-my %composer_field = map { $_=>1 } qw(text title spec.ref spec.id spec.revision spec.body spec.obligations spec.authority
+my %composer_field = map { $_=>1 } qw(text title spec.ref spec.id spec.revision spec.body spec.obligations spec.authority spec.contracts
     project.id project.draft_id project.delivery_target project.interpreter_provider);
 sub quote { TelosObligations::quote($_[0]) }
 sub project { quote(ProjectScope::key()) }
@@ -395,6 +396,7 @@ sub submit_composer {
             my ($id,$revision) = ($ref =~ /\Atelos:spec:([^:]+):([1-9][0-9]*)\z/);
             my ($spec) = TelosInterview::rows('telos','spec','show','--id',$id,'--revision',$revision);
             @base{qw(spec_id base_revision title base_body)} = @$spec{qw(id revision title body)};
+            $base{base_contracts} = TelosContracts::serialize($spec->{contracts}) if $spec->{contracts};
             $base{base_authority} = TelosAuthority::serialize($spec->{authority}) if $spec->{authority};
         }
         if ($entry->{artifact}{project_specification}) {
@@ -405,6 +407,7 @@ sub submit_composer {
         if (my $id = $base{spec_id}) {
             my $revision = $base{base_revision};
             @fields{qw(title spec.ref spec.id spec.revision)} = ($base{title},"telos:spec:$id:$revision",$id,$revision);
+            $fields{'spec.contracts'} = $base{base_contracts} if defined $base{base_contracts};
             $fields{'spec.authority'} = $base{base_authority} if defined $base{base_authority};
             $fields{'spec.body'} = $base{base_body} if length($base{base_body}//'');
             $fields{'spec.obligations'} = JSON::PP->new->canonical->encode(TelosObligations::definitions($id,$revision))

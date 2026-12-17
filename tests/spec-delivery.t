@@ -94,7 +94,7 @@ my $visit = $r->{visit};
 my $brief = $ENV{BRIEF};
 my $kind = $ENV{KIND};
 if ($r->{definition} =~ /^telos-/) {
-    result('ready',authority=>encode_json({version=>1,decisions=>[],technical=>[]}),intent=>$brief,basis=>'Operator request',deliverables=>$brief);
+    result('ready',contracts=>encode_json({version=>1,entities=>[],retired=>[]}),authority=>encode_json({version=>1,decisions=>[],technical=>[]}),intent=>$brief,basis=>'Operator request',deliverables=>$brief);
 }
 result('propose',draft=>$brief) if $visit eq 'draft';
 if ($visit eq 'design') {

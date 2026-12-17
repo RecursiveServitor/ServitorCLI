@@ -2357,7 +2357,7 @@ cp "$FIXTURE/result-$(wc -l < "$FIXTURE/calls")" "$SERVITOR_RESULT_FILE"
   const question = "Favor complete coverage or an early release?";
   const brief = "Publish a field guide";
   const reason = "Release before migration season.";
-  const intent = { authority: JSON.stringify({ version: 1, decisions: [], technical: [] }), intent: "Publish a short guide.", basis: reason, deliverables: "Pocket edition" };
+  const intent = { contracts: JSON.stringify({ version: 1, entities: [], retired: [] }), authority: JSON.stringify({ version: 1, decisions: [], technical: [] }), intent: "Publish a short guide.", basis: reason, deliverables: "Pocket edition" };
   const proposal = draft => ({ outcome: "propose", refs: { draft } });
   const first = "A guide with twelve entries.";
   const second = "A guide with twelve entries and an index.";

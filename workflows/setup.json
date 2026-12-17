@@ -10,7 +10,7 @@
     "require": ["approval", "instance"],
     "unless_present": ["admission"],
     "inputs": {
-      "spec": "subject", "title": "title", "spec_body": "body", "authority": "authority",
+      "spec": "subject", "title": "title", "spec_body": "body", "authority": "authority", "contracts": "contracts",
       "publication": "publication", "approval": "approval", "publisher": "instance"
     }
   }],
@@ -56,7 +56,7 @@
           "handoff": {
             "inputs": {
               "spec": "initial.spec", "title": "initial.title", "spec_body": "initial.spec_body",
-              "authority": "initial.authority", "technical": "result.technical",
+              "contracts": "initial.contracts", "authority": "initial.authority", "technical": "result.technical",
               "publication": "initial.publication", "approval": "initial.approval", "publisher": "initial.publisher"
             }
           }

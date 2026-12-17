@@ -26,7 +26,7 @@
         "recovery": {"read_only": true},
         "prompt": "Write the complete proposed Spec as Markdown in draft. Incorporate the Telos record and any requested changes. Leave publication to the operator decision.",
         "invalid_result": "correct_result",
-        "result_interpreters": {"propose": "telos.operator.v1"},
+        "result_interpreters": {"propose": "telos.review.v1"},
         "outcomes": {"propose": "propose"}
       },
       "review": {
@@ -53,6 +53,7 @@
           "optional_inputs": {
             "project_id": "initial.project_id", "draft_id": "initial.draft_id",
             "spec_id": "initial.spec_id", "base_revision": "initial.base_revision",
+            "base_contracts": "initial.base_contracts", "previous_contracts": "initial.contracts",
             "base_authority": "initial.base_authority", "previous_authority": "initial.authority",
             "base_body": "initial.base_body", "base_obligations": "initial.base_obligations"
           }
@@ -64,7 +65,7 @@
           "target": "project-spec",
           "approved_input": "body",
           "inputs": {"title": "initial.title", "body": "draft"},
-          "optional_inputs": {"authority": "initial.authority", "draft_id": "initial.draft_id", "spec_id": "initial.spec_id", "base_revision": "initial.base_revision"}
+          "optional_inputs": {"contracts": "initial.contracts", "authority": "initial.authority", "draft_id": "initial.draft_id", "spec_id": "initial.spec_id", "base_revision": "initial.base_revision"}
         },
         "outcomes": {"published": "publish"}
       }

@@ -8,6 +8,7 @@ use StateDB ();
 use TelosInterview ();
 use TelosObligations ();
 use TelosAuthority ();
+use TelosContracts ();
 
 # Project the committed handoff, never the current catalog. A workflow may
 # finish successfully for its own purposes without delivering anything.
@@ -167,6 +168,7 @@ sub stalled {
             next if grep { ($refs->{$_}//'') ne $report->{$_} } qw(spec approval publication publisher);
             next unless eval { DeliveryEvidence::publication($refs) };
             my %inputs = map { $_=>$refs->{$_} } qw(spec spec_body approval publisher publication title);
+            $inputs{contracts} = $refs->{contracts} // TelosContracts::serialize(TelosContracts::empty());
             $inputs{authority} = $refs->{authority} // TelosAuthority::serialize(TelosAuthority::empty());
             $inputs{technical} = $refs->{technical} // '[]';
             my @siblings = sort map { $_->{selection} } grep { $_->{instance} ne $id } @items;

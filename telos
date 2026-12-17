@@ -9,6 +9,7 @@ use StateDB;
 use TelosObligations ();
 use TelosInterview ();
 use TelosAuthority ();
+use TelosContracts ();
 use Actualization ();
 use Digest::SHA qw(sha256_hex);
 use Encode qw(decode encode_utf8 FB_CROAK LEAVE_SRC);
@@ -26,6 +27,7 @@ Usage: servitor telos COMMAND [options]
   spec list
   event list [--after SEQUENCE]
   spec show --id SPEC [--revision REV]
+  spec contracts --id SPEC [--revision REV] [--entity ID]
   delivery list [--spec-id SPEC]
   work create --spec-id SPEC --spec-revision REV --instructions-file PATH --criteria-file PATH [--id WORK] [--tag TAG ...]
   work revise --id WORK --expected REV --instructions-file PATH --criteria-file PATH [--tag TAG ... | --clear-tags]
@@ -53,6 +55,7 @@ my %options = (
     'spec receipt' => [qw(operation-id=s)],
     'spec list' => [],
     'spec show' => [qw(id=s revision=s)],
+    'spec contracts' => [qw(id=s revision=s entity=s)],
     'delivery list' => [qw(spec-id=s)],
     'work create' => [qw(id=s spec-id=s spec-revision=s instructions-file=s criteria-file=s tag=s@)],
     'work revise' => [qw(id=s expected=s instructions-file=s criteria-file=s tag=s@ clear-tags)],
@@ -143,9 +146,10 @@ my $db = "$Runs::dir/telos.sqlite3";
 
 sub spec_row {
     my ($where) = @_;
-    return "SELECT s.id,s.title,s.created_at,s.current_revision,r.revision,r.body,r.published_at,a.record AS authority
+    return "SELECT s.id,s.title,s.created_at,s.current_revision,r.revision,r.body,r.published_at,a.record AS authority,c.record AS contracts
             FROM specs s JOIN spec_revisions r ON r.spec_id=s.id
             LEFT JOIN spec_authority a ON a.spec_id=r.spec_id AND a.revision=r.revision
+            LEFT JOIN spec_contracts c ON c.spec_id=r.spec_id AND c.revision=r.revision
             WHERE s.project=$project AND $where ORDER BY s.created_at,s.id;";
 }
 
@@ -195,6 +199,13 @@ sub preserve_authority {
             WHERE json_extract(next.value,'\$.id')=json_extract(old.value,'\$.id')))");
 }
 
+sub preserve_contracts {
+    my ($new,$id,$expected) = @_;
+    return StateDB::guard('missing_prior_contracts',"NOT ($new) OR NOT EXISTS (
+        SELECT 1 FROM spec_contracts WHERE spec_id=$id AND revision=$expected
+        AND (json_array_length(record,'\$.entities')>0 OR json_array_length(record,'\$.retired')>0))");
+}
+
 sub publish_spec {
     my $document = markdown('body-file',1);
     my $body = qsql($document);
@@ -225,12 +236,32 @@ sub publish_spec {
             $approval = qsql(required('source-approval'));
         }
     }
-    my $authority;
+    my ($authority,$contracts);
     if ($opt{'source-authority'}) {
         die "Authority requires an approved workflow visit\n" if $approval eq 'NULL';
         my ($origin) = TelosInterview::rows('workflow','instance','show','--id',required('source-instance'));
         $authority = TelosAuthority::parse($origin->{refs}{authority});
-        my $section = encode_utf8(TelosAuthority::appendix($authority));
+        my $initial = $origin->{refs};
+        if (defined $initial->{contracts}) {
+            my $base = TelosContracts::empty();
+            my $prior = TelosAuthority::empty();
+            if (defined $opt{id}) {
+                my $spec = qsql(required('id'));
+                my $revision = number('expected',1);
+                die "Publication differs from the reviewed contract base\n" unless
+                    ($initial->{spec_id}//'') eq $opt{id} && ($initial->{base_revision}//0) == $revision;
+                my ($old) = @{StateDB::query($db,spec_row("s.id=$spec AND r.revision=$revision"),1)};
+                die "No matching contract base\n" unless $old;
+                $base = JSON::PP->new->decode($old->{contracts}) if defined $old->{contracts};
+                $prior = TelosAuthority::parse($old->{authority}) if defined $old->{authority};
+            } else {
+                die "Publication differs from the reviewed Project draft\n" unless defined $initial->{draft_id}
+                    && $initial->{draft_id} eq required('draft-id') && !defined $initial->{spec_id};
+            }
+            $contracts = TelosContracts::snapshot($initial->{contracts},$authority,$base,$prior,1);
+        }
+        my $section = encode_utf8(($contracts ? TelosContracts::appendix($contracts) : '')
+            . TelosAuthority::appendix($authority));
         die "Authority differs from the operator preview\n"
             if length($section) && substr($document,-length($section)) ne $section;
     }
@@ -245,6 +276,7 @@ sub publish_spec {
             (SELECT 1 FROM ($receipt) p JOIN spec_revisions r USING(spec_id,revision)
              WHERE p.spec_id=$id AND p.revision=$expected+1 AND r.body=$body)");
         $sql .= preserve_authority($new,$id,$expected,$authority);
+        $sql .= preserve_contracts($new,$id,$expected) unless $contracts;
         $sql .= "UPDATE specs SET current_revision=current_revision+1 WHERE id=$id AND $new;";
     } else {
         die "--expected requires --id\n" if defined $opt{expected};
@@ -268,6 +300,12 @@ sub publish_spec {
         $sql .= StateDB::guard('authority_replay_conflict',"($new) OR EXISTS
             (SELECT 1 FROM ($receipt) p JOIN spec_authority a USING(spec_id,revision) WHERE a.record=$record)");
         $sql .= "INSERT INTO spec_authority SELECT id,current_revision,$record FROM specs WHERE id=$id AND $new;";
+    }
+    if ($contracts) {
+        my $record = TelosObligations::quote(TelosContracts::serialize($contracts));
+        $sql .= StateDB::guard('contracts_replay_conflict',"($new) OR EXISTS
+            (SELECT 1 FROM ($receipt) p JOIN spec_contracts c USING(spec_id,revision) WHERE c.record=$record)");
+        $sql .= "INSERT INTO spec_contracts SELECT id,current_revision,$record FROM specs WHERE id=$id AND $new;";
     }
     return $sql . "INSERT INTO publications(project,spec_id,revision,operation_id,instance,visit,approval)
         SELECT $project,id,current_revision,$op,$source,$visit,$approval FROM specs WHERE id=$id AND $new;"
@@ -343,6 +381,7 @@ sub admit_spec {
         $sql = StateDB::guard('spec_revision_conflict', "NOT ($new) OR EXISTS
             (SELECT 1 FROM specs WHERE project=$project AND id=$id AND current_revision=" . ($rev-1) . ")")
             . preserve_authority($new,$id,$rev-1,undef)
+            . preserve_contracts($new,$id,$rev-1)
             . "UPDATE specs SET current_revision=$rev WHERE project=$project AND id=$id AND $new;";
     } else {
         $sql = "INSERT INTO specs SELECT $id,$project,$title,unixepoch(),1 WHERE $new;";
@@ -536,7 +575,7 @@ my %reads = (
         return "SELECT a.*,s.current_revision FROM delivery_admissions a JOIN specs s ON s.id=a.spec_id
             WHERE a.project=$project$filter ORDER BY a.seq;";
     },
-    'spec show' => \&show_spec, 'work list' => \&list_work, 'work show' => \&show_work,
+    'spec contracts' => \&show_spec, 'spec show' => \&show_spec, 'work list' => \&list_work, 'work show' => \&show_work,
     'work acceptance' => sub { acceptance_row(qsql(required('id'))) },
     resolve => \&resolve_work,
     'execution list' => sub { execution_row('work_id=' . qsql(required('work-id'))) },
@@ -551,8 +590,10 @@ if ($command eq 'event list') {
 }
 my $sql = ($write // $reads{$command})->();
 my $rows = $write ? StateDB::transaction($db, $sql) : StateDB::query($db, $sql, 1);
-exit 44 if $ENV{SERVITOR_API_ERRORS} && !@$rows && $command =~ /(?:show|resolve|acceptance)\z/;
-die "No matching Telos record\n" if !@$rows && $command =~ /(?:show|resolve|acceptance)\z/;
+if (!@$rows && $command =~ /(?:show|resolve|acceptance|contracts)\z/) {
+    exit 44 if $ENV{SERVITOR_API_ERRORS};
+    die "No matching Telos record\n";
+}
 my $json = JSON::PP->new->utf8->canonical;
 my $delivery_instances = $command eq 'delivery list' && @$rows
     ? {map { $_->{id}=>$_ } TelosInterview::rows('workflow','instance','list')} : undef;
@@ -563,6 +604,9 @@ for my $row (@$rows) {
     if (exists $row->{authority} && exists $row->{published_at}) {
         if (defined $row->{authority}) { $row->{authority} = JSON::PP->new->decode($row->{authority}) }
         else { delete $row->{authority} }
+        if (defined $row->{contracts}) { $row->{contracts} = JSON::PP->new->decode($row->{contracts}) }
+        else { delete $row->{contracts} }
+        $row = TelosContracts::view($row,$opt{entity}) if $command eq 'spec contracts';
     }
     $row->{tags} = decode_json($row->{tags}) if exists $row->{tags};
     $row->{evidence_ids} = decode_json($row->{evidence_ids}) if exists $row->{evidence_ids};

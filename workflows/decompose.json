@@ -1,0 +1,92 @@
+{
+  "version": 1,
+  "id": "decompose",
+  "definition": {
+    "initial": "split",
+    "states": [
+      "split",
+      "handoff",
+      "sent"
+    ],
+    "terminal": [
+      "sent"
+    ],
+    "terminal_outcomes": {
+      "sent": "succeeded"
+    },
+    "transitions": [
+      {
+        "from": "split",
+        "name": "correct_result",
+        "to": "split",
+        "requires": [
+          "diagnostic"
+        ]
+      },
+      {
+        "from": "split",
+        "name": "ready",
+        "to": "handoff",
+        "requires": [
+          "contracts"
+        ]
+      },
+      {
+        "from": "handoff",
+        "name": "send",
+        "to": "sent",
+        "requires": [
+          "successor"
+        ]
+      }
+    ]
+  },
+  "policy": {
+    "states": {
+      "split": {
+        "executor_profile": "default",
+        "include_history": true,
+        "recovery": {
+          "read_only": true
+        },
+        "prompt": "Read the brief, intent, basis, deliverables and authority in initial_refs. Propose only the decomposition. Leave files and decisions unchanged. On ready, include refs.contracts as a JSON string like {\"version\":1,\"entities\":[{\"id\":\"ledger\",\"kind\":\"system\",\"operator\":\"Round each invoice once.\",\"technical\":[\"rounding\"],\"depends_on\":[]},{\"id\":\"report\",\"kind\":\"feature\",\"operator\":\"Show totals.\",\"technical\":[],\"depends_on\":[\"ledger\"]}],\"retired\":[]}. Choose useful boundaries for this brief. Keep a small or exploratory Project whole with empty arrays. Use stable lowercase IDs, system or feature, operator prose for review (empty only for a purely technical contract), technical choice IDs from authority and direct dependencies by entity ID. A dependency means reliance on a contract, independent of work order. Preserve existing base_contracts IDs and kinds, omit revision numbers, and list all retired IDs including earlier retirements. Reconcile previous_contracts with feedback. Correct any diagnostic in history.",
+        "invalid_result": "correct_result",
+        "result_interpreters": {
+          "ready": "telos.decompose.v1"
+        },
+        "outcomes": {
+          "ready": "ready"
+        }
+      },
+      "handoff": {
+        "handoff": {
+          "selection": "spec",
+          "transition": "send",
+          "inputs": {
+            "brief": "initial.brief",
+            "title": "initial.title",
+            "intent": "initial.intent",
+            "basis": "initial.basis",
+            "deliverables": "initial.deliverables",
+            "authority": "initial.authority",
+            "contracts": "result.contracts"
+          },
+          "optional_inputs": {
+            "project_id": "initial.project_id",
+            "draft_id": "initial.draft_id",
+            "spec_id": "initial.spec_id",
+            "base_revision": "initial.base_revision",
+            "base_contracts": "initial.base_contracts",
+            "previous_contracts": "initial.previous_contracts",
+            "base_authority": "initial.base_authority",
+            "previous_authority": "initial.previous_authority",
+            "base_body": "initial.base_body",
+            "base_obligations": "initial.base_obligations",
+            "previous_draft": "initial.previous_draft",
+            "feedback": "initial.feedback"
+          }
+        }
+      }
+    }
+  }
+}

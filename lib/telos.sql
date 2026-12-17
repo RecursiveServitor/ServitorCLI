@@ -178,4 +178,13 @@ CREATE TABLE IF NOT EXISTS spec_authority (
     PRIMARY KEY (spec_id, revision),
     FOREIGN KEY (spec_id, revision) REFERENCES spec_revisions(spec_id, revision)
 );
-PRAGMA user_version=8;
+-- Each immutable Project revision fixes the complete set of contract
+-- revisions. References are local to this snapshot, including on replay.
+CREATE TABLE IF NOT EXISTS spec_contracts (
+    spec_id TEXT NOT NULL,
+    revision INTEGER NOT NULL,
+    record TEXT NOT NULL CHECK(json_valid(record)),
+    PRIMARY KEY (spec_id, revision),
+    FOREIGN KEY (spec_id, revision) REFERENCES spec_authority(spec_id, revision)
+);
+PRAGMA user_version=9;

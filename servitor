@@ -18,6 +18,7 @@ use ProjectScope;
 use ProjectWorkflows ();
 use ProjectSpecification ();
 use TelosAuthority ();
+use TelosContracts ();
 use Quiescence ();
 use Reflection ();
 use ReflectionFollowup ();
@@ -486,6 +487,7 @@ sub start_project_brief {
         my ($spec) = @{component('telos','spec','show','--id',$brief->{spec_id},'--revision',$brief->{expected_revision})};
         @refs{qw(spec_id base_revision title)} = @$spec{qw(id revision title)};
         $refs{base_body} = $spec->{body} if length $spec->{body};
+        $refs{base_contracts} = TelosContracts::serialize($spec->{contracts}) if $spec->{contracts};
         $refs{base_authority} = TelosAuthority::serialize($spec->{authority}) if $spec->{authority};
         @target = ('--spec-id',$spec->{id},'--expected',$spec->{revision});
     } else {

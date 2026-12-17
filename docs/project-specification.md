@@ -39,6 +39,8 @@ Keep meaning in natural language. Give entities stable identities and revisions.
 
 For example, bank reconciliation depends on both transaction import and the ledger. Monthly reporting also depends on the ledger. A change to ledger rounding warrants checking both Features. It says nothing about which implementation job must run first. Setup designs workflows and execution plans establish their own prerequisites.
 
+The [current workflow](telos-workflow.md#configurable-decomposition) supports both combined and separate decomposition visits. Each publication pins all active contract revisions. Setup and Improvement receive that snapshot. Selecting a subset for a Work item and reassessing affected evidence remain open.
+
 ## Interpret every brief in context
 
 The operator selects a Project. Telos resolves the effective specification automatically. Attaching a particular Feature or revision can focus the discussion. Omitting that context still addresses the same Project.

@@ -13,7 +13,8 @@
       "project_id": "project.id", "draft_id": "project.draft_id",
       "brief": "text", "title": "title", "spec_id": "spec.id",
       "base_revision": "spec.revision", "base_body": "spec.body",
-      "base_obligations": "spec.obligations", "base_authority": "spec.authority"
+      "base_obligations": "spec.obligations", "base_authority": "spec.authority",
+      "base_contracts": "spec.contracts"
     }
   }],
   "definition": {
@@ -27,7 +28,7 @@
       {"from": "clarify", "name": "answer", "to": "interpret", "requires": ["answer"]},
       {"from": "clarify", "name": "correct", "to": "interpret", "requires": ["correction"]},
       {"from": "clarify", "name": "stop", "to": "stopped", "requires": []},
-      {"from": "interpret", "name": "ready", "to": "handoff", "requires": ["intent", "basis", "deliverables", "authority"]},
+      {"from": "interpret", "name": "ready", "to": "handoff", "requires": ["intent", "basis", "deliverables", "authority", "contracts"]},
       {"from": "handoff", "name": "send", "to": "sent", "requires": ["successor"]}
     ]
   },
@@ -46,9 +47,9 @@
         "executor_profile": "default",
         "include_history": true,
         "recovery": {"read_only": true},
-        "prompt": "Reconcile the brief and latest operator input with project evidence. Return ask for a consequential unresolved choice or ready for drafting. Follow the Interpreter role for the contents of each reference.",
+        "prompt": "Reconcile the brief and latest operator input with project evidence. Return ask for a consequential unresolved choice or ready for drafting. Follow the Interpreter role for the contents of each reference. On ready, include refs.contracts as a JSON string like {\"version\":1,\"entities\":[{\"id\":\"ledger\",\"kind\":\"system\",\"operator\":\"Round each invoice once.\",\"technical\":[\"rounding\"],\"depends_on\":[]},{\"id\":\"report\",\"kind\":\"feature\",\"operator\":\"Show totals.\",\"technical\":[],\"depends_on\":[\"ledger\"]}],\"retired\":[]}. Choose useful boundaries for this brief. Keep a small or exploratory Project whole with empty arrays. Use stable lowercase IDs, system or feature, operator prose for review (empty only for a purely technical contract), technical choice IDs from authority and direct dependencies by entity ID. A dependency means reliance on a contract, independent of work order. Preserve existing base_contracts IDs and kinds, omit revision numbers, and list all retired IDs including earlier retirements. Reconcile previous_contracts with feedback. Correct any diagnostic in history.",
         "invalid_result": "correct_result",
-        "result_interpreters": {"ready": "telos.authority.v1"},
+        "result_interpreters": {"ready": "telos.contracts.v1"},
         "outcomes": {"ask": "ask", "ready": "ready"}
       },
       "clarify": {
@@ -70,11 +71,12 @@
           "inputs": {
             "brief": "initial.brief", "title": "initial.title",
             "intent": "result.intent", "basis": "result.basis", "deliverables": "result.deliverables",
-            "authority": "result.authority"
+            "authority": "result.authority", "contracts": "result.contracts"
           },
           "optional_inputs": {
             "project_id": "initial.project_id", "draft_id": "initial.draft_id",
             "spec_id": "initial.spec_id", "base_revision": "initial.base_revision",
+            "base_contracts": "initial.base_contracts", "previous_contracts": "initial.previous_contracts",
             "base_authority": "initial.base_authority", "previous_authority": "initial.previous_authority",
             "base_body": "initial.base_body", "base_obligations": "initial.base_obligations",
             "previous_draft": "initial.previous_draft", "feedback": "initial.feedback"
