@@ -30,7 +30,7 @@ sub git_commit {
 }
 sub initialize {
     my $root = dirname(__FILE__);
-    StateDB::init($db,{10=>"$root/telos.sql",11=>"$root/telos-v11.sql"},11,1);
+    StateDB::init($db,{10=>"$root/telos.sql",11=>"$root/telos-v11.sql",12=>"$root/telos-v12.sql"},12,1);
     my $legacy = "$Runs::dir/telos-obligations.sqlite3";
     return unless -s $legacy;
     my $marker = "name='legacy-obligations'";

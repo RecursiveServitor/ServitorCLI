@@ -39,6 +39,24 @@ sub member {
     return $item;
 }
 
+# An explicit acceptance policy may cite the final checks for one Work
+# revision. Other deliveries on the same publication cannot substitute.
+sub work_checks {
+    my ($db,$project,$spec,$ref) = @_;
+    my ($report) = reports($db,$project,$spec);
+    my @items = grep { ($_->{requested_work}//'') eq $ref } @{$report->{workflows}//[]};
+    die "No selected delivery for this Work revision\n" unless @items;
+    my @checks;
+    for my $item (@items) {
+        my $last = $item->{checks}[-1];
+        die "Work delivery requires a verified result from every selection\n"
+            unless $item->{status} eq 'verified' && $last && ($last->{requested_work}//'') eq $ref
+                && $last->{spec} eq $spec && $last->{action};
+        push @checks,{instance=>$item->{instance},map { $_=>$last->{$_} } qw(action candidate spec requested_work)};
+    }
+    return @checks;
+}
+
 sub reports {
     my ($db,$project,$spec,$index,$include) = @_;
     my %by_spec;

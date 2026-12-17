@@ -18,6 +18,8 @@ The operator or delegated project policy supplies authority. Components record d
 
 A session can resume an attempt's context. A workspace belongs to the task. Its immutable submitted candidate can outlive both. A controller action reconciles one workflow visit and may span several operational states. Queue tokens are claims; their lifetime extends to settlement, release or override.
 
+[Accepting a verified delivery](cli-reference.md#accept-verified-work) cites the final verification actions for one exact Work request. Delivery alone leaves acceptance open. Delegation remains a Project policy decision and does not introduce another routine operator approval.
+
 Tidepost reached its terminal visit when the local delivery branch contained the approved revision. Work was still open and the project had no publication receipt. Night Relay added a publication visit and its project controller explicitly accepted Work with the test, review and release evidence. Each fact can therefore be reconstructed independently. These histories predate controller decision bindings and retain their original provenance.
 
 ## Workflow status

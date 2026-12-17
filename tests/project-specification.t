@@ -183,7 +183,7 @@ is(run('sqlite3',$db,'PRAGMA user_version;'),"6\n",'inspection leaves the legacy
 is_deeply([sort map { $_->{id} } @{root()->{candidates}}],[sort ($older->{id},$newer->{id})],'both candidates exposed');
 put('ambiguous',{id=>'legacy',title=>'Another change',brief=>'Improve it.'});
 reject(qr/Multiple Specs.*--adopt/,qw(project brief --file ambiguous));
-is(run('sqlite3',$db,'PRAGMA user_version;'),"11\n",'intake upgrades the old schema');
+is(run('sqlite3',$db,'PRAGMA user_version;'),"12\n",'intake upgrades the old schema');
 is(scalar rows(qw(workflow instance list)),1,'ambiguous intake opens no additional workflow');
 reject(qr/unknown_project_specification/,qw(project specification --adopt),$head->{spec_id});
 my $adopted = root('--adopt',$older->{id});
@@ -236,6 +236,7 @@ StateDB::transaction($db,<<"SQL");
 SQL
 my $migrated = one(qw(telos resolve --ref),"telos:work:$wid:2");
 is($migrated->{instructions},'Revised','current Work survives the table rebuild');
+ok(!exists $migrated->{contract_scope},'older instructions do not acquire an invented scope');
 is($migrated->{work_request}{kind},'correction','preserve existing requests');
 is_deeply($migrated->{tags},['guide'],'preserve revision tags');
 is(one(qw(telos resolve --ref),"telos:work:$wid:1")->{instructions},'Original','preserve historical Work');

@@ -83,9 +83,19 @@ if (($schema->{user_version}//0) >= 11) {
         node($ref,'draft',$s->{title},'provisional',id=>$s->{digest},spec_id=>$s->{spec_id},draft_ref=>$ref);
     }
 }
-for my $w (rows('telos',"SELECT id,revision,current_revision,spec_id,spec_revision,$draft_column,state,ref,substr(instructions,1,100) AS title FROM telos_work WHERE project=$project ORDER BY created_at,revision")) {
+my $contract_scope = 'NULL';
+if ($trace && $schema->{user_version} >= 12) {
+    require TelosWork;
+    $contract_scope = TelosWork::scope_expression('telos_work.id','telos_work.revision');
+}
+for my $w (rows('telos',"SELECT id,revision,current_revision,spec_id,spec_revision,$draft_column,state,ref,
+        $contract_scope AS contract_scope,substr(instructions,1,100) AS title FROM telos_work WHERE project=$project ORDER BY created_at,revision")) {
     my $source = $w->{draft_ref} // "telos:spec:$w->{spec_id}:$w->{spec_revision}";
     my $key=node($w->{ref},'work',$w->{title},$w->{revision}==$w->{current_revision}?$w->{state}:'superseded',id=>$w->{id},revision=>$w->{revision},spec_ref=>$source);
+    if (defined $w->{contract_scope}) {
+        my $scope = JSON::PP->new->decode($w->{contract_scope});
+        $nodes{$key}{contract_scope} = {map { $_=>$scope->{$_} } qw(entities pins)};
+    }
     edge($source,$key,'derived work');
     edge("telos:work:$w->{id}:".($w->{revision}-1),$key,'revised') if $w->{revision}>1;
 }

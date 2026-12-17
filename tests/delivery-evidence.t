@@ -78,6 +78,35 @@ is(assess($fail)->{edge},'return','failed sibling outweighs pass');
 unshift @{$data->{history}},{source=>'inspect',name=>'return',refs=>{candidate=>'original'}};
 is(assess($fail)->{edge},'end','repair limit applies across candidates');
 is(assess($good)->{edge},'close','successful check still accepted at the limit');
+{
+    local $data->{history} = [$prior];
+    local $data->{initial_refs}{contracts} = encode_json({entities=>[
+        {id=>'ledger',revision=>3,depends_on=>[]},
+        {id=>'report',revision=>2,depends_on=>['ledger']},
+        {id=>'theme',revision=>1,depends_on=>[]}]});
+    my $report = {%$good,observations=>[{%$pass,entities=>['report'],pins=>[]}]};
+    ok(!exists assess($report)->{delivery_receipt}{coverage},'old policies cannot silently claim coverage');
+    local $data->{delivery_check}{contract_coverage} = 'observations';
+    ok(eval { WorkflowResult::validate_stage($data); 1 },'configurable observation coverage');
+    is(assess($good)->{edge},'repeat','require an explicit scope for each observation');
+    for my $bad (['unknown'],['theme','theme'],undef,'report') {
+        is(assess({%$good,observations=>[{%$pass,entities=>$bad}]})->{edge},'repeat','invalid scope is incomplete');
+    }
+    is(assess($fail)->{edge},'return','missing links cannot suppress a failed check');
+    my $links = assess($report)->{delivery_receipt}{coverage};
+    is_deeply($links,[{index=>0,obligations=>[qw(a b)],entities=>['report'],pins=>[
+        {id=>'ledger',relation=>'dependency',revision=>3},{id=>'report',relation=>'direct',revision=>2}]}],
+        'controller derives direct and supporting contracts, ignoring supplied pins');
+    $data->{delivery_check}{contract_coverage} = 'complete';
+    like(assess($report)->{delivery_receipt}{gap},qr/ledger, theme/,'indirect references do not establish direct coverage');
+    my $complete = {%$report,observations=>[@{$report->{observations}},{%$pass,entities=>['ledger','theme']}]};
+    is(assess($complete)->{edge},'close','combine the explicit findings for one delivery');
+    local $data->{initial_refs}{work_request} = encode_json({entities=>['report']});
+    is(assess($report)->{edge},'close','scoped Work requires only its own direct commitments');
+    $data->{delivery_check}{contract_coverage} = 'anything';
+    eval { WorkflowResult::validate_stage($data) };
+    like($@,qr/Invalid contract coverage/,'invalid workflow policy rejected');
+}
 my $safe = {delivery_check=>$data->{delivery_check},recovery_policy=>{read_only=>1},attempt_id=>'one'};
 my $lost = {%$safe,scheduled=>1,run_id=>'original'};
 ok(WorkflowRecovery::can_retest($lost,sub { $_[0]{run_id} eq 'original' }),

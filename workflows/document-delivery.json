@@ -51,11 +51,12 @@
           "read_only": true
         },
         "delivery_check": {
+          "contract_coverage": "complete",
           "kind": "artifact",
           "obligations": ["coverage", "constraints"],
           "followups": 2
         },
-        "prompt": "If initial_refs.work_request is present, verify its criteria and the cited contracts explicitly. Read the exact document using servitor executor get on refs.candidate. Check every requested deliverable, exclusion and constraint against the actual text. Cite specific passages or missing material. Use initial_refs.spec_body and the latest history. Do not change the deliverable. For verified, supply verification as a JSON string containing version 1, spec equal to initial_refs.spec, candidate equal to refs.candidate, and observations. Each observation contains obligations (an array of IDs from delivery_check.obligations), outcome (pass, fail or inconclusive), and detail with concrete evidence. Cover all IDs. For a defect return repair with gap. For missing evidence return incomplete with gap. For a genuine blocker return unresolved with gap.",
+        "prompt": "If initial_refs.work_request is present, verify its criteria and the cited contracts explicitly. Read the exact document using servitor executor get on refs.candidate. Check every requested deliverable, exclusion and constraint against the actual text. Cite specific passages or missing material. Use initial_refs.spec_body and the latest history. Do not change the deliverable. For verified, supply verification as a JSON string containing version 1, spec equal to initial_refs.spec, candidate equal to refs.candidate, and observations. Each observation contains obligations (an array of IDs from delivery_check.obligations), outcome (pass, fail or inconclusive), and detail with concrete evidence. Cover all IDs. When initial_refs.contracts has active entries, give each observation an entities array naming the exact System or Feature IDs directly checked. Separate unrelated findings. Use [] for Project-wide findings. Cover every active ID explicitly, or every requested entity for scoped Work. For a defect return repair with gap. For missing evidence return incomplete with gap. For a genuine blocker return unresolved with gap.",
         "outcomes": {
           "verified": "accept",
           "incomplete": "repeat",

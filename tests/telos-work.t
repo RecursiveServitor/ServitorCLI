@@ -86,7 +86,7 @@ my $result;
 if ($visit eq 'design') {
     my $reason = 'Produce the requested statement.';
     if ($initial->{reconciliation}) {
-        my $impact = decode_json($initial->{reconciliation});
+        my $impact = JSON::PP->new->decode($initial->{reconciliation});
         die unless $impact->{spec} eq $initial->{spec};
         if ($impact->{base}) {
             my @features = map { $_->{id} } grep { $_->{kind} eq 'feature' } @{$impact->{affected}};
@@ -101,8 +101,11 @@ if ($visit eq 'design') {
     my $candidate = $ctx->{refs}{candidate};
     my $body = call('executor','get',$candidate);
     die unless $body eq 'Rows 1, 2 and 3.';
+    my @entities = $initial->{work_request} ? @{JSON::PP->new->decode($initial->{work_request})->{entities}}
+        : qw(export report import ledger theme);
     my $report = {version=>1,spec=>$initial->{spec},candidate=>$candidate,
-        observations=>[{obligations=>$ctx->{delivery_check}{obligations},outcome=>'pass',detail=>$body}]};
+        observations=>[map { +{obligations=>$ctx->{delivery_check}{obligations},entities=>[$_],
+            outcome=>'pass',detail=>"$_ checked against $body"} } @entities]};
     # Replay an old passing verification for the same candidate once.
     if ($initial->{spec} =~ /:2\z/ && -f "$ENV{FIXTURE}/stale") {
         open my $old,'<',"$ENV{FIXTURE}/stale" or die $!;
@@ -183,6 +186,10 @@ is(adapter('observe',$conflict)->{state},'conflict','same operation cannot stand
 my $pending = one(qw(project deliveries));
 is($pending->{status},'incomplete','past delivery cannot satisfy newly opened Work');
 is_deeply($pending->{pending_work},[$receipt->{release}],'reports the request before workflow selection');
+my @accept = (qw(telos work accept --id),$effect->{operation_id},qw(--expected 1 --verified-delivery --rationale-file sample));
+my @delegate = qw(--authority policy:review);
+my ($premature) = WorkflowCheck::command('',$cli,@accept,@delegate);
+ok($premature,'earlier verification without the Work binding cannot authorize acceptance');
 my $setup = until_event('successor_started')->{detail};
 until_event('idle');
 my @items = rows(qw(telos work list));
@@ -209,6 +216,19 @@ is_deeply([sort map { $_->{id} } @{$trace->{visits}}],[sort ($setup,$member->{in
     'trace includes planning and independent delivery without a task workspace');
 is_deeply([rows(qw(telos event list))],\@history,'no republication');
 is(scalar rows(qw(workflow decision list)),1,'no repeat approval');
+is($item->{state},'open','delivery alone does not accept Work');
+my ($unsigned) = WorkflowCheck::command('',$cli,@accept);
+ok($unsigned,'acceptance based on delivery requires explicit authority');
+my $accepted = one(@accept,@delegate);
+is($accepted->{authority},'policy:review','delegated decision stays attributable');
+my ($proof) = rows(qw(telos evidence list --work-id),$item->{id});
+is_deeply($accepted->{evidence_ids},[$proof->{id}],'acceptance points to the exact verification');
+is($proof->{ref},$member->{checks}[-1]{action},'actual verifier action is the evidence reference');
+is_deeply($proof->{contract_scope}{pins},$item->{work_request}{pins},'evidence carries the pinned Work scope');
+is($json->decode($proof->{note})->{candidate},$member->{deliverable}{ref},'candidate persisted with decision');
+my ($repeated) = WorkflowCheck::command('',$cli,@accept,@delegate);
+ok($repeated,'closed Work cannot receive a second decision');
+is(scalar rows(qw(telos evidence list --work-id),$item->{id}),1,'no duplicate evidence');
 
 # Keep a review on the old ledger open across publication. First deliver
 # an unrelated correction to distinguish useful evidence from stale checks.
@@ -247,6 +267,11 @@ is($snapshot->{spec},$refs->{spec},'Setup receives the exact approved target');
 is_deeply($snapshot,one(qw(project reconcile)),'workflow receives the same evidence visible at intake');
 is_deeply([map { $_->{id} } @{$snapshot->{affected}}],[qw(export import ledger report)],
     'both Features affected through a shared System, cycle terminates and theme unaffected');
+my ($initial_delivery) = grep { !$_->{work} } @{$snapshot->{deliveries}};
+my %findings = map { $_->{entities}[0]=>$_ } @{$initial_delivery->{coverage}};
+is($findings{theme}{applicability},'unchanged','retain an unrelated finding in the same initial delivery');
+is_deeply($findings{export}{changed_pins},['ledger'],'initial export evidence follows the ledger dependency');
+is($initial_delivery->{applicability},'recheck','an unchanged sibling cannot carry a mixed result');
 my ($late) = grep { $_->{historical_status} eq 'incomplete' } @{$snapshot->{deliveries}};
 is($late->{applicability},'recheck','in-flight work visibly affected');
 is(one(qw(project deliveries --spec),$refs->{spec})->{status},'incomplete','no older evidence counts as new delivery');

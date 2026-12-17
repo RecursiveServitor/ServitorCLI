@@ -198,7 +198,7 @@ sub report {
     my $out = {controller=>$controller,visits=>[],upstream=>[],executions=>[]};
     my @ids;
     if ($work && $work->{kind} eq 'work') {
-        $out->{work} = {ref=>$ref,%{fields($work,qw(id revision spec_ref state))}};
+        $out->{work} = {ref=>$ref,%{fields($work,qw(id revision spec_ref state contract_scope))}};
         $out->{executions} = executions($read,$project,$work);
         for my $e (@{$out->{executions}}) {
             $e->{evidence} = JSON::PP->new->decode($e->{evidence});

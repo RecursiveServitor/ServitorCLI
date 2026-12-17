@@ -12,7 +12,8 @@ Telos maintains the [living Project specification](docs/project-specification.md
 - [x] [Covered requests](docs/telos-workflow.md#work-against-an-approved-commitment) open Work under the original approval. [Scripted feedback](tests/telos-work.t) exercises a correction and a new capability, including contract dependencies and verification.
 - [x] [Explore](docs/telos-workflow.md#explore-a-provisional-draft) pins the draft and assumptions before approval. [Scripted tests](tests/telos-exploration.t) cover feedback, direct research, recovery and subsequent publication.
 - [x] [Reconciliation](docs/telos-workflow.md#reconcile-a-changed-specification) follows dependencies to affected Work. [Tests](tests/project-reconciliation.t) cover retained results and late evidence.
-- [ ] Extend contract-level evidence links to initial delivery and manually created Work. Decide how verified delivery relates to Work acceptance.
+- [x] [Contract coverage](docs/telos-workflow.md#link-findings-to-contracts) links initial verification and manual Work to exact revisions. [Delegated acceptance](docs/cli-reference.md#accept-verified-work) can cite the final checks for a request.
+- [ ] Evaluate the full path with live executors. Check Telos decisions, decomposition, evidence quality and the response to a changed shared System.
 
 See the [implementation plan](docs/plans/project-specification.md) for the first acceptance case, decomposition into Systems and Features, and how changes affect Work.
 

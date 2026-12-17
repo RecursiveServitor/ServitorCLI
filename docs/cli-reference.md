@@ -142,6 +142,19 @@ and spec revision after later edits or supersession. Each command returns one
 JSON object per record. See `servitor telos --help` for the
 available reads and writes.
 
+### Pin contracts on manual Work
+
+When a published Spec has Systems and Features, use repeatable `--entity ID` options on `telos work create` or `telos work revise`. Each Work revision has its own scope. Repeating the same creation with a different set of entities is a conflict. When revising, restate the relevant IDs even if they are unchanged. Omitting them leaves the new revision at Project scope. The original `work_request`, when present, stays available as history.
+
+```sh
+servitor telos work create --spec-id "$spec_id" --spec-revision 1 \
+  --instructions-file task.md --criteria-file criteria.md --entity report --entity export
+servitor trace --work "$work_ref"
+servitor telos evidence list --work-id "$work_id"
+```
+
+The `contract_scope` field includes direct entities and transitive pins. `telos resolve` also returns the exact `spec_contracts` and `spec_authority` when available. Run `servitor project reconcile [--revision N]` to [compare earlier results with a published revision](telos-workflow.md#reconcile-a-changed-specification).
+
 A dispatcher can record each attempt with `telos execution create --id
 "$execution_id" --ref "$work_ref"`. Reuse the execution ID when replaying the
 creation, and choose a fresh ID for a redispatch. Use `execution update` to
@@ -152,6 +165,20 @@ Record artifacts with `telos evidence add` and cite their returned IDs with
 `telos work accept`. Acceptance applies to the current work revision and
 cites evidence from that revision. Passing `--expected` to a revision or
 decision write ensures it applies to the revision the caller read.
+
+### Accept verified Work
+
+For a workflow-derived request with verified delivery, a delegated policy can cite the final checks directly. This is an explicit acceptance decision. The starter leaves Work open until a policy or operator acts.
+
+```sh
+servitor telos work accept --id "$work_id" --expected 1 \
+  --verified-delivery --authority "$policy_ref" --rationale-file acceptance.md
+servitor telos work acceptance --id "$work_id"
+```
+
+Every selected workflow for this exact request must have finished successfully with an available verified output. Unrelated deliveries cannot supply evidence. The command records the verifier actions, candidates, rationale, authority and acceptance together. A revised or superseded request cannot use an earlier result. Accepting an older publication makes no claim about the current Spec. For manual Work or other evidence, use `--evidence ID` instead. The host enforces authorization. The authority reference records the caller's attribution.
+
+### Queue completion
 
 A queue item that supplies an artifact for review completes when the artifact
 is ready. Downstream work that needs acceptance can depend on a separate step

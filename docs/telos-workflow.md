@@ -64,7 +64,7 @@ The controller derives `pins` for direct contracts and their transitive dependen
 
 The [Work workflow](../workflows/work.json) records the request once and hands it to Setup under the new brief's Run. No Spec publication or repeat approval occurs. Setup forwards `initial_refs.requested_work` (the revision-qualified Work reference) and `initial_refs.work_request` (the JSON record), along with the approved Spec and its contracts. Implementation and review can inspect the same scope. The separate `work` input continues to select task workspace management. Improvement carries the request through recovery with optional subscription inputs.
 
-Use `servitor telos work list` to see the request and `servitor trace --work REF` to follow the visits. `servitor project deliveries` lists pending requests until workflow selection and associates verification receipts with the Work reference. Delivery verification and the low-level `telos work accept` command record different decisions. Verification alone leaves the Work record open.
+Use `servitor telos work list` to see the request and `servitor trace --work REF` to follow the visits. `servitor project deliveries` lists pending requests until workflow selection and associates verification receipts with the Work reference. Delivery verification and the low-level `telos work accept` command record different decisions. Verification alone leaves the Work record open. A delegated policy can [accept the exact delivery](cli-reference.md#accept-verified-work) with its rationale and authority.
 
 ## Decision authority
 
@@ -124,6 +124,21 @@ servitor telos spec contracts --id "$spec_id" --revision 2 --entity ledger
 
 Omit `--entity` for the whole graph. Each entry includes its own revision, the cited technical choices with their basis, and both `depends_on` and `required_by` with exact target revisions. A change to operator text, cited technical choices or direct dependency IDs advances that entry. A change in a dependency's content alone leaves the referring entry's revision intact. Use the enclosing Project revision to resolve the pair. Later Setup choices are available in the workflow trace.
 
+## Link findings to contracts
+
+The [document](../workflows/document-delivery.json) and [software](../workflows/software-delivery.json) examples use `"contract_coverage": "complete"` in their delivery checks. The reviewer assigns each passing observation to the Systems and Features it checked. Use separate observations for independent findings. For example, a statement and its colour scheme might pass different checks on the same candidate.
+
+```json
+[
+  {"obligations":["coverage"],"entities":["report","ledger"],"outcome":"pass","detail":"The report matches the sum of the separately rounded invoices."},
+  {"obligations":["constraints"],"entities":["theme"],"outcome":"pass","detail":"Dark mode preserves contrast in the totals column."}
+]
+```
+
+With a decomposed Spec, every observation needs an `entities` array. Use `[]` for a Project-wide finding. In `complete` mode all active IDs need a direct observation on initial or amended delivery. For Work under an existing commitment, the required IDs are the request's direct entities. A dependency link records what a finding relies on. It cannot by itself prove that the reviewer checked the dependency. Projects with complementary selections can use `"contract_coverage": "observations"` and assign coverage across their workflow prompts. This mode validates each link and leaves completeness to project policy. Omitting the setting preserves the existing obligation-only checks.
+
+The controller validates IDs against the workflow's immutable publication, derives revision pins and records `coverage` on a successful check. Each index points to the original verification observation, starting at zero. Inspect `servitor project deliveries` for the checks. During [reconciliation](#reconcile-a-changed-specification), a change to ledger rounding flags the report while the theme finding remains available for reuse. A single affected finding keeps the combined result under review. Approval, Work acceptance and delivery verification retain their separate histories.
+
 ## Reconcile a changed specification
 
 Run `servitor project reconcile` to compare the latest published revision with earlier Work. Use `--revision 3` to choose a target. The command reads the bound Project and leaves approvals, visits, Work and evidence intact. It reports the evidence available now, even when a review finished after the target was published.
@@ -136,7 +151,7 @@ Run `servitor project reconcile` to compare the latest published revision with e
 | `work` | Each earlier Work revision, its original Spec, state, direct entities, changed pins and recorded evidence. A Work item from revision 1 is compared directly to revision 3 even when revision 2 was identical to revision 3. Provisional Work stays outside this comparison. |
 | `deliveries` | Earlier workflow selections with their historical status and latest check references. Follow `action` with `servitor action show` or read all attempts with `servitor project deliveries --spec REF`. |
 
-`unchanged` identifies candidates for reuse. `recheck` flags a changed basis or missing assurance. Examples include a lost quotation, a retired dependency, superseded instructions, manual Work without pins, an unavailable candidate and an implementation override of the published technical choices. A Project-wide request or initial delivery without a narrower scope needs review on amendment. Only a verification bound to the target revision can satisfy its delivery check.
+`unchanged` identifies candidates for reuse. `recheck` flags a changed basis or missing assurance. Examples include a lost quotation, a retired dependency, superseded instructions, manual Work without pins, an unavailable candidate and an implementation override of the published technical choices. A Project-wide request or an initial delivery without coverage links needs review on amendment. Only a verification bound to the target revision can satisfy its delivery check.
 
 The starter [Setup subscription](../workflows/setup.json) requests `"optional_inputs": {"reconciliation": "reconciliation"}` on `telos.spec.published`. The subscription receipt pins the JSON string available at intake. On the first publication the lists are empty. The Workflow Designer reviews the affected results and records its reasoning in the plan rationale. Project workflows can omit this input, rename it or route it to a separate review. Use the command again for later receipts. A change does not interrupt earlier visits or transfer their Run budgets.
 

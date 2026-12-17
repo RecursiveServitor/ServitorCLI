@@ -30,6 +30,20 @@ sub scope {
         relation=>($direct{$_} ? 'direct' : 'dependency')} } sort keys %seen];
 }
 
+sub contract_scope {
+    my ($graph,$ids) = @_;
+    my $pins = scope($graph,$ids);
+    return {entities=>[map { $_->{id} } grep { $_->{relation} eq 'direct' } @$pins],pins=>$pins};
+}
+
+# The request remains the history of the brief even if a later author
+# changes the instructions and supplies a different revision-specific scope.
+sub scope_expression {
+    my ($id,$rev) = @_;
+    return "coalesce((SELECT record FROM work_contract_scopes WHERE work_id=$id AND revision=$rev),
+        (SELECT record FROM work_requests WHERE work_id=$id AND $rev=1 AND json_type(record,'\$.pins')='array'))";
+}
+
 sub publication {
     my ($id,$rev) = @_;
     die "Work requires an approved Project revision. Use the Spec route for new commitments.\n"
@@ -65,9 +79,8 @@ sub derive {
         unless $proposal->{kind} =~ /\A(?:correction|investigation)\z/;
     die "Quote the existing commitment exactly from base_body\n"
         if index($publication->{spec_body},$proposal->{quote}) < 0;
-    my $pins = scope($json->decode($publication->{contracts}),$proposal->{entities});
-    return {version=>1,spec=>$publication->{spec},approval=>$publication->{approval},
-        %$proposal,entities=>[map { $_->{id} } grep { $_->{relation} eq 'direct' } @$pins],pins=>$pins};
+    my $scope = contract_scope($json->decode($publication->{contracts}),$proposal->{entities});
+    return {version=>1,spec=>$publication->{spec},approval=>$publication->{approval},%$proposal,%$scope};
 }
 
 sub interpret {

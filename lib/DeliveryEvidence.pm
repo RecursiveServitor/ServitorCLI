@@ -19,7 +19,9 @@ my $json = JSON::PP->new->canonical;
 sub validate {
     my ($stage) = @_;
     my $rule = $stage->{delivery_check};
-    ExecutorProfiles::fields('delivery check',$rule,qw(kind obligations followups attempt_timeout_seconds));
+    ExecutorProfiles::fields('delivery check',$rule,qw(kind obligations followups attempt_timeout_seconds contract_coverage));
+    die "Invalid contract coverage policy\n" if exists $rule->{contract_coverage}
+        && ($rule->{contract_coverage}//'') !~ /\A(?:observations|complete)\z/;
     if (exists $rule->{attempt_timeout_seconds}) {
         ExecutorProfiles::check_timeout($rule->{attempt_timeout_seconds});
         die "A timed delivery check cannot override a recovery verifier\n" if $stage->{recovery}{verify};
@@ -148,6 +150,29 @@ sub bind {
     $data->{result_contract} = \%contracts;
 }
 
+# Reviewers identify the contracts behind each observation. Resolve pins
+# from the immutable handoff, never from a report or the current head.
+sub coverage {
+    my ($initial,$policy,$report) = @_;
+    my $graph = $json->decode($initial->{contracts}//'{"entities":[]}');
+    return unless @{$graph->{entities}} || grep { exists $_->{entities} } @{$report->{observations}};
+    my @links;
+    my %covered;
+    for my $observation (@{$report->{observations}}) {
+        die "Each observation needs an entities array\n" unless exists $observation->{entities};
+        my $scope = TelosWork::contract_scope($graph,$observation->{entities});
+        $covered{$_} = 1 for @{$scope->{entities}};
+        push @links,{index=>scalar @links,obligations=>$observation->{obligations},%$scope};
+    }
+    if ($policy eq 'complete') {
+        my $request = $initial->{work_request} ? $json->decode($initial->{work_request}) : undef;
+        my @required = $request ? @{$request->{entities}} : map { $_->{id} } @{$graph->{entities}};
+        my @missing = grep { !$covered{$_} } @required;
+        die "Missing contract evidence for " . join(', ',@missing) . "\n" if @missing;
+    }
+    return \@links;
+}
+
 sub assess {
     my ($data) = @_;
     my $rule = $data->{delivery_check};
@@ -159,6 +184,7 @@ sub assess {
     my $raw = $result->{refs}{verification};
     my $gap = $result->{refs}{gap};
     my $job_gap = $data->{job_gap};
+    my $coverage;
     if ($data->{job_basis} && !$job_gap) {
         require GitWorkspace;
         $job_gap = 'The checked commit is no longer retained by a local branch or tag.'
@@ -184,6 +210,13 @@ sub assess {
                     : 'Missing or inconclusive evidence. Supply a passing observation for each of '.join(', ',@$ids).'.';
             } else {
                 $gap = undef;
+                if (my $policy = $rule->{contract_coverage}) {
+                    $coverage = eval { coverage($initial,$policy,$report) };
+                    if (my $error = $@) {
+                        chomp $error;
+                        ($outcome,$gap) = ('incomplete',$error);
+                    }
+                }
             }
         }
     }
@@ -198,6 +231,7 @@ sub assess {
         (map { $_=>$initial->{$_} } qw(spec approval publication publisher)),
         (defined $initial->{requested_work} ? (requested_work=>$initial->{requested_work}) : ()),
         candidate=>$candidate,basis=>$origin->{operation_id},status=>$outcome,
+        ($coverage ? (coverage=>$coverage) : ()),
         ($data->{job_basis} ? (job_basis=>$data->{job_basis}) : ()),
         (defined $raw ? (verification=>$raw) : ()),
         (defined $gap ? (gap=>$gap) : ()),

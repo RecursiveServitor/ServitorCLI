@@ -122,4 +122,22 @@ for my $case (
 like(successful_stdout(qw(project --help)),
     qr/^  project deliveries \[--spec REF \| --spec-id UUID\]$/m,
     'CLI help advertises mutually exclusive filters');
+require ProjectDeliveries;
+{
+    no warnings qw(once redefine);
+    my $ref = 'telos:work:request:1';
+    my $item = {instance=>'one',requested_work=>$ref,status=>'verified',
+        checks=>[{requested_work=>$ref,spec=>$first,action=>'review',candidate=>'result'}]};
+    my $sibling = {%$item,instance=>'two',status=>'incomplete',
+        checks=>[{%{$item->{checks}[0]},action=>'tests'}]};
+    local *ProjectDeliveries::reports = sub { return {workflows=>[$item,$sibling,{status=>'incomplete'}]} };
+    eval { ProjectDeliveries::work_checks('db',$project,$first,$ref) };
+    like($@,qr/every selection/,'partial delivery cannot accept the request');
+    $sibling->{status} = 'verified';
+    my @checks = ProjectDeliveries::work_checks('db',$project,$first,$ref);
+    is_deeply([map { $_->{action} } @checks],[qw(review tests)],'cite each sibling and ignore unrelated work');
+    $sibling->{checks}[0]{requested_work} = 'telos:work:request:2';
+    eval { ProjectDeliveries::work_checks('db',$project,$first,$ref) };
+    like($@,qr/every selection/,'mismatched Work binding cannot authorize acceptance');
+}
 done_testing;

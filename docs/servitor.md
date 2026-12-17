@@ -987,6 +987,8 @@ A scheduled read-only verifier can declare a `delivery_check` on its policy stag
 }
 ```
 
+The optional [contract coverage policy](telos-workflow.md#link-findings-to-contracts) adds `entities` to each verification observation for a decomposed Spec. Use `"contract_coverage": "complete"` for a whole assignment or `"contract_coverage": "observations"` for one contribution. A workflow without this option retains the original format.
+
 A workflow may add `"attempt_timeout_seconds": 900` inside `delivery_check` to give each provider attempt fifteen minutes. Omit the field for no time limit. Use a positive integer of up to nine digits. Choose a limit only when the work has a meaningful time budget. Progress messages and canvas notices have no effect on it. Admission waits and operator decisions are outside the timer.
 
 When the limit expires, Servitor ends the local adapter process group, waits for the adapter to exit and records an incomplete check. It ignores any premature result and accounts for the invocation. The workflow's follow-up allowance, transition and Run grants determine whether another visit can start. A repeat uses a fresh session. The delivery report retains the gap and candidate. An explicit operator stop still requires an explicit retry.

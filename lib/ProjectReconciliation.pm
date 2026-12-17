@@ -61,6 +61,16 @@ sub affected {
     } sort keys %change];
 }
 
+sub changed_pins {
+    my ($request,$target) = @_;
+    my %pins = map { $_->{id}=>$_->{revision} } @{$request->{pins}};
+    my @remaining = grep { $target->{index}{$_} } @{$request->{entities}};
+    my $scope = TelosWork::scope($target->{graph},\@remaining);
+    my %next = map { $_->{id}=>$_->{revision} } @$scope;
+    my %ids = (%pins,%next);
+    return grep { ($pins{$_}//0) != ($next{$_}//0) } sort keys %ids;
+}
+
 # Compare to the actual origin, even across intervening amendments. An
 # amended Work revision has no right to inherit the first request's pins.
 sub assess_work {
@@ -70,16 +80,11 @@ sub assess_work {
     push @reasons,'project' if $source->{project} ne $target->{project};
     push @reasons,'superseded' if $row->{state} eq 'superseded' || $row->{revision} != $row->{current_revision};
     my @changes;
-    if (!$request || !@{$request->{entities}}) {
+    if (!$request || !@{$request->{entities} // []}) {
         push @reasons,'unscoped';
     } else {
-        push @reasons,'quote' if index($target->{body},$request->{quote}) < 0;
-        my %pins = map { $_->{id}=>$_->{revision} } @{$request->{pins}};
-        my @remaining = grep { $target->{index}{$_} } @{$request->{entities}};
-        my $scope = TelosWork::scope($target->{graph},\@remaining);
-        my %next = map { $_->{id}=>$_->{revision} } @$scope;
-        my %ids = (%pins,%next);
-        @changes = grep { ($pins{$_}//0) != ($next{$_}//0) } sort keys %ids;
+        push @reasons,'quote' if defined $request->{quote} && index($target->{body},$request->{quote}) < 0;
+        @changes = changed_pins($request,$target);
         push @reasons,'contracts' if @changes;
     }
     return {work=>$row->{ref},spec=>$row->{spec},state=>$row->{state},
@@ -90,12 +95,13 @@ sub assess_work {
 
 sub prior_work {
     my ($project,$key,$rev) = @_;
-    return TelosObligations::read_rows("SELECT w.ref,w.state,w.revision,w.current_revision,q.record,
+    my $scope = TelosWork::scope_expression('w.id','w.revision');
+    return TelosObligations::read_rows("SELECT w.ref,w.state,w.revision,w.current_revision,$scope AS record,
         'telos:spec:'||w.spec_id||':'||w.spec_revision AS spec,
         (SELECT json_group_array(json_object('execution',x.id,'id',e.id,'kind',e.kind,'ref',e.ref))
             FROM executions x JOIN evidence e ON e.execution=x.seq
             WHERE x.project=w.project AND x.work_id=w.id AND x.work_revision=w.revision) AS evidence
-        FROM telos_work w LEFT JOIN work_requests q ON q.work_id=w.id AND w.revision=1
+        FROM telos_work w
         WHERE w.project=$project AND w.spec_id=$key AND w.spec_revision<$rev
         ORDER BY w.spec_revision,w.id,w.revision");
 }
@@ -103,7 +109,7 @@ sub prior_work {
 # Keep the original receipt status separate from applicability. Even an
 # unchanged result is a candidate for reuse, never a new verification.
 sub deliveries {
-    my ($db,$project,$sources,$work) = @_;
+    my ($db,$project,$sources,$work,$target) = @_;
     my (%instances,@items);
     for my $report (ProjectDeliveries::reports($db,$project,undef,\%instances,sub { $sources->{$_[0]} })) {
         my $spec = $report->{spec};
@@ -113,12 +119,26 @@ sub deliveries {
             my $basis = $work->{$ref//''};
             my $technical = $instances{$item->{instance}}{refs}{technical};
             my $reason;
-            if (!$basis || $basis->{spec} ne $spec) { $reason = 'unscoped' }
-            elsif ($basis->{applicability} ne 'unchanged') { $reason = 'work' }
-            elsif ($item->{status} ne 'verified' || ($last->{requested_work}//'') ne $ref) { $reason = 'unverified' }
+            if (defined $ref && (!$basis || $basis->{spec} ne $spec)) { $reason = 'unscoped' }
+            elsif ($basis && grep { $_ ne 'contracts' } @{$basis->{reasons}}) { $reason = 'work' }
+            elsif ($item->{status} ne 'verified' || ($last->{requested_work}//'') ne ($ref//'')) { $reason = 'unverified' }
             elsif (!DeliveryEvidence::available($last->{kind},$last->{candidate})) { $reason = 'unavailable' }
             elsif (($technical//'') ne $json->encode($sources->{$spec}{technical})) { $reason = 'technical_override' }
+            elsif ($target && $sources->{$spec}{project} ne $target->{project}) { $reason = 'project' }
+            my @coverage;
+            for my $link (@{$last ? ($last->{coverage}//[]) : []}) {
+                my @changes = changed_pins($link,$target);
+                my $gap = $reason // (!@{$link->{entities}} ? 'unscoped' : @changes ? 'contracts' : undef);
+                push @coverage,{%$link,changed_pins=>\@changes,
+                    ($gap ? (applicability=>'recheck',reason=>$gap) : (applicability=>'unchanged'))};
+            }
+            # A changed contract can leave an independent observation intact.
+            # The full Work still needs review even if no link mentions it.
+            $reason //= 'work' if $basis && $basis->{applicability} ne 'unchanged';
+            $reason //= 'unscoped' unless $basis || @coverage;
+            $reason //= 'coverage' if grep { $_->{applicability} eq 'recheck' } @coverage;
             push @items,{spec=>$spec,instance=>$item->{instance},historical_status=>$item->{status},
+                (@coverage ? (coverage=>\@coverage) : ()),
                 (defined $ref ? (work=>$ref) : ()),
                 ($last ? (action=>$last->{action},candidate=>$last->{candidate},obligations=>$last->{obligations}) : ()),
                 ($reason ? (applicability=>'recheck',reason=>$reason) : (applicability=>'unchanged'))};
@@ -152,7 +172,7 @@ sub report {
         push @{$result->{work}},$item;
         $work{$row->{ref}} = $item;
     }
-    $result->{deliveries} = deliveries($db,$project,\%sources,\%work);
+    $result->{deliveries} = deliveries($db,$project,\%sources,\%work,$target);
     return $result;
 }
 

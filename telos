@@ -10,6 +10,7 @@ use TelosObligations ();
 use TelosInterview ();
 use TelosAuthority ();
 use TelosContracts ();
+use TelosWork ();
 use Actualization ();
 use Digest::SHA qw(sha256_hex);
 use Encode qw(decode encode_utf8 FB_CROAK LEAVE_SRC);
@@ -29,10 +30,10 @@ Usage: servitor telos COMMAND [options]
   spec show --id SPEC [--revision REV]
   spec contracts --id SPEC [--revision REV] [--entity ID]
   delivery list [--spec-id SPEC]
-  work create --spec-id SPEC --spec-revision REV --instructions-file PATH --criteria-file PATH [--id WORK] [--tag TAG ...]
-  work revise --id WORK --expected REV --instructions-file PATH --criteria-file PATH [--tag TAG ... | --clear-tags]
+  work create --spec-id SPEC --spec-revision REV --instructions-file PATH --criteria-file PATH [--id WORK] [--tag TAG ...] [--entity ID ...]
+  work revise --id WORK --expected REV --instructions-file PATH --criteria-file PATH [--tag TAG ... | --clear-tags] [--entity ID ...]
   work supersede --id WORK --expected REV
-  work accept --id WORK --expected REV --rationale-file PATH [--authority REF] --evidence ID [--evidence ID ...]
+  work accept --id WORK --expected REV --rationale-file PATH (--evidence ID ... [--authority REF] | --verified-delivery --authority REF)
   work list [--spec-id SPEC [--spec-revision REV]] [--state STATE]
   work show --id WORK [--revision REV]
   work acceptance --id WORK
@@ -57,10 +58,10 @@ my %options = (
     'spec show' => [qw(id=s revision=s)],
     'spec contracts' => [qw(id=s revision=s entity=s)],
     'delivery list' => [qw(spec-id=s)],
-    'work create' => [qw(id=s spec-id=s spec-revision=s instructions-file=s criteria-file=s tag=s@)],
-    'work revise' => [qw(id=s expected=s instructions-file=s criteria-file=s tag=s@ clear-tags)],
+    'work create' => [qw(id=s spec-id=s spec-revision=s instructions-file=s criteria-file=s tag=s@ entity=s@)],
+    'work revise' => [qw(id=s expected=s instructions-file=s criteria-file=s tag=s@ clear-tags entity=s@)],
     'work supersede' => [qw(id=s expected=s)],
-    'work accept' => [qw(id=s expected=s rationale-file=s authority=s evidence=s@)],
+    'work accept' => [qw(id=s expected=s rationale-file=s authority=s evidence=s@ verified-delivery)],
     'work list' => [qw(spec-id=s spec-revision=s state=s)],
     'work show' => [qw(id=s revision=s)],
     'work acceptance' => [qw(id=s)],
@@ -171,8 +172,9 @@ sub tags_expression {
 sub work_row {
     my ($where) = @_;
     my $tags = tags_expression("telos_work");
+    my $scope = TelosWork::scope_expression('telos_work.id','telos_work.revision');
     return "SELECT id,spec_id,spec_revision,created_at,state,current_revision,revision,
-                   instructions,criteria,revision_created_at,ref,draft_ref,$tags AS tags,
+                   instructions,criteria,revision_created_at,ref,draft_ref,$tags AS tags,$scope AS contract_scope,
                    (SELECT record FROM work_requests WHERE work_id=telos_work.id) AS work_request
             FROM telos_work WHERE project=$project AND $where ORDER BY created_at,id;";
 }
@@ -185,7 +187,8 @@ sub execution_row {
 
 sub evidence_rows {
     my ($where) = @_;
-    return "SELECT v.id,e.id AS execution_id,e.work_id,e.work_revision,v.kind,v.ref,v.note
+    my $scope = TelosWork::scope_expression('e.work_id','e.work_revision');
+    return "SELECT v.id,e.id AS execution_id,e.work_id,e.work_revision,v.kind,v.ref,v.note,$scope AS contract_scope
             FROM evidence v JOIN executions e ON e.seq=v.execution
             WHERE e.project=$project AND $where ORDER BY e.seq,v.rowid;";
 }
@@ -404,6 +407,16 @@ sub admit_spec {
     return $sql . publication_receipt($op);
 }
 
+sub manual_scope {
+    my ($where) = @_;
+    return unless $opt{entity};
+    my ($row) = @{StateDB::query($db,"SELECT c.record FROM spec_contracts c JOIN specs s ON s.id=c.spec_id
+        WHERE s.project=$project AND $where",1)};
+    die "No published contracts for this Work revision\n" unless $row;
+    my $scope = TelosWork::contract_scope(JSON::PP->new->decode($row->{record}),$opt{entity});
+    return qsql(TelosContracts::serialize($scope));
+}
+
 sub create_work {
     my $spec = qsql(required('spec-id'));
     my $rev = number('spec-revision', 1);
@@ -414,6 +427,7 @@ sub create_work {
     my $id = qsql($work);
     my $tags = work_tags();
     my $stored = tags_expression("telos_work");
+    my $scope = manual_scope("c.spec_id=$spec AND c.revision=$rev") // 'NULL';
     return StateDB::guard('unknown_spec_revision', "EXISTS (SELECT 1 FROM specs s
         JOIN spec_revisions r ON r.spec_id=s.id
         WHERE s.project=$project AND s.id=$spec AND r.revision=$rev)")
@@ -421,10 +435,12 @@ sub create_work {
            VALUES($id,$spec,$rev,unixepoch(),1) ON CONFLICT(id) DO NOTHING;
            INSERT INTO work_revisions VALUES($id,1,$instructions,$criteria,unixepoch())
            ON CONFLICT(work_id,revision) DO NOTHING;
-           INSERT INTO work_revision_tags SELECT $id,1,$tags WHERE changes()=1;"
+           INSERT INTO work_revision_tags SELECT $id,1,$tags WHERE changes()=1;
+           INSERT INTO work_contract_scopes SELECT $id,1,$scope WHERE changes()=1 AND $scope IS NOT NULL;"
         . StateDB::guard('work_create_conflict', "EXISTS (SELECT 1 FROM telos_work
            WHERE project=$project AND id=$id AND revision=1 AND spec_id=$spec
              AND spec_revision=$rev AND instructions=$instructions AND criteria=$criteria AND $stored=$tags
+             AND (SELECT record FROM work_contract_scopes WHERE work_id=$id AND revision=1) IS $scope
              AND NOT EXISTS (SELECT 1 FROM work_requests WHERE work_id=$id))")
         . work_row("id=$id AND revision=1");
 }
@@ -439,6 +455,31 @@ sub acceptance_row {
         WHERE w.project=$project AND a.work_id=$id;";
 }
 
+# Import the actual verifier actions as execution/evidence pairs in the
+# acceptance transaction. The usual revision guard covers every insert.
+sub delivery_evidence {
+    my ($id,$rev,$evidence) = @_;
+    require ProjectDeliveries;
+    die "Verified delivery requires an explicit --authority\n" unless TelosObligations::text($opt{authority});
+    my ($work) = @{StateDB::query($db,"SELECT w.ref,'telos:spec:'||w.spec_id||':'||w.spec_revision AS spec
+        FROM telos_work w JOIN work_requests q ON q.work_id=w.id
+        WHERE w.project=$project AND w.id=$id AND w.spec_revision IS NOT NULL AND w.revision=1
+            AND w.current_revision=$rev AND w.revision=$rev AND w.state='open'",1)};
+    die "Expected an open delivery request at the exact Work revision\n" unless $work;
+    my $sql = '';
+    for my $check (ProjectDeliveries::work_checks("$Runs::dir/servitor.sqlite3",$project,@$work{qw(spec ref)})) {
+        my $name = "delivery-$check->{action}";
+        my $key = qsql($name);
+        my $action = qsql($check->{action});
+        my $note = TelosObligations::quote(TelosContracts::serialize($check));
+        $sql .= "INSERT INTO executions(project,id,work_id,work_revision,status)
+            VALUES($project,$key,$id,$rev,'succeeded');
+            INSERT INTO evidence VALUES($key,last_insert_rowid(),'delivery_check',$action,$note);";
+        $evidence->{$name} = 1;
+    }
+    return $sql;
+}
+
 sub change_work {
     my $id = qsql(required('id'));
     my $expected = number('expected', 1);
@@ -449,15 +490,25 @@ sub change_work {
         my $criteria = markdown('criteria-file');
         my $tags = defined($opt{tag}) || $opt{'clear-tags'} ? work_tags()
             : "coalesce((SELECT tags FROM work_revision_tags WHERE work_id=$id AND revision=$expected),'[]')";
+        my $scope = manual_scope("EXISTS (SELECT 1 FROM work_items w WHERE w.id=$id
+            AND w.spec_id=c.spec_id AND w.spec_revision=c.revision)");
         $sql .= "UPDATE work_items SET current_revision=current_revision+1 WHERE id=$id;
             INSERT INTO work_revisions SELECT id,current_revision,$instructions,$criteria,unixepoch()
             FROM work_items WHERE id=$id;
             INSERT INTO work_revision_tags SELECT id,current_revision,$tags FROM work_items WHERE id=$id;";
+        $sql .= "INSERT INTO work_contract_scopes VALUES($id,$expected+1,$scope);" if defined $scope;
     } elsif ($command eq 'work supersede') {
         $sql .= "UPDATE work_items SET state='superseded' WHERE id=$id;";
     } else {
-        my $rationale = markdown('rationale-file');
+        my $reason = markdown('rationale-file',1);
+        die "Verified delivery requires an acceptance rationale\n"
+            if $opt{'verified-delivery'} && !TelosObligations::text($reason);
+        my $rationale = qsql($reason);
         my %evidence = map { $_ => 1 } @{$opt{evidence} // []};
+        if ($opt{'verified-delivery'}) {
+            die "Use --verified-delivery or --evidence\n" if %evidence;
+            $sql .= delivery_evidence($id,$expected,\%evidence);
+        }
         my @evidence = map { qsql($_) } sort keys %evidence;
         die "Supply at least one --evidence ID\n" unless @evidence;
         my $ids = join(',', @evidence);
@@ -557,12 +608,16 @@ sub show_work {
 sub resolve_work {
     my ($id, $rev) = parse_ref();
     my $tags = tags_expression("w");
+    my $scope = TelosWork::scope_expression('w.id','w.revision');
     return "SELECT w.id,w.revision,w.current_revision,w.state,w.ref,w.instructions,w.criteria,
                    w.spec_id,w.spec_revision,w.draft_ref,coalesce(s.title,json_extract(d.record,'\$.title')) AS spec_title,
-                   coalesce(r.body,json_extract(d.record,'\$.draft')) AS spec_body,$tags AS tags,
+                   coalesce(r.body,json_extract(d.record,'\$.draft')) AS spec_body,$tags AS tags,$scope AS contract_scope,
+                   a.record AS spec_authority,c.record AS spec_contracts,
                    (SELECT record FROM work_requests WHERE work_id=w.id) AS work_request
             FROM telos_work w LEFT JOIN spec_revisions r ON r.spec_id=w.spec_id AND r.revision=w.spec_revision
             LEFT JOIN specs s ON s.id=r.spec_id
+            LEFT JOIN spec_authority a ON a.spec_id=r.spec_id AND a.revision=r.revision
+            LEFT JOIN spec_contracts c ON c.spec_id=r.spec_id AND c.revision=r.revision
             LEFT JOIN draft_snapshots d ON d.spec_id=w.spec_id AND d.digest=w.draft_digest WHERE w.project=$project AND w.id=$id AND w.revision=$rev;";
 }
 
@@ -614,6 +669,14 @@ for my $row (@$rows) {
         $row = TelosContracts::view($row,$opt{entity}) if $command eq 'spec contracts';
     }
     delete $row->{draft_ref} unless defined $row->{draft_ref};
+    if (defined $row->{contract_scope}) {
+        my $scope = JSON::PP->new->decode($row->{contract_scope});
+        $row->{contract_scope} = {map { $_=>$scope->{$_} } qw(entities pins)};
+    } else { delete $row->{contract_scope} }
+    for my $field (qw(spec_authority spec_contracts)) {
+        if (defined $row->{$field}) { $row->{$field} = JSON::PP->new->decode($row->{$field}) }
+        else { delete $row->{$field} }
+    }
     if (defined $row->{work_request}) { $row->{work_request} = JSON::PP->new->decode($row->{work_request}) }
     else { delete $row->{work_request} }
     $row->{tags} = decode_json($row->{tags}) if exists $row->{tags};

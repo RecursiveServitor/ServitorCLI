@@ -143,6 +143,46 @@ is_deeply([map { $_->{reason} } @{ProjectReconciliation::affected($old->{index},
     is(ProjectReconciliation::deliveries(@input)->[0]{reason},'technical_override',
         'an implementation choice differing from the approved snapshot needs review');
 }
+# Explicit manual scope is local to one Work revision. Create from v1
+# after the Feature has been retired and the head has moved to v7.
+sub telos {
+    my ($exit,$out,$err) = WorkflowCheck::command('',$cli,'telos',@_);
+    die "@_: $err" if $exit;
+    return decode_json($out);
+}
+open my $text,'>','manual.txt' or die $!;
+print {$text} "Verify the output.\n";
+close $text or die $!;
+my $manual = 'f302c225-eec7-438c-a861-1a039525a4bc';
+my @files = qw(--instructions-file manual.txt --criteria-file manual.txt);
+my @create = (qw(work create --spec-id accounts --spec-revision 1 --id),$manual,@files);
+my $created = telos(@create,qw(--entity theme --entity report));
+is_deeply($created->{contract_scope}{pins},[
+    {id=>'ledger',revision=>1,relation=>'dependency'},{id=>'report',revision=>1,relation=>'direct'},
+    {id=>'theme',revision=>1,relation=>'direct'}],'manual Work pins the selected publication');
+is_deeply(telos(@create,qw(--entity report --entity theme)),$created,'reordered creation replay');
+is_deeply(work(reconcile(2),$manual)->{changed_pins},['ledger'],'manual evidence follows transitive changes');
+for my $args ([],[qw(--entity report)],[qw(--entity other)],[qw(--entity theme --entity theme)]) {
+    ($status) = WorkflowCheck::command('',$cli,'telos',@create,@$args);
+    ok($status,'omitted, different, unknown or duplicate scope cannot mutate the request');
+}
+my $resolved = telos(qw(resolve --ref),$created->{ref});
+is_deeply($resolved->{contract_scope},$created->{contract_scope},'scope at dispatch');
+is($resolved->{spec_authority}{technical}[0]{value},'Decimal128','executor sees historical technical decision');
+is($resolved->{spec_contracts}{entities}[0]{revision},1,'contract snapshot is pinned at dispatch');
+my ($code,$out,$err) = WorkflowCheck::command('',$cli,qw(trace --work),$created->{ref});
+die $err if $code;
+is_deeply(decode_json($out)->{work}{contract_scope},$created->{contract_scope},'trace exposes exact manual scope');
+telos(qw(execution create --id manual-attempt --ref),$created->{ref});
+my $evidence = telos(qw(evidence add --execution-id manual-attempt --kind test --ref sample));
+is_deeply($evidence->{contract_scope},$created->{contract_scope},'evidence follows its exact Work revision');
+my @revise = (qw(work revise --id),$manual,@files);
+my $revised = telos(@revise,qw(--expected 1 --entity theme));
+is_deeply($revised->{contract_scope}{entities},['theme'],'revision can narrow scope');
+is(work(reconcile(2),$manual,2)->{applicability},'unchanged','narrowed scope reconciles independently');
+is_deeply(telos(qw(evidence list --work-id),$manual),$evidence,'revising instructions cannot rebind old results');
+ok(!exists telos(@revise,qw(--expected 2))->{contract_scope},'omitted scope never inherits old pins');
+is_deeply(work(reconcile(2),$manual,3)->{reasons},['unscoped'],'manual revision without scope needs inspection');
 my $reader = SubscriptionSources::source({event=>'telos.spec.published',version=>1})->{read};
 my $first = $reader->("$dir/empty",$project,{cursor=>0,through_sequence=>1},{inputs=>{impact=>'reconciliation'}});
 is_deeply($json->decode($first->{reconciliation}),reconcile(1),'required input exists for first publication');
