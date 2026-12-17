@@ -687,7 +687,7 @@ function nodeCategory(node, running, waiting) {
   if (needsOperator(node)) return "decision";
   if (node.workflow_status) {
     const { lifecycle, outcome, obstruction, recovery } = node.workflow_status;
-    if (node.successor_key && lifecycle === "terminal") return "completed";
+    if ((node.successor_key || node.successor_keys) && lifecycle === "terminal") return "completed";
     if (outcome === "cancelled") return "cancelled";
     if (["blocked", "failed", "rejected"].includes(outcome)) return "blocked";
     if (lifecycle === "terminal") return "completed";
@@ -1932,8 +1932,10 @@ function workflowPath(node) {
   if (node.kind === "brief" && node.workflow) item = index.get("workflow:" + node.id);
   if (!item || !(item.workflow_label || item.workflow_step)) return [];
   const seen = new Set();
+  const branch = new Map();
   while (item.predecessor_key && index.has(item.predecessor_key) && !seen.has(item.key)) {
     seen.add(item.key);
+    branch.set(item.predecessor_key, item.key);
     item = index.get(item.predecessor_key);
   }
   seen.clear();
@@ -1947,12 +1949,12 @@ function workflowPath(node) {
       const revision = index.get(key);
       if (revision) path.push([key, "Published r" + revision.revision]);
     }
-    item = index.get(item.successor_key);
+    item = index.get(branch.get(item.key) ?? item.successor_key);
   }
   return path;
 }
 function renderPath(path) {
-  if (path.length < 2) return;
+  if (!path.length || (path.length === 1 && !index.get(path[0][0])?.successor_keys)) return;
   const nav = el("nav", null, "workflow-path");
   nav.setAttribute("aria-label", "Workflow history");
   for (const [key, label] of path) {
@@ -1962,6 +1964,22 @@ function renderPath(path) {
     nav.append(link);
   }
   detail.append(nav);
+  const links = el("nav", null, "workflow-path");
+  links.setAttribute("aria-label", "Parallel workflows");
+  const shown = new Set(path.map(([key]) => key));
+  for (const [source] of path) {
+    for (const key of index.get(source)?.successor_keys ?? []) {
+      const other = index.get(key);
+      if (!other || shown.has(key)) continue;
+      const link = btn(other.workflow_label ? nodeLabel(other) : other.title, () => openNode(key, true));
+      link.dataset.subject = key;
+      links.append(link);
+    }
+  }
+  if (links.childElementCount) {
+    links.prepend(el("span", "In parallel", "meta"));
+    detail.append(links);
+  }
 }
 function workflowRecord(n, s) {
   const box = el("section", null, "workflow-record");

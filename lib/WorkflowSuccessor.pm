@@ -10,6 +10,20 @@ use StateDB ();
 sub validate_stage {
     my ($stage) = @_;
     my $h = $stage->{handoff};
+    if (ref($h) eq 'HASH' && exists $h->{targets}) {
+        die "Expected a transition and handoff targets\n"
+            unless keys(%$stage)==1 && keys(%$h)==2 && ref($h->{targets}) eq 'ARRAY'
+                && @{$h->{targets}} >= 2;
+        WorkflowStore::name($h->{transition});
+        my %seen;
+        for my $target (@{$h->{targets}}) {
+            die "Invalid handoff target\n" unless ref($target) eq 'HASH'
+                && !grep { $_ ne 'selection' && $_ ne 'inputs' && $_ ne 'optional_inputs' } keys %$target;
+            validate_stage({handoff=>{%$target,transition=>$h->{transition}}});
+            die "Duplicate successor selection\n" if $seen{$target->{selection}}++;
+        }
+        return;
+    }
     my %allowed = map { $_=>1 } qw(selection transition inputs optional_inputs);
     die "Invalid handoff stage\n" unless keys(%$stage)==1 && ref($h) eq 'HASH'
         && !grep { !$allowed{$_} } keys %$h;
@@ -39,7 +53,7 @@ sub validate_inputs {
 # Build request_refs inside the workflow transaction. Never take values
 # from the caller or search earlier visits for a missing result field.
 sub input_sql {
-    my ($h,$project,$source,$visit) = @_;
+    my ($h,$project,$source,$visit,$index) = @_;
     my $sql = 'CREATE TEMP TABLE request_refs(name TEXT PRIMARY KEY, ref TEXT NOT NULL);';
     for my $field (qw(inputs optional_inputs)) {
         my $map = $h->{$field} // {};
@@ -52,7 +66,7 @@ sub input_sql {
         }
         if ($field eq 'inputs') {
             my $required = keys %$map;
-            $sql .= StateDB::guard('missing_handoff_input',"(SELECT count(*) FROM request_refs)=$required");
+            $sql .= StateDB::guard('missing_handoff_input' . ($index ? "_$index" : ''),"(SELECT count(*) FROM request_refs)=$required");
         }
     }
     return $sql;

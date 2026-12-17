@@ -25,6 +25,8 @@ my %interpreters = (
         context=>\&Reflection::context,field=>'reflection'},
     'telos.explore.v1' => {check=>\&TelosExploration::interpret,diagnostic=>'exploration_error'},
     'telos.preview.v1' => {check=>\&TelosExploration::preview,diagnostic=>'exploration_error'},
+    'telos.mixed-authority.v1' => {check=>\&TelosWork::interpret_mixed_authority,diagnostic=>'work_error'},
+    'telos.mixed.v1' => {check=>\&TelosWork::interpret_mixed,diagnostic=>'work_error'},
     'telos.work.v1' => {check=>\&TelosWork::interpret,diagnostic=>'work_error'},
     'telos.contracts.v1' => {check=>\&TelosContracts::check_interpretation,diagnostic=>'contract_error'},
     'telos.decompose.v1' => {check=>\&TelosContracts::check_decomposition,diagnostic=>'contract_error'},

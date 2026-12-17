@@ -15,6 +15,8 @@ Each project owns six [editable workflows](docs/telos-workflow.md).
 - **Setup** runs after approval or a Work request. It inspects the project, chooses or builds workflows and starts work on that revision.
 - **Improvement** can investigate a stalled delivery and change the strategy under the same Run. [Earlier checks and completed work](docs/servitor.md#observe-one-stalled-delivery) remain available.
 
+A [single follow-up brief](docs/telos-workflow.md#mixed-briefs) can ask for both a repair and a new feature. If the repair stands on its own, Telos can send it to Work while you review the new feature. If it depends on your decision, both stay in review.
+
 By default, you can leave Servitor to deliver after approval. Workflows can also involve you throughout the project. For example, a workflow can show you a prototype, collect feedback and revise it before verification. The controller runs independently of the browser and the web server.
 
 ## Setup

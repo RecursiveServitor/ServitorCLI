@@ -367,9 +367,19 @@ sub start_successor {
             AND EXISTS (SELECT 1 FROM instances WHERE project=$project AND id=$source AND sequence=$visit))");
     my (%seen,@children);
     for my $target (@$targets) {
-        fields($target,qw(selection definition policy_digest));
+        my $separate = $many && !exists $h->{inputs};
+        if ($separate) {
+            die "Cannot combine shared and per-target bindings\n" if exists $h->{optional_inputs};
+            fields($target,qw(selection definition policy_digest inputs optional_inputs));
+        } else {
+            fields($target,qw(selection definition policy_digest));
+        }
         my ($name,$def,$hash) = @$target{qw(selection definition policy_digest)};
         my $binding = {%$h,selection=>$name};
+        if ($separate) {
+            $binding->{inputs} = $target->{inputs};
+            $binding->{optional_inputs} = $target->{optional_inputs} if exists $target->{optional_inputs};
+        }
         WorkflowSuccessor::validate_stage({handoff=>$binding});
         die "Duplicate successor selection\n" if $seen{$name}++;
         die "Invalid policy digest\n" unless defined($hash) && !ref($hash) && $hash =~ /\A[0-9a-f]{64}\z/;
@@ -380,7 +390,8 @@ sub start_successor {
         my ($dest,$selection,$digest,$bindings) = map { qsql($_) } (utf8($child),$name,$hash,$json->encode($binding));
         my $replay = "EXISTS (SELECT 1 FROM workflow_successors WHERE $key AND successor=$dest
             AND selection=$selection AND policy_digest=$digest AND bindings=$bindings)";
-        $sql .= WorkflowSuccessor::input_sql($binding,$project,$source,$visit) unless $index;
+        $sql .= 'DROP TABLE request_refs;' if $index && $separate;
+        $sql .= WorkflowSuccessor::input_sql($binding,$project,$source,$visit,$index) if !$index || $separate;
         $sql .= StateDB::guard("successor_member_conflict_$index","$replay OR (
             NOT EXISTS (SELECT 1 FROM workflow_successors WHERE $key AND selection=$selection)
             AND NOT EXISTS (SELECT 1 FROM instances WHERE project=$project AND id=$dest)

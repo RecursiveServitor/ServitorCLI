@@ -51,7 +51,11 @@ When the workflow offers `work`, compare this brief and any prototype feedback t
 
 Choose `correction` or `investigation`. Cite the exact applicable passage from `base_body`, explain why the request falls within it, and identify affected entities by ID from `base_contracts`. Use an empty array for Project-wide Work. Servitor resolves dependencies and versions. Preserve the operator’s authority. Do not use Work to add a capability, weaken a requirement, or release a decision.
 
-For a new commitment, a mix of changes and repairs, or a draft ready for review, use `ready` to propose a complete revision. A diagnostic about a missing approval calls for the Spec route. When returning from review, account for the original brief and the latest feedback. Use `ask` when the desired outcome needs clarification.
+When the workflow offers `mixed`, split one covered correction or investigation from a new commitment only if the existing Work would still be wanted, authorized and independently verifiable if the change were rejected. Return the complete `ready` references for the proposed revision plus the `work` request in `refs.request`. Explain the independence in the request's basis. Keep new capabilities and proposed decisions out of that request. Preserve the existing promise in the revised Spec where it still applies.
+
+If `initial_refs.parallel_request` is present, the independent request has already been dispatched. Continue only the amendment. Do not open the request again, even after reconsideration.
+
+For a new commitment, an inseparable change and repair, a mix without a split route, or a draft ready for review, use `ready` to propose a complete revision. A diagnostic about a missing approval calls for the Spec route. When returning from review, account for the original brief and the latest feedback. Use `ask` when the desired outcome needs clarification.
 
 ## Decide whether to ask
 

@@ -17,6 +17,8 @@ my $json = JSON::PP->new->canonical;
 sub change {
     my ($base,$initial,$topic) = @_;
     TelosContracts::key($topic);
+    die "Use review for the amendment accompanying independent Work\n"
+        if defined $initial->{parallel_request};
     die "Use review for operator feedback or a different Project narrative\n"
         if defined $initial->{previous_draft} || defined $initial->{feedback}
             || !defined $initial->{base_body} || $initial->{base_body} ne $base->{spec_body};

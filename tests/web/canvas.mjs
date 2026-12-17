@@ -2366,6 +2366,52 @@ scenario("inspect-provisional-work-and-give-feedback", async ({ ctx, dir, env, s
   assert.equal(call("project", "specification")[0].state, "draft");
 });
 
+scenario("mixed-brief-keeps-both-branches-across-reloads", async ({ ctx, start }) => {
+  const page = await ctx.newPage();
+  const url = await start();
+  const visit = (id, label, step, data = {}) => ({
+    key: "workflow:" + id, kind: "workflow", id, title: "Invoices",
+    workflow_label: label, workflow_step: step, origin_brief: "brief:entry",
+    state: "sent", terminal: true, ...data,
+  });
+  const nodes = [
+    { key: "brief:entry", kind: "brief", id: "entry", workflow: 1, title: "Invoices", state: "completed" },
+    visit("entry", "Intake", 1, { successor_keys: ["workflow:repair", "workflow:change"], successor_key: "workflow:change" }),
+    visit("change", "Proposal", 2, { predecessor_key: "workflow:entry", terminal: false, state: "review" }),
+    visit("repair", "Repair", 2, { predecessor_key: "workflow:entry", successor_key: "workflow:plan" }),
+    visit("plan", "Planning", 3, { predecessor_key: "workflow:repair", terminal: false, state: "design" }),
+  ];
+  const edges = nodes.filter(n => n.predecessor_key).map(n =>
+    ({ from: n.predecessor_key, to: n.key, relation: "handed off" }));
+  await page.route(graphUrl, route => route.fulfill({ json: { project: "mixed", nodes, edges } }));
+  await page.route("**/api/nodes/*", route => route.fulfill({ json: { state: "sent" } }));
+  const path = page.getByRole("navigation", { name: "Workflow history" });
+  const sibling = page.getByRole("navigation", { name: "Parallel workflows" });
+  await page.goto(url + "#workflow:entry");
+  await path.getByText("2 · Proposal").waitFor();
+  await sibling.getByText("2 · Repair").click();
+  await path.getByText("3 · Planning").click();
+  await page.waitForFunction(() => decodeURIComponent(location.hash) === "#workflow:plan");
+  await page.reload();
+  await path.getByText("3 · Planning").waitFor();
+  assert.deepEqual(await path.getByRole("button").allTextContents(),
+    ["Brief", "1 · Intake", "2 · Repair", "3 · Planning"]);
+  await sibling.getByText("2 · Proposal").click();
+  await path.getByText("2 · Proposal").waitFor();
+  assert.deepEqual(await path.getByRole("button").allTextContents(), ["Brief", "1 · Intake", "2 · Proposal"]);
+
+  // A standalone workflow with no unique continuation offers both routes.
+  nodes.shift();
+  delete nodes[0].origin_brief;
+  delete nodes[0].successor_key;
+  await page.goto(url);
+  await page.goto(url + "#workflow:entry");
+  await page.reload();
+  await sibling.getByText("2 · Repair").waitFor();
+  assert.deepEqual(await sibling.getByRole("button").allTextContents(), ["2 · Repair", "2 · Proposal"]);
+  assert.deepEqual(await path.getByRole("button").allTextContents(), ["1 · Intake"]);
+});
+
 scenario("follow-renamed-interview-and-review-across-reloads", async ({ ctx, dir, env, start }) => {
   env.PATH = dir + ":" + env.PATH;
   env.FIXTURE = dir;
@@ -2387,7 +2433,8 @@ scenario("follow-renamed-interview-and-review-across-reloads", async ({ ctx, dir
       edge.to = rename[edge.to];
     }
     artifact.policy.states = Object.fromEntries(Object.entries(artifact.policy.states).map(([s, stage]) => {
-      if (stage.handoff) stage.handoff.selection = selections[stage.handoff.selection] ?? stage.handoff.selection;
+      if (stage.handoff) for (const target of stage.handoff.targets ?? [stage.handoff])
+        target.selection = selections[target.selection] ?? target.selection;
       return [rename[s], stage];
     }));
     artifact.policy.presentation.label = type === "telos" ? "Discovery" : "Editorial";

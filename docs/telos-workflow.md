@@ -68,6 +68,19 @@ The [Work workflow](../workflows/work.json) records the request once and hands i
 
 Use `servitor telos work list` to see the request. [Trace the Work](cli-reference.md#explain-blocked-work) with `servitor trace --work REF` to see the quoted commitment, the reason it covers the request, the visits and any acceptance evidence for that revision. `servitor project deliveries` lists pending requests until workflow selection and associates verification receipts with the Work reference. Delivery verification and the low-level `telos work accept` command record different decisions. Verification alone leaves the Work record open. A delegated policy can [accept the exact delivery](cli-reference.md#accept-verified-work) with its rationale and authority.
 
+## Mixed briefs
+
+“Fix the missing last row and add PDF export” contains two requests. Would restoring the row still be wanted, authorized and independently verifiable if the operator declined PDF? If so, Telos can choose `mixed`. Otherwise it should propose the whole change for review or clarify the dependency with the operator.
+
+The starter expects the complete `ready` references plus a [Work request](#work-against-an-approved-commitment) in `refs.request`. The request's basis should explain why the repair stands on its own. The interpreter checks the quoted commitment and resolves dependencies against the approved revision. It checks the amendment separately. The [configured handoff](../workflows/telos.json) then starts two workflows under the brief's Run.
+
+- Work receives the original publication, approval, authority, contracts and scoped request. Its evidence stays on that revision even if the amendment publishes first.
+- Spec receives the proposed revision and a copy of the dispatched request as `parallel_request`. Spec asks for review. Returning to Telos preserves the request so reconsideration cannot dispatch it again. Ending the proposal leaves the repair running.
+
+To keep mixed requests together, remove the `mixed` outcome and result interpreter, the `split` state and its policy, and the two transitions through it. Update the prompt to send the combined proposal through `ready`. Ordinary covered requests can still use `work`. The [regression test](../tests/telos-mixed.t) exercises both configurations.
+
+To adopt the split in an existing Project, merge the new Telos state, transitions, bindings and prompt with your installed version. Carry `parallel_request` through the Spec return and Telos handoff, and update the Interpreter and Spec writer roles. Check both selections with `servitor workflow check`.
+
 ## Decision authority
 
 The starter asks Telos to identify the decisions the operator cares about. The operator reviews the proposed requirements and a **Decision authority** section with the basis for each recorded distinction. Technical proposals remain visible separately. When a boundary needs to change, use **Return to Telos** to revise it. A writer redraft retains the existing boundary.
@@ -83,6 +96,7 @@ The Project controls where this work happens. Each interpreter below is a named 
 
 | Starter workflow and outcome | Interpreter | Result |
 | --- | --- | --- |
+| Telos returns `mixed` | `telos.mixed.v1` | Validate Work against the approved revision and check the proposed decisions and contracts separately. |
 | Telos returns `ready` | `telos.contracts.v1` | Validate `authority`, account for previous decisions and check the `contracts` proposal. |
 | Spec returns `propose` | `telos.review.v1` | Append operator-facing contracts, retirements and decisions from the immutable handoff to the writer’s Markdown before computing the review digest. |
 | Spec returns `reuse_prose` | `telos.reuse-prose.v1` | Recover the pinned Project narrative and present it with the proposed contracts and decisions for review. |
@@ -133,6 +147,7 @@ For a separate visit, edit the Project's copy of [Telos](../workflows/telos.json
 1. In `.servitor/workflows.json`, add `"partition": "builtin:decompose"` to `workflows`. To customize the prompt or stages, copy [decompose.json](../workflows/decompose.json) into the Project and use its relative path instead.
 2. In `.servitor/workflows/telos.json`, change `policy.states.interpret.result_interpreters.ready` to `telos.authority.v1`. End the prompt after the Interpreter role instructions. Leave the interview responsible for intent, basis, deliverables and authority.
 3. Remove `contracts` from the `ready` transition's `requires` and from `policy.states.handoff.handoff.inputs`. Set that handoff's `selection` to `partition`. Keep the optional base and feedback inputs. Run `servitor workflow check telos` and `servitor workflow check partition`.
+4. To delegate decomposition for mixed briefs too, bind `mixed` to `telos.mixed-authority.v1`. Remove `contracts` from that transition's requirements and the Spec target's inputs under `split.handoff.targets`. Change only that target's selection to `partition`. Tell Telos to supply the independent request and proposed authority, leaving contracts to the separate visit. Preserve the `parallel_request` binding through to Spec. Check all modified selections.
 
 The [separate visit](../workflows/decompose.json) binds `telos.decompose.v1`. It reads the pinned authority and returns only a `contracts` JSON string. Both routes use the same proposal format.
 
@@ -224,7 +239,7 @@ Merge the selections and entry points into `.servitor/workflows.json`. Selection
 }
 ```
 
-Configure [Setup](#add-setup-after-approval) below or point the Work handoff to your own planning workflow. Run `servitor workflow check NAME` for each selection. To keep a review-only installation, omit the technical route described [above](#revise-a-delegated-technical-choice) from Spec and remove the `work` and `explore` outcomes and interpreters, the `open_work` and `exploration` stages and their transitions from Telos. Existing subscriptions still govern what starts on publication.
+Configure [Setup](#add-setup-after-approval) below or point the Work handoff to your own planning workflow. Run `servitor workflow check NAME` for each selection. To keep a review-only installation, omit the technical route described [above](#revise-a-delegated-technical-choice) from Spec and remove the `work`, `mixed` and `explore` outcomes and interpreters, the `open_work`, `split` and `exploration` stages and their transitions from Telos. Existing subscriptions still govern what starts on publication.
 
 The earlier `starter-v1` bundle and `servitor telos interview` retain the [combined interview](telos-interview.md). Existing visits continue under their pinned policies.
 

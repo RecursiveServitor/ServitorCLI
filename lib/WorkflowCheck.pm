@@ -119,12 +119,17 @@ sub validate_stages {
                 [grep { $_->{from} eq $visit } @{$artifact->{definition}{transitions}}]);
         } elsif (my $h = $stage->{handoff}) {
             my $edge = $edges{"$visit\0$h->{transition}"};
+            my %available = map { $_=>1 } ($h->{targets} ? 'successors' : qw(successor selection));
             die "$label/$visit: handoff requires an incoming result and a terminal transition\n"
                 unless $visit ne $artifact->{definition}{initial} && $edge && $terminal{$edge->{to}}
-                    && !grep { $_ ne 'successor' && $_ ne 'selection' } @{$edge->{requires} // []};
+                    && !grep { !$available{$_} } @{$edge->{requires} // []};
             # Resolve just one hop. Correction paths may point back here.
-            ProjectWorkflows::successor_artifact($h);
-            $entry->{selection} = $h->{selection};
+            ProjectWorkflows::successor_artifact($_) for @{$h->{targets} // [$h]};
+            if ($h->{targets}) {
+                $entry->{selections} = [map { $_->{selection} } @{$h->{targets}}];
+            } else {
+                $entry->{selection} = $h->{selection};
+            }
         } elsif (my $decision = $stage->{decision}) {
             die "$label/$visit: expected decision choices\n"
                 unless ref($decision->{choices}) eq 'ARRAY' && @{$decision->{choices}};

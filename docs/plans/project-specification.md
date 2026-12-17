@@ -1,6 +1,6 @@
 # Implementation plan for the Project specification
 
-17 December 2026 · [Approved design](../project-specification.md) · [Roadmap](../../ROADMAP.md) · Baseline `156d84f`
+18 December 2026 · [Approved design](../project-specification.md) · [Roadmap](../../ROADMAP.md) · Baseline `156d84f`
 
 The starter implements one Project root, decision authority and configurable decomposition. Telos can route an existing commitment to Work under the original approval.
 
@@ -41,11 +41,13 @@ The [exploration test](../../tests/telos-exploration.t) records two drafts under
 
 ## Mixed brief
 
-The starter currently routes a mixture of repairs and new commitments to a single proposal. The [design](../project-specification.md#interpret-every-brief-in-context) allows several outcomes from one brief. Test one independent correction and one proposed capability in the same submission.
+The [starter](../telos-workflow.md#mixed-briefs) supports the [design's](../project-specification.md#interpret-every-brief-in-context) multiple outcomes from one brief. The [scripted trial](../reviews/mixed-brief-2026-12-18.md) exercises the following cases.
 
 - Let the configured workflow determine whether the repair is independent. Cite an existing commitment and preserve its exact publication and Work scope. A repair that depends on a proposed change must wait for that decision.
 - Exercise approval and rejection of the new capability while the independent correction is in flight. Preserve the correction and keep the new scope out of the old delivery. Verify that replay cannot duplicate either outcome or expand the Run grant.
-- Keep a workflow that sends the whole brief to review available. The controller must not infer the split.
+- Keep a workflow that sends the whole brief to review available. The controller must not infer the split. Exercise a separate decomposition stage on just the amendment.
+
+Next, give live Telos two comparable briefs against the same approved baseline. In one, an existing export loses a row and the operator also wants PDF. In the other, the change to row handling applies only to a proposed PDF export. Leave routing up to Telos. Check the exact Work scope, review text and delivery evidence in both cases. Reject the new commitment and verify that only the independently authorized repair survives.
 
 ## Reconciliation checkpoint
 

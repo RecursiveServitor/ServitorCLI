@@ -89,7 +89,8 @@ function renameWorkflows(cwd) {
     const artifact = JSON.parse(readFileSync(join(cwd, path)));
     artifact.id = names[name];
     for (const stage of Object.values(artifact.policy.states)) {
-      if (stage.handoff) stage.handoff.selection = names[stage.handoff.selection];
+      if (stage.handoff) for (const target of stage.handoff.targets ?? [stage.handoff])
+        target.selection = names[target.selection] ?? target.selection;
       if (stage.workflow_install)
         stage.workflow_install.selections = stage.workflow_install.selections.map(s => names[s] ?? s);
     }

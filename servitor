@@ -573,13 +573,29 @@ sub prepare {
     if (my $handoff = $stage->{handoff}) {
         die "Handoff requires an incoming result\n" unless $instance->{sequence} > 0;
         my $id = $existing // uuid();
-        my $target = ProjectWorkflows::configured_policy(ProjectWorkflows::successor_artifact($handoff),\&selected_policy);
+        # Resolve all destinations against the same installed catalog.
+        my $guard;
+        if ($handoff->{targets}) {
+            open $guard,'<',Runs::project().'/.servitor' or die "Open project settings: $!\n";
+            flock($guard,LOCK_SH) or die "Read workflow catalog: $!\n";
+        }
+        my %pins;
+        for my $dest (@{$handoff->{targets} // [$handoff]}) {
+            $pins{$dest->{selection}} = ProjectWorkflows::configured_policy(
+                ProjectWorkflows::successor_artifact($dest),\&selected_policy);
+        }
         my $data = {
             instance=>$instance->{id},sequence=>$instance->{sequence},visit=>$instance->{state},
             definition=>$instance->{definition},revision=>$instance->{revision},policy_digest=>sha256_hex($utf8->encode($config)),
-            handoff=>$handoff,successor_policy=>$target,successor_digest=>sha256_hex($utf8->encode($target)),
-            Authorization::fields($instance),
+            handoff=>$handoff,Authorization::fields($instance),
         };
+        if ($handoff->{targets}) {
+            $data->{successor_policies} = \%pins;
+        } else {
+            my $target = $pins{$handoff->{selection}};
+            $data->{successor_policy} = $target;
+            $data->{successor_digest} = sha256_hex($utf8->encode($target));
+        }
         return save_prepared($instance,$id,$config,$data,'');
     }
     my $history = component('workflow','transition','history','--id',$instance->{id});
@@ -1404,6 +1420,13 @@ sub successor_policy_sql {
 sub start_successor {
     my ($action) = @_;
     my $d = $action->{data};
+    if (my $pins = $d->{successor_policies}) {
+        my @targets = map {
+            my $policy = $pins->{$_->{selection}};
+            +{%$_,definition=>$policy->{definition},policy_digest=>sha256_hex($utf8->encode($policy))}
+        } @{$d->{handoff}{targets}};
+        return start_many($action,$pins,{transition=>$d->{handoff}{transition},targets=>\@targets});
+    }
     my $file = TelosInterview::refs_file($d->{handoff});
     my ($transition) = @{component('workflow','successor','start','--id',$action->{instance},
         '--expected',$action->{sequence},'--operation-id',$action->{id},'--file',$file->filename,
@@ -1427,11 +1450,18 @@ sub start_selection {
         my $name = $_->{selection};
         +{selection=>$name,definition=>$_->{definition},policy_digest=>sha256_hex($utf8->encode($pins->{$name}))}
     } @{$selection->{workflows}};
-    my $file = TelosInterview::refs_file({%{$d->{workflow_select}{handoff}},transition=>$d->{edge},targets=>\@targets});
-    my $refs = TelosInterview::refs_file($d->{result}{refs});
+    return start_many($action,$pins,{%{$d->{workflow_select}{handoff}},transition=>$d->{edge},
+        targets=>\@targets},$d->{result}{refs});
+}
+
+sub start_many {
+    my ($action,$pins,$plan,$result) = @_;
+    my $d = $action->{data};
+    my $file = TelosInterview::refs_file($plan);
+    my $refs = $result && TelosInterview::refs_file($result);
     my ($transition) = @{component('workflow','successor','start-many','--id',$action->{instance},
         '--expected',$action->{sequence},'--operation-id',$action->{id},'--file',$file->filename,
-        '--refs-file',$refs->filename)};
+        ($refs ? ('--refs-file',$refs->filename) : ()))};
     my $children = $json->decode($transition->{refs}{successors});
     my $sql = '';
     for my $i (0..$#$children) {
@@ -1439,8 +1469,9 @@ sub start_selection {
         $sql .= successor_policy_sql($child->{instance},$pins->{$child->{selection}},$i);
     }
     my %receipt = (%$d,transition=>$transition);
-    delete $receipt{activation};
-    return record({%$action,data=>\%receipt},'applied','transition_receipt',undef,undef,$sql);
+    delete @receipt{qw(activation successor_policies)};
+    return record({%$action,data=>\%receipt},'applied',
+        $d->{handoff} ? 'successors_started' : 'transition_receipt',undef,undef,$sql);
 }
 
 sub advance {

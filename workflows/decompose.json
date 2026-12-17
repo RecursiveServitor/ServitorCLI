@@ -72,6 +72,7 @@
             "contracts": "result.contracts"
           },
           "optional_inputs": {
+            "parallel_request": "initial.parallel_request",
             "project_id": "initial.project_id",
             "draft_id": "initial.draft_id",
             "spec_id": "initial.spec_id",

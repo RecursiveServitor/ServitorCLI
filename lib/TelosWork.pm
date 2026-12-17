@@ -86,6 +86,8 @@ sub derive {
 sub interpret {
     my ($instance,$refs) = @_;
     my $base = $instance->{refs};
+    die "Independent Work was already dispatched. Continue the amendment through review.\n"
+        if defined $base->{parallel_request};
     my $source = publication(@$base{qw(spec_id base_revision)});
     die "Work differs from the pinned Project specification\n"
         unless ($base->{base_body}//'') eq $source->{spec_body};
@@ -93,6 +95,31 @@ sub interpret {
     # Discard extras, including any executor-supplied publication or grant.
     %$refs = (%$source,request=>$json->encode($request),
         candidate=>'sha256:' . TelosObligations::digest($request));
+}
+
+# Validate both halves before either handoff. Only the approved publication
+# can supply the Work branch's authority, contract graph and approval.
+sub interpret_mixed {
+    my ($instance,$refs) = @_;
+    mixed($instance,$refs,\&TelosContracts::check_interpretation,'contracts');
+}
+
+sub interpret_mixed_authority {
+    my ($instance,$refs) = @_;
+    mixed($instance,$refs,\&TelosAuthority::check_interpretation);
+}
+
+sub mixed {
+    my ($instance,$refs,$check,@extra) = @_;
+    my %work = (request=>$refs->{request});
+    interpret($instance,\%work);
+    for my $field (qw(intent basis deliverables)) {
+        die "Missing amendment $field\n" unless TelosObligations::text($refs->{$field});
+    }
+    $check->($instance,$refs);
+    my %review = map { $_=>$refs->{$_} } (qw(intent basis deliverables authority),@extra);
+    $review{request} = delete $work{request};
+    %$refs = (%review, map { ("work_$_"=>$work{$_}) } keys %work);
 }
 
 # Recover by stable effect ID, even after the Project head or Work advances.

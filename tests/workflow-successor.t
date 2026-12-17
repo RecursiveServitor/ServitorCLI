@@ -89,6 +89,24 @@ for my $invalid ({selection=>'unknown'},{transition=>'again'},{inputs=>{x=>'visi
     write_json($first,$copy);
     ok(reject(qw(workflow check station.one)),'check rejects invalid selection, edge or input');
 }
+{
+    my $copy = decode_json(encode_json($a));
+    my $handoff = $copy->{policy}{states}{pour}{handoff} = {
+        transition=>'sent',targets=>[
+            {selection=>'station.two',inputs=>{swatch=>'result.sample'}},
+            {selection=>'station.one',inputs=>{brief=>'initial.brief'}}]};
+    write_json($first,$copy);
+    ok(reject(qw(workflow check station.one)),'multiple targets cannot promise a single successor');
+    $copy->{definition}{transitions}[2]{requires} = ['successors'];
+    write_json($first,$copy);
+    ok(one(qw(workflow check station.one))->{ok},'parallel handoff with independent bindings');
+    for my $bad ({selection=>'unknown'},{selection=>'station.two'},
+                 {inputs=>{authorization_id=>'initial.brief'}},{transition=>'again'}) {
+        local $handoff->{targets}[1] = {%{$handoff->{targets}[1]},%$bad};
+        write_json($first,$copy);
+        ok(reject(qw(workflow check station.one)),'check validates every parallel target');
+    }
+}
 write_json($first,$a);
 write_json('.servitor/resources.json',{version=>1,providers=>{alpha=>'plan'},resources=>{plan=>{}}});
 write_json('.servitor/run-defaults.json',{version=>1,grants=>{plan=>{access=>'subscription'}}});

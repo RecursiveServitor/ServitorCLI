@@ -19,7 +19,7 @@
   }],
   "definition": {
     "initial": "interpret",
-    "states": ["interpret", "clarify", "handoff", "open_work", "exploration", "sent", "stopped"],
+    "states": ["interpret", "clarify", "handoff", "open_work", "split", "exploration", "sent", "stopped"],
     "terminal": ["sent", "stopped"],
     "terminal_outcomes": {"sent": "succeeded", "stopped": "cancelled"},
     "transitions": [
@@ -31,6 +31,8 @@
       {"from": "interpret", "name": "ready", "to": "handoff", "requires": ["intent", "basis", "deliverables", "authority", "contracts"]},
       {"from": "interpret", "name": "explore", "to": "exploration", "requires": ["request"]},
       {"from": "exploration", "name": "experiment", "to": "sent", "requires": ["successor"]},
+      {"from": "interpret", "name": "mixed", "to": "split", "requires": ["request", "intent", "basis", "deliverables", "authority", "contracts"]},
+      {"from": "split", "name": "dispatch_both", "to": "sent", "requires": ["successors"]},
       {"from": "interpret", "name": "work", "to": "open_work", "requires": ["request"]},
       {"from": "open_work", "name": "dispatch", "to": "sent", "requires": ["successor"]},
       {"from": "handoff", "name": "send", "to": "sent", "requires": ["successor"]}
@@ -51,10 +53,10 @@
         "executor_profile": "default",
         "include_history": true,
         "recovery": {"read_only": true},
-        "prompt": "Reconcile the brief and latest operator input with project evidence. Return ask for a consequential unresolved choice or ready for drafting. Use explore for a bounded prototype or investigation on an unpublished draft. Use work for a correction or investigation already covered by an approved Project revision. Follow the Interpreter role for the contents of each reference. On ready, include refs.contracts as a JSON string like {\"version\":1,\"entities\":[{\"id\":\"ledger\",\"kind\":\"system\",\"operator\":\"Round each invoice once.\",\"technical\":[\"rounding\"],\"depends_on\":[]},{\"id\":\"report\",\"kind\":\"feature\",\"operator\":\"Show totals.\",\"technical\":[],\"depends_on\":[\"ledger\"]}],\"retired\":[]}. Choose useful boundaries for this brief. Keep a small or exploratory Project whole with empty arrays. Use stable lowercase IDs, system or feature, operator prose for review (empty only for a purely technical contract), technical choice IDs from authority and direct dependencies by entity ID. A dependency means reliance on a contract, independent of work order. Preserve existing base_contracts IDs and kinds, omit revision numbers, and list all retired IDs including earlier retirements. Reconcile previous_contracts with feedback. Correct any diagnostic in history.",
+        "prompt": "Reconcile the brief and latest operator input with project evidence. Return ask for a consequential unresolved choice or ready for drafting. Use explore for a bounded prototype or investigation on an unpublished draft. Use work for a correction or investigation already covered by an approved Project revision. Use mixed only for an independent covered request alongside an amendment ready for review. Follow the Interpreter role for the contents of each reference. On ready, include refs.contracts as a JSON string like {\"version\":1,\"entities\":[{\"id\":\"ledger\",\"kind\":\"system\",\"operator\":\"Round each invoice once.\",\"technical\":[\"rounding\"],\"depends_on\":[]},{\"id\":\"report\",\"kind\":\"feature\",\"operator\":\"Show totals.\",\"technical\":[],\"depends_on\":[\"ledger\"]}],\"retired\":[]}. Choose useful boundaries for this brief. Keep a small or exploratory Project whole with empty arrays. Use stable lowercase IDs, system or feature, operator prose for review (empty only for a purely technical contract), technical choice IDs from authority and direct dependencies by entity ID. A dependency means reliance on a contract, independent of work order. Preserve existing base_contracts IDs and kinds, omit revision numbers, and list all retired IDs including earlier retirements. Reconcile previous_contracts with feedback. Correct any diagnostic in history.",
         "invalid_result": "correct_result",
-        "result_interpreters": {"ready": "telos.contracts.v1", "work": "telos.work.v1", "explore": "telos.explore.v1"},
-        "outcomes": {"ask": "ask", "ready": "ready", "work": "work", "explore": "explore"}
+        "result_interpreters": {"ready": "telos.contracts.v1", "work": "telos.work.v1", "mixed": "telos.mixed.v1", "explore": "telos.explore.v1"},
+        "outcomes": {"ask": "ask", "ready": "ready", "work": "work", "mixed": "mixed", "explore": "explore"}
       },
       "clarify": {
         "decision": {
@@ -83,6 +85,37 @@
           }
         }
       },
+      "split": {
+        "handoff": {
+          "transition": "dispatch_both",
+          "targets": [
+            {
+              "selection": "work",
+              "inputs": {
+                "candidate": "result.work_candidate", "request": "result.request",
+                "spec": "result.work_spec", "title": "result.work_title", "spec_body": "result.work_spec_body",
+                "authority": "result.work_authority", "contracts": "result.work_contracts",
+                "publication": "result.work_publication", "approval": "result.work_approval", "publisher": "result.work_publisher"
+              }
+            },
+            {
+              "selection": "spec",
+              "inputs": {
+                "brief": "initial.brief", "title": "initial.title",
+                "spec_id": "initial.spec_id", "base_revision": "initial.base_revision", "base_body": "initial.base_body",
+                "intent": "result.intent", "basis": "result.basis", "deliverables": "result.deliverables",
+                "authority": "result.authority", "contracts": "result.contracts", "parallel_request": "result.request"
+              },
+              "optional_inputs": {
+                "project_id": "initial.project_id", "base_obligations": "initial.base_obligations",
+                "base_contracts": "initial.base_contracts", "previous_contracts": "initial.previous_contracts",
+                "base_authority": "initial.base_authority", "previous_authority": "initial.previous_authority",
+                "previous_draft": "initial.previous_draft", "feedback": "initial.feedback"
+              }
+            }
+          ]
+        }
+      },
       "open_work": {
         "handoff": {
           "selection": "work", "transition": "dispatch",
@@ -109,6 +142,7 @@
             "base_contracts": "initial.base_contracts", "previous_contracts": "initial.previous_contracts",
             "base_authority": "initial.base_authority", "previous_authority": "initial.previous_authority",
             "base_body": "initial.base_body", "base_obligations": "initial.base_obligations",
+            "parallel_request": "initial.parallel_request",
             "previous_draft": "initial.previous_draft", "feedback": "initial.feedback"
           }
         }

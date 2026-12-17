@@ -54,6 +54,7 @@
             "previous_draft": "result.previous_draft", "feedback": "result.feedback"
           },
           "optional_inputs": {
+            "parallel_request": "initial.parallel_request",
             "project_id": "initial.project_id", "draft_id": "initial.draft_id",
             "spec_id": "initial.spec_id", "base_revision": "initial.base_revision",
             "base_contracts": "initial.base_contracts", "previous_contracts": "initial.contracts",

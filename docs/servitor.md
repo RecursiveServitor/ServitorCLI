@@ -697,7 +697,7 @@ If observation is unknown and an operator has independently established success,
 
 ## Hand off a result to another workflow
 
-Use a `handoff` stage when the source has finished its part and a project workflow should continue the same Run. The stage takes no worker. Place it after a result or operator decision. Its named transition must end at a terminal state and can require `successor` and `selection`.
+Use a `handoff` stage when the source has finished its part and a project workflow should continue the same Run. The stage takes no worker. Place it after a result or operator decision. Its named transition must end at a terminal state. A single destination can require `successor` and `selection`.
 
 For example, the following entry in `policy.states` sends the incoming draft to the project selection `review` in `.servitor/workflows.json`.
 
@@ -715,6 +715,22 @@ For example, the following entry in `policy.states` sends the incoming draft to 
 ```
 
 Each key names an input on the new instance. `initial.NAME` reads the source's original inputs. `result.NAME` reads only the transition that entered this visit. A missing required input aborts the transaction. An absent optional input stays absent. The source's Run binding is inherited directly, including when there is no binding. Project defaults and result fields cannot grant a new budget.
+
+For independent destinations use `targets` with at least two distinct selections. Give each its own `inputs` and optional `optional_inputs`. The terminal transition can require `successors`, an ordered JSON list of the created instances and selections.
+
+```json
+{
+  "handoff": {
+    "transition": "dispatch_both",
+    "targets": [
+      {"selection": "repair", "inputs": {"request": "result.request", "spec": "initial.spec"}},
+      {"selection": "review", "inputs": {"brief": "initial.brief", "proposal": "result.proposal"}}
+    ]
+  }
+}
+```
+
+The controller pins all destination policies during preparation. `workflow successor start-many` creates the instances and closes the source in one transaction. If a required binding is missing on any destination, none start. Retrying the same operation recovers the original instances. Each can progress independently within the same Run. Use [child workflows](#child-workflows-and-joins) when the parent must wait for results.
 
 To request a correction, route the review decision to a handoff selecting the drafting workflow. Map `previous` to `initial.candidate`, `feedback` to the decision's `result.note`, and `brief` to `initial.brief`. This opens a fresh instance with the earlier draft and feedback. Prior reviews and drafts remain intact.
 
@@ -1033,7 +1049,7 @@ Add an optional `presentation` object to the workflow's `policy`. The label iden
 
 The panel uses the pinned policy and the latest transition containing any declared field. It omits missing fields so that an earlier result cannot fill gaps in a later assessment. A label alone enables decision history. The graph overview omits the transcript.
 
-The canvas follows recorded handoffs and numbers successive visits, including returns to the same selection. Mapping the successor's `brief` to `initial.brief` preserves the original brief node. When a presented workflow finishes with one published Spec, the panel can follow it to that revision. Run membership still comes from the recorded authorization bindings.
+The canvas follows recorded handoffs and numbers successive visits, including returns to the same selection. Mapping the successor's `brief` to `initial.brief` preserves the original brief node. When a presented workflow finishes with one published Spec, the panel can follow it to that revision. For parallel destinations the panel follows a unique forwarded brief and shows sibling paths under **In parallel**. If several branches forward the brief, choose a path explicitly. Run membership still comes from the recorded authorization bindings.
 
 ## Workflow decisions
 

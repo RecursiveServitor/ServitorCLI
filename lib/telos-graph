@@ -177,25 +177,33 @@ for my $r (rows('workflow',"SELECT i.id,i.definition,i.revision,i.sequence,i.sta
         edge("brief:$id",$key,'opened');
     }
 }
-for my $link (values %successors) {
+my (%branches,%forwarded);
+for my $id (sort keys %successors) {
+    my $link=$successors{$id};
     my $from=$instances{$link->{source}} or next;
     my $to=$instances{$link->{successor}} or next;
     edge($from,$to,'handed off');
-    $nodes{$from}{successor_key}=$to;
+    push @{$branches{$from}},$to;
+    push @{$forwarded{$from}},$to if ($link->{brief}//'') eq 'initial.brief';
     $nodes{$to}{predecessor_key}=$from;
 }
-# Each receipt starts one fresh instance. Number visits in causal order,
-# including repeat visits to the same selection after a correction.
-for my $root (values %instances) {
-    next if $nodes{$root}{predecessor_key} || !$nodes{$root}{successor_key};
-    my ($key,$step,$brief)=($root,0);
-    while ($key) {
+# Only an unambiguous continuation can take over the open panel. Keep
+# siblings on separate paths at the same depth, with the same brief.
+for my $root (keys %branches) {
+    next if $nodes{$root}{predecessor_key};
+    my @queue=([$root,1,undef]);
+    for my $visit (@queue) {
+        my ($key,$step,$brief)=@$visit;
         my $node=$nodes{$key};
         my $own="brief:$node->{id}";
         $brief=$own if exists $nodes{$own};
         $node->{origin_brief}=$brief if $brief;
-        $node->{workflow_step}=++$step;
-        $key=$node->{successor_key};
+        $node->{workflow_step}=$step;
+        my $children=$branches{$key} or next;
+        $node->{successor_keys}=$children if @$children > 1;
+        my $path=@$children == 1 ? $children : $forwarded{$key};
+        $node->{successor_key}=$path->[0] if $path && @$path == 1;
+        push @queue,map { [$_,$step+1,$brief] } @$children;
     }
 }
 # A Spec can be shared by independent Runs. Use the actual workflow binding

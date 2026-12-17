@@ -190,6 +190,7 @@ my $change = TelosTechnical::change($base,$initial,'format');
 is($change->{candidate},$effect->{candidate},'digest binds the proposal to its publication and approval');
 for my $case (
     ['new text',sub { $_[0]{base_body} .= ' More.' }],
+    ['parallel Work needs amendment review',sub { $_[0]{parallel_request} = '{}' }],
     ['previous feedback',sub { $_[0]{feedback} = 'Redraft' }],
     ['different decision',sub { $_[1]{decisions}[0]{basis} = 'Different' }],
     ['new topic',sub { push @{$_[1]{technical}},{id=>'colour',value=>'Blue',basis=>'New'} }],
