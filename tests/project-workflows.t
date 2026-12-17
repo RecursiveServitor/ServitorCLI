@@ -135,7 +135,19 @@ my $shadow=one(qw(authorization create --file trial.json))->{authorization_id};
 my $brief = {shadow_authorization_id=>$shadow,id=>'custom-brief',title=>'Custom draft',brief=>"Content to publish.\n"};
 put('brief.json',encode_json($brief));
 my @start = qw(project brief --file brief.json);
-is(one(@start)->{node},'workflow:custom-brief','project entry point starts a custom publisher');
+my $lock_dir = "$dir/state/servitor/servitor/" . sha256_hex("dir:$dir");
+{
+    open my $guard, '>>', "$lock_dir/controller.lock" or die $!;
+    flock($guard, LOCK_EX) or die $!;
+    is(system($cli,@start) >> 8,75,'a busy controller still returns a temporary failure after the wait');
+    is(scalar rows(qw(workflow instance list)),1,'a timed-out brief starts no workflow');
+    open my $submission, '-|', $cli, @start or die $!;
+    select undef,undef,undef,0.5;
+    close $guard or die $!;
+    my $receipt = <$submission>;
+    ok(close($submission),'brief waits for a short controller step');
+    is(($receipt ? decode_json($receipt) : {})->{node},'workflow:custom-brief','project entry point starts a custom publisher');
+}
 is(one(@start)->{node},'workflow:custom-brief','brief replay recovers the configured instance');
 my %changed=%$brief;
 delete $changed{shadow_authorization_id};
@@ -189,7 +201,6 @@ my ($trigger) = @{$catalog->{triggers}};
 my %submission = map { $_=>$trigger->{$_} } qw(selection trigger revision);
 $submission{shadow_authorization_id}=$shadow;
 one('pause');
-my $lock_dir = "$dir/state/servitor/servitor/" . sha256_hex("dir:$dir");
 open my $lock, '>>', "$lock_dir/controller.lock" or die $!;
 flock($lock, LOCK_EX) or die $!;
 my $text = "  Recover the composer draft.\n";
