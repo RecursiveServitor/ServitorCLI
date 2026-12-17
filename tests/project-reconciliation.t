@@ -108,6 +108,9 @@ is(work($fourth,'theme')->{applicability},'unchanged','generated retirement noti
 $body .= ' Store everything offline.';
 publish();
 ok(reconcile(5)->{project_changed},'Project prose affects all contracts');
+is_deeply($second->{project_changes},[],'a scoped technical edit leaves the Project unchanged');
+is_deeply(reconcile(5)->{project_changes},[{kind=>'prose',change=>'changed'}],
+    'report a prose edit separately from generated text');
 is_deeply(work(reconcile(5),'theme')->{reasons},['project'],'even accepted Work is reassessed');
 push @{$authority->{technical}},{id=>'host',value=>'Local',basis=>'Offline'};
 publish();
@@ -115,6 +118,29 @@ ok(reconcile(6)->{project_changed},'unscoped technical change has Project scope'
 push @{$authority->{decisions}},{id=>'locale',value=>'da',basis=>'Audience',kind=>'requirement'};
 publish();
 ok(reconcile(7)->{project_changed},'authority changes have Project scope');
+is_deeply(reconcile(6)->{project_changes},[{kind=>'technical',id=>'host',change=>'added'}],
+    'identify a newly unscoped technical choice');
+is_deeply(reconcile(7)->{project_changes},[{kind=>'decision',id=>'locale',change=>'added'}],
+    'name the new operator topic without repeating the authority appendix');
+# As in the StallClose trial, keep changes to the explanation distinct
+# from changes to the actual value. Neither difference is waived.
+{
+    my $base = {decisions=>[map { +{kind=>'requirement',id=>$_,value=>'old',basis=>'first'} } qw(fee card)],
+        technical=>[{id=>'storage',value=>'local',basis=>'Offline'}]};
+    my $amend = $json->decode($json->encode($base));
+    $_->{basis} = 'next' for @{$amend->{decisions}};
+    $amend->{decisions}[0]{value} = 'new';
+    @{$amend->{decisions}} = reverse @{$amend->{decisions}};
+    $amend->{technical} = [];
+    my @snapshots = map { ProjectReconciliation::snapshot({body=>'Terms',authority=>$json->encode($_)}) }
+        ($base,$amend);
+    is_deeply(ProjectReconciliation::project_changes(@snapshots),[
+        {kind=>'decision',id=>'card',change=>'changed',fields=>['basis']},
+        {kind=>'decision',id=>'fee',change=>'changed',fields=>[qw(basis value)]},
+        {kind=>'decision',change=>'reordered'},
+        {kind=>'technical',id=>'storage',change=>'removed'}],
+        'report exact fields, reordering and retirement of an unscoped choice');
+}
 my $old = ProjectReconciliation::snapshot({body=>'Terms',contracts=>$json->encode($prior),
     authority=>$json->encode($authority)});
 push @{$theme->{depends_on}},'palette';

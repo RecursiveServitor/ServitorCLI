@@ -24,7 +24,35 @@ sub snapshot {
     my %cited = map { $_=>1 } map { @{$_->{technical}} } values %index;
     my @global = grep { !$cited{$_->{id}} } @{$authority->{technical}};
     return {graph=>$graph,index=>\%index,body=>$row->{body},technical=>$authority->{technical},
-        project=>$json->encode([$body,$authority->{decisions},\@global])};
+        project=>$json->encode({prose=>$body,decision=>$authority->{decisions},technical=>\@global})};
+}
+
+# Distinguish a changed requirement from a new explanation of the same
+# requirement. Both still need workflow review. Keep prose out of receipts.
+sub project_changes {
+    my ($prior,$target) = @_;
+    return [] if $prior->{project} eq $target->{project};
+    my ($old,$new) = map { $json->decode($_->{project}) } ($prior,$target);
+    my @changes;
+    push @changes,{kind=>'prose',change=>'changed'} if $old->{prose} ne $new->{prose};
+    for my $kind (qw(decision technical)) {
+        my %before = map { $_->{id}=>$_ } @{$old->{$kind}};
+        my %after = map { $_->{id}=>$_ } @{$new->{$kind}};
+        my %ids = (%before,%after);
+        for my $id (sort keys %ids) {
+            my ($a,$b) = ($before{$id},$after{$id});
+            if (!$a || !$b) {
+                push @changes,{kind=>$kind,id=>$id,change=>$a ? 'removed' : 'added'};
+                next;
+            }
+            my @fields = grep { $a->{$_} ne $b->{$_} } sort keys %$a;
+            push @changes,{kind=>$kind,id=>$id,change=>'changed',fields=>\@fields} if @fields;
+        }
+        my @from = map { $_->{id} } grep { $after{$_->{id}} } @{$old->{$kind}};
+        my @to = map { $_->{id} } grep { $before{$_->{id}} } @{$new->{$kind}};
+        push @changes,{kind=>$kind,change=>'reordered'} if join(' ',@from) ne join(' ',@to);
+    }
+    return \@changes;
 }
 
 # Walk reverse product links on both sides, including removed links.
@@ -165,6 +193,7 @@ sub report {
     my $prior = $sources{$base} or die "Missing preceding revision\n";
     my $global = $prior->{project} ne $target->{project};
     $result->{project_changed} = $global ? JSON::PP::true : JSON::PP::false;
+    $result->{project_changes} = project_changes($prior,$target);
     $result->{affected} = affected($prior->{index},$target->{index},$global);
     my %work;
     for my $row (@{prior_work($project,$key,$rev)}) {

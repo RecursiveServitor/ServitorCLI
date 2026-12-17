@@ -148,10 +148,13 @@ Run `servitor project reconcile` to compare the latest published revision with e
 | `spec` and `base` | Target and preceding publication. The first publication has no base or prior results. |
 | `affected` | Contracts added, retired or changed since the preceding revision, plus their dependents. For example, changing ledger rounding reaches both reports and exports even when their own revision numbers stay the same. |
 | `project_changed` | A change to Project prose, operator decisions or technical choices outside the graph affects every contract. Generated contract text is compared through the graph. |
+| `project_changes` | On amendments, lists changes since `base` to prose, decisions and unscoped technical choices. Entries identify additions, removals, edits and changes in relative order. Edited records name the ID and changed fields, such as `basis` or `value`. An empty list means no Project-wide change. |
 | `work` | Each earlier Work revision, its original Spec, state, direct entities, changed pins and recorded evidence. A Work item from revision 1 is compared directly to revision 3 even when revision 2 was identical to revision 3. Provisional Work stays outside this comparison. |
 | `deliveries` | Earlier workflow selections with their historical status and latest check references. Follow `action` with `servitor action show` or read all attempts with `servitor project deliveries --spec REF`. |
 
 `unchanged` identifies candidates for reuse. `recheck` flags a changed basis or missing assurance. Examples include a lost quotation, a retired dependency, superseded instructions, manual Work without pins, an unavailable candidate and an implementation override of the published technical choices. A Project-wide request or an initial delivery without coverage links needs review on amendment. Only a verification bound to the target revision can satisfy its delivery check.
+
+In the [StallClose trial](reviews/live-stallclose-2026-12-17.md), the settlement decision changed both `value` and `basis`. The lock-up decision changed only `basis`, but the new explanation included a byte comparison against the original card. A change to the explanation still warrants review.
 
 The starter [Setup subscription](../workflows/setup.json) requests `"optional_inputs": {"reconciliation": "reconciliation"}` on `telos.spec.published`. The subscription receipt pins the JSON string available at intake. On the first publication the lists are empty. The Workflow Designer reviews the affected results and records its reasoning in the plan rationale. Project workflows can omit this input, rename it or route it to a separate review. Use the command again for later receipts. A change does not interrupt earlier visits or transfer their Run budgets.
 

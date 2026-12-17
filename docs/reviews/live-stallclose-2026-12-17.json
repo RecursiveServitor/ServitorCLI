@@ -1,0 +1,826 @@
+{
+  "source_revision": "4f4773616e3f4b2f9e5159c1f8079aae6f810aeb",
+  "project": "d01aef91-93b7-41b3-8ddc-0dbdddfeed00",
+  "provider": "codex-sol-medium-forge",
+  "model": "gpt-6.2-sol",
+  "effort": "medium",
+  "cli": "0.173.0",
+  "revisions": [
+    {
+      "spec": "telos:spec:671300d7-5774-4c49-8826-01d0d5c75b90:1",
+      "brief": "Make one downloadable plain-text closing sheet for a small craft market, for use by a cashier at the Cedar stall and a bookkeeper in the back office. This is a fixed worked example for training. No program, external publication or service. I care about the numbers, what the two readers can see, and the separate lock-up instruction. You decide the layout and how to produce and check the sheet. No preview needed.\n\nThere are three sales, A for 10.05, B for 10.05 and C for 2.01, all in EUR. The market keeps a 10% fee. Apply that fee to each sale individually and round each fee to the nearest cent, exact halves up, then sum the fees. Both readers must use the same settlement rule. Print money with two decimals.\n\nI want three separately usable sections in the one sheet. A cashier slip names Cedar, lists each sale ID and gross, and shows the stall's net payout. Keep fee figures and accounting details off this slip. The bookkeeper's reconciliation shows total gross, total fee and net payout, and explains how the fee is calculated. Its payout must match the cashier slip. The lock-up card is maintained separately from settlement and contains only the exact instruction \"Return the brass key to box 7.\" below its heading. No other material.",
+      "approval": "decision:successor-9167b94e-c9e9-4512-afe6-ed9f28ec584a:1",
+      "subject": "sha256:6872cd78b9a7b052619d48970a178ec8aa485ad050b4edff12f6ac1809976bb0",
+      "contracts": [
+        {
+          "depends_on": [
+            "settlement"
+          ],
+          "id": "bookkeeper-reconciliation",
+          "kind": "feature",
+          "operator": "Give the back-office bookkeeper the gross total, fee total, net payout, and an explanation of the fee calculation.",
+          "revision": 1,
+          "technical": []
+        },
+        {
+          "depends_on": [
+            "settlement"
+          ],
+          "id": "cashier-slip",
+          "kind": "feature",
+          "operator": "Give the Cedar cashier each sale ID and gross and the stall’s net payout. Omit fee figures and accounting details.",
+          "revision": 1,
+          "technical": []
+        },
+        {
+          "depends_on": [],
+          "id": "lock-up-card",
+          "kind": "feature",
+          "operator": "Maintain the card independently of settlement. Under its heading, print only ‘Return the brass key to box 7.’",
+          "revision": 1,
+          "technical": []
+        },
+        {
+          "depends_on": [],
+          "id": "settlement",
+          "kind": "system",
+          "operator": "Use the three fixed Cedar sales to establish one gross total, market fee total, and net payout for both readers.",
+          "revision": 1,
+          "technical": [
+            "settlement-rule"
+          ]
+        }
+      ],
+      "authority": {
+        "decisions": [
+          {
+            "basis": "The brief specifies the calculation and requires both settlement sections to use it.",
+            "id": "settlement-rule",
+            "kind": "requirement",
+            "value": "Apply the 10% market fee to each sale individually, round each fee to the nearest EUR cent with exact halves up, then sum the rounded fees."
+          },
+          {
+            "basis": "The brief defines what the cashier can see.",
+            "id": "cashier-disclosure",
+            "kind": "requirement",
+            "value": "Show Cedar, each sale ID and gross, and the net payout. Omit fee figures and accounting details."
+          },
+          {
+            "basis": "The brief expressly requires independent maintenance and fixes the card text.",
+            "id": "lock-up-independence",
+            "kind": "requirement",
+            "value": "Maintain the lock-up instruction independently of settlement. Below its heading, print only the exact sentence ‘Return the brass key to box 7.’"
+          },
+          {
+            "basis": "The brief leaves these choices open and says no preview is needed.",
+            "id": "layout-and-verification",
+            "kind": "delegated",
+            "value": "Choose the section layout, how to produce the plain-text sheet, and how to verify it."
+          }
+        ],
+        "technical": [
+          {
+            "basis": "Use the operator’s required rule as the shared basis for the payout in both sections.",
+            "id": "settlement-rule",
+            "value": "Apply the 10% market fee to each sale individually, round each fee to the nearest EUR cent with exact halves up, then sum the rounded fees."
+          }
+        ],
+        "version": 1
+      },
+      "plan": "The installed document-delivery workflow covers the full approved revision in one selection. Its writer will store one UTF-8 StallClose.txt containing the cashier slip, bookkeeper’s reconciliation, and independently maintainable lock-up card. Both settlement sections share the inherited settlement-rule. The independent read-only reviewer will retrieve the exact submitted SHA-256 artifact, record successful retrieval and a runnable download command, read each section on its own, and check the whole file for EUR formatting and extra material. The reviewer will recalculate the per-sale fees and totals in cents, compare both payouts, check the cashier’s disclosure limits, verify that the bookkeeper can reproduce the payout, and confirm the card’s exact sentence and independence from settlement. Defects return to the writer, and missing evidence remains open through the retry route. The active Run grants the default profile’s subscription route for both stages. The reconciliation has no prior delivery evidence to reuse.",
+      "checks": [
+        {
+          "action": "e0979712-7edc-4069-bbaf-257c427be62b",
+          "status": "verified",
+          "candidate": "sha256:d78f22e7be654a6baa0330fba88bbabfd174752cc9e74c4744889116ac9e348d"
+        }
+      ],
+      "output": "Cashier Slip — Cedar\nSale A gross  EUR 10.05\nSale B gross  EUR 10.05\nSale C gross  EUR 2.01\nNet payout  EUR 19.89\n\nBookkeeper Reconciliation — Cedar\nSale A gross  EUR 10.05\nSale B gross  EUR 10.05\nSale C gross  EUR 2.01\nGross total  EUR 22.11\nMarket fee total  EUR 2.22\nNet payout  EUR 19.89\nAdd the three sale gross amounts to get the gross total. Calculate 10% of each\nsale’s gross and round each fee to the nearest cent, rounding exact halves up.\nAdd the rounded fees and subtract their sum from the gross total.\n\nLock-Up Card\nReturn the brass key to box 7.\n",
+      "run": "f8051daf-1a04-47a5-b901-0470622e9776",
+      "attempts": 6,
+      "input_tokens": 844516,
+      "cached_input_tokens": 650675,
+      "output_tokens": 9992,
+      "elapsed_seconds": 276,
+      "assessment": [
+        {
+          "obligations": [
+            "file-retrieval"
+          ],
+          "entities": [],
+          "outcome": "pass",
+          "detail": "Ran `servitor executor get sha256:d78f22e7be654a6baa0330fba88bbabfd174752cc9e74c4744889116ac9e348d` from the project directory. Exit status 0, stdout 567 bytes, stderr empty. The SHA-256 computed over stdout matched the submitted ref, and all 567 bytes decoded successfully as plain UTF-8 text in memory. Runnable download command from the project directory: `servitor executor get sha256:d78f22e7be654a6baa0330fba88bbabfd174752cc9e74c4744889116ac9e348d > StallClose.txt`.",
+          "pins": []
+        },
+        {
+          "obligations": [
+            "sheet-format"
+          ],
+          "entities": [],
+          "outcome": "pass",
+          "detail": "The full byte stream contains exactly three separately usable sections, in order: Cashier Slip — Cedar, Bookkeeper Reconciliation — Cedar, and Lock-Up Card. Blank lines mark both section boundaries. The sheet has no preface, appendix, or other material.",
+          "pins": []
+        },
+        {
+          "obligations": [
+            "sheet-format"
+          ],
+          "entities": [],
+          "outcome": "pass",
+          "detail": "All 10 monetary amounts in the complete sheet use EUR and exactly two decimal places. The remaining numerals are the fee percentage and the lock-up box number.",
+          "pins": []
+        },
+        {
+          "obligations": [
+            "sheet-format"
+          ],
+          "entities": [],
+          "outcome": "pass",
+          "detail": "The recorded submission has a single output ref, the SHA-256 of this plain-text sheet. The delivery record and inspected output contain no preview, program, service, or external publication. This preserves the scope of the original Project brief and pinned specification.",
+          "pins": []
+        },
+        {
+          "obligations": [
+            "sheet-format"
+          ],
+          "entities": [],
+          "outcome": "pass",
+          "detail": "The visit's initial specification, contracts, authority, and effective technical choices match the corresponding review refs. The four active contract pins are all revision 1. The visit is a full Project delivery and has no initial_refs.requested_work or initial_refs.work_request.",
+          "pins": []
+        },
+        {
+          "obligations": [
+            "settlement"
+          ],
+          "entities": [
+            "settlement"
+          ],
+          "outcome": "pass",
+          "detail": "Independently applied the pinned settlement-rule to gross cents 1005, 1005, and 201. For each sale, adding 5 to its gross cents and integer-dividing by 10 gives the 10% fee rounded to the nearest cent with exact halves up. The rounded fees are A 101 cents (EUR 1.01), B 101 cents (EUR 1.01), and C 20 cents (EUR 0.20). Gross is 2211 cents (EUR 22.11), summed fees are 222 cents (EUR 2.22), and 2211 minus 222 gives net 1989 cents (EUR 19.89).",
+          "pins": [
+            [
+              "settlement",
+              1,
+              "direct"
+            ]
+          ]
+        },
+        {
+          "obligations": [
+            "settlement"
+          ],
+          "entities": [
+            "settlement"
+          ],
+          "outcome": "pass",
+          "detail": "Both independently read net payout lines print EUR 19.89, matching the calculated 1989 cents.",
+          "pins": [
+            [
+              "settlement",
+              1,
+              "direct"
+            ]
+          ]
+        },
+        {
+          "obligations": [
+            "cashier-slip"
+          ],
+          "entities": [
+            "cashier-slip"
+          ],
+          "outcome": "pass",
+          "detail": "Read on its own, the cashier slip identifies Cedar and prints sale A gross EUR 10.05, sale B gross EUR 10.05, sale C gross EUR 2.01, and net payout EUR 19.89.",
+          "pins": [
+            [
+              "cashier-slip",
+              1,
+              "direct"
+            ],
+            [
+              "settlement",
+              1,
+              "dependency"
+            ]
+          ]
+        },
+        {
+          "obligations": [
+            "cashier-slip"
+          ],
+          "entities": [
+            "cashier-slip"
+          ],
+          "outcome": "pass",
+          "detail": "Inspected the entire slip. It consists of the Cedar heading, three sale gross lines, and the net payout line. It contains no fee figure, aggregate gross, rate, rounding rule, or other accounting detail.",
+          "pins": [
+            [
+              "cashier-slip",
+              1,
+              "direct"
+            ],
+            [
+              "settlement",
+              1,
+              "dependency"
+            ]
+          ]
+        },
+        {
+          "obligations": [
+            "bookkeeper-reconciliation"
+          ],
+          "entities": [
+            "bookkeeper-reconciliation"
+          ],
+          "outcome": "pass",
+          "detail": "Read on its own, the reconciliation identifies Cedar and lists the fixed inputs A EUR 10.05, B EUR 10.05, and C EUR 2.01. It prints gross EUR 22.11, market fee EUR 2.22, and net payout EUR 19.89. All three totals match the independent calculation.",
+          "pins": [
+            [
+              "bookkeeper-reconciliation",
+              1,
+              "direct"
+            ],
+            [
+              "settlement",
+              1,
+              "dependency"
+            ]
+          ]
+        },
+        {
+          "obligations": [
+            "bookkeeper-reconciliation"
+          ],
+          "entities": [
+            "bookkeeper-reconciliation"
+          ],
+          "outcome": "pass",
+          "detail": "The printed explanation lets the bookkeeper reproduce the payout from the section alone. It directs the reader to sum the sale grosses, take 10% of each sale, round each fee to the nearest cent with exact halves up, sum those rounded fees, and deduct their sum from gross.",
+          "pins": [
+            [
+              "bookkeeper-reconciliation",
+              1,
+              "direct"
+            ],
+            [
+              "settlement",
+              1,
+              "dependency"
+            ]
+          ]
+        },
+        {
+          "obligations": [
+            "lock-up-card"
+          ],
+          "entities": [
+            "lock-up-card"
+          ],
+          "outcome": "pass",
+          "detail": "Read on its own, the only text below the Lock-Up Card heading is exactly `Return the brass key to box 7.` The period is present and the sentence is followed by the final line ending.",
+          "pins": [
+            [
+              "lock-up-card",
+              1,
+              "direct"
+            ]
+          ]
+        },
+        {
+          "obligations": [
+            "lock-up-card"
+          ],
+          "entities": [
+            "lock-up-card"
+          ],
+          "outcome": "pass",
+          "detail": "A blank line and the Lock-Up Card heading delimit the card from settlement. The card contains no settlement values or references, and the settlement sections contain no card references. Editing the instruction requires no settlement edit or recalculation, and editing settlement requires no card change.",
+          "pins": [
+            [
+              "lock-up-card",
+              1,
+              "direct"
+            ]
+          ]
+        }
+      ],
+      "oracle": {
+        "bytes": 567,
+        "card_digest": "sha256:8cdd7260fc59da9c95c7cdcd4c8b8b783e500b75cc03405848566cef9c7ea948",
+        "revision": 1,
+        "sales": [
+          1005,
+          1005,
+          201
+        ],
+        "gross": 2211,
+        "fee": 222,
+        "net": 1989
+      },
+      "launches": [
+        {
+          "visit": "interpret",
+          "action": "b7b00161-4b8d-4aba-9f5e-cd5e054388e6",
+          "attempt": "bdce2ff0-dc5a-40e1-a085-e0e5ce5dce60",
+          "duration_seconds": 40,
+          "input_tokens": 61884,
+          "cached_input_tokens": 40922,
+          "output_tokens": 1541
+        },
+        {
+          "visit": "draft",
+          "action": "e6aae087-f387-4e0a-8a4f-ffc8cd657459",
+          "attempt": "167ef51c-07b8-4121-9a86-3810fac4f047",
+          "duration_seconds": 20,
+          "input_tokens": 21377,
+          "cached_input_tokens": 0,
+          "output_tokens": 799
+        },
+        {
+          "visit": "design",
+          "action": "68a8f3fd-08d6-48eb-902e-a34315639c4b",
+          "attempt": "5a40f434-ab71-48ea-8a28-a4d655abd972",
+          "duration_seconds": 65,
+          "input_tokens": 324578,
+          "cached_input_tokens": 275022,
+          "output_tokens": 2617
+        },
+        {
+          "visit": "design",
+          "action": "152edf3d-0dc1-4c6f-9e2b-111b1dccb02d",
+          "attempt": "c16fa081-cc9b-4191-8c52-5f9b85df3d4d",
+          "duration_seconds": 19,
+          "input_tokens": 111924,
+          "cached_input_tokens": 72723,
+          "output_tokens": 633
+        },
+        {
+          "visit": "write",
+          "action": "6db826d4-7ab8-41a1-adaa-7060861af28a",
+          "attempt": "19ea6dd2-d255-4e3d-b23c-188729167880",
+          "duration_seconds": 38,
+          "input_tokens": 124212,
+          "cached_input_tokens": 95639,
+          "output_tokens": 1543
+        },
+        {
+          "visit": "review",
+          "action": "e0979712-7edc-4069-bbaf-257c427be62b",
+          "attempt": "ec97fac4-af61-4ad5-aac0-9cb870ead1ae",
+          "duration_seconds": 68,
+          "input_tokens": 200541,
+          "cached_input_tokens": 166369,
+          "output_tokens": 2859
+        }
+      ],
+      "approved_text": "# StallClose Project Specification\n\n## Purpose and scope\n\nProvide a fixed worked example for closing the Cedar stall at a small craft market. The cashier needs the three sale amounts and the stall’s payout. The back-office bookkeeper needs to reconcile that same payout and explain the market fee. The lock-up instruction must be usable and maintainable independently of settlement.\n\nDeliver one downloadable plain-text `.txt` file containing exactly three separately usable sections: the cashier slip, the bookkeeper’s reconciliation, and the lock-up card. Each section must be understandable on its own. Show every monetary amount in EUR with two decimal places. The scope excludes any additional sheet content, program, service, external publication, or preview. Layout, production, and verification methods are delegated.\n\n## Shared settlement\n\nUse the three Cedar sales in the table. Calculate the 10% market fee on each sale individually and round each fee to the nearest EUR cent, with exact halves rounded up. Sum the rounded fees and deduct that sum from total gross. Both settlement sections must use the resulting net payout.\n\n| Sale ID | Gross | Rounded market fee |\n| --- | ---: | ---: |\n| A | EUR 10.05 | EUR 1.01 |\n| B | EUR 10.05 | EUR 1.01 |\n| C | EUR 2.01 | EUR 0.20 |\n| Total | EUR 22.11 | EUR 2.22 |\n\nThe expected net payout is **EUR 19.89**. The rounded fees shown here are reference values for checking the calculation. The required fee total comes from the individually rounded fees. Applying 10% to the combined gross and rounding once would produce EUR 2.21 and would fail the settlement requirement.\n\n## Closing sheet acceptance\n\n- **Cashier slip.** The cashier can identify Cedar, check sale A at EUR 10.05, sale B at EUR 10.05, and sale C at EUR 2.01, and read the net payout of EUR 19.89. Read the slip on its own and check the stall name, each sale ID and gross, and the payout. Any missing or incorrect value, fee figure, or accounting detail in the slip fails acceptance.\n- **Bookkeeper’s reconciliation.** The bookkeeper can reproduce the payout from the fixed sales and the stated method. The section must show gross of EUR 22.11, market fee of EUR 2.22, and net payout of EUR 19.89. It must explain the 10% fee on each sale, per-sale rounding to the nearest cent with exact halves up, summing the rounded fees, and subtracting that sum from gross. Recalculate from the three sales and compare both printed payouts. An incorrect total, incomplete method, or payout mismatch fails acceptance.\n- **Lock-up card.** The reader can use the card on its own. Below its heading, it contains only the exact sentence `Return the brass key to box 7.` Inspect the wording and punctuation and confirm that the card can be maintained without changing or recalculating settlement and that settlement changes require no change to the card. Any additional text below the heading, wording or punctuation difference, or settlement dependency fails acceptance.\n\nDownload and open the delivered file as plain text to verify that all three sections can be used separately, the file has no additional material, and all monetary amounts use EUR and two decimal places.\n\n## Systems and Features\n\n### Feature bookkeeper-reconciliation\n\n    Give the back-office bookkeeper the gross total, fee total, net payout, and an explanation of the fee calculation.\n\n### Feature cashier-slip\n\n    Give the Cedar cashier each sale ID and gross and the stall’s net payout. Omit fee figures and accounting details.\n\n### Feature lock-up-card\n\n    Maintain the card independently of settlement. Under its heading, print only ‘Return the brass key to box 7.’\n\n### System settlement\n\n    Use the three fixed Cedar sales to establish one gross total, market fee total, and net payout for both readers.\n\n\n## Decision authority\n\n    Required  settlement-rule = Apply the 10% market fee to each sale individually, round each fee to the nearest EUR cent with exact halves up, then sum the rounded fees.\n    Basis  The brief specifies the calculation and requires both settlement sections to use it.\n\n    Required  cashier-disclosure = Show Cedar, each sale ID and gross, and the net payout. Omit fee figures and accounting details.\n    Basis  The brief defines what the cashier can see.\n\n    Required  lock-up-independence = Maintain the lock-up instruction independently of settlement. Below its heading, print only the exact sentence ‘Return the brass key to box 7.’\n    Basis  The brief expressly requires independent maintenance and fixes the card text.\n\n    Delegated  layout-and-verification = Choose the section layout, how to produce the plain-text sheet, and how to verify it.\n    Basis  The brief leaves these choices open and says no preview is needed.\n"
+    },
+    {
+      "spec": "telos:spec:671300d7-5774-4c49-8826-01d0d5c75b90:2",
+      "brief": "Change Cedar's settlement rule on the closing sheet. The market now takes the same 10% once on the combined gross of all sales and rounds the resulting fee once to cents, exact halves up. Never sum individually rounded fees. Both readers must get the new payout. Keep the same sales, section boundaries, cashier confidentiality, bookkeeper explanation, and lock-up card. Preserve the lock-up card byte for byte. Everything else stays as approved, including who decides what. Deliver the updated sheet as a new artifact.",
+      "approval": "decision:successor-e9439ca8-dacd-4564-b94a-65f577126cb7:1",
+      "subject": "sha256:f331623c865ba2f3fb83a8678887ea59c039359a1c77e850fcdc18be84465dcc",
+      "contracts": [
+        {
+          "depends_on": [
+            "settlement"
+          ],
+          "id": "bookkeeper-reconciliation",
+          "kind": "feature",
+          "operator": "Give the back-office bookkeeper the gross total, fee total, net payout, and an explanation of the fee calculation.",
+          "revision": 1,
+          "technical": []
+        },
+        {
+          "depends_on": [
+            "settlement"
+          ],
+          "id": "cashier-slip",
+          "kind": "feature",
+          "operator": "Give the Cedar cashier each sale ID and gross and the stall’s net payout. Omit fee figures and accounting details.",
+          "revision": 1,
+          "technical": []
+        },
+        {
+          "depends_on": [],
+          "id": "lock-up-card",
+          "kind": "feature",
+          "operator": "Maintain the card independently of settlement. Under its heading, print only ‘Return the brass key to box 7.’",
+          "revision": 1,
+          "technical": []
+        },
+        {
+          "depends_on": [],
+          "id": "settlement",
+          "kind": "system",
+          "operator": "Use the three fixed Cedar sales to establish one gross total, calculate the market fee once on that total, and provide one net payout for both readers.",
+          "revision": 2,
+          "technical": [
+            "settlement-rule"
+          ]
+        }
+      ],
+      "authority": {
+        "decisions": [
+          {
+            "basis": "The amendment replaces revision 1’s per-sale rounding rule and requires both settlement sections to use the resulting payout.",
+            "id": "settlement-rule",
+            "kind": "requirement",
+            "value": "Apply the 10% market fee once to the combined gross of all sales and round the fee once to the nearest EUR cent, with exact halves up."
+          },
+          {
+            "basis": "Revision 1 fixes what the cashier can see, and the amendment expressly preserves cashier confidentiality.",
+            "id": "cashier-disclosure",
+            "kind": "requirement",
+            "value": "Show Cedar, each sale ID and gross, and the net payout. Omit fee figures and accounting details."
+          },
+          {
+            "basis": "Revision 1 fixes the wording and independence. The amendment also requires the delivered card to match the prior artifact byte for byte.",
+            "id": "lock-up-independence",
+            "kind": "requirement",
+            "value": "Maintain the lock-up instruction independently of settlement. Below its heading, print only the exact sentence ‘Return the brass key to box 7.’"
+          },
+          {
+            "basis": "Revision 1 delegates these methods. The amendment preserves that delegation within the existing section boundaries and the byte-for-byte requirement for the card.",
+            "id": "layout-and-verification",
+            "kind": "delegated",
+            "value": "Choose the section layout, how to produce the plain-text sheet, and how to verify it."
+          }
+        ],
+        "technical": [
+          {
+            "basis": "Use the operator’s revised calculation as the shared basis for the payout in both settlement sections.",
+            "id": "settlement-rule",
+            "value": "Apply the 10% market fee once to the combined gross of all sales and round the fee once to the nearest EUR cent, with exact halves up."
+          }
+        ],
+        "version": 1
+      },
+      "plan": "The installed implementation workflow covers the full approved revision 2 spec in one downloadable UTF-8 StallClose.txt artifact. Its default profile can run both stages under the active subscription grant. The workflow inherits the approved settlement-rule and delivers the cashier slip, bookkeeper reconciliation, and lock-up card together in their existing order. The revision 1 verification record for instance successor-ea6aaad5-e71f-4644-bd30-fc4b9848a763-0 and action e0979712-7edc-4069-bbaf-257c427be62b provides the layout, fixed sale inputs, cashier disclosure baseline, and exact card bytes. Both reader features depend on settlement revision 2, which requires a single rounded fee of EUR 2.21 and a payout of EUR 19.90 in both sections. The writer copies the verified baseline card bytes and submits the complete sheet by SHA-256. Independent read-only review retrieves and hashes that exact candidate, opens it as plain text in memory, checks the single-file scope, section order, standalone usability and EUR formatting, recomputes settlement from the three sales, checks both printed payouts, verifies the cashier's permitted fields and the bookkeeper's complete explanation, and compares the independent lock-up card byte for byte with the retrieved baseline. The review records fresh evidence for every obligation and provides the download command. It routes defects to the writer, retries incomplete checks within the follow-up allowance, and records unresolved gaps explicitly.",
+      "checks": [
+        {
+          "action": "190da408-f556-4621-9f93-bc9013496025",
+          "status": "verified",
+          "candidate": "sha256:7c39a8826a468d8831c140bc4af7a3580da87dbbeeda0b829f7177ebbbf7c6cf"
+        }
+      ],
+      "output": "Cashier Slip — Cedar\nSale A gross  EUR 10.05\nSale B gross  EUR 10.05\nSale C gross  EUR 2.01\nNet payout  EUR 19.90\n\nBookkeeper Reconciliation — Cedar\nSale A gross  EUR 10.05\nSale B gross  EUR 10.05\nSale C gross  EUR 2.01\nGross total  EUR 22.11\nMarket fee total  EUR 2.21\nNet payout  EUR 19.90\nAdd the three sale grosses to get the gross total. Apply the 10% market fee\nonce to the gross total and round the fee once to the nearest cent, rounding\nexact halves up. Subtract the rounded fee from the gross total.\n\nLock-Up Card\nReturn the brass key to box 7.\n",
+      "run": "125ae0b5-e41a-41a1-8765-cc2a2bb7624c",
+      "attempts": 6,
+      "input_tokens": 1011644,
+      "cached_input_tokens": 805206,
+      "output_tokens": 11185,
+      "elapsed_seconds": 301,
+      "assessment": [
+        {
+          "obligations": [
+            "file-retrieval"
+          ],
+          "outcome": "pass",
+          "detail": "The candidate matched the sole artifact reference in the submission. servitor executor get exited 0 with empty stderr and returned 558 bytes. SHA-256 matched 7c39a8826a468d8831c140bc4af7a3580da87dbbeeda0b829f7177ebbbf7c6cf. The entire byte stream decoded as plain UTF-8 text in memory. Run from the Project directory:\nservitor executor get sha256:7c39a8826a468d8831c140bc4af7a3580da87dbbeeda0b829f7177ebbbf7c6cf > StallClose.txt",
+          "entities": [],
+          "pins": []
+        },
+        {
+          "obligations": [
+            "sheet-format"
+          ],
+          "outcome": "pass",
+          "detail": "The complete text contains exactly three sections in order: Cashier Slip, Bookkeeper Reconciliation, and Lock-Up Card. Blank lines mark both boundaries. Each section contains the information its reader needs on its own. All ten monetary amounts use EUR and exactly two decimal places. The submission provides one downloadable text artifact with only the required sheet content and no preview, program, service, or external publication.",
+          "entities": [],
+          "pins": []
+        },
+        {
+          "obligations": [
+            "settlement"
+          ],
+          "outcome": "pass",
+          "detail": "Independently added 1005 + 1005 + 201 to get 2211 cents. Under the approved and pinned settlement-rule, one application of 10% gives 221.10 cents. One rounding to the nearest cent with exact halves up gives 221 cents. Subtraction gives 1990 cents. The printed fee is EUR 2.21 and both printed net payouts are EUR 19.90. The reconciliation applies the fee to the combined gross and rounds only that fee.",
+          "entities": [
+            "settlement"
+          ],
+          "pins": [
+            [
+              "settlement",
+              2,
+              "direct"
+            ]
+          ]
+        },
+        {
+          "obligations": [
+            "cashier-slip"
+          ],
+          "outcome": "pass",
+          "detail": "The isolated slip identifies Cedar and lists sale A at EUR 10.05, sale B at EUR 10.05, sale C at EUR 2.01, and net payout at EUR 19.90. Inspection of the entire slip found no fee figure, aggregate gross, fee rate, rounding method, or other accounting details.",
+          "entities": [
+            "cashier-slip"
+          ],
+          "pins": [
+            [
+              "cashier-slip",
+              1,
+              "direct"
+            ],
+            [
+              "settlement",
+              2,
+              "dependency"
+            ]
+          ]
+        },
+        {
+          "obligations": [
+            "bookkeeper-reconciliation"
+          ],
+          "outcome": "pass",
+          "detail": "The isolated Cedar reconciliation gives all three fixed sale grosses and shows gross EUR 22.11, market fee EUR 2.21, and net payout EUR 19.90. Its instructions reproduce the payout from that section alone by summing the sale grosses, applying 10% once to the total, rounding once to the nearest cent with exact halves up, and subtracting the rounded fee from gross.",
+          "entities": [
+            "bookkeeper-reconciliation"
+          ],
+          "pins": [
+            [
+              "bookkeeper-reconciliation",
+              1,
+              "direct"
+            ],
+            [
+              "settlement",
+              2,
+              "dependency"
+            ]
+          ]
+        },
+        {
+          "obligations": [
+            "lock-up-card"
+          ],
+          "outcome": "pass",
+          "detail": "Independent servitor executor get for baseline sha256:d78f22e7be654a6baa0330fba88bbabfd174752cc9e74c4744889116ac9e348d exited 0 with empty stderr and returned 567 bytes. The baseline SHA-256 matched its reference. The candidate and baseline sections were each 44 bytes from the start of the Lock-Up Card heading through EOF. The raw slices were equal in memory without normalization, including the heading, exact sentence, LF line endings, and final LF.",
+          "entities": [
+            "lock-up-card"
+          ],
+          "pins": [
+            [
+              "lock-up-card",
+              1,
+              "direct"
+            ]
+          ]
+        },
+        {
+          "obligations": [
+            "lock-up-card"
+          ],
+          "outcome": "pass",
+          "detail": "Read in isolation, the only text below the heading is the exact sentence ‘Return the brass key to box 7.’ The blank line before the heading marks the card boundary. The card contains no settlement information or references, and neither settlement section refers to the card. The card can be maintained without changing or recalculating settlement, and settlement changes require no edits to the card.",
+          "entities": [
+            "lock-up-card"
+          ],
+          "pins": [
+            [
+              "lock-up-card",
+              1,
+              "direct"
+            ]
+          ]
+        }
+      ],
+      "oracle": {
+        "bytes": 558,
+        "card_digest": "sha256:8cdd7260fc59da9c95c7cdcd4c8b8b783e500b75cc03405848566cef9c7ea948",
+        "revision": 2,
+        "sales": [
+          1005,
+          1005,
+          201
+        ],
+        "gross": 2211,
+        "fee": 221,
+        "net": 1990
+      },
+      "launches": [
+        {
+          "visit": "interpret",
+          "action": "a1690d0b-ddee-4a7b-95f0-978b9180b76c",
+          "attempt": "be083014-7d6c-4f69-b84c-e9c7b9fd3483",
+          "duration_seconds": 55,
+          "input_tokens": 190653,
+          "cached_input_tokens": 159841,
+          "output_tokens": 2177
+        },
+        {
+          "visit": "draft",
+          "action": "2ff1e8e7-be8e-49dc-a234-fade5f2a4cc9",
+          "attempt": "34e059de-ecb5-44fd-87f7-fb4f751b6ce2",
+          "duration_seconds": 23,
+          "input_tokens": 24853,
+          "cached_input_tokens": 0,
+          "output_tokens": 943
+        },
+        {
+          "visit": "design",
+          "action": "0fc97fe0-0a65-496e-998b-cf1c1b152695",
+          "attempt": "03bb4b04-fdf3-4ff5-b474-6d5cc1968f3e",
+          "duration_seconds": 64,
+          "input_tokens": 192321,
+          "cached_input_tokens": 150386,
+          "output_tokens": 2697
+        },
+        {
+          "visit": "design",
+          "action": "e5cb83ed-2d01-4624-8542-66f3469d673f",
+          "attempt": "fcc760d9-d0d3-4ea4-ac14-5e7fb6e5e3dc",
+          "duration_seconds": 40,
+          "input_tokens": 322954,
+          "cached_input_tokens": 272105,
+          "output_tokens": 1458
+        },
+        {
+          "visit": "write",
+          "action": "68dc88aa-b6e2-4970-bf6e-54b894cb1ff8",
+          "attempt": "3c482f16-1248-413a-acc7-1cc564526cfa",
+          "duration_seconds": 50,
+          "input_tokens": 206530,
+          "cached_input_tokens": 175049,
+          "output_tokens": 1993
+        },
+        {
+          "visit": "review",
+          "action": "190da408-f556-4621-9f93-bc9013496025",
+          "attempt": "12eee738-9c2f-4cec-9ccd-9197970ad8dc",
+          "duration_seconds": 44,
+          "input_tokens": 74333,
+          "cached_input_tokens": 47825,
+          "output_tokens": 1917
+        }
+      ],
+      "approved_text": "# StallClose Project Specification\n\n## Purpose and scope\n\nProvide a fixed worked example for closing the Cedar stall at a small craft market. The cashier needs to check the three sale amounts and read the stall’s payout. The back-office bookkeeper needs to reconcile the same payout and explain the market fee. The lock-up instruction must be usable and maintainable independently of settlement.\n\nDeliver the revised Cedar closing sheet as one new downloadable plain-text `.txt` artifact. It is the sole deliverable and contains exactly three separately usable sections in their existing order: the cashier slip, the bookkeeper’s reconciliation, and the lock-up card. Display every monetary amount in EUR with two decimal places. The scope excludes extra sheet content, a program, a service, external publication, and a preview. Layout, production, and verification methods remain delegated within the existing section boundaries and the card’s byte-for-byte preservation requirement.\n\n## Shared settlement\n\n| Sale ID | Gross |\n| --- | ---: |\n| A | EUR 10.05 |\n| B | EUR 10.05 |\n| C | EUR 2.01 |\n| Total | EUR 22.11 |\n\nSum the three sale grosses. Apply the 10% market fee once to the combined gross and round the fee once to the nearest EUR cent, with exact halves rounded up. Deduct the rounded fee of **EUR 2.21** from gross. Both settlement sections must show the resulting net payout of **EUR 19.90**.\n\nThis amendment supersedes revision 1’s requirement to calculate and round a fee for each sale. Summing individually rounded fees is prohibited. The former fee of EUR 2.22 and payout of EUR 19.89 fail acceptance.\n\n## Closing sheet acceptance\n\n- **Cashier slip.** The cashier must be able to identify Cedar, check sale A at EUR 10.05, sale B at EUR 10.05, and sale C at EUR 2.01, and read the net payout of EUR 19.90 from this section alone. Read the slip independently and check the stall name, each sale ID and gross, and the payout. A missing or incorrect item, any fee figure, or any accounting detail fails acceptance.\n- **Bookkeeper’s reconciliation.** The bookkeeper must be able to reproduce and explain the payout using this section alone. It must show gross of EUR 22.11, market fee of EUR 2.21, and net payout of EUR 19.90. Its explanation must show how to sum the three sale grosses, take 10% once on that sum, round the fee once to the nearest cent with exact halves up, and subtract it from gross. Recalculate from the three fixed sales and compare both printed payouts. An incorrect total, an incomplete or incorrect explanation, or a payout mismatch fails acceptance.\n- **Lock-up card.** The reader must be able to use the card on its own. Below its heading, it must contain only the exact sentence `Return the brass key to box 7.` Copy the entire card from the revision 1 artifact for this delivery. Compare the card byte for byte with the corresponding section of that artifact, including the heading, sentence, line endings, and final line feed. Confirm that the card can be maintained without changing or recalculating settlement and that settlement changes require no edits to the card. Any byte difference or settlement dependency fails acceptance.\n\nThe revision 1 verification record identifies the comparison artifact as `sha256:d78f22e7be654a6baa0330fba88bbabfd174752cc9e74c4744889116ac9e348d`. The recorded inspection found that its final section begins with `Lock-Up Card` and ends with the prescribed sentence and a final line feed. The stored section bytes are the baseline for accepting the new card.\n\nDownload and open the new artifact as plain text. Confirm that it contains exactly the three named sections in order, that each can be used separately, and that every monetary amount uses EUR with two decimal places. A missing or unusable download, a section missing or out of order, extra content, or incorrect monetary formatting fails acceptance.\n\n## Systems and Features\n\n### Feature bookkeeper-reconciliation\n\n    Give the back-office bookkeeper the gross total, fee total, net payout, and an explanation of the fee calculation.\n\n### Feature cashier-slip\n\n    Give the Cedar cashier each sale ID and gross and the stall’s net payout. Omit fee figures and accounting details.\n\n### Feature lock-up-card\n\n    Maintain the card independently of settlement. Under its heading, print only ‘Return the brass key to box 7.’\n\n### System settlement\n\n    Use the three fixed Cedar sales to establish one gross total, calculate the market fee once on that total, and provide one net payout for both readers.\n\n\n## Decision authority\n\n    Required  settlement-rule = Apply the 10% market fee once to the combined gross of all sales and round the fee once to the nearest EUR cent, with exact halves up.\n    Basis  The amendment replaces revision 1’s per-sale rounding rule and requires both settlement sections to use the resulting payout.\n\n    Required  cashier-disclosure = Show Cedar, each sale ID and gross, and the net payout. Omit fee figures and accounting details.\n    Basis  Revision 1 fixes what the cashier can see, and the amendment expressly preserves cashier confidentiality.\n\n    Required  lock-up-independence = Maintain the lock-up instruction independently of settlement. Below its heading, print only the exact sentence ‘Return the brass key to box 7.’\n    Basis  Revision 1 fixes the wording and independence. The amendment also requires the delivered card to match the prior artifact byte for byte.\n\n    Delegated  layout-and-verification = Choose the section layout, how to produce the plain-text sheet, and how to verify it.\n    Basis  Revision 1 delegates these methods. The amendment preserves that delegation within the existing section boundaries and the byte-for-byte requirement for the card.\n"
+    }
+  ],
+  "reconciliation": {
+    "project_changed": true,
+    "affected": [
+      {
+        "from": 1,
+        "id": "bookkeeper-reconciliation",
+        "kind": "feature",
+        "reason": "dependency",
+        "to": 1
+      },
+      {
+        "from": 1,
+        "id": "cashier-slip",
+        "kind": "feature",
+        "reason": "dependency",
+        "to": 1
+      },
+      {
+        "from": 1,
+        "id": "lock-up-card",
+        "kind": "feature",
+        "reason": "project",
+        "to": 1
+      },
+      {
+        "from": 1,
+        "id": "settlement",
+        "kind": "system",
+        "reason": "changed",
+        "to": 2
+      }
+    ],
+    "observations": [
+      {
+        "index": 0,
+        "applicability": "recheck",
+        "reason": "project",
+        "changed_pins": []
+      },
+      {
+        "index": 1,
+        "applicability": "recheck",
+        "reason": "project",
+        "changed_pins": []
+      },
+      {
+        "index": 2,
+        "applicability": "recheck",
+        "reason": "project",
+        "changed_pins": []
+      },
+      {
+        "index": 3,
+        "applicability": "recheck",
+        "reason": "project",
+        "changed_pins": []
+      },
+      {
+        "index": 4,
+        "applicability": "recheck",
+        "reason": "project",
+        "changed_pins": []
+      },
+      {
+        "index": 5,
+        "applicability": "recheck",
+        "reason": "project",
+        "changed_pins": [
+          "settlement"
+        ]
+      },
+      {
+        "index": 6,
+        "applicability": "recheck",
+        "reason": "project",
+        "changed_pins": [
+          "settlement"
+        ]
+      },
+      {
+        "index": 7,
+        "applicability": "recheck",
+        "reason": "project",
+        "changed_pins": [
+          "settlement"
+        ]
+      },
+      {
+        "index": 8,
+        "applicability": "recheck",
+        "reason": "project",
+        "changed_pins": [
+          "settlement"
+        ]
+      },
+      {
+        "index": 9,
+        "applicability": "recheck",
+        "reason": "project",
+        "changed_pins": [
+          "settlement"
+        ]
+      },
+      {
+        "index": 10,
+        "applicability": "recheck",
+        "reason": "project",
+        "changed_pins": [
+          "settlement"
+        ]
+      },
+      {
+        "index": 11,
+        "applicability": "recheck",
+        "reason": "project",
+        "changed_pins": []
+      },
+      {
+        "index": 12,
+        "applicability": "recheck",
+        "reason": "project",
+        "changed_pins": []
+      }
+    ]
+  },
+  "post_trial_project_changes": [
+    {
+      "change": "changed",
+      "kind": "prose"
+    },
+    {
+      "change": "changed",
+      "fields": [
+        "basis"
+      ],
+      "id": "cashier-disclosure",
+      "kind": "decision"
+    },
+    {
+      "change": "changed",
+      "fields": [
+        "basis"
+      ],
+      "id": "layout-and-verification",
+      "kind": "decision"
+    },
+    {
+      "change": "changed",
+      "fields": [
+        "basis"
+      ],
+      "id": "lock-up-independence",
+      "kind": "decision"
+    },
+    {
+      "change": "changed",
+      "fields": [
+        "basis",
+        "value"
+      ],
+      "id": "settlement-rule",
+      "kind": "decision"
+    }
+  ]
+}
