@@ -35,9 +35,17 @@ The [scripted authority test](../../tests/telos-authority.t) exercises two proje
 
 ## Work checkpoint
 
-The [scripted comparison](../../tests/telos-work.t) delivers an approved statement, opens Work for a missing row, and sends a PDF request to review. It checks exact quotations, invalid IDs, dependency cycles, a lost acknowledgement, a fresh Run, the pending delivery gap and Work-bound verification. It exercises feedback submitted as a follow-up brief. An in-workflow feedback decision still follows the routes its author configured. A live trial is needed to evaluate semantic classification.
+The [scripted comparison](../../tests/telos-work.t) delivers an approved statement, opens Work for a missing row, and sends a PDF request to review. It checks exact quotations, invalid IDs, dependency cycles, a lost acknowledgement, a fresh Run, the pending delivery gap and Work-bound verification. It exercises feedback submitted as a follow-up brief. An in-workflow feedback decision still follows the routes its author configured. In the [StageCards trial](../reviews/live-stagecards-2026-12-17.md), Sol distinguished a missing cue from a new timing requirement. The correction reused a stored artifact and produced its own verification. The amendment also moved a layout decision from delegated to required.
 
 The [exploration test](../../tests/telos-exploration.t) records two drafts under one specification, recovers a lost acknowledgement, binds operator feedback to a preview and sends research findings directly to Telos. Both drafts remain provisional when the first publication occurs. The [canvas test](../../tests/web/canvas.mjs) opens the draft from Work and sends feedback after a reload. The [migration test](../../tests/project-specification.t) preserves accepted Work, revisions, requests, tags, evidence and acceptance authority from schema 10.
+
+## Mixed brief
+
+The starter currently routes a mixture of repairs and new commitments to a single proposal. The [design](../project-specification.md#interpret-every-brief-in-context) allows several outcomes from one brief. Test one independent correction and one proposed capability in the same submission.
+
+- Let the configured workflow determine whether the repair is independent. Cite an existing commitment and preserve its exact publication and Work scope. A repair that depends on a proposed change must wait for that decision.
+- Exercise approval and rejection of the new capability while the independent correction is in flight. Preserve the correction and keep the new scope out of the old delivery. Verify that replay cannot duplicate either outcome or expand the Run grant.
+- Keep a workflow that sends the whole brief to review available. The controller must not infer the split.
 
 ## Reconciliation checkpoint
 

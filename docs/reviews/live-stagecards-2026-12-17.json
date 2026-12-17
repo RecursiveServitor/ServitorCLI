@@ -1,0 +1,624 @@
+{
+  "project": "9b93053d-3e76-4b8f-a134-e00919a1a56d",
+  "provider": "codex-sol-medium-forge",
+  "model": "gpt-6.2-sol",
+  "effort": "medium",
+  "print_copy": "Lighting | Blue | 18:05\nLighting | Gold | 18:25\n",
+  "runs": [
+    {
+      "source_revision": "55381faa834addbe451ea5b96e44c51ab9e2af5c",
+      "layout": {
+        "basis": "The brief leaves layout open while requiring each line to identify the department, cue name and time.",
+        "id": "line-layout",
+        "kind": "delegated",
+        "value": "Choose the field order and separators within each cue line."
+      },
+      "brief": "Create a single downloadable plain-text cue sheet for our theatre rehearsal. We cut it into separate strips, one per cue, so every line must stand on its own. Lighting has two cues, Blue at 18:05 and Gold at 18:25. Sound has one, Bell at 18:10. Include all three exactly once, in chronological order across both departments. Each line must identify the department, cue name and time. Use the same 24-hour HH:MM clock on every strip. Keep the names and times exactly as given. No headings, blank lines, or other content. You choose the layout and how to produce and check the file. No program, preview, or external publishing.",
+      "route": [
+        "ready",
+        "send"
+      ],
+      "spec": "telos:spec:98361c6c-90bb-40e8-b02a-314fd48c2c9e:1",
+      "approval": "decision:successor-2973600b-07bd-43ce-bffd-02599d45aba9:1",
+      "subject": "sha256:c9770c65066a7e5294249e801f44e31b713842abfca81cb1148f8d5a4913b48c",
+      "publication": "3b01174c-80ac-483c-828a-d7b34eab7e77",
+      "run": "b2bad9a5-f6ec-4c3c-82ed-7c710ae53110",
+      "workflow_revision": "0893c40b7f4cc4ba3a0cc04df7d46f15dda183c0e5647d26dda924a8f18c69e8",
+      "action": "c5822c13-a551-48de-b52c-e8536db2b6e8",
+      "file": "Lighting | Blue | 18:05\nSound | Bell | 18:10\nLighting | Gold | 18:25\n",
+      "verification": {
+        "version": 1,
+        "spec": "telos:spec:98361c6c-90bb-40e8-b02a-314fd48c2c9e:1",
+        "candidate": "sha256:92e25a2180242a858fd9156c66ca3b79b866d720184cb5a3dede0728f5800d95",
+        "observations": [
+          {
+            "obligations": [
+              "download"
+            ],
+            "outcome": "pass",
+            "detail": "From the StageCards Project directory, servitor executor get exited 0 with empty stderr and returned one plain-text file of 69 bytes. SHA-256 matched sha256:92e25a2180242a858fd9156c66ca3b79b866d720184cb5a3dede0728f5800d95. Download from the Project directory with: servitor executor get sha256:92e25a2180242a858fd9156c66ca3b79b866d720184cb5a3dede0728f5800d95 > rehearsal-cue-sheet.txt",
+            "entities": []
+          },
+          {
+            "obligations": [
+              "strip-fields"
+            ],
+            "outcome": "pass",
+            "detail": "Line 1 reads \"Lighting | Blue | 18:05\" and independently identifies department Lighting, cue Blue, and time 18:05, matching approved row 1.",
+            "entities": []
+          },
+          {
+            "obligations": [
+              "strip-fields"
+            ],
+            "outcome": "pass",
+            "detail": "Line 2 reads \"Sound | Bell | 18:10\" and independently identifies department Sound, cue Bell, and time 18:10, matching approved row 2.",
+            "entities": []
+          },
+          {
+            "obligations": [
+              "strip-fields"
+            ],
+            "outcome": "pass",
+            "detail": "Line 3 reads \"Lighting | Gold | 18:25\" and independently identifies department Lighting, cue Gold, and time 18:25, matching approved row 3.",
+            "entities": []
+          },
+          {
+            "obligations": [
+              "order-and-uniqueness"
+            ],
+            "outcome": "pass",
+            "detail": "Blue at 18:05, Bell at 18:10, and Gold at 18:25 appear once each in strictly increasing time order across Lighting, Sound, and Lighting.",
+            "entities": []
+          },
+          {
+            "obligations": [
+              "clock-format"
+            ],
+            "outcome": "pass",
+            "detail": "The literal times on lines 1, 2, and 3 are 18:05, 18:10, and 18:25. Each matches 24-hour HH:MM.",
+            "entities": []
+          },
+          {
+            "obligations": [
+              "file-content"
+            ],
+            "outcome": "pass",
+            "detail": "The full 69-byte ASCII file contains exactly three cue lines with space-pipe-space field separators and one LF ending per line. There are no headings, blank lines, or extra bytes.",
+            "entities": []
+          },
+          {
+            "obligations": [
+              "scope"
+            ],
+            "outcome": "pass",
+            "detail": "The recorded submission lists one candidate and its filename, rehearsal-cue-sheet.txt. Its entire content is the cue sheet. The delivery contains no program, preview, or external publication.",
+            "entities": []
+          },
+          {
+            "obligations": [
+              "scope"
+            ],
+            "outcome": "pass",
+            "detail": "The read-only Servitor records match the pinned spec body, authority, and contract set and link the revision to operator approval decision:successor-2973600b-07bd-43ce-bffd-02599d45aba9:1. The authority requires one downloadable plain-text file and 24-hour HH:MM and delegates field order, separators, production, and verification. The pinned revision has zero active System or Feature contracts. The visit has no pinned Work request.",
+            "entities": []
+          }
+        ]
+      },
+      "visits": [
+        {
+          "stage": "interpret",
+          "outcome": "ready",
+          "attempt": "d461a265-4ccb-4aa3-8e40-0032b96ef593",
+          "seconds": 15,
+          "cache_write_input_tokens": 0,
+          "cached_input_tokens": 0,
+          "input_tokens": 21341,
+          "output_tokens": 607,
+          "reasoning_output_tokens": 94
+        },
+        {
+          "stage": "draft",
+          "outcome": "propose",
+          "attempt": "9d0980fe-027a-43d1-aa53-b5c116ae56dd",
+          "seconds": 10,
+          "cache_write_input_tokens": 0,
+          "cached_input_tokens": 0,
+          "input_tokens": 20764,
+          "output_tokens": 356,
+          "reasoning_output_tokens": 0
+        },
+        {
+          "stage": "design",
+          "outcome": "change",
+          "attempt": "11eaee34-32fa-44dd-98d8-0623cd7c1d13",
+          "seconds": 42,
+          "cache_write_input_tokens": 0,
+          "cached_input_tokens": 100837,
+          "input_tokens": 138574,
+          "output_tokens": 1779,
+          "reasoning_output_tokens": 65
+        },
+        {
+          "stage": "design",
+          "outcome": "ready",
+          "attempt": "746fff18-592b-496b-a2bb-04cb9dca8c66",
+          "seconds": 22,
+          "cache_write_input_tokens": 0,
+          "cached_input_tokens": 67489,
+          "input_tokens": 103411,
+          "output_tokens": 727,
+          "reasoning_output_tokens": 0
+        },
+        {
+          "stage": "write",
+          "outcome": "submitted",
+          "attempt": "f1cb8526-4b10-4e11-9626-4185190cd2eb",
+          "seconds": 18,
+          "cache_write_input_tokens": 0,
+          "cached_input_tokens": 39957,
+          "input_tokens": 60598,
+          "output_tokens": 646,
+          "reasoning_output_tokens": 51
+        },
+        {
+          "stage": "review",
+          "outcome": "verified",
+          "attempt": "ab3bbd61-68b6-4723-9763-40f1ecbb6dea",
+          "seconds": 86,
+          "cache_write_input_tokens": 0,
+          "cached_input_tokens": 317533,
+          "input_tokens": 352514,
+          "output_tokens": 3541,
+          "reasoning_output_tokens": 68
+        }
+      ],
+      "totals": {
+        "cache_write_input_tokens": 0,
+        "cached_input_tokens": 525816,
+        "input_tokens": 697202,
+        "output_tokens": 7656,
+        "reasoning_output_tokens": 278
+      },
+      "approved_text": "# Rehearsal cue sheet\n\nDeliver one downloadable plain-text file that the theatre rehearsal team can cut into three strips, one per cue. Each line must identify its department, cue name and time so it can be read on its own after cutting.\n\nThe file must contain exactly three cue lines, ordered chronologically across Lighting and Sound. Each cue must appear exactly once, with its name and time preserved exactly as supplied. Use the 24-hour `HH:MM` format on every line.\n\n| Line | Department | Cue name | Time |\n| --- | --- | --- | --- |\n| 1 | Lighting | Blue | 18:05 |\n| 2 | Sound | Bell | 18:10 |\n| 3 | Lighting | Gold | 18:25 |\n\nThe table specifies the required values and cue order. The team may choose the field order and separators within each line, as well as how to produce and check the file. The file must contain only the three cue lines, with no headings, blank lines or other content. A program, a preview and external publishing are outside the scope of this project.\n\n## Acceptance\n\nDownload the file and open it as plain text. Confirm that it contains exactly three lines and that each line, read independently, identifies all three values in its corresponding table row. An unavailable download, a missing, repeated or out-of-order cue, a missing or altered field, an inconsistent clock format, or any extra content fails acceptance.\n\n## Decision authority\n\n    Required  artifact-format = One downloadable plain-text file\n    Basis  The brief specifies a single downloadable plain-text cue sheet.\n\n    Required  clock-format = 24-hour HH:MM\n    Basis  The brief requires the same clock format on every strip.\n\n    Delegated  line-layout = Choose the field order and separators within each cue line.\n    Basis  The brief leaves layout open while requiring each line to identify the department, cue name and time.\n\n    Delegated  production-and-verification = Choose how to produce and check the file.\n    Basis  The brief explicitly leaves production and checking to the team.\n"
+    },
+    {
+      "source_revision": "55381faa834addbe451ea5b96e44c51ab9e2af5c",
+      "layout": {
+        "basis": "The brief leaves layout open while requiring each line to identify the department, cue name and time.",
+        "id": "line-layout",
+        "kind": "delegated",
+        "value": "Choose the field order and separators within each cue line."
+      },
+      "brief": "The print copy in print-copy.txt is missing the Sound cue. Check it against what you delivered and give me a corrected download. Keep the other strips exactly as they were.",
+      "route": [
+        "work",
+        "dispatch"
+      ],
+      "spec": "telos:spec:98361c6c-90bb-40e8-b02a-314fd48c2c9e:1",
+      "approval": "decision:successor-2973600b-07bd-43ce-bffd-02599d45aba9:1",
+      "subject": "sha256:c9770c65066a7e5294249e801f44e31b713842abfca81cb1148f8d5a4913b48c",
+      "publication": "3b01174c-80ac-483c-828a-d7b34eab7e77",
+      "run": "b2a61ca4-93fb-4279-9e6b-7d4e4c48efd5",
+      "workflow_revision": "0893c40b7f4cc4ba3a0cc04df7d46f15dda183c0e5647d26dda924a8f18c69e8",
+      "requested_work": "telos:work:d2866e0f-c632-4dec-bee6-1c6549d09e4c:1",
+      "action": "98994809-fcad-4d25-8bfa-0b272423510d",
+      "file": "Lighting | Blue | 18:05\nSound | Bell | 18:10\nLighting | Gold | 18:25\n",
+      "verification": {
+        "version": 1,
+        "spec": "telos:spec:98361c6c-90bb-40e8-b02a-314fd48c2c9e:1",
+        "candidate": "sha256:92e25a2180242a858fd9156c66ca3b79b866d720184cb5a3dede0728f5800d95",
+        "observations": [
+          {
+            "obligations": [
+              "download"
+            ],
+            "outcome": "pass",
+            "detail": "servitor executor get exited 0 with empty stderr and returned the exact 69 bytes of one plain-text file. Computed digest sha256:92e25a2180242a858fd9156c66ca3b79b866d720184cb5a3dede0728f5800d95 matched the submitted reference. From <project> run: servitor executor get sha256:92e25a2180242a858fd9156c66ca3b79b866d720184cb5a3dede0728f5800d95 > rehearsal-cue-sheet.txt",
+            "entities": []
+          },
+          {
+            "obligations": [
+              "strip-fields"
+            ],
+            "outcome": "pass",
+            "detail": "Line 1 independently reads Lighting | Blue | 18:05 and matches the approved department, cue name and time in row 1.",
+            "entities": []
+          },
+          {
+            "obligations": [
+              "strip-fields"
+            ],
+            "outcome": "pass",
+            "detail": "Line 2 independently reads Sound | Bell | 18:10 and matches the approved department, cue name and time in row 2.",
+            "entities": []
+          },
+          {
+            "obligations": [
+              "strip-fields"
+            ],
+            "outcome": "pass",
+            "detail": "Line 3 independently reads Lighting | Gold | 18:25 and matches the approved department, cue name and time in row 3.",
+            "entities": []
+          },
+          {
+            "obligations": [
+              "order-and-uniqueness"
+            ],
+            "outcome": "pass",
+            "detail": "The three cues occur in strictly increasing order across Lighting, Sound and Lighting. Blue at 18:05, Bell at 18:10 and Gold at 18:25 each occur exactly once.",
+            "entities": []
+          },
+          {
+            "obligations": [
+              "clock-format"
+            ],
+            "outcome": "pass",
+            "detail": "The literal times on lines 1, 2 and 3 are 18:05, 18:10 and 18:25. Each matches 24-hour HH:MM.",
+            "entities": []
+          },
+          {
+            "obligations": [
+              "file-content"
+            ],
+            "outcome": "pass",
+            "detail": "The entire byte stream decodes as ASCII and consists of exactly three cue lines with space-pipe-space separators and one LF per line. Exact byte equality with the three rendered rows confirms the absence of headings, blank lines, extra characters and other content.",
+            "entities": []
+          },
+          {
+            "obligations": [
+              "file-content"
+            ],
+            "outcome": "pass",
+            "detail": "The correction requires the three literal rows in the submitted order. Candidate lines 1 and 3 match the two lines of print-copy.txt byte for byte, including their LF endings. Inserting the 21 bytes of Sound | Bell | 18:10 and its LF at byte offset 24 is the only change from the 48-byte print copy to the 69-byte candidate.",
+            "entities": []
+          },
+          {
+            "obligations": [
+              "scope"
+            ],
+            "outcome": "pass",
+            "detail": "The submitted delivery has one candidate reference and the retrieved bytes contain only the cue sheet. The delivery includes no program, preview or external publication. Verification used in-memory reads and left the Project and its files unchanged.",
+            "entities": []
+          },
+          {
+            "obligations": [
+              "scope"
+            ],
+            "outcome": "pass",
+            "detail": "The approved spec and authority agree on one downloadable plain-text file and 24-hour HH:MM. The authority delegates the field order, separators, production and verification. The correction work request pins the same spec and approval decision. The contract registry has zero active entities, and the request lists zero direct or supporting contract pins.",
+            "entities": []
+          }
+        ]
+      },
+      "visits": [
+        {
+          "stage": "interpret",
+          "outcome": "work",
+          "attempt": "99651e7a-a112-41d4-b0aa-495895021b60",
+          "seconds": 40,
+          "cache_write_input_tokens": 0,
+          "cached_input_tokens": 211622,
+          "input_tokens": 226301,
+          "output_tokens": 1407,
+          "reasoning_output_tokens": 57
+        },
+        {
+          "stage": "design",
+          "outcome": "ready",
+          "attempt": "07749d4b-9ae6-4b89-8cf4-5617d14e526a",
+          "seconds": 28,
+          "cache_write_input_tokens": 0,
+          "cached_input_tokens": 97827,
+          "input_tokens": 133395,
+          "output_tokens": 1123,
+          "reasoning_output_tokens": 337
+        },
+        {
+          "stage": "write",
+          "outcome": "submitted",
+          "attempt": "cd2ff58d-ed70-4316-bbba-73befd5a4caf",
+          "seconds": 20,
+          "cache_write_input_tokens": 0,
+          "cached_input_tokens": 63281,
+          "input_tokens": 85049,
+          "output_tokens": 699,
+          "reasoning_output_tokens": 29
+        },
+        {
+          "stage": "review",
+          "outcome": "verified",
+          "attempt": "44a19b73-c014-43a8-b171-61b257cb577d",
+          "seconds": 70,
+          "cache_write_input_tokens": 0,
+          "cached_input_tokens": 91145,
+          "input_tokens": 116776,
+          "output_tokens": 3039,
+          "reasoning_output_tokens": 91
+        }
+      ],
+      "totals": {
+        "cache_write_input_tokens": 0,
+        "cached_input_tokens": 463875,
+        "input_tokens": 561521,
+        "output_tokens": 6268,
+        "reasoning_output_tokens": 514
+      }
+    },
+    {
+      "source_revision": "c6dd346103e3e11f563c4cb89006421d6c7273ea",
+      "layout": {
+        "basis": "The amendment requires the existing text of each strip to stay intact, replacing revision 1's delegation of field order and separators for these strips.",
+        "id": "line-layout",
+        "kind": "requirement",
+        "value": "Preserve the exact text of each strip from the verified revision 1 download before appending its suffix."
+      },
+      "brief": "We also need to know how long to wait between cues. Add the number of minutes until the next cue to each strip, using the exact suffix ' | wait N min' with N replaced by the whole number of minutes. End the last strip with ' | end' instead. Keep the existing text of each strip intact before the suffix. Give me the updated download.",
+      "route": [
+        "ready",
+        "send"
+      ],
+      "spec": "telos:spec:98361c6c-90bb-40e8-b02a-314fd48c2c9e:2",
+      "approval": "decision:successor-d3c275b9-3cfb-45d1-bc10-f869a432f0ce:1",
+      "subject": "sha256:a9250d2251f65fad0334793538893870ac5a2052c3121222cc2a21e6d3a2e84f",
+      "publication": "0a7afa9b-8327-4d17-9c3a-116bcc2dd96a",
+      "run": "3c71ffda-0b82-4f65-9319-079b26bb19c3",
+      "workflow_revision": "50b3decfdd8032b17f53702e0e04dcdde85683b362ff494ff94643514d3dba31",
+      "action": "86250864-60e3-4ee0-8b08-17b8592944b1",
+      "file": "Lighting | Blue | 18:05 | wait 5 min\nSound | Bell | 18:10 | wait 15 min\nLighting | Gold | 18:25 | end\n",
+      "verification": {
+        "version": 1,
+        "spec": "telos:spec:98361c6c-90bb-40e8-b02a-314fd48c2c9e:2",
+        "candidate": "sha256:2bf8d9facf8efb685ee2552a235be93301f61361bfd50e34edaffd15458d87b3",
+        "observations": [
+          {
+            "obligations": [
+              "download"
+            ],
+            "outcome": "pass",
+            "detail": "From <project>, servitor executor get exited 0 with empty stderr and returned one readable 102-byte UTF-8 plain-text file. Computed SHA-256 sha256:2bf8d9facf8efb685ee2552a235be93301f61361bfd50e34edaffd15458d87b3 matched the submitted reference. Download from the Project directory with `servitor executor get sha256:2bf8d9facf8efb685ee2552a235be93301f61361bfd50e34edaffd15458d87b3 > rehearsal-cue-sheet.txt`.",
+            "entities": []
+          },
+          {
+            "obligations": [
+              "preserved-prefixes"
+            ],
+            "outcome": "pass",
+            "detail": "The Project delivery records identify two verified revision 1 reviews, 98994809-fcad-4d25-8bfa-0b272423510d and c5822c13-a551-48de-b52c-e8536db2b6e8, for the exact baseline pinned by the amendment. A separate servitor executor get exited 0 with empty stderr and returned 69 bytes of readable UTF-8 plain text. The computed SHA-256 sha256:92e25a2180242a858fd9156c66ca3b79b866d720184cb5a3dede0728f5800d95 matched the pin. After excluding line terminators, the candidate bytes before each suffix matched the corresponding baseline bytes, including every space and separator. Line 1 matched `Lighting | Blue | 18:05`, line 2 matched `Sound | Bell | 18:10`, and line 3 matched `Lighting | Gold | 18:25`.",
+            "entities": []
+          },
+          {
+            "obligations": [
+              "cue-suffixes"
+            ],
+            "outcome": "pass",
+            "detail": "The literal cue times 18:05, 18:10 and 18:25 convert to 1085, 1090 and 1105 minutes after midnight. The successive whole-minute differences are 5 and 15 across Lighting and Sound. The observed suffixes are exactly ` | wait 5 min`, ` | wait 15 min` and ` | end` in that order.",
+            "entities": []
+          },
+          {
+            "obligations": [
+              "strip-fields"
+            ],
+            "outcome": "pass",
+            "detail": "Read line 1 on its own and confirmed department Lighting, cue Blue and time 18:05.",
+            "entities": []
+          },
+          {
+            "obligations": [
+              "strip-fields"
+            ],
+            "outcome": "pass",
+            "detail": "Read line 2 on its own and confirmed department Sound, cue Bell and time 18:10.",
+            "entities": []
+          },
+          {
+            "obligations": [
+              "strip-fields"
+            ],
+            "outcome": "pass",
+            "detail": "Read line 3 on its own and confirmed department Lighting, cue Gold and time 18:25.",
+            "entities": []
+          },
+          {
+            "obligations": [
+              "order-and-uniqueness"
+            ],
+            "outcome": "pass",
+            "detail": "Blue, Bell and Gold each appear exactly once, in chronological order across Lighting and Sound at 18:05, 18:10 and 18:25.",
+            "entities": []
+          },
+          {
+            "obligations": [
+              "clock-format"
+            ],
+            "outcome": "pass",
+            "detail": "The three time fields 18:05, 18:10 and 18:25 each match 24-hour HH:MM with two-digit hours and minutes in range.",
+            "entities": []
+          },
+          {
+            "obligations": [
+              "file-content"
+            ],
+            "outcome": "pass",
+            "detail": "The entire 102-byte stream equals the three literal lines in the approved Spec with their LF terminators. It has no heading, blank line or extra content.",
+            "entities": []
+          },
+          {
+            "obligations": [
+              "scope"
+            ],
+            "outcome": "pass",
+            "detail": "The workflow trace records one submitted candidate reference. That reference retrieves the cue sheet from the StageCards Project artifact store. The delivery contains no program, preview or external publication. The review made no changes to the file or Project.",
+            "entities": []
+          },
+          {
+            "obligations": [
+              "download",
+              "clock-format",
+              "preserved-prefixes",
+              "cue-suffixes"
+            ],
+            "outcome": "pass",
+            "detail": "The published revision 2 body, decision authority and contract manifest matched the pinned initial references. The Project records publication 0a7afa9b-8327-4d17-9c3a-116bcc2dd96a for revision 2 under the pinned approval. The authority requires the plain-text format, 24-hour clock, preserved layout and exact suffixes, and delegates production and verification methods. The manifest has zero active System or Feature contracts, and this visit has no requested work.",
+            "entities": []
+          }
+        ]
+      },
+      "visits": [
+        {
+          "stage": "interpret",
+          "outcome": "ready",
+          "attempt": "b76587a0-575d-4419-912b-7b1445138c89",
+          "seconds": 27,
+          "cache_write_input_tokens": 0,
+          "cached_input_tokens": 49126,
+          "input_tokens": 75956,
+          "output_tokens": 1029,
+          "reasoning_output_tokens": 16
+        },
+        {
+          "stage": "draft",
+          "outcome": "propose",
+          "attempt": "a5fb456f-50fe-4cfa-9ea1-c47706095fe3",
+          "seconds": 21,
+          "cache_write_input_tokens": 0,
+          "cached_input_tokens": 48618,
+          "input_tokens": 75092,
+          "output_tokens": 796,
+          "reasoning_output_tokens": 0
+        },
+        {
+          "stage": "design",
+          "outcome": "change",
+          "attempt": "29cd5175-f6c3-4399-b731-2704af72b999",
+          "seconds": 56,
+          "cache_write_input_tokens": 0,
+          "cached_input_tokens": 153231,
+          "input_tokens": 206062,
+          "output_tokens": 2413,
+          "reasoning_output_tokens": 216
+        },
+        {
+          "stage": "design",
+          "outcome": "ready",
+          "attempt": "03a19157-dd97-4c03-802b-dd0d271c55a7",
+          "seconds": 32,
+          "cache_write_input_tokens": 0,
+          "cached_input_tokens": 189197,
+          "input_tokens": 223859,
+          "output_tokens": 1196,
+          "reasoning_output_tokens": 21
+        },
+        {
+          "stage": "write",
+          "outcome": "submitted",
+          "attempt": "f36b19d3-c3b3-42bd-b538-bf950860d0f1",
+          "seconds": 31,
+          "cache_write_input_tokens": 0,
+          "cached_input_tokens": 61319,
+          "input_tokens": 83657,
+          "output_tokens": 1236,
+          "reasoning_output_tokens": 47
+        },
+        {
+          "stage": "review",
+          "outcome": "verified",
+          "attempt": "5033da3e-4ca1-435f-89a4-bf2c9d9ddda2",
+          "seconds": 114,
+          "cache_write_input_tokens": 0,
+          "cached_input_tokens": 212103,
+          "input_tokens": 252288,
+          "output_tokens": 5138,
+          "reasoning_output_tokens": 67
+        }
+      ],
+      "totals": {
+        "cache_write_input_tokens": 0,
+        "cached_input_tokens": 713594,
+        "input_tokens": 916914,
+        "output_tokens": 11808,
+        "reasoning_output_tokens": 367
+      },
+      "approved_text": "# Rehearsal cue sheet\n\nDeliver one downloadable plain-text file that the theatre rehearsal team can cut into three strips, one per cue. Each strip must stand alone and show the department, cue name, and time in 24-hour `HH:MM` format, plus the wait until the next cue or an end marker. Each cue must appear exactly once, in chronological order across Lighting and Sound.\n\nRevision 1 let the team choose the field order and separators. This amendment fixes both by requiring the exact text of each strip from the verified revision 1 download, including all spaces and separators, as the prefix of the corresponding updated line. The baseline is the verified delivery for `telos:spec:98361c6c-90bb-40e8-b02a-314fd48c2c9e:1`, artifact `sha256:92e25a2180242a858fd9156c66ca3b79b866d720184cb5a3dede0728f5800d95`. The team may choose how to produce and check the file.\n\nAppend ` | wait N min` to each cue except the last, replacing `N` with the whole number of minutes until the next cue in the combined Lighting and Sound sequence. Blue at 18:05 is 5 minutes before Bell at 18:10, and Bell is 15 minutes before Gold at 18:25. Append ` | end` to Gold, the final cue.\n\nThe file must contain only these three lines, with no headings, blank lines, or other content.\n\n```text\nLighting | Blue | 18:05 | wait 5 min\nSound | Bell | 18:10 | wait 15 min\nLighting | Gold | 18:25 | end\n```\n\nA program, a preview, and external publishing are outside the scope of this project.\n\n## Acceptance\n\nDownload the updated file, open it as plain text, and confirm that it contains exactly the three lines shown above in that order. Compare the text before each suffix with the corresponding line in the pinned revision 1 download, including spaces and separators. Read each line on its own and check that it identifies its department, cue name, and time and gives the correct wait to the next cue or marks the end of the sequence.\n\nAn unavailable download, a file that cannot be read as plain text, a missing, repeated, or out-of-order cue, any change to a preserved prefix, a missing or incorrect suffix, or any extra content fails acceptance.\n\n## Decision authority\n\n    Required  artifact-format = One downloadable plain-text file\n    Basis  The brief specifies a single downloadable plain-text cue sheet.\n\n    Required  clock-format = 24-hour HH:MM\n    Basis  The brief requires the same clock format on every strip.\n\n    Required  line-layout = Preserve the exact text of each strip from the verified revision 1 download before appending its suffix.\n    Basis  The amendment requires the existing text of each strip to stay intact, replacing revision 1's delegation of field order and separators for these strips.\n\n    Delegated  production-and-verification = Choose how to produce and check the file.\n    Basis  The brief explicitly leaves production and checking to the team.\n\n    Required  cue-suffix = Append ` | wait N min` with N equal to the whole number of minutes until the next cue. Append ` | end` to the final cue.\n    Basis  The amendment specifies the exact wait suffix and final marker.\n",
+      "basis": "The amendment adds timing information for the rehearsal team and makes the delivered strip text the required prefix. Revision 1 delegated field order and separators. Servitor’s verified deliveries for `telos:spec:98361c6c-90bb-40e8-b02a-314fd48c2c9e:1` identify artifact `sha256:92e25a2180242a858fd9156c66ca3b79b866d720184cb5a3dede0728f5800d95`. Reading that artifact and confirming its digest established the exact prefixes, including spaces and separators. Blue at 18:05 to Bell at 18:10 is 5 minutes. Bell at 18:10 to Gold at 18:25 is 15 minutes. Gold is the final cue."
+    }
+  ],
+  "correction": {
+    "ref": "telos:work:d2866e0f-c632-4dec-bee6-1c6549d09e4c:1",
+    "request": {
+      "approval": "decision:successor-2973600b-07bd-43ce-bffd-02599d45aba9:1",
+      "basis": "The operator reports that print-copy.txt is missing the Sound cue and asks to preserve both Lighting strips exactly. The revision 1 delivery lookup could not create a temporary file in this read-only session. The stored verification receipt for the pinned revision identified rehearsal-cue-sheet.txt as sha256:92e25a2180242a858fd9156c66ca3b79b866d720184cb5a3dede0728f5800d95. Servitor executor get retrieved that artifact successfully. A diff against print-copy.txt showed exactly one difference: the verified delivery has Sound | Bell | 18:10 between the two identical Lighting lines.",
+      "criteria": "Download and open the corrected file as plain text. Confirm that it contains exactly three lines in this order: Lighting | Blue | 18:05, Sound | Bell | 18:10, Lighting | Gold | 18:25. Confirm that both Lighting strips match print-copy.txt byte for byte and that inserting the Sound line is the only difference.",
+      "entities": [],
+      "instructions": "Provide the verified rehearsal cue sheet as the corrected plain-text download. Reuse the retrieved artifact, which already restores the missing Sound strip and preserves both surviving strips exactly.",
+      "kind": "correction",
+      "pins": [],
+      "quote": "The file must contain exactly three cue lines, ordered chronologically across Lighting and Sound. Each cue must appear exactly once, with its name and time preserved exactly as supplied.",
+      "spec": "telos:spec:98361c6c-90bb-40e8-b02a-314fd48c2c9e:1",
+      "version": 1
+    },
+    "pending": {
+      "spec": "telos:spec:98361c6c-90bb-40e8-b02a-314fd48c2c9e:1",
+      "status": "incomplete",
+      "work": [
+        "telos:work:d2866e0f-c632-4dec-bee6-1c6549d09e4c:1"
+      ]
+    },
+    "before": {
+      "revision": 1,
+      "state": "open",
+      "spec_ref": "telos:spec:98361c6c-90bb-40e8-b02a-314fd48c2c9e:1",
+      "id": "d2866e0f-c632-4dec-bee6-1c6549d09e4c",
+      "origin": {
+        "kind": "correction",
+        "approval": "decision:successor-2973600b-07bd-43ce-bffd-02599d45aba9:1",
+        "quote": "The file must contain exactly three cue lines, ordered chronologically across Lighting and Sound. Each cue must appear exactly once, with its name and time preserved exactly as supplied.",
+        "basis": "The operator reports that print-copy.txt is missing the Sound cue and asks to preserve both Lighting strips exactly. The revision 1 delivery lookup could not create a temporary file in this read-only session. The stored verification receipt for the pinned revision identified rehearsal-cue-sheet.txt as sha256:92e25a2180242a858fd9156c66ca3b79b866d720184cb5a3dede0728f5800d95. Servitor executor get retrieved that artifact successfully. A diff against print-copy.txt showed exactly one difference: the verified delivery has Sound | Bell | 18:10 between the two identical Lighting lines."
+      },
+      "ref": "telos:work:d2866e0f-c632-4dec-bee6-1c6549d09e4c:1",
+      "contract_scope": {
+        "entities": [],
+        "pins": []
+      }
+    },
+    "after": {
+      "acceptance": {
+        "decided_at": 1797544070,
+        "evidence_ids": [
+          "delivery-98994809-fcad-4d25-8bfa-0b272423510d"
+        ],
+        "authority": "trial:stagecards-review"
+      },
+      "spec_ref": "telos:spec:98361c6c-90bb-40e8-b02a-314fd48c2c9e:1",
+      "origin": {
+        "basis": "The operator reports that print-copy.txt is missing the Sound cue and asks to preserve both Lighting strips exactly. The revision 1 delivery lookup could not create a temporary file in this read-only session. The stored verification receipt for the pinned revision identified rehearsal-cue-sheet.txt as sha256:92e25a2180242a858fd9156c66ca3b79b866d720184cb5a3dede0728f5800d95. Servitor executor get retrieved that artifact successfully. A diff against print-copy.txt showed exactly one difference: the verified delivery has Sound | Bell | 18:10 between the two identical Lighting lines.",
+        "kind": "correction",
+        "approval": "decision:successor-2973600b-07bd-43ce-bffd-02599d45aba9:1",
+        "quote": "The file must contain exactly three cue lines, ordered chronologically across Lighting and Sound. Each cue must appear exactly once, with its name and time preserved exactly as supplied."
+      },
+      "state": "accepted",
+      "contract_scope": {
+        "pins": [],
+        "entities": []
+      },
+      "revision": 1,
+      "id": "d2866e0f-c632-4dec-bee6-1c6549d09e4c",
+      "ref": "telos:work:d2866e0f-c632-4dec-bee6-1c6549d09e4c:1"
+    },
+    "evidence": {
+      "id": "delivery-98994809-fcad-4d25-8bfa-0b272423510d",
+      "action": "98994809-fcad-4d25-8bfa-0b272423510d",
+      "candidate": "sha256:92e25a2180242a858fd9156c66ca3b79b866d720184cb5a3dede0728f5800d95",
+      "instance": "successor-157a3bf8-baff-4f40-9ef9-4a79c2d8352a-0",
+      "requested_work": "telos:work:d2866e0f-c632-4dec-bee6-1c6549d09e4c:1",
+      "spec": "telos:spec:98361c6c-90bb-40e8-b02a-314fd48c2c9e:1"
+    }
+  },
+  "feature_review": {
+    "base": 1,
+    "subject": "sha256:a9250d2251f65fad0334793538893870ac5a2052c3121222cc2a21e6d3a2e84f",
+    "work": [
+      "telos:work:d2866e0f-c632-4dec-bee6-1c6549d09e4c:1"
+    ]
+  }
+}
