@@ -47,7 +47,7 @@ In the [live StallClose trial](../reviews/live-stallclose-2026-12-17.md), Setup 
 
 ## Technical revision checkpoint
 
-LabelPair required two decisions with the same approval digest. The configurable Spec workflow now offers a separate `technical` route. The [scripted scenario](../../tests/telos-technical.t) exercises the following acceptance cases. A read-only replay of the saved LabelPair handoff selected the first approval and advanced only the date System. A live repeat with the new route remains open.
+LabelPair required two decisions with the same approval digest. The configurable Spec workflow now offers a separate `technical` route. The [scripted scenario](../../tests/telos-technical.t) exercises the following acceptance cases. A read-only replay of the saved LabelPair handoff selected the first approval and advanced only the date System. In the [live repeat](../reviews/live-delegated-editions-2026-12-17.md), the unmodified starter selected the technical route. Changing the required marker text then triggered a second operator review. All three deliveries verified independently.
 
 - Start with a published, approved Spec and an explicitly delegated topic already cited by one System. Change only that choice and its basis. Keep Project prose, operator decisions, contract identities, operator text, dependencies and topic bindings fixed for this first case.
 - Validate against the exact Project head at publication. Preserve the approval reference and record the technical revision's own publisher, operation and inputs. Show that replay returns the same publication, concurrent changes cannot overwrite the head and a missing approval cannot be supplied by an executor.

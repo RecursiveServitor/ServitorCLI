@@ -16,7 +16,8 @@ Telos maintains the [living Project specification](docs/project-specification.md
 - [x] In the [live StallClose trial](docs/reviews/live-stallclose-2026-12-17.md), Telos identified a shared settlement System. Changing its rounding rule updated both dependent Features. Setup preserved a separate card byte for byte.
 - [x] In [LabelPair](docs/reviews/live-labelpair-2026-12-17.md), Setup retained one unaffected finding as a planning baseline and verified the new file. [Exact prose reuse](docs/telos-workflow.md#reuse-the-project-narrative) prevents an extra separator from changing the review.
 - [x] [Technical revisions](docs/telos-workflow.md#revise-a-delegated-technical-choice) can reuse an approval for one explicitly delegated choice in one System. [Scripted tests](tests/telos-technical.t) cover publication, delivery, replay and conflicting changes.
-- [ ] Repeat the delegated edition with live executors using the updated starter. Check that the technical change goes through without a new decision and a later change to an operator requirement still reaches review.
+- [x] In [three live editions](docs/reviews/live-delegated-editions-2026-12-17.md), Sol reused the approval for a delegated date format and sought review for changed label text. Each edition passed its own delivery checks.
+- [ ] Test how live Telos handles two follow-up briefs. A defect covered by an approved requirement should open corrective Work. A new capability should return to Spec review.
 
 See the [implementation plan](docs/plans/project-specification.md) for the first acceptance case, decomposition into Systems and Features, and how changes affect Work.
 

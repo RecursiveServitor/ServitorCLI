@@ -946,7 +946,9 @@ servitor project deliveries --spec telos:spec:7ad82faf-d369-4ee2-9a73-7e96b33150
 
 UUID matching ignores letter case. Repeating `--spec-id` with different IDs is an error. Empty output from `--spec-id` means the current project report has no eligible rows for that ID. An unknown UUID also succeeds with empty output.
 
-Each report identifies the Spec, approval, publisher and publication. Its `workflows` list names the originating selection, pinned revision, execution instance and Run. Follow `checks` in order to see failed submissions, missing evidence, repairs and later verification. Each check identifies its candidate, issuing action, preceding operation, evidence or open gap. Use `servitor executor trace INSTANCE` for the whole history.
+Each report identifies the Spec, approval, publisher and publication. When a [delegated technical revision](telos-workflow.md#revise-a-delegated-technical-choice) carries an earlier approval, `approval_spec` points to the original reviewed revision even with an exact `--spec` filter. The publisher, Run and delivery checks belong to the reported revision.
+
+The `workflows` list names the originating selection, pinned revision, execution instance and Run. Follow `checks` in order to see failed submissions, missing evidence, repairs and later verification. Each check identifies its candidate, issuing action, preceding operation, evidence or open gap. Use `servitor executor trace INSTANCE` for the whole history.
 
 A report starts as `incomplete`. It becomes `verified` when every selected workflow has succeeded with a final verified output or its authorized Git publication. A successful intermediate stage, an empty queue or a workflow without delivery checks is insufficient. Inspection checks the local objects again. If a previously verified output is missing or corrupt, the gap reopens in the report and the original evidence remains in history. This does not start new work. Legacy delivery admissions retain their existing accounting.
 

@@ -122,6 +122,24 @@ for my $case (
 like(successful_stdout(qw(project --help)),
     qr/^  project deliveries \[--spec REF \| --spec-id UUID\]$/m,
     'CLI help advertises mutually exclusive filters');
+# Put an inherited approval on another page. Repeated identifiers in a
+# separate Spec or a legacy admission must not become its origin.
+TelosObligations::transact(<<"SQL");
+UPDATE specs SET current_revision=105 WHERE id='$target';
+WITH RECURSIVE seq(n) AS (SELECT 5 UNION ALL SELECT n+1 FROM seq WHERE n<105)
+INSERT INTO spec_revisions SELECT '$target',n,'Retained requirement',n FROM seq;
+INSERT INTO publications(project,spec_id,revision,operation_id,instance,visit,approval)
+    SELECT $project,'$target',revision,'op-'||revision,'source-'||revision,1,
+        CASE revision WHEN 103 THEN 'other-approval' WHEN 104 THEN 'legacy-approval'
+            WHEN 105 THEN 'approval-2' END
+    FROM spec_revisions WHERE spec_id='$target' AND revision>=5 ORDER BY revision;
+SQL
+my @history = map { decode_json($_) } split /\n/, successful_stdout(@deliveries,'--spec-id',$target);
+ok(!exists $history[-3]{approval_spec},'approval origin stays inside its Spec');
+ok(!exists $history[-2]{approval_spec},'legacy admission is excluded');
+is($history[-1]{approval_spec},$second,'the previous page holds the original approval');
+my $single = decode_json(successful_stdout(@deliveries,'--spec',$history[-1]{spec}));
+is_deeply($single,$history[-1],'filtering retains the same cross-page origin');
 require ProjectDeliveries;
 {
     no warnings qw(once redefine);

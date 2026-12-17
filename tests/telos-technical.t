@@ -160,6 +160,10 @@ is_deeply($head->{authority},$authority,'new technical value under original deci
 my ($original,$current) = rows(qw(project deliveries));
 is_deeply($original,$before,'original delivery unchanged');
 is($current->{status},'verified','new delivery verified independently');
+ok(!exists $original->{approval_spec},'first review keeps the ordinary delivery format');
+is($current->{approval_spec},$original->{spec},'identify the publication that obtained approval');
+is_deeply(one(qw(project deliveries --spec),$current->{spec}),$current,
+    'an exact filter retains the original approval link');
 my ($a,$b) = map { $_->{workflows}[0] } ($original,$current);
 isnt($a->{authorization_id},$b->{authorization_id},'distinct Runs');
 is($b->{authorization_id},$writer->{authorization_id},'Setup inherits the new Run');
@@ -243,6 +247,8 @@ until_event('effect_receipt');
 is(one(qw(telos spec show --id),$spec)->{revision},3,'second delegated change advances the same Spec');
 is((rows(qw(telos event list)))[-1]{approval},$approval,'approval survives successive amendments');
 is_deeply(adapter('observe',$effect),$receipt,'old operation remains observable on a later head');
+is(one(qw(project deliveries --spec),"telos:spec:$spec:3")->{approval_spec},$original->{spec},
+    'successive amendments link directly to the reviewed revision');
 put('reply',{expected=>$question->{visit},subject=>$question->{request}{subject},operation_id=>'sign-old',choice=>'approve'});
 one(qw(workflow decision respond --id),$pending,qw(--file reply));
 until_event('publish_intent');

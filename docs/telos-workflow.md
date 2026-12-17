@@ -6,6 +6,8 @@ The [current starter](servitor.md#initialize-and-start-a-project) installs Telos
 
 With the current starter, submit the next brief in the same Project. Telos automatically reads the current Spec. Attaching an earlier revision of the same Spec pins that exact context. A proposal based on an outdated revision cannot overwrite a newer publication.
 
+When a brief refers to a previous delivery, the starter directs Telos to [inspect the pinned revision](servitor.md#inspect-delivery-against-an-approved-spec). A stored artifact can be available even when the checkout is empty. The requested comparison belongs in the Spec. An earlier file documents what was delivered and carries no authority to change the requirements.
+
 Run `servitor project specification` to inspect the binding without changing it.
 
 | State | What happens on the next new brief |

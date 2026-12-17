@@ -59,17 +59,22 @@ sub work_checks {
 
 sub reports {
     my ($db,$project,$spec,$index,$include) = @_;
-    my %by_spec;
+    my (%by_spec,%approval_spec);
     my @reports;
     my $after = 0;
     while (my @events = TelosObligations::publication_events($after,undef,100)) {
         for my $event (@events) {
             $after = $event->{sequence};
             next unless defined $event->{approval} && !defined $event->{admission};
+            # Keep the first use even across pages and exact-revision filters.
+            # An inherited approval says nothing about the new delivery.
+            my $root = $event->{subject} =~ s/:[0-9]+\z//r;
+            my $origin = $approval_spec{$root}{$event->{approval}} //= $event->{subject};
             next if defined($spec) && $event->{subject} ne $spec;
             next if $include && !$include->($event->{subject});
             my $report = {spec=>$event->{subject},approval=>$event->{approval},publication=>$event->{publication},
                 publisher=>$event->{instance},status=>'incomplete',workflows=>[],gap=>'No selected execution recorded.'};
+            $report->{approval_spec} = $origin if $origin ne $report->{spec};
             push @reports,$report;
             $by_spec{$event->{subject}} = $report;
         }
