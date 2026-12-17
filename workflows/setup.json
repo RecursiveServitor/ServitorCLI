@@ -9,6 +9,7 @@
     "routing": "exclusive",
     "require": ["approval", "instance"],
     "unless_present": ["admission"],
+    "optional_inputs": {"reconciliation": "reconciliation"},
     "inputs": {
       "spec": "subject", "title": "title", "spec_body": "body", "authority": "authority", "contracts": "contracts",
       "publication": "publication", "approval": "approval", "publisher": "instance"

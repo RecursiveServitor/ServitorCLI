@@ -84,7 +84,16 @@ my $visit = $ctx->{visit};
 my $initial = $ctx->{initial_refs};
 my $result;
 if ($visit eq 'design') {
-    $result = {outcome=>'ready',refs=>{plan=>'{"selections":["implementation"],"rationale":"Produce the requested statement."}'}};
+    my $reason = 'Produce the requested statement.';
+    if ($initial->{reconciliation}) {
+        my $impact = decode_json($initial->{reconciliation});
+        die unless $impact->{spec} eq $initial->{spec};
+        if ($impact->{base}) {
+            my @features = map { $_->{id} } grep { $_->{kind} eq 'feature' } @{$impact->{affected}};
+            $reason = 'Keep the theme. Recheck rounding for ' . join(', ',@features);
+        }
+    }
+    $result = {outcome=>'ready',refs=>{plan=>encode_json({selections=>['implementation'],rationale=>$reason})}};
 } elsif ($visit eq 'write') {
     open STDIN,'<',"$ENV{FIXTURE}/sample" or die $!;
     $result = {outcome=>'submitted',refs=>{candidate=>decode_json(call(qw(executor put)))->{ref}}};
@@ -94,6 +103,12 @@ if ($visit eq 'design') {
     die unless $body eq 'Rows 1, 2 and 3.';
     my $report = {version=>1,spec=>$initial->{spec},candidate=>$candidate,
         observations=>[{obligations=>$ctx->{delivery_check}{obligations},outcome=>'pass',detail=>$body}]};
+    # Replay an old passing verification for the same candidate once.
+    if ($initial->{spec} =~ /:2\z/ && -f "$ENV{FIXTURE}/stale") {
+        open my $old,'<',"$ENV{FIXTURE}/stale" or die $!;
+        $report = decode_json(<$old>);
+        unlink "$ENV{FIXTURE}/stale" or die $!;
+    }
     $result = {outcome=>'verified',refs=>{verification=>encode_json($report)}};
 } else {
     open my $file,'<',"$ENV{FIXTURE}/result" or die $!;
@@ -194,10 +209,70 @@ is_deeply([sort map { $_->{id} } @{$trace->{visits}}],[sort ($setup,$member->{in
     'trace includes planning and independent delivery without a task workspace');
 is_deeply([rows(qw(telos event list))],\@history,'no republication');
 is(scalar rows(qw(workflow decision list)),1,'no repeat approval');
+
+# Keep a review on the old ledger open across publication. First deliver
+# an unrelated correction to distinguish useful evidence from stale checks.
+my $theme = {%$request,quote=>'Use dark mode.',entities=>['theme'],instructions=>'Fix dark mode.',
+    criteria=>'Use the approved theme.',basis=>'Feedback on the theme.'};
+brief('appearance','Fix dark mode.',{outcome=>'work',refs=>{request=>$json->encode($theme)}});
+until_event('idle');
+brief('second-repair','The last row is sometimes lost.',$work);
+until_event('selection_activated');
+until_event('transition_receipt');
+put('at',<<'AT',1);
+#!/bin/bash
+# Like at, preserve the submitting process's exported Servitor variables.
+{
+    for name in "${!SERVITOR_@}"; do printf 'export %s=%q\n' "$name" "${!name}"; done
+    cat
+} > "$FIXTURE/held"
+echo 'job 1 at now' >&2
+AT
+until_event('waiting');
+ok(-s 'held','review queued on the original specification');
+put('at',"#!/bin/sh\nsh || :\necho 'job 1 at now' >&2\n",1);
+$contracts->{entities}[2]{operator} = 'Round each invoice before summing.';
+$ready->{refs}{contracts} = $json->encode($contracts);
+brief('rounding','Change ledger rounding.',$ready);
+until_event('successor_started');
+put('result',{outcome=>'propose',refs=>{draft=>'Statement of invoices.'}});
+my $approval = until_event('decision_requested')->{decision};
+my $change = one(qw(workflow decision show --id),$approval);
+put('approval',{expected=>$change->{visit},subject=>$change->{request}{subject},operation_id=>'sign-ledger',choice=>'approve'});
+one(qw(workflow decision respond --id),$approval,qw(--file approval));
+my $designer = until_event('subscription_started')->{instance};
+my $refs = one(qw(workflow instance show --id),$designer)->{refs};
+my $snapshot = $json->decode($refs->{reconciliation});
+is($snapshot->{spec},$refs->{spec},'Setup receives the exact approved target');
+is_deeply($snapshot,one(qw(project reconcile)),'workflow receives the same evidence visible at intake');
+is_deeply([map { $_->{id} } @{$snapshot->{affected}}],[qw(export import ledger report)],
+    'both Features affected through a shared System, cycle terminates and theme unaffected');
+my ($late) = grep { $_->{historical_status} eq 'incomplete' } @{$snapshot->{deliveries}};
+is($late->{applicability},'recheck','in-flight work visibly affected');
+is(one(qw(project deliveries --spec),$refs->{spec})->{status},'incomplete','no older evidence counts as new delivery');
+put('stale',$member->{checks}[-1]{verification});
+system('bash','held') == 0 or die 'held review failed';
+until_event('idle');
+my $current = one(qw(project deliveries --spec),$refs->{spec});
+is_deeply([map { $_->{status} } @{$current->{workflows}[0]{checks}}],[qw(incomplete verified)],
+    'even for identical output the old verification fails and a fresh review succeeds');
+my @steps = rows(qw(workflow transition history --id),$designer);
+is($steps[-1]{refs}{rationale},'Keep the theme. Recheck rounding for export, report',
+    'configured designer records its own reassessment');
+my $fresh = one(qw(project reconcile));
+my %by_work = map { $_->{work}=>$_ } grep { defined $_->{work} } @{$fresh->{deliveries}};
+is($by_work{$late->{work}}{historical_status},'verified','late receipt remains a valid historical success');
+is($by_work{$late->{work}}{applicability},'recheck','late success cannot satisfy the new contract');
+is($by_work{$item->{ref}}{action},$member->{checks}[-1]{action},'original evidence still inspectable');
+my ($unaffected) = grep { $_->{entities}[0] eq 'theme' } @{$fresh->{work}};
+is($by_work{$unaffected->{work}}{applicability},'unchanged','unrelated verified delivery retained');
+is_deeply($json->decode(one(qw(workflow instance show --id),$designer)->{refs}{reconciliation}),
+    $snapshot,'late receipt cannot rewrite the original planning inputs');
+is_deeply(one(qw(project reconcile --revision 1))->{work},[],'earlier target excludes later revisions');
 brief('feature','The prototype should also export PDF.',$ready);
 until_event('successor_started');
 put('result',{outcome=>'propose',refs=>{draft=>'Statement of invoices with PDF export.'}});
 my $amend = until_event('decision_requested');
 like(one(qw(workflow decision show --id),$amend->{decision})->{request}{preview},qr/PDF/,'new capability goes to review');
-is(scalar rows(qw(telos work list)),1,'no Work opened from an unapproved proposal');
+is(scalar rows(qw(telos work list)),3,'no Work opened from an unapproved proposal');
 done_testing;

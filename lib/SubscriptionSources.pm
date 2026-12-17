@@ -1,20 +1,21 @@
 package SubscriptionSources;
 use strict;
 use warnings;
+use JSON::PP ();
 use StateDB ();
 use TelosInterview ();
 use TelosAuthority ();
 use TelosContracts ();
 use TelosObligations ();
 
-my %derived = map { $_=>1 } qw(title body authority contracts);
+my %derived = map { $_=>1 } qw(title body authority contracts reconciliation);
 
 # Source and version are pinned in workflow_subscriptions.body.subscription.
 # A cursor has meaning only within that source and project.
 my %sources = (
     'telos.spec.published/1' => {
         derived=>\%derived,
-        fields=>{map { $_=>1 } qw(id sequence type version subject publication instance visit approval criteria admission title body authority contracts)},
+        fields=>{map { $_=>1 } qw(id sequence type version subject publication instance visit approval criteria admission title body authority contracts reconciliation)},
         frontier=>sub { TelosObligations::publication_frontier() },
         read=>sub {
             my ($db,$project,$row,$sub) = @_;
@@ -34,6 +35,15 @@ my %sources = (
                     if grep { $_ eq 'contracts' } @fields;
                 $event->{authority} = TelosAuthority::serialize($spec->{authority} // TelosAuthority::empty())
                     if grep { $_ eq 'authority' } @fields;
+                # Pin the evidence visible at intake in the subscription receipt.
+                # A later completion is visible via project reconcile.
+                # Derived fields must exist even on the first event, since an
+                # exclusive consumer can require one before the event is read.
+                if (grep { $_ eq 'reconciliation' } @fields) {
+                    require ProjectReconciliation;
+                    $event->{reconciliation} = JSON::PP->new->canonical->encode(
+                        ProjectReconciliation::report($db,$project,$id,$rev));
+                }
             }
             return $event;
         },

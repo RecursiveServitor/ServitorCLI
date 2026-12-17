@@ -770,7 +770,7 @@ Select `builtin:telos-interview` to use the [bundled interview artifact](../work
 
 Inspect publications with `servitor telos event list` and subscription outcomes with `servitor project subscriptions`. A project workflow can publish a spec through the `builtin:telos-publish-spec` effect. Bind the effect's `inputs.body` and `inputs.title` to workflow refs for a new spec. For a revision, bind `inputs.body`, `inputs.spec_id`, and `inputs.base_revision`. The stage's incoming transition carries the pinned `candidate` and its `published` outcome receives the exact spec ref as `release`.
 
-A publication subscription can map `title` and `body` from the exact published revision and require `approval`. Add a stable `consumer` name to share one start per project and publication across renamed or copied subscriptions. Without it, each selection and subscription ID consumes events independently. The [Setup example](telos-workflow.md#add-setup-after-approval) uses these bindings.
+A publication subscription can map `title`, `body`, `authority` and `contracts` from the exact published revision and require `approval`. Map `reconciliation` to include a [snapshot of earlier Work and evidence](telos-workflow.md#reconcile-a-changed-specification) at subscription intake. Add a stable `consumer` name to share one start per project and publication across renamed or copied subscriptions. Without it, each selection and subscription ID consumes events independently. The [Setup example](telos-workflow.md#add-setup-after-approval) uses these bindings.
 
 Use `"routing": "exclusive"` with a named consumer to take responsibility for matching publications. Required fields include the subscription's inputs. The optional `unless_present` list excludes events carrying any listed event field. Derived document fields such as `body` and `title` are available on every publication and cannot be exclusions. Only one exclusive consumer and match rule can be active per event source. A conflicting declaration fails activation.
 
@@ -949,6 +949,8 @@ UUID matching ignores letter case. Repeating `--spec-id` with different IDs is a
 Each report identifies the Spec, approval, publisher and publication. Its `workflows` list names the originating selection, pinned revision, execution instance and Run. Follow `checks` in order to see failed submissions, missing evidence, repairs and later verification. Each check identifies its candidate, issuing action, preceding operation, evidence or open gap. Use `servitor executor trace INSTANCE` for the whole history.
 
 A report starts as `incomplete`. It becomes `verified` when every selected workflow has succeeded with a final verified output or its authorized Git publication. A successful intermediate stage, an empty queue or a workflow without delivery checks is insufficient. Inspection checks the local objects again. If a previously verified output is missing or corrupt, the gap reopens in the report and the original evidence remains in history. This does not start new work. Legacy delivery admissions retain their existing accounting.
+
+To see which earlier results still have the same contract scope, run `servitor project reconcile` or select a target with `--revision N`. The [reconciliation report](telos-workflow.md#reconcile-a-changed-specification) includes in-flight Work and late evidence. Historical verification stays attached to the original revision.
 
 ### Observe one stalled delivery
 

@@ -1,0 +1,158 @@
+#!/usr/bin/env perl
+use strict;
+use warnings;
+use File::Temp qw(tempdir);
+use FindBin;
+use lib "$FindBin::Bin/../lib";
+use JSON::PP;
+use Test::More;
+
+my $dir = tempdir(CLEANUP=>1);
+END { chdir '/' }
+delete @ENV{grep { /^SERVITOR_/ } keys %ENV};
+local $ENV{XDG_STATE_HOME} = "$dir/state";
+chdir $dir or die $!;
+require ProjectReconciliation;
+require SubscriptionSources;
+require WorkflowCheck;
+my $cli = "$FindBin::Bin/../bin/servitor";
+my $project = TelosObligations::project();
+my $json = JSON::PP->new->canonical;
+sub sql { TelosObligations::quote($_[0]) }
+sub reconcile {
+    my ($rev) = @_;
+    return ProjectReconciliation::report("$dir/empty",$project,'accounts',$rev);
+}
+sub work {
+    my ($report,$id,$revision) = @_;
+    $revision //= 1;
+    return (grep { $_->{work} eq "telos:work:$id:$revision" } @{$report->{work}})[0];
+}
+my $prior = TelosContracts::empty();
+my $prior_auth = TelosAuthority::empty();
+my $authority = {version=>1,decisions=>[],technical=>[{id=>'decimal',value=>'Decimal128',basis=>'Exact money'}]};
+my $ledger = {kind=>'system',id=>'ledger',operator=>'Store balances.',technical=>['decimal'],depends_on=>[]};
+my $report = {kind=>'feature',id=>'report',operator=>'Report totals.',technical=>[],depends_on=>['ledger']};
+my $theme = {kind=>'feature',id=>'theme',operator=>'Dark mode.',technical=>[],depends_on=>[]};
+my $graph = {version=>1,entities=>[$ledger,$report,$theme],retired=>[]};
+my $body = "Invoice totals \x{2014} keep all records.";
+my $rev = 0;
+sub publish {
+    ++$rev;
+    my $snapshot = TelosContracts::snapshot($json->encode($graph),$authority,$prior,$prior_auth,0);
+    my $text = sql($body . TelosContracts::appendix($snapshot) . TelosAuthority::appendix($authority));
+    my ($a,$c) = map { sql($json->encode($_)) } ($authority,$snapshot);
+    my $root = $rev == 1 ? "INSERT INTO project_specifications VALUES($project,'test','accounts');
+        INSERT INTO specs VALUES('accounts',$project,'Accounts',1,1);" :
+        "UPDATE specs SET current_revision=$rev WHERE id='accounts';";
+    TelosObligations::transact("$root
+        INSERT INTO spec_revisions VALUES('accounts',$rev,$text,$rev);
+        INSERT INTO spec_authority VALUES('accounts',$rev,$a);
+        INSERT INTO spec_contracts VALUES('accounts',$rev,$c);
+        INSERT INTO publications(project,spec_id,revision,operation_id,instance,visit,approval)
+        VALUES ($project,'accounts',$rev,'op-$rev','publisher-$rev',1,'approve-$rev');");
+    $prior = $snapshot;
+    $prior_auth = $json->decode($json->encode($authority));
+}
+my ($status) = WorkflowCheck::command('',$cli,qw(project reconcile));
+ok($status,'inspection does not adopt an unbound Project');
+publish();
+my $pub = TelosWork::publication('accounts',1);
+for my $id (qw(report theme whole manual edited quote)) {
+    my $entities = $id eq 'whole' ? [] : [$id eq 'report' ? 'report' : 'theme'];
+    my $request = TelosWork::derive($pub,{kind=>'investigation',instructions=>'Inspect',criteria=>'Check',
+        quote=>$id eq 'quote' ? 'Report totals.' : 'Invoice totals',basis=>'Test',entities=>$entities});
+    my $record = sql($json->encode($request));
+    TelosObligations::transact("INSERT INTO work_items VALUES('$id','accounts',1,1,1,'open',NULL);
+        INSERT INTO work_revisions VALUES('$id',1,'Inspect','Check',1);" .
+        ($id eq 'manual' ? '' : "INSERT INTO work_requests VALUES('$id',$record);"));
+}
+TelosObligations::transact("INSERT INTO work_revisions VALUES('edited',2,'Changed','Check',2);
+    UPDATE work_items SET current_revision=2 WHERE id='edited';
+    INSERT INTO draft_snapshots VALUES('accounts','draft','{}');
+    INSERT INTO work_items VALUES('preview','accounts',NULL,1,1,'open','draft');
+    INSERT INTO work_revisions VALUES('preview',1,'Prototype','See',1);
+    INSERT INTO executions(seq,project,id,work_id,work_revision,status) VALUES(1,$project,'run','theme',1,'running');");
+$authority->{technical}[0]{value} = 'Integer cents';
+publish();
+my $second = reconcile(2);
+is_deeply([map { [$_->{id},$_->{reason}] } @{$second->{affected}}],
+    [['ledger','changed'],['report','dependency']],'technical change affects only the cited System and its consumer');
+is_deeply(work($second,'report')->{changed_pins},['ledger'],'names the changed dependency');
+is(work($second,'theme')->{applicability},'unchanged','unrelated contract retained');
+is(scalar @{$second->{work}},7,'each prior Work revision included once, no draft');
+for my $id (qw(manual whole edited)) {
+    is(work($second,$id)->{applicability},'recheck',"no implicit carry-over for $id");
+}
+is_deeply(work($second,'edited',2)->{reasons},['unscoped'],'revised instructions do not inherit scope');
+TelosObligations::transact("INSERT INTO evidence VALUES('proof',1,'note','theme-test','ok');
+    UPDATE executions SET status='succeeded' WHERE seq=1;
+    UPDATE work_items SET state='accepted' WHERE id='theme';
+    INSERT INTO acceptances VALUES('theme',1,3,'OK');
+    INSERT INTO acceptance_evidence VALUES('theme','proof');");
+publish();
+my $third = reconcile(3);
+is_deeply($third->{affected},[],'no change since previous publication');
+is(work($third,'report')->{applicability},'recheck','an intervening no-op cannot erase drift');
+is(work($third,'theme')->{state},'accepted','preserve original acceptance');
+is_deeply(work($third,'theme')->{evidence},[{execution=>'run',id=>'proof',kind=>'note',ref=>'theme-test'}],
+    'inspect evidence arriving after publication');
+$graph->{entities} = [$ledger,$theme];
+$graph->{retired} = ['report'];
+publish();
+my $fourth = reconcile(4);
+is($fourth->{affected}[0]{reason},'retired','retired feature included');
+is_deeply(work($fourth,'report')->{changed_pins},[qw(ledger report)],'retirement removes direct and inherited pins');
+is_deeply(work($fourth,'quote')->{reasons},['quote'],'removed citation invalidates otherwise unchanged scope');
+is(work($fourth,'theme')->{applicability},'unchanged','generated retirement notice is local');
+$body .= ' Store everything offline.';
+publish();
+ok(reconcile(5)->{project_changed},'Project prose affects all contracts');
+is_deeply(work(reconcile(5),'theme')->{reasons},['project'],'even accepted Work is reassessed');
+push @{$authority->{technical}},{id=>'host',value=>'Local',basis=>'Offline'};
+publish();
+ok(reconcile(6)->{project_changed},'unscoped technical change has Project scope');
+push @{$authority->{decisions}},{id=>'locale',value=>'da',basis=>'Audience',kind=>'requirement'};
+publish();
+ok(reconcile(7)->{project_changed},'authority changes have Project scope');
+my $old = ProjectReconciliation::snapshot({body=>'Terms',contracts=>$json->encode($prior),
+    authority=>$json->encode($authority)});
+push @{$theme->{depends_on}},'palette';
+push @{$graph->{entities}},{id=>'palette',kind=>'system',operator=>'High contrast.',technical=>[],depends_on=>['ledger']};
+my $expanded = TelosContracts::snapshot($json->encode($graph),$authority,$prior,$prior_auth,0);
+my $new = ProjectReconciliation::snapshot({body=>'Terms',contracts=>$json->encode($expanded),
+    authority=>$json->encode($authority)});
+my $probe = TelosWork::derive({spec=>'source',approval=>'ok',spec_body=>'Terms',contracts=>$json->encode($prior)},
+    {kind=>'investigation',instructions=>'Inspect',criteria=>'Check',quote=>'Terms',basis=>'Test',entities=>['theme']});
+my $delta = ProjectReconciliation::assess_work({spec=>'source',ref=>'work',revision=>1,current_revision=>1,
+    state=>'open',record=>$json->encode($probe),evidence=>'[]'},$old,$new);
+is_deeply($delta->{changed_pins},[qw(ledger palette theme)],'a new edge brings its transitive dependencies into scope');
+is_deeply([map { $_->{reason} } @{ProjectReconciliation::affected($old->{index},$new->{index},0)}],
+    [qw(added changed)],'new System and modified Feature both require inspection');
+{
+    no warnings qw(once redefine);
+    local *ProjectDeliveries::reports = sub {
+        my $instances = $_[3];
+        $instances->{test}{refs}{technical} = '[]';
+        return {spec=>'source',workflows=>[{instance=>'test',status=>'verified',requested_work=>'w',
+            checks=>[{requested_work=>'w',kind=>'artifact',candidate=>'missing'}]}]};
+    };
+    my @input = ('unused',$project,{source=>$old},{w=>{spec=>'source',applicability=>'unchanged'}});
+    is(ProjectReconciliation::deliveries(@input)->[0]{reason},'unavailable','missing output requires another check');
+    local *DeliveryEvidence::available = sub { 1 };
+    is(ProjectReconciliation::deliveries(@input)->[0]{reason},'technical_override',
+        'an implementation choice differing from the approved snapshot needs review');
+}
+my $reader = SubscriptionSources::source({event=>'telos.spec.published',version=>1})->{read};
+my $first = $reader->("$dir/empty",$project,{cursor=>0,through_sequence=>1},{inputs=>{impact=>'reconciliation'}});
+is_deeply($json->decode($first->{reconciliation}),reconcile(1),'required input exists for first publication');
+my $cursor = {cursor=>1,through_sequence=>2};
+my $event = $reader->("$dir/empty",$project,$cursor,{inputs=>{spec=>'subject'}});
+ok(!exists $event->{reconciliation},'replacement workflow can omit reconciliation');
+$event = $reader->("$dir/empty",$project,$cursor,{inputs=>{impact=>'reconciliation'}});
+is_deeply($json->decode($event->{reconciliation}),reconcile(2),'delayed consumer compares its own publication');
+for my $bad (0,8,'1;select') {
+    ($status) = WorkflowCheck::command('',$cli,qw(project reconcile --revision),$bad);
+    ok($status,"invalid or absent revision $bad rejected");
+}
+done_testing;

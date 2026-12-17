@@ -59,6 +59,7 @@ Usage: servitor COMMAND [options]
   drain
   status
   project specification [--adopt SPEC_ID]
+  project reconcile [--revision N]
   project brief --file PATH
   project composer [--file PATH]
   project subscriptions
@@ -105,6 +106,7 @@ my %options = (
     'action archive' => [qw(instance=s expected=s)],
     'actualization retry' => [qw(instance=s)],
     'project specification' => [qw(adopt=s json)],
+    'project reconcile' => [qw(revision=s json)],
     'project brief' => [qw(file=s)],
     'project composer' => [qw(file=s json)],
     'project deliveries' => [qw(spec=s spec-id=s@ json)],
@@ -2327,6 +2329,11 @@ if ($command eq 'workflow catalog') {
         next if defined($delivery_spec_prefix) && index($report->{spec},$delivery_spec_prefix) != 0;
         line($report);
     }
+} elsif ($command eq 'project reconcile') {
+    require ProjectReconciliation;
+    my $root = ProjectSpecification::inspect();
+    die "Reconciliation needs a published Project specification\n" unless $root->{state} eq 'published';
+    line(ProjectReconciliation::report($db,$project,$root->{spec_id},$opt{revision}//$root->{current_revision}));
 } elsif ($command eq 'project specification') {
     line(defined $opt{adopt} ? ProjectSpecification::resolve($opt{adopt}) : ProjectSpecification::inspect());
 } elsif ($command eq 'project subscriptions') {

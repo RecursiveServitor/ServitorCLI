@@ -11,7 +11,8 @@ Telos maintains the [living Project specification](docs/project-specification.md
 - [x] [Configurable decomposition](docs/telos-workflow.md#configurable-decomposition) supports versioned Systems and Features with explicit dependencies. [Two workflow configurations](tests/telos-contracts.t) produce different splits for the same brief.
 - [x] [Covered requests](docs/telos-workflow.md#work-against-an-approved-commitment) open Work under the original approval. [Scripted feedback](tests/telos-work.t) exercises a correction and a new capability, including contract dependencies and verification.
 - [x] [Explore](docs/telos-workflow.md#explore-a-provisional-draft) pins the draft and assumptions before approval. [Scripted tests](tests/telos-exploration.t) cover feedback, direct research, recovery and subsequent publication.
-- [ ] Reconcile affected Work and evidence after a contract changes. Preserve unrelated results.
+- [x] [Reconciliation](docs/telos-workflow.md#reconcile-a-changed-specification) follows dependencies to affected Work. [Tests](tests/project-reconciliation.t) cover retained results and late evidence.
+- [ ] Extend contract-level evidence links to initial delivery and manually created Work. Decide how verified delivery relates to Work acceptance.
 
 See the [implementation plan](docs/plans/project-specification.md) for the first acceptance case, decomposition into Systems and Features, and how changes affect Work.
 

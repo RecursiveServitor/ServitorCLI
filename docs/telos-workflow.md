@@ -124,6 +124,22 @@ servitor telos spec contracts --id "$spec_id" --revision 2 --entity ledger
 
 Omit `--entity` for the whole graph. Each entry includes its own revision, the cited technical choices with their basis, and both `depends_on` and `required_by` with exact target revisions. A change to operator text, cited technical choices or direct dependency IDs advances that entry. A change in a dependency's content alone leaves the referring entry's revision intact. Use the enclosing Project revision to resolve the pair. Later Setup choices are available in the workflow trace.
 
+## Reconcile a changed specification
+
+Run `servitor project reconcile` to compare the latest published revision with earlier Work. Use `--revision 3` to choose a target. The command reads the bound Project and leaves approvals, visits, Work and evidence intact. It reports the evidence available now, even when a review finished after the target was published.
+
+| Field | How to read it |
+| --- | --- |
+| `spec` and `base` | Target and preceding publication. The first publication has no base or prior results. |
+| `affected` | Contracts added, retired or changed since the preceding revision, plus their dependents. For example, changing ledger rounding reaches both reports and exports even when their own revision numbers stay the same. |
+| `project_changed` | A change to Project prose, operator decisions or technical choices outside the graph affects every contract. Generated contract text is compared through the graph. |
+| `work` | Each earlier Work revision, its original Spec, state, direct entities, changed pins and recorded evidence. A Work item from revision 1 is compared directly to revision 3 even when revision 2 was identical to revision 3. Provisional Work stays outside this comparison. |
+| `deliveries` | Earlier workflow selections with their historical status and latest check references. Follow `action` with `servitor action show` or read all attempts with `servitor project deliveries --spec REF`. |
+
+`unchanged` identifies candidates for reuse. `recheck` flags a changed basis or missing assurance. Examples include a lost quotation, a retired dependency, superseded instructions, manual Work without pins, an unavailable candidate and an implementation override of the published technical choices. A Project-wide request or initial delivery without a narrower scope needs review on amendment. Only a verification bound to the target revision can satisfy its delivery check.
+
+The starter [Setup subscription](../workflows/setup.json) requests `"optional_inputs": {"reconciliation": "reconciliation"}` on `telos.spec.published`. The subscription receipt pins the JSON string available at intake. On the first publication the lists are empty. The Workflow Designer reviews the affected results and records its reasoning in the plan rationale. Project workflows can omit this input, rename it or route it to a separate review. Use the command again for later receipts. A change does not interrupt earlier visits or transfer their Run budgets.
+
 ## Opt in
 
 Fresh projects already have these files. For an [existing project](servitor.md#upgrade-an-existing-project) with a configured `default` executor profile, copy the following files to adopt interpretation and drafting. Keep any existing customizations when merging these examples.

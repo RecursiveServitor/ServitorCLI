@@ -31,13 +31,17 @@ The canvas and delivery reports can be regenerated from the state databases. To 
 
 The [scripted authority test](../../tests/telos-authority.t) exercises two projects through approval and technical planning. The proposed SQLite switch reaches implementation where the choice is delegated. Where PostgreSQL is required, the workflow rejects the switch, accepts a corrected plan and keeps the index choice delegated, all under the same operator approval. The test supplies classifications. Semantic accuracy on live interviews still needs evaluation.
 
-[Workflow policy](../telos-workflow.md#decision-authority) selects the interpreters and correction transitions. The approved text and the initial technical proposal are recoverable per Spec revision. Subsequent implementation choices are pinned to workflow history. Independent technical revisions and dependency reconciliation are still open.
+[Workflow policy](../telos-workflow.md#decision-authority) selects the interpreters and correction transitions. The approved text and the initial technical proposal are recoverable per Spec revision. Subsequent implementation choices are pinned to workflow history. Independent technical revisions remain open.
 
 ## Work checkpoint
 
 The [scripted comparison](../../tests/telos-work.t) delivers an approved statement, opens Work for a missing row, and sends a PDF request to review. It checks exact quotations, invalid IDs, dependency cycles, a lost acknowledgement, a fresh Run, the pending delivery gap and Work-bound verification. It exercises feedback submitted as a follow-up brief. An in-workflow feedback decision still follows the routes its author configured. A live trial is needed to evaluate semantic classification.
 
 The [exploration test](../../tests/telos-exploration.t) records two drafts under one specification, recovers a lost acknowledgement, binds operator feedback to a preview and sends research findings directly to Telos. Both drafts remain provisional when the first publication occurs. The [canvas test](../../tests/web/canvas.mjs) opens the draft from Work and sends feedback after a reload. The [migration test](../../tests/project-specification.t) preserves accepted Work, revisions, requests, tags, evidence and acceptance authority from schema 10.
+
+## Reconciliation checkpoint
+
+The [reconciliation tests](../../tests/project-reconciliation.t) cover technical changes, late evidence, retirement, Project constraints, historical targets and delayed or omitted workflow inputs. The [delivery scenario](../../tests/telos-work.t) holds an independent review across a change to ledger rounding. Setup sees the affected Features and records a plan to keep the theme. A late success stays on the earlier publication. Replaying its verification against the same candidate on the new revision requires another check. The fixture supplies the workflow judgment. Live review quality remains untested.
 
 ## Subsequent acceptance cases
 
@@ -47,4 +51,4 @@ The [exploration test](../../tests/telos-exploration.t) records two drafts under
 - [x] **Brief interpretation.** Compare a request for a new capability with a defect already covered by an approved requirement. The latter should open corrective Work without republishing unchanged intent. Show how prototype feedback can lead to either outcome.
 - [x] **Work and evidence for a covered brief.** Pin the relevant contract revisions when planning and dispatching. Exercise one Work item affecting several entities, including the constraints inherited from the Project. Show the applicable contracts to implementation and independent review.
 - [ ] **Coverage beyond follow-up briefs.** Decide how to give initial delivery, arbitrary manual Work and later revisions the same contract-level evidence links. Verified workflow delivery currently leaves the low-level Work record open.
-- [ ] **Reconciliation.** Change a shared ledger rule during delivery. Identify the affected Features, reassess evidence against the new rule and retain unrelated results. Verify that a stale success cannot silently satisfy the changed contract.
+- [x] **[Reconciliation](../telos-workflow.md#reconcile-a-changed-specification).** Change a shared ledger rule during delivery. Identify the affected Features, reassess evidence against the new rule and retain unrelated results. Verify that a stale success cannot silently satisfy the changed contract.

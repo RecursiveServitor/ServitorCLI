@@ -1,0 +1,159 @@
+package ProjectReconciliation;
+use strict;
+use warnings;
+use JSON::PP;
+use DeliveryEvidence ();
+use ProjectDeliveries ();
+use TelosAuthority ();
+use TelosContracts ();
+use TelosObligations ();
+use TelosWork ();
+
+my $json = JSON::PP->new->canonical;
+
+# Compare the Project prose separately from the generated operator view.
+# An unassigned technical choice can constrain any part of the Project.
+sub snapshot {
+    my ($row) = @_;
+    my $graph = defined $row->{contracts} ? $json->decode($row->{contracts}) : TelosContracts::empty();
+    my $authority = defined $row->{authority} ? $json->decode($row->{authority}) : TelosAuthority::empty();
+    my $suffix = TelosContracts::appendix($graph) . TelosAuthority::appendix($authority);
+    my $body = $row->{body};
+    substr($body,-length($suffix)) = '' if length($suffix) && substr($body,-length($suffix)) eq $suffix;
+    my %index = map { $_->{id}=>$_ } @{$graph->{entities}};
+    my %cited = map { $_=>1 } map { @{$_->{technical}} } values %index;
+    my @global = grep { !$cited{$_->{id}} } @{$authority->{technical}};
+    return {graph=>$graph,index=>\%index,body=>$row->{body},technical=>$authority->{technical},
+        project=>$json->encode([$body,$authority->{decisions},\@global])};
+}
+
+# Walk reverse product links on both sides, including removed links.
+# Cycles are valid. A dependent's own revision does not have to change.
+sub affected {
+    my ($old,$new,$global) = @_;
+    my (%incoming,%change);
+    for my $side ($old,$new) {
+        for my $entry (values %$side) {
+            push @{$incoming{$_}},$entry->{id} for @{$entry->{depends_on}};
+        }
+    }
+    for my $id (keys %$old,keys %$new) {
+        if (!$old->{$id}) { $change{$id} = 'added' }
+        elsif (!$new->{$id}) { $change{$id} = 'retired' }
+        elsif ($old->{$id}{revision} != $new->{$id}{revision}) { $change{$id} = 'changed' }
+    }
+    my @queue = keys %change;
+    while (@queue) {
+        my $id = pop @queue;
+        for my $dependent (@{$incoming{$id} // []}) {
+            next if $change{$dependent};
+            $change{$dependent} = 'dependency';
+            push @queue,$dependent;
+        }
+    }
+    if ($global) {
+        $change{$_} //= 'project' for keys %$new;
+    }
+    return [map { my $id = $_;
+        +{id=>$id,kind=>($new->{$id}//$old->{$id})->{kind},reason=>$change{$id},
+            from=>$old->{$id} ? $old->{$id}{revision} : undef,
+            to=>$new->{$id} ? $new->{$id}{revision} : undef}
+    } sort keys %change];
+}
+
+# Compare to the actual origin, even across intervening amendments. An
+# amended Work revision has no right to inherit the first request's pins.
+sub assess_work {
+    my ($row,$source,$target) = @_;
+    my $request = defined $row->{record} ? $json->decode($row->{record}) : undef;
+    my @reasons;
+    push @reasons,'project' if $source->{project} ne $target->{project};
+    push @reasons,'superseded' if $row->{state} eq 'superseded' || $row->{revision} != $row->{current_revision};
+    my @changes;
+    if (!$request || !@{$request->{entities}}) {
+        push @reasons,'unscoped';
+    } else {
+        push @reasons,'quote' if index($target->{body},$request->{quote}) < 0;
+        my %pins = map { $_->{id}=>$_->{revision} } @{$request->{pins}};
+        my @remaining = grep { $target->{index}{$_} } @{$request->{entities}};
+        my $scope = TelosWork::scope($target->{graph},\@remaining);
+        my %next = map { $_->{id}=>$_->{revision} } @$scope;
+        my %ids = (%pins,%next);
+        @changes = grep { ($pins{$_}//0) != ($next{$_}//0) } sort keys %ids;
+        push @reasons,'contracts' if @changes;
+    }
+    return {work=>$row->{ref},spec=>$row->{spec},state=>$row->{state},
+        applicability=>@reasons ? 'recheck' : 'unchanged',reasons=>\@reasons,
+        changed_pins=>\@changes,entities=>$request ? $request->{entities} : [],
+        evidence=>$json->decode($row->{evidence})};
+}
+
+sub prior_work {
+    my ($project,$key,$rev) = @_;
+    return TelosObligations::read_rows("SELECT w.ref,w.state,w.revision,w.current_revision,q.record,
+        'telos:spec:'||w.spec_id||':'||w.spec_revision AS spec,
+        (SELECT json_group_array(json_object('execution',x.id,'id',e.id,'kind',e.kind,'ref',e.ref))
+            FROM executions x JOIN evidence e ON e.execution=x.seq
+            WHERE x.project=w.project AND x.work_id=w.id AND x.work_revision=w.revision) AS evidence
+        FROM telos_work w LEFT JOIN work_requests q ON q.work_id=w.id AND w.revision=1
+        WHERE w.project=$project AND w.spec_id=$key AND w.spec_revision<$rev
+        ORDER BY w.spec_revision,w.id,w.revision");
+}
+
+# Keep the original receipt status separate from applicability. Even an
+# unchanged result is a candidate for reuse, never a new verification.
+sub deliveries {
+    my ($db,$project,$sources,$work) = @_;
+    my (%instances,@items);
+    for my $report (ProjectDeliveries::reports($db,$project,undef,\%instances,sub { $sources->{$_[0]} })) {
+        my $spec = $report->{spec};
+        for my $item (@{$report->{workflows}}) {
+            my $last = $item->{checks}[-1];
+            my $ref = $item->{requested_work};
+            my $basis = $work->{$ref//''};
+            my $technical = $instances{$item->{instance}}{refs}{technical};
+            my $reason;
+            if (!$basis || $basis->{spec} ne $spec) { $reason = 'unscoped' }
+            elsif ($basis->{applicability} ne 'unchanged') { $reason = 'work' }
+            elsif ($item->{status} ne 'verified' || ($last->{requested_work}//'') ne $ref) { $reason = 'unverified' }
+            elsif (!DeliveryEvidence::available($last->{kind},$last->{candidate})) { $reason = 'unavailable' }
+            elsif (($technical//'') ne $json->encode($sources->{$spec}{technical})) { $reason = 'technical_override' }
+            push @items,{spec=>$spec,instance=>$item->{instance},historical_status=>$item->{status},
+                (defined $ref ? (work=>$ref) : ()),
+                ($last ? (action=>$last->{action},candidate=>$last->{candidate},obligations=>$last->{obligations}) : ()),
+                ($reason ? (applicability=>'recheck',reason=>$reason) : (applicability=>'unchanged'))};
+        }
+    }
+    return \@items;
+}
+
+sub report {
+    my ($db,$project,$id,$rev) = @_;
+    die "Invalid target revision\n" unless defined $rev && $rev =~ /\A[1-9][0-9]{0,17}\z/;
+    my $key = TelosObligations::quote($id);
+    my $rows = TelosObligations::read_rows("SELECT r.revision,r.body,c.record AS contracts,a.record AS authority
+        FROM spec_revisions r JOIN specs s ON s.id=r.spec_id
+        LEFT JOIN spec_contracts c USING(spec_id,revision)
+        LEFT JOIN spec_authority a USING(spec_id,revision)
+        WHERE s.project=$project AND r.spec_id=$key AND r.revision<=$rev ORDER BY r.revision");
+    die "Unknown target revision\n" unless @$rows && $rows->[-1]{revision} == $rev;
+    my $result = {version=>1,spec=>"telos:spec:$id:$rev",work=>[],deliveries=>[],affected=>[]};
+    return $result if $rev == 1;
+    my $target = snapshot(pop @$rows);
+    my %sources = map { ("telos:spec:$id:$_->{revision}"=>snapshot($_)) } @$rows;
+    my $base = $result->{base} = "telos:spec:$id:" . ($rev-1);
+    my $prior = $sources{$base} or die "Missing preceding revision\n";
+    my $global = $prior->{project} ne $target->{project};
+    $result->{project_changed} = $global ? JSON::PP::true : JSON::PP::false;
+    $result->{affected} = affected($prior->{index},$target->{index},$global);
+    my %work;
+    for my $row (@{prior_work($project,$key,$rev)}) {
+        my $item = assess_work($row,$sources{$row->{spec}},$target);
+        push @{$result->{work}},$item;
+        $work{$row->{ref}} = $item;
+    }
+    $result->{deliveries} = deliveries($db,$project,\%sources,\%work);
+    return $result;
+}
+
+1;

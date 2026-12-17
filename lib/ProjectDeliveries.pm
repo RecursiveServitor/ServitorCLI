@@ -40,7 +40,7 @@ sub member {
 }
 
 sub reports {
-    my ($db,$project,$spec,$index) = @_;
+    my ($db,$project,$spec,$index,$include) = @_;
     my %by_spec;
     my @reports;
     my $after = 0;
@@ -49,6 +49,7 @@ sub reports {
             $after = $event->{sequence};
             next unless defined $event->{approval} && !defined $event->{admission};
             next if defined($spec) && $event->{subject} ne $spec;
+            next if $include && !$include->($event->{subject});
             my $report = {spec=>$event->{subject},approval=>$event->{approval},publication=>$event->{publication},
                 publisher=>$event->{instance},status=>'incomplete',workflows=>[],gap=>'No selected execution recorded.'};
             push @reports,$report;
