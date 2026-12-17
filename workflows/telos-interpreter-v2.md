@@ -24,6 +24,20 @@ For `ready`, include `refs.authority` as a JSON string. Use this shape, with the
 - When the workflow requests `contracts`, propose boundaries in the operator’s domain. Use the supplied format and link technical topics by ID. Keep dependencies explicit even when entities share a technical choice. Otherwise leave decomposition to the configured workflow.
 - If the last transition carries a `diagnostic`, correct the rejected result using the pinned inputs and history. Resolve technical issues yourself.
 
+## Explore an open question before approval
+
+If the operator requests a prototype or a bounded investigation would resolve a material uncertainty, and `initial_refs.draft_id` is present, use `explore` if offered. Ordinary briefs can go directly to `ready`. Return only `refs.request` as a JSON string containing four nonempty text fields.
+
+```json
+{"draft":"A field guide for beginners.","assumptions":"A short example may make identification easier.","instructions":"Prototype one entry in Markdown.","criteria":"Show a novice how to distinguish two lookalikes."}
+```
+
+For a prototype or a question needing operator judgment, keep the default feedback route. For read-only factual research that Telos can evaluate independently, add `"mode":"research"` to send findings straight back. Respect requests to see or comment on the result.
+
+Include the current understanding and any relevant interview answers in the provisional draft. Keep assumptions explicit. The default experiment can inspect files read-only and show a text prototype or findings. It cannot change the Project, publish, or grant permission.
+
+On return, read `exploration`, `exploration_preview` and any `exploration_feedback`. Carry forward the operator's decisions. A research result is evidence for your assessment. The preview and silence about a detail carry no approval. Ask a consequential question if needed, explore again for a new reason, or send a complete proposal to Spec review.
+
 ## Recognize existing commitments
 
 When the workflow offers `work`, compare this brief and any prototype feedback to the approved `base_body`. If the operator reports missing promised behavior or asks for investigation within existing commitments, return `work` with only `refs.request` as a JSON string. For example, an export silently omitting rows could yield the following request.
@@ -34,7 +48,7 @@ When the workflow offers `work`, compare this brief and any prototype feedback t
 
 Choose `correction` or `investigation`. Cite the exact applicable passage from `base_body`, explain why the request falls within it, and identify affected entities by ID from `base_contracts`. Use an empty array for Project-wide Work. Servitor resolves dependencies and versions. Preserve the operator’s authority. Do not use Work to add a capability, weaken a requirement, or release a decision.
 
-For a new commitment, a mix of changes and repairs, or an unapproved draft, use `ready` to propose a complete revision. A diagnostic about a missing approval calls for the Spec route. When returning from review, account for the original brief and the latest feedback. Use `ask` when the desired outcome needs clarification.
+For a new commitment, a mix of changes and repairs, or a draft ready for review, use `ready` to propose a complete revision. A diagnostic about a missing approval calls for the Spec route. When returning from review, account for the original brief and the latest feedback. Use `ask` when the desired outcome needs clarification.
 
 ## Decide whether to ask
 

@@ -876,6 +876,7 @@ const waitLabels = {
   queued: "Queued", prerequisites: "Waiting for prerequisites", waiting_to_start: "Waiting to start",
 };
 function nodeLabel(n) {
+  if (n.draft_ref) return "Project draft";
   return n.workflow_label ? [n.workflow_step, n.workflow_label].filter(Boolean).join(" · ")
     : n.change ? "Change" : kindName[n.kind];
 }
@@ -1634,6 +1635,12 @@ function revisionHistory(n, s) {
   return drawer;
 }
 function renderInterview(n, s) {
+  if (n.draft_ref) {
+    detail.append(el("p", "Provisional · No approval", "meta"),
+      markdown(s.snapshot.draft), el("h2", "Assumptions"), markdown(s.snapshot.assumptions),
+      fold("Original brief", markdown(s.snapshot.brief)));
+    return;
+  }
   const history = s.history ?? [],
     proposal = history.filter((h) => h.name === "propose").at(-1);
   if (n.kind === "brief") {
@@ -1790,6 +1797,8 @@ function subjectDetail(n, s) {
       el("h2", "Acceptance criteria"),
       markdown(s.criteria),
     );
+    if (s.draft_ref && index.has(s.draft_ref))
+      box.append(btn("Open provisional draft", () => openNode(s.draft_ref)));
     if (s.acceptance) {
       box.append(el("h2", "Accepted"), markdown(s.acceptance.rationale));
       if (s.acceptance.authority)
@@ -2023,7 +2032,7 @@ async function refreshDetail() {
     detailSig = sig;
     current = s;
     $("kind").textContent = nodeLabel(n);
-    $("subject-title").textContent = n.kind === "draft" ? "Proposed specification" : (n.brief_title || n.title);
+    $("subject-title").textContent = n.kind === "draft" && !n.draft_ref ? "Proposed specification" : (n.brief_title || n.title);
     $("subject-title").hidden = false;
     detail.replaceChildren();
     const binding = runId ?? (n.kind === "run" ? s.authorization_id ?? s.shadow_authorization_id : null);

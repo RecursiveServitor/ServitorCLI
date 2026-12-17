@@ -1,0 +1,66 @@
+{
+  "version": 1,
+  "id": "explore",
+  "definition": {
+    "initial": "open",
+    "states": ["open", "try", "review", "return", "sent", "stopped"],
+    "terminal": ["sent", "stopped"],
+    "terminal_outcomes": {"sent": "succeeded", "stopped": "cancelled"},
+    "transitions": [
+      {"from": "open", "name": "record", "to": "try", "requires": ["candidate", "release"]},
+      {"from": "try", "name": "correct", "to": "try", "requires": ["diagnostic"]},
+      {"from": "try", "name": "show", "to": "review", "requires": ["sample"]},
+      {"from": "try", "name": "report", "to": "return", "requires": ["sample"]},
+      {"from": "review", "name": "comment", "to": "return", "requires": ["preview", "subject", "feedback"]},
+      {"from": "review", "name": "continue", "to": "return", "requires": ["preview", "subject"]},
+      {"from": "review", "name": "stop", "to": "stopped", "requires": []},
+      {"from": "return", "name": "send", "to": "sent", "requires": ["successor"]}
+    ]
+  },
+  "policy": {
+    "presentation": {"label": "Explore draft", "fields": [{"ref": "sample", "label": "Exploration"}]},
+    "states": {
+      "open": {
+        "effect": {"adapter": "builtin:telos-open-exploration", "target": "draft-work", "inputs": {"request": "initial.request"}},
+        "outcomes": {"published": "record"}
+      },
+      "try": {
+        "executor_profile": "default",
+        "include_history": true,
+        "recovery": {"read_only": true},
+        "prompt": "Read the JSON in initial_refs.request. Explore only the stated question using the provisional snapshot, instructions and criteria. Return sample as a self-contained Markdown prototype or research result. Make uncertainties and limitations explicit. Leave files untouched. No publication, installation, external action or approval. Correct any diagnostic in history.",
+        "invalid_result": "correct",
+        "result_interpreters": {"shown": "telos.preview.v1"},
+        "outcomes": {"shown": "show"},
+        "outcomes_by_input": {"mode": {"research": {"shown": "report"}}}
+      },
+      "review": {
+        "decision": {
+          "prompt": "What should Telos take from this exploration? The Project specification will stay in draft.",
+          "preview_ref": "preview", "subject_digest_ref": "preview",
+          "choices": [
+            {"id": "comment", "label": "Give feedback", "edge": "comment", "text": "required", "text_ref": "feedback", "bind_preview": "preview", "bind_subject": "subject"},
+            {"id": "continue", "label": "Continue with Telos", "edge": "continue", "bind_preview": "preview", "bind_subject": "subject"},
+            {"id": "stop", "label": "End exploration", "edge": "stop"}
+          ]
+        }
+      },
+      "return": {
+        "handoff": {
+          "selection": "telos", "transition": "send",
+          "inputs": {
+            "project_id": "initial.project_id", "draft_id": "initial.draft_id",
+            "brief": "initial.brief", "title": "initial.title",
+            "exploration": "initial.request", "exploration_work": "initial.requested_work",
+            "exploration_preview": "result.preview", "exploration_subject": "result.subject"
+          },
+          "optional_inputs": {
+            "exploration_feedback": "result.feedback",
+            "previous_draft": "initial.previous_draft", "feedback": "initial.feedback",
+            "previous_contracts": "initial.previous_contracts", "previous_authority": "initial.previous_authority"
+          }
+        }
+      }
+    }
+  }
+}

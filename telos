@@ -172,7 +172,7 @@ sub work_row {
     my ($where) = @_;
     my $tags = tags_expression("telos_work");
     return "SELECT id,spec_id,spec_revision,created_at,state,current_revision,revision,
-                   instructions,criteria,revision_created_at,ref,$tags AS tags,
+                   instructions,criteria,revision_created_at,ref,draft_ref,$tags AS tags,
                    (SELECT record FROM work_requests WHERE work_id=telos_work.id) AS work_request
             FROM telos_work WHERE project=$project AND $where ORDER BY created_at,id;";
 }
@@ -435,8 +435,8 @@ sub acceptance_row {
         (SELECT authority FROM acceptance_authorities WHERE work_id=a.work_id) AS authority,
         (SELECT json_group_array(evidence_id)
          FROM (SELECT evidence_id FROM acceptance_evidence WHERE work_id=a.work_id ORDER BY evidence_id)) AS evidence_ids
-        FROM acceptances a JOIN work_items w ON w.id=a.work_id JOIN specs s ON s.id=w.spec_id
-        WHERE s.project=$project AND a.work_id=$id;";
+        FROM acceptances a JOIN telos_work w ON w.id=a.work_id AND w.revision=a.work_revision
+        WHERE w.project=$project AND a.work_id=$id;";
 }
 
 sub change_work {
@@ -558,10 +558,12 @@ sub resolve_work {
     my ($id, $rev) = parse_ref();
     my $tags = tags_expression("w");
     return "SELECT w.id,w.revision,w.current_revision,w.state,w.ref,w.instructions,w.criteria,
-                   w.spec_id,w.spec_revision,s.title AS spec_title,r.body AS spec_body,$tags AS tags,
+                   w.spec_id,w.spec_revision,w.draft_ref,coalesce(s.title,json_extract(d.record,'\$.title')) AS spec_title,
+                   coalesce(r.body,json_extract(d.record,'\$.draft')) AS spec_body,$tags AS tags,
                    (SELECT record FROM work_requests WHERE work_id=w.id) AS work_request
-            FROM telos_work w JOIN spec_revisions r ON r.spec_id=w.spec_id AND r.revision=w.spec_revision
-            JOIN specs s ON s.id=w.spec_id WHERE w.project=$project AND w.id=$id AND w.revision=$rev;";
+            FROM telos_work w LEFT JOIN spec_revisions r ON r.spec_id=w.spec_id AND r.revision=w.spec_revision
+            LEFT JOIN specs s ON s.id=r.spec_id
+            LEFT JOIN draft_snapshots d ON d.spec_id=w.spec_id AND d.digest=w.draft_digest WHERE w.project=$project AND w.id=$id AND w.revision=$rev;";
 }
 
 my %writes = (
@@ -611,6 +613,7 @@ for my $row (@$rows) {
         else { delete $row->{contracts} }
         $row = TelosContracts::view($row,$opt{entity}) if $command eq 'spec contracts';
     }
+    delete $row->{draft_ref} unless defined $row->{draft_ref};
     if (defined $row->{work_request}) { $row->{work_request} = JSON::PP->new->decode($row->{work_request}) }
     else { delete $row->{work_request} }
     $row->{tags} = decode_json($row->{tags}) if exists $row->{tags};

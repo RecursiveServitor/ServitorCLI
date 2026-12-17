@@ -1,0 +1,12 @@
+#!/usr/bin/env perl
+use strict;
+use warnings;
+use FindBin;
+use lib "$FindBin::Bin/../lib";
+use JSON::PP;
+use TelosExploration ();
+
+my $command = shift // '';
+die "Expected observe or apply\n" unless $command eq 'observe' || $command eq 'apply';
+my $intent = decode_json(do { local $/; <STDIN> });
+print encode_json(TelosExploration::record($intent,$command eq 'apply')),"\n";

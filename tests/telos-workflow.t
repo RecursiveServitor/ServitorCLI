@@ -151,7 +151,7 @@ my $role = '.servitor/roles/telos-interpreter.md';
 copy("$root/workflows/telos-interpreter-v2.md",$role) or die $!;
 copy("$root/workflows/telos.json",'.servitor/workflows/intake.json') or die $!;
 put('.servitor/workflows.json',{version=>1,entry_points=>{brief=>'discovery'},workflows=>{
-    discovery=>'.servitor/workflows/intake.json',spec=>'draft.json',work=>'builtin:work'}});
+    discovery=>'.servitor/workflows/intake.json',spec=>'draft.json',explore=>'builtin:explore',work=>'builtin:work'}});
 put('.servitor/executors.json',{version=>1,executors=>{default=>{providers=>[{provider=>'scripted'}]}}});
 put('.servitor/resources.json',{version=>1,providers=>{scripted=>'plan'},resources=>{plan=>{}}});
 put('.servitor/run-defaults.json',{version=>1,grants=>{plan=>{access=>'subscription'}}});
@@ -242,7 +242,7 @@ $ENV{XDG_STATE_HOME} = "$dir/scan-state";
 copy("$root/workflows/spec.json",'.servitor/workflows/spec.json') or die $!;
 copy("$root/workflows/spec-writer-v1.md",'.servitor/roles/spec-writer.md') or die $!;
 put('.servitor/workflows.json',{version=>1,entry_points=>{brief=>'telos'},workflows=>{
-    telos=>'.servitor/workflows/intake.json',spec=>'.servitor/workflows/spec.json',work=>'builtin:work'}});
+    telos=>'.servitor/workflows/intake.json',spec=>'.servitor/workflows/spec.json',explore=>'builtin:explore',work=>'builtin:work'}});
 ok(one(qw(workflow check spec))->{ok},'Spec artifact checks against the return selection');
 ok(one(qw(workflow check telos))->{ok},'Telos checks against the Spec selection');
 my @before = rows(qw(telos event list));

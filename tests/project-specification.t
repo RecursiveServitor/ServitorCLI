@@ -7,6 +7,7 @@ use lib "$FindBin::Bin/../lib";
 use JSON::PP;
 use Test::More;
 use WorkflowCheck ();
+use StateDB ();
 
 my $cli = "$FindBin::Bin/../bin/servitor";
 my $dir = tempdir(CLEANUP=>1);
@@ -182,7 +183,7 @@ is(run('sqlite3',$db,'PRAGMA user_version;'),"6\n",'inspection leaves the legacy
 is_deeply([sort map { $_->{id} } @{root()->{candidates}}],[sort ($older->{id},$newer->{id})],'both candidates exposed');
 put('ambiguous',{id=>'legacy',title=>'Another change',brief=>'Improve it.'});
 reject(qr/Multiple Specs.*--adopt/,qw(project brief --file ambiguous));
-is(run('sqlite3',$db,'PRAGMA user_version;'),"10\n",'intake upgrades the old schema');
+is(run('sqlite3',$db,'PRAGMA user_version;'),"11\n",'intake upgrades the old schema');
 is(scalar rows(qw(workflow instance list)),1,'ambiguous intake opens no additional workflow');
 reject(qr/unknown_project_specification/,qw(project specification --adopt),$head->{spec_id});
 my $adopted = root('--adopt',$older->{id});
@@ -212,4 +213,34 @@ is($upgraded->{base_authority},$record,'schema 8 retains the technical proposal'
 ok(!exists $upgraded->{base_contracts},'upgrade does not invent a prior decomposition');
 is_deeply(one(qw(telos spec contracts --id),$older->{id})->{entities},[],'older revisions have no entities');
 reject(qr/Unknown contract/,qw(telos spec contracts --id),$older->{id},qw(--entity missing));
+# Upgrade an actual schema 10 database, including every FK back to Work.
+$ENV{XDG_STATE_HOME} = "$dir/version-ten";
+$db = "$ENV{XDG_STATE_HOME}/servitor/telos.sqlite3";
+local $Runs::dir = "$ENV{XDG_STATE_HOME}/servitor";
+StateDB::init($db,"$FindBin::Bin/../lib/telos.sql",10);
+my $wid = '88888888-0000-0000-0000-000000000001';
+my $sid = '88888888-0000-0000-0000-000000000002';
+my $scope = "dir:$dir/legacy";
+StateDB::transaction($db,<<"SQL");
+    INSERT INTO specs VALUES('$sid','$scope','Guide',1,1);
+    INSERT INTO spec_revisions VALUES('$sid',1,'Complete guide',1);
+    INSERT INTO work_items VALUES('$wid','$sid',1,2,2,'accepted');
+    INSERT INTO work_revisions VALUES('$wid',1,'Original','Read',2),('$wid',2,'Revised','Check',3);
+    INSERT INTO work_requests VALUES('$wid','{"kind":"correction"}');
+    INSERT INTO work_revision_tags VALUES('$wid',2,'["guide"]');
+    INSERT INTO executions(seq,project,id,work_id,work_revision,status) VALUES(1,'$scope','test','$wid',2,'succeeded');
+    INSERT INTO evidence VALUES('proof',1,'test','result',NULL);
+    INSERT INTO acceptances VALUES('$wid',2,5,'All entries covered');
+    INSERT INTO acceptance_authorities VALUES('$wid','reviewer');
+    INSERT INTO acceptance_evidence VALUES('$wid','proof');
+SQL
+my $migrated = one(qw(telos resolve --ref),"telos:work:$wid:2");
+is($migrated->{instructions},'Revised','current Work survives the table rebuild');
+is($migrated->{work_request}{kind},'correction','preserve existing requests');
+is_deeply($migrated->{tags},['guide'],'preserve revision tags');
+is(one(qw(telos resolve --ref),"telos:work:$wid:1")->{instructions},'Original','preserve historical Work');
+my $accepted = one(qw(telos work acceptance --id),$wid);
+is_deeply($accepted->{evidence_ids},['proof'],'preserve evidence');
+is($accepted->{authority},'reviewer','preserve acceptance authority');
+is(run('sqlite3',$db,'PRAGMA foreign_key_check;'),'','all Work references resolve after schema 10 upgrade');
 done_testing;

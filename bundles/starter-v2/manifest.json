@@ -5,6 +5,7 @@
   "assets": {
     "workflows/telos.json": "telos.json",
     "workflows/spec.json": "spec.json",
+    "workflows/explore.json": "explore.json",
     "workflows/work.json": "work.json",
     "workflows/setup.json": "setup.json",
     "workflows/improvement.json": "improvement.json",

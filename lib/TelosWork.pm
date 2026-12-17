@@ -95,14 +95,32 @@ sub record {
     my $checked = derive($source,{map { $_=>$request->{$_} } qw(kind quote basis instructions criteria entities)});
     die "Work differs from the pinned proposal\n" unless $json->encode($checked) eq $raw
         && $intent->{candidate} eq 'sha256:' . TelosObligations::digest($checked);
+    return persist($intent,$apply,$id,$spec,$rev,$checked);
+}
+
+# Both approved and exploratory Work use the same atomic insertion and
+# immutable receipt. Only the source and its validation differ.
+sub persist {
+    my ($intent,$apply,$id,$spec,$rev,$request,$snapshot) = @_;
+    my $raw = $json->encode($request);
     my $key = quote($id);
     my $project = TelosObligations::project();
     my $query = "SELECT w.project,q.record FROM telos_work w LEFT JOIN work_requests q ON q.work_id=w.id
         WHERE w.id=$key AND w.revision=1";
     if ($apply) {
         my ($root,$instructions,$criteria,$body) = map { quote($_) } ($spec,@$request{qw(instructions criteria)},$raw);
-        TelosObligations::transact("INSERT INTO work_items(id,spec_id,spec_revision,created_at,current_revision)
-            VALUES($key,$root,$rev,unixepoch(),1) ON CONFLICT(id) DO NOTHING;
+        my ($setup,$digest) = ('','NULL');
+        if (defined $snapshot) {
+            $rev = 'NULL';
+            $digest = quote(TelosObligations::digest($snapshot));
+            my $record = quote($json->encode($snapshot));
+            $setup = "INSERT INTO draft_snapshots VALUES($root,$digest,$record)
+                ON CONFLICT(spec_id,digest) DO NOTHING;"
+                . StateDB::guard('draft_snapshot_conflict',"EXISTS (SELECT 1 FROM draft_snapshots
+                    WHERE spec_id=$root AND digest=$digest AND record=$record)");
+        }
+        TelosObligations::transact($setup . "INSERT INTO work_items(id,spec_id,spec_revision,created_at,current_revision,draft_digest)
+            VALUES($key,$root,$rev,unixepoch(),1,$digest) ON CONFLICT(id) DO NOTHING;
             INSERT INTO work_revisions SELECT $key,1,$instructions,$criteria,unixepoch() WHERE changes()=1;
             INSERT INTO work_requests SELECT $key,$body WHERE changes()=1;"
             . StateDB::guard('work_create_conflict',"EXISTS (SELECT 1 FROM ($query) WHERE project=$project AND record=$body)"));
@@ -122,7 +140,7 @@ sub verify {
     my $key = quote($id);
     my ($row) = @{TelosObligations::read_rows("SELECT q.record,'telos:spec:'||w.spec_id||':'||w.spec_revision AS spec
         FROM work_requests q JOIN telos_work w ON w.id=q.work_id WHERE w.project=$project AND w.id=$key AND w.revision=1")};
-    die "Work request differs from the recorded scope\n" unless $row && $row->{spec} eq ($inputs->{spec}//'')
+    die "Work request differs from the recorded scope\n" unless $row && defined $row->{spec} && $row->{spec} eq ($inputs->{spec}//'')
         && $row->{record} eq ($inputs->{work_request}//'');
 }
 

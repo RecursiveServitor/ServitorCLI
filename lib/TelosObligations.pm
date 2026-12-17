@@ -29,7 +29,8 @@ sub git_commit {
     return head($ref) // die "Cannot resolve source $ref\n";
 }
 sub initialize {
-    StateDB::init($db,dirname(__FILE__) . '/telos.sql',10);
+    my $root = dirname(__FILE__);
+    StateDB::init($db,{10=>"$root/telos.sql",11=>"$root/telos-v11.sql"},11,1);
     my $legacy = "$Runs::dir/telos-obligations.sqlite3";
     return unless -s $legacy;
     my $marker = "name='legacy-obligations'";

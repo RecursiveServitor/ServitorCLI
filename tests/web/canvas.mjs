@@ -2313,6 +2313,59 @@ scenario("budget-editor-remains-optional-and-protects-unrecorded-submissions", a
   assert.equal(await page.locator("#budget-summary").isVisible(), false);
 });
 
+scenario("inspect-provisional-work-and-give-feedback", async ({ ctx, dir, env, start }) => {
+  env.PATH = dir + ":" + env.PATH;
+  env.FIXTURE = dir;
+  const call = (...args) => execFileSync(cli, args, {
+    cwd: dir, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"],
+  }).trim().split("\n").filter(Boolean).map(line => JSON.parse(line));
+  writeFileSync(join(dir, "at"), "#!/bin/sh\nsh || :\necho 'job 1 at now' >&2\n", { mode: 0o700 });
+  writeFileSync(join(dir, "fixture"), "#!/bin/sh\ncat >/dev/null\ncp \"$FIXTURE/result\" \"$SERVITOR_RESULT_FILE\"\n", { mode: 0o700 });
+  call("init", "--provider", "mock", "--executable", "fixture", "--subscription");
+  const input = {
+    draft: "A pocket guide for beginners.", assumptions: "Readers have a hand lens.",
+    instructions: "Sketch one guide entry.", criteria: "Show one distinguishing mark."
+  };
+  const propose = (outcome, refs) => writeFileSync(join(dir, "result"), JSON.stringify({ outcome, refs }));
+  propose("explore", { request: JSON.stringify(input) });
+  writeFileSync(join(dir, "brief"), JSON.stringify({id: "guide", title: "Guide", brief: "Show a prototype."}));
+  call("project", "brief", "--file", "brief");
+  const reach = event => {
+    for (let i = 0; i < 80; i++) {
+      const [step] = call("step");
+      assert.doesNotMatch(step.event ?? "", /blocked|failed|recovery/, JSON.stringify(step));
+      if (step.event === event) return step;
+    }
+    assert.fail("Missing " + event);
+  };
+  reach("successor_started");
+  const sample = "Compare the shape of the leaves.";
+  propose("shown", { sample });
+  const review = reach("decision_requested");
+  const [work] = call("telos", "work", "list");
+  const page = await ctx.newPage();
+  const url = await start();
+  const panel = page.locator("#panel");
+  await page.goto(url + "#" + work.ref);
+  await panel.getByRole("button", { name: "Open provisional draft" }).click();
+  await panel.getByText(input.draft, { exact: true }).waitFor();
+  await panel.getByText(input.assumptions, { exact: true }).waitFor();
+  assert.equal(await panel.locator("#implement-revision").count(), 0);
+  await page.goto(url + "#workflow:" + review.instance);
+  await page.reload();
+  await panel.getByText(sample, { exact: true }).first().waitFor();
+  await panel.getByRole("button", { name: "Give feedback", exact: true }).click();
+  const comment = "Make the lens optional.";
+  await page.locator("#brief").fill(comment);
+  await page.locator("#composer-send").click();
+  await panel.locator("[data-decision-response]").first().waitFor({ state: "hidden" });
+  const returned = reach("successor_started").detail;
+  const [interview] = call("workflow", "instance", "show", "--id", returned);
+  assert.equal(interview.refs.exploration_feedback, comment);
+  assert.equal(interview.refs.exploration_work, work.ref);
+  assert.equal(call("project", "specification")[0].state, "draft");
+});
+
 scenario("follow-renamed-interview-and-review-across-reloads", async ({ ctx, dir, env, start }) => {
   env.PATH = dir + ":" + env.PATH;
   env.FIXTURE = dir;
@@ -2343,7 +2396,7 @@ scenario("follow-renamed-interview-and-review-across-reloads", async ({ ctx, dir
   for (const [role, version] of [["telos-interpreter", "v2"], ["spec-writer", "v1"]])
     writeFileSync(join(dir, ".servitor/roles/" + role + ".md"), source(role + "-" + version + ".md"));
   put("workflows.json", { version: 1, entry_points: { brief: "north" },
-    workflows: { north: ".servitor/workflows/north.json", south: ".servitor/workflows/south.json", work: "builtin:work" } });
+    workflows: { north: ".servitor/workflows/north.json", south: ".servitor/workflows/south.json", explore: "builtin:explore", work: "builtin:work" } });
   put("executors.json", { version: 1, executors: { default: { providers: [{ provider: "scripted" }] } } });
   put("resources.json", { version: 1, providers: { scripted: "pool" }, resources: { pool: {} } });
   put("run-defaults.json", { version: 1, grants: { pool: { access: "subscription" } } });

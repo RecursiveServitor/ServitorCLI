@@ -64,9 +64,19 @@ for my $s (rows('telos',"SELECT s.id,s.title,r.revision,s.current_revision FROM 
         id=>$id,revision=>$rev,historical=>($rev==$s->{current_revision}?JSON::PP::false:JSON::PP::true),($automatic ? (actualization=>JSON::PP::true) : ()));
     edge("telos:spec:$id:".($rev-1),$key,'revised') if $rev>1;
 }
-for my $w (rows('telos',"SELECT id,revision,current_revision,spec_id,spec_revision,state,ref,substr(instructions,1,100) AS title FROM telos_work WHERE project=$project ORDER BY created_at,revision")) {
-    my $key=node($w->{ref},'work',$w->{title},$w->{revision}==$w->{current_revision}?$w->{state}:'superseded',id=>$w->{id},revision=>$w->{revision},spec_ref=>"telos:spec:$w->{spec_id}:$w->{spec_revision}");
-    edge("telos:spec:$w->{spec_id}:$w->{spec_revision}",$key,'derived work');
+my ($schema) = rows('telos','PRAGMA user_version;');
+my $draft_column = ($schema->{user_version}//0) >= 11 ? 'draft_ref' : 'NULL AS draft_ref';
+if (($schema->{user_version}//0) >= 11) {
+    for my $s (rows('telos',"SELECT d.spec_id,d.digest,json_extract(d.record,'\$.title') AS title
+            FROM draft_snapshots d JOIN project_specifications b USING(spec_id) WHERE b.scope=$project")) {
+        my $ref = "telos:draft:$s->{spec_id}:$s->{digest}";
+        node($ref,'draft',$s->{title},'provisional',id=>$s->{digest},spec_id=>$s->{spec_id},draft_ref=>$ref);
+    }
+}
+for my $w (rows('telos',"SELECT id,revision,current_revision,spec_id,spec_revision,$draft_column,state,ref,substr(instructions,1,100) AS title FROM telos_work WHERE project=$project ORDER BY created_at,revision")) {
+    my $source = $w->{draft_ref} // "telos:spec:$w->{spec_id}:$w->{spec_revision}";
+    my $key=node($w->{ref},'work',$w->{title},$w->{revision}==$w->{current_revision}?$w->{state}:'superseded',id=>$w->{id},revision=>$w->{revision},spec_ref=>$source);
+    edge($source,$key,'derived work');
     edge("telos:work:$w->{id}:".($w->{revision}-1),$key,'revised') if $w->{revision}>1;
 }
 my ($controller_schema) = rows('servitor','PRAGMA user_version;');
@@ -601,6 +611,11 @@ if ($trace) {
         }
     } elsif ($kind eq 'evidence') {
         ($record)=grep { $_->{id} eq $id } TelosInterview::rows('telos','evidence','list','--work-id',$n->{work_id});
+    } elsif ($kind eq 'draft' && $n->{draft_ref}) {
+        my $digest = Runs::quote_sql($id);
+        my ($row) = rows('telos',"SELECT d.record FROM draft_snapshots d JOIN project_specifications b USING(spec_id)
+            WHERE b.scope=$project AND d.digest=$digest");
+        $record = {%$n,snapshot=>JSON::PP->new->decode($row->{record})};
     } elsif ($kind eq 'brief' && $n->{workflow}) {
         my ($i) = TelosInterview::rows('workflow','instance','show','--id',$id);
         $record = {brief=>$i->{refs}{brief}};

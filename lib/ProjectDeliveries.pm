@@ -87,7 +87,7 @@ sub reports {
     for my $request (@{TelosObligations::read_rows("SELECT w.ref,
           'telos:spec:'||w.spec_id||':'||w.spec_revision AS spec
           FROM work_requests q JOIN telos_work w ON w.id=q.work_id
-          WHERE w.project=" . TelosObligations::project() . " AND w.revision=1 AND w.state='open' ORDER BY w.id")}) {
+          WHERE w.project=" . TelosObligations::project() . " AND w.revision=1 AND w.spec_revision IS NOT NULL AND w.state='open' ORDER BY w.id")}) {
         push @{$pending{$request->{spec}}},$request->{ref};
     }
     for my $a (@$actions) {
