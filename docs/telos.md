@@ -8,6 +8,8 @@ This is the design thesis for ServitorCLI. It describes the behavior we want. Th
 
 **14 December 2026 · [Basic autonomous usage](basic-usage.md).** The immediate application of this purpose is an ordinary project. The default Spec workflow asks the operator to approve the intended outcome and deliverables. Setup and Improvement own the strategy within the authority granted. [Implementation tasks](plans/basic-usage.md) track that milestone.
 
+**17 December 2026 · [One living specification per Project](project-specification.md).** Telos interprets each brief against the current specification. It establishes which domain decisions the operator cares about retaining and maintains the technical decomposition within delegated authority. The [implementation plan](plans/project-specification.md) describes the transition from today's independent Specs.
+
 ## Who decides?
 
 The operator supplies purpose. Servitor owns the work of understanding and pursuing it, including decomposition, execution, verification, diagnosis and recovery.

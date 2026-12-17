@@ -1,5 +1,7 @@
 # Servitor domain contract
 
+The [approved Project specification design](project-specification.md) describes the next milestone. The table below describes the records in the current implementation.
+
 The operator or delegated project policy supplies authority. Components record different facts about the same project.
 
 | Subject | Decision or event | Authority | Durable record |

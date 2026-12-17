@@ -1,13 +1,15 @@
 # ServitorCLI roadmap
 
-16 December 2026 · [Operator intent](docs/telos.md) · [Default workflows](docs/telos-workflow.md) · [Operator guide](docs/servitor.md)
+17 December 2026 · [Operator intent](docs/telos.md) · [Default workflows](docs/telos-workflow.md) · [Operator guide](docs/servitor.md)
 
-## Next up — make CLI errors predictable for callers
+## Next up — one specification per Project
 
-Finish the [machine invocation checks](docs/plans/agent-ergonomics.md#p2--predictable-machine-invocation) across queue, workflow, Telos and controller commands.
+Telos maintains the [living Project specification](docs/project-specification.md). The operator's domain of interest determines which commitments require operator approval and which technical decisions Telos can make.
 
-- [ ] Exercise help, empty queries, malformed input, missing records, conflicts, stale state and busy storage with stdin closed.
-- [ ] Document stable exit codes and preserve existing JSON output. Verify the controller, web API and executor helpers against the same cases.
+- [ ] Give a Project one specification from its first draft. After approval and restart, a second brief with no attachment must find the same specification and its exact base revision.
+- [ ] Verify replay, concurrent briefs and existing projects with several independent Specs. Preserve earlier approvals, Work, evidence and visits in flight.
+
+See the [implementation plan](docs/plans/project-specification.md) for the first acceptance case, decomposition into Systems and Features, and how changes affect Work.
 
 ## What works today
 
@@ -39,6 +41,7 @@ Finish the [machine invocation checks](docs/plans/agent-ergonomics.md#p2--predic
 
 | Work | What to investigate |
 | --- | --- |
+| [Predictable CLI errors](docs/plans/agent-ergonomics.md#p2--predictable-machine-invocation) | Exercise help, empty queries, malformed input, missing records, conflicts, stale state and busy storage with stdin closed. Preserve JSON output and check the controller, web API and executor helpers. |
 | Cross-project budgets | R6 uses a single project. Sharing a resource across projects will require separate admission and accounting checks. |
 | I1 · Prior decisions | After a retained choice, a refused edit or a grant change, which evidence can the executor reuse? Replay the same input and check each write against current authority. |
 | I2 · Observation cost | Can an incremental view reproduce a full history after a cold start or changed instructions? Measure processes, artifact reads and model calls before adding a shared API. |
