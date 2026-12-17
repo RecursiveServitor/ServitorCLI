@@ -253,14 +253,15 @@ put($source,$setup);
 ok(one(qw(workflow check custom))->{ok},'Setup checks under a project-owned selection');
 is(one('step')->{status},'idle','subscription starts at the current frontier');
 put('direct.md',"Directly published.\n");
-one(qw(telos spec publish --title Unreviewed --body-file direct.md));
+my $existing = one(qw(telos spec publish --title Unreviewed --body-file direct.md));
 one('step');
 is(one(qw(project subscriptions))->{state},'ignored','unapproved publication ignored');
 is(scalar rows(qw(workflow instance list)),0,'no work authorized by direct publication');
 
 my $first = approve('first',"Create a guide to the \x{f8}resund region.\n");
-my ($spec_id) = $first->{subject} =~ /^telos:spec:([^:]+):1$/;
-one(qw(telos spec publish --id),$spec_id,qw(--expected 1 --body-file direct.md));
+my $spec_id = $existing->{id};
+is($first->{subject},"telos:spec:$spec_id:2",'first brief adopts the sole existing Spec');
+one(qw(telos spec publish --id),$spec_id,qw(--expected 2 --body-file direct.md));
 # Interrupt after the workflow was created and before the subscription ack.
 my ($sqlite) = grep { -x $_ } map { "$_/sqlite3" } split /:/,$ENV{PATH};
 mkdir 'cut' or die $!;
@@ -308,6 +309,7 @@ is(scalar(grep { $_->{state} eq 'started' } rows(qw(project subscriptions))),1,'
 is(scalar(grep { $_->{refs}{trigger} && $_->{refs}{trigger} eq $first->{id} } rows(qw(workflow instance list))),1,'replay and alias do not duplicate Setup');
 
 my $second = approve('second','Make a short guide for visitors.');
+is($second->{subject},"telos:spec:$spec_id:4",'subsequent unattached brief continues the exact intervening head');
 my $reuse = start($second);
 my $before = read_file($registry);
 choose('implementation');
@@ -367,7 +369,8 @@ for my $index (1..2) {
     my @visit = ('--id',$who,qw(--expected 1 --operation-id),$who,qw(--name publish));
     one(qw(workflow transition reserve),@visit);
     put('text',$body);
-    one(qw(telos spec publish --body-file text --title Parallel --source-instance),$who,
+    my $base = one(qw(project specification))->{current_revision};
+    one(qw(telos spec publish --body-file text --id),$spec_id,'--expected',$base,'--source-instance',$who,
         qw(--source-visit 1 --source-approval),$q->{id},'--operation-id',$who);
     one(qw(workflow transition apply),@visit);
 }

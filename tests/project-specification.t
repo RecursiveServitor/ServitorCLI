@@ -1,0 +1,202 @@
+#!/usr/bin/env perl
+use strict;
+use warnings;
+use File::Temp qw(tempdir);
+use FindBin;
+use lib "$FindBin::Bin/../lib";
+use JSON::PP;
+use Test::More;
+use WorkflowCheck ();
+
+my $cli = "$FindBin::Bin/../bin/servitor";
+my $dir = tempdir(CLEANUP=>1);
+END { chdir '/' }
+delete @ENV{grep { /^SERVITOR_/ } keys %ENV};
+local $ENV{XDG_STATE_HOME} = "$dir/state";
+local $ENV{PATH} = "$dir:$ENV{PATH}";
+my $db = "$ENV{XDG_STATE_HOME}/servitor/telos.sqlite3";
+sub put {
+    my ($path,$body) = @_;
+    open my $fh,'>:raw',$path or die $!;
+    print {$fh} ref $body ? encode_json($body) : $body;
+    close $fh or die $!;
+}
+sub run {
+    my ($status,$out,$err) = WorkflowCheck::command('',@_);
+    die "@_: $err" if $status;
+    return $out;
+}
+sub rows { map { decode_json($_) } split /\n/,run($cli,@_) }
+sub one { (rows(@_))[0] }
+sub reject {
+    my ($why,@args) = @_;
+    my ($status,undef,$err) = WorkflowCheck::command('',$cli,@args);
+    ok($status && $err =~ $why,"@args rejected with diagnostic") or diag $err;
+}
+sub root { one(qw(project specification),@_) }
+sub brief {
+    my ($key) = @_;
+    put($key,{id=>$key,title=>"Request $key",brief=>"Keep $key."});
+    one(qw(project brief --file),$key);
+    return one(qw(workflow instance show --id),$key)->{refs};
+}
+sub race {
+    my (@cmd) = @_;
+    my @children;
+    for my $i (0..$#cmd) {
+        my $pid = fork() // die $!;
+        if (!$pid) {
+            open STDOUT,'>',"$dir/out$i" or die $!;
+            open STDERR,'>',"$dir/err$i" or die $!;
+            exec $cli,@{$cmd[$i]} or die $!;
+        }
+        push @children,$pid;
+    }
+    my @results;
+    for my $i (0..$#cmd) {
+        waitpid($children[$i],0);
+        my $failed = $?;
+        open my $fh,'<',"$dir/".($failed ? 'err' : 'out').$i or die $!;
+        local $/;
+        push @results,$failed ? {error=><$fh>} : decode_json(<$fh>);
+    }
+    return @results;
+}
+
+put("$dir/codex","#!/bin/sh\nexit 88\n");
+chmod 0700,"$dir/codex" or die $!;
+run(qw(git init -q),"$dir/main");
+chdir "$dir/main" or die $!;
+one('init');
+run(qw(git add .servitor));
+run(qw(git -c user.email=test@example.invalid -c user.name=Fixture commit -qm starter));
+run(qw(git worktree add -q --detach),"$dir/linked");
+is(root()->{state},'unbound','inspection leaves a new Project unbound');
+ok(!-f $db,'inspection creates no Telos storage');
+
+my ($trigger) = @{one(qw(project composer))->{triggers}};
+my %destination = map { $_=>$trigger->{$_} } qw(selection trigger revision);
+sub pair {
+    my ($rev) = @_;
+    my @ids = ("a$rev","b$rev");
+    for my $id (@ids) {
+        put($id,{%destination,operation_id=>$id,text=>"Request $id"});
+        put("$id.md","Exact text of $id\n");
+    }
+    my @requests = race(map { [qw(project composer --file),$_] } @ids);
+    is_deeply([map { $_->{state} // $_->{error} } @requests],[qw(queued queued)],'both submissions survive concurrent intake');
+    my $root = root();
+    my $id = $root->{spec_id};
+    my @base = $rev ? ('--id',$id,'--expected',$rev) : ('--title','Guide','--draft-id',$id);
+    for (@ids) {
+        my $pin = decode_json(run('sqlite3',"$ENV{XDG_STATE_HOME}/servitor/servitor.sqlite3",
+            "SELECT inputs FROM workflow_composer_starts WHERE operation='$_'"));
+        is($pin->{project_id},$root->{project_id},'same Project identity');
+        is($pin->{spec_id}//$pin->{draft_id},$id,'same specification');
+        is($pin->{base_revision}//0,$rev,'exact base at submission');
+        is($pin->{base_body},one(qw(telos spec show --id),$id)->{body},'includes exact prior body') if $rev;
+    }
+    is(scalar rows(qw(telos spec list)),0,'no publication from a provisional draft') unless $rev;
+    my @commands = map { [qw(telos spec publish),@base,'--operation-id',$_,'--body-file',"$_.md"] } @ids;
+    my @attempts = race(@commands);
+    my $winner = $attempts[0]{error} ? 1 : 0;
+    my $published = $attempts[$winner];
+    is($published->{id},$id,'published the reserved root');
+    is($published->{revision},$rev+1,'exactly one advance');
+    like($attempts[1-$winner]{error},qr/spec_revision_conflict/,'competing stale publication rejected atomically');
+    is($published->{body},"Exact text of $ids[$winner]\n",'winner preserved byte for byte');
+    my $loser = $ids[1-$winner];
+    my $intent = {operation_id=>$loser,inputs=>{title=>'Guide',body=>"Exact text of $loser\n",
+        $rev ? (spec_id=>$id,base_revision=>$rev) : (draft_id=>$id)}};
+    my ($status,$observation,$error) = WorkflowCheck::command(encode_json($intent),
+        "$FindBin::Bin/../effect-providers/telos-publish-spec",'observe');
+    die $error if $status;
+    is(decode_json($observation)->{state},'conflict','controller sees a stale review as a conflict');
+    is_deeply(one(@{$commands[$winner]}),$published,'publication receipt is replayable');
+    for my $i (0,1) {
+        is(one(qw(project composer --file),$ids[$i])->{id},$requests[$i]{id},'replay retains the original request');
+    }
+    is(scalar rows(qw(telos spec list)),1,'still one root');
+    is(scalar rows(qw(telos event list)),$rev+1,'no extra event on replay or conflict');
+    return $root;
+}
+my $initial = pair(0);
+isnt($initial->{project_id},$initial->{spec_id},'Project and Spec identities are distinct');
+my $before = brief('followup');
+is($before->{spec_id},$initial->{spec_id},'CLI brief finds the same specification');
+is($before->{base_revision},1,'CLI pins the head');
+pair(1);
+is_deeply(brief('followup'),$before,'CLI replay keeps its original revision and body');
+put('followup',{id=>'followup',title=>'Changed',brief=>'Keep followup.'});
+reject(qr/differs|different/,qw(project brief --file followup));
+reject(qr/spec_revision_conflict/,qw(telos spec publish --title Other --body-file a0.md));
+my $head = root();
+chdir "$dir/linked" or die $!;
+is_deeply(root(),$head,'linked worktree shares the entire binding');
+is(brief('linked')->{base_revision},2,'linked worktree continues the same publication history');
+
+mkdir "$dir/other" or die $!;
+chdir "$dir/other" or die $!;
+one('init');
+my $other = brief('other');
+isnt($other->{project_id},$initial->{project_id},'unrelated directory has its own Project');
+isnt($other->{draft_id},$initial->{spec_id},'independent draft without a repository');
+reject(qr/project_draft_mismatch/,qw(telos spec publish --title Other --draft-id),$head->{spec_id},'--body-file',"$dir/main/a0.md");
+
+# Recreate a pre-upgrade state store with two independent publications.
+$ENV{XDG_STATE_HOME} = "$dir/legacy-state";
+$db = "$ENV{XDG_STATE_HOME}/servitor/telos.sqlite3";
+mkdir "$dir/legacy" or die $!;
+chdir "$dir/legacy" or die $!;
+one('init');
+put('body','Existing obligation');
+my $older = one(qw(telos spec publish --title Older --body-file body));
+put('publisher',{initial=>'review',states=>[qw(review release done)],terminal=>['done'],transitions=>[
+    {from=>'review',name=>'accept',to=>'release',requires=>['candidate']},
+    {from=>'release',name=>'publish',to=>'done'}]});
+one(qw(workflow definition publish --id proof --expected 0 --file publisher));
+one(qw(workflow instance start --definition proof --revision 1 --id previous));
+put('review',{prompt=>'Approve?',subject=>'Existing obligation',preview=>'Existing obligation',choices=>[
+    {id=>'approve',label=>'Publish',edge=>'accept',bind_subject=>'candidate'}]});
+my $approval = one(qw(workflow decision request --id previous --expected 0 --file review));
+put('answer',{expected=>0,subject=>'Existing obligation',operation_id=>'accepted',choice=>'approve'});
+one(qw(workflow decision respond --id),$approval->{id},qw(--file answer));
+my @visit = qw(--id previous --expected 1 --operation-id prior --name publish);
+one(qw(workflow transition reserve),@visit);
+my @publish = (qw(telos spec publish --title Newer --body-file body --source-instance previous
+    --source-visit 1 --operation-id prior --source-approval),$approval->{id});
+my $newer = one(@publish);
+my $open = one(qw(workflow instance show --id previous));
+my $decision = one(qw(workflow decision show --id),$approval->{id});
+my $work = one(qw(telos work create --spec-id),$newer->{id},qw(--spec-revision 1 --instructions-file body --criteria-file body));
+one(qw(telos execution create --id historical --ref),$work->{ref});
+one(qw(telos execution update --id historical --status succeeded));
+one(qw(telos evidence add --execution-id historical --kind commit --ref abc123));
+my @evidence = rows(qw(telos evidence list --work-id),$work->{id});
+is($evidence[0]{execution_id},'historical','pre-upgrade evidence exists');
+my @history = rows(qw(telos event list));
+my $resolved = one(qw(telos resolve --ref),$work->{ref});
+run('sqlite3',$db,'DROP TRIGGER project_specification_root; DROP TABLE project_specifications; PRAGMA user_version=6;');
+is(root()->{state},'ambiguous','several independent roots require a choice');
+is(run('sqlite3',$db,'PRAGMA user_version;'),"6\n",'inspection leaves the legacy schema untouched');
+is_deeply([sort map { $_->{id} } @{root()->{candidates}}],[sort ($older->{id},$newer->{id})],'both candidates exposed');
+put('ambiguous',{id=>'legacy',title=>'Another change',brief=>'Improve it.'});
+reject(qr/Multiple Specs.*--adopt/,qw(project brief --file ambiguous));
+is(run('sqlite3',$db,'PRAGMA user_version;'),"7\n",'intake upgrades the old schema');
+is(scalar rows(qw(workflow instance list)),1,'ambiguous intake opens no additional workflow');
+reject(qr/unknown_project_specification/,qw(project specification --adopt),$head->{spec_id});
+my $adopted = root('--adopt',$older->{id});
+is_deeply(root('--adopt',$older->{id}),$adopted,'adoption is idempotent');
+reject(qr/project_specification_already_bound/,qw(project specification --adopt),$newer->{id});
+is(brief('legacy')->{spec_id},$older->{id},'selected the older root deliberately');
+put('other-base',{id=>'retarget',brief=>'Retarget.',spec_id=>$newer->{id},expected_revision=>1});
+reject(qr/Attachment must belong/,qw(project brief --file other-base));
+is_deeply(one(qw(workflow instance show --id previous)),$open,'visit in flight remains pinned');
+is_deeply(one(qw(workflow decision show --id),$approval->{id}),$decision,'previous approval unchanged');
+is_deeply(one(@publish),$newer,'a prior publication still replays on the other Spec');
+one(qw(workflow transition apply),@visit);
+is(one(qw(workflow instance show --id previous))->{state},'done','existing reservation can finish');
+is_deeply([rows(qw(telos event list))],\@history,'original publication events unchanged');
+is_deeply([rows(qw(telos evidence list --work-id),$work->{id})],\@evidence,'evidence remains on the original execution');
+is_deeply(one(qw(telos resolve --ref),$work->{ref}),$resolved,'Work on the other Spec retains its exact basis');
+done_testing;

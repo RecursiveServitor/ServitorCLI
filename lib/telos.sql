@@ -155,4 +155,20 @@ CREATE TABLE IF NOT EXISTS publications (
     FOREIGN KEY(spec_id,revision) REFERENCES spec_revisions(spec_id,revision)
 );
 CREATE INDEX IF NOT EXISTS publications_by_project ON publications(project,sequence);
-PRAGMA user_version=6;
+-- Reserve the identity before there is an approved revision. The lookup
+-- scope is shared by linked worktrees and is distinct from the Project ID.
+CREATE TABLE IF NOT EXISTS project_specifications (
+    scope TEXT PRIMARY KEY NOT NULL,
+    project_id TEXT NOT NULL UNIQUE,
+    spec_id TEXT NOT NULL UNIQUE
+);
+CREATE TRIGGER IF NOT EXISTS project_specification_root
+BEFORE INSERT ON specs WHEN EXISTS (
+    SELECT 1 FROM project_specifications p
+    WHERE (p.scope=NEW.project AND p.spec_id<>NEW.id)
+       OR (p.spec_id=NEW.id AND p.scope<>NEW.project)
+)
+BEGIN
+    SELECT RAISE(ABORT,'project_specification_conflict');
+END;
+PRAGMA user_version=7;

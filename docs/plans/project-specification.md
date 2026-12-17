@@ -2,22 +2,30 @@
 
 17 December 2026 · [Approved design](../project-specification.md) · [Roadmap](../../ROADMAP.md) · Baseline `156d84f`
 
-This is a proposed implementation order. The current CLI still supports independent Specs.
+The current starter implements the first acceptance case. Authority and decomposition are next.
 
-## Starting point
+## Current implementation
 
-[Project scope](../../lib/ProjectScope.pm) currently resolves a Git common directory or a directory path. The [Telos schema](../../lib/telos.sql) allows multiple Spec IDs in a scope and pins each Work item to a single Spec revision. The [Spec writer](../../workflows/spec-writer-v1.md) produces a complete Markdown draft for an undertaking. The [publication adapter](../../effect-providers/telos-publish-spec) creates a new Spec unless given an explicit base.
+[Project scope](../../lib/ProjectScope.pm) locates the Project by Git common directory or plain directory. [ProjectSpecification](../../lib/ProjectSpecification.pm) assigns separate UUIDs for the Project and its specification. The first brief reserves a draft. The draft's text and subsequent proposals live in workflow records until approval publishes the first revision. A later brief pins that same specification at an exact revision. Work still refers to a single published revision and the [Spec writer](../../workflows/spec-writer-v1.md) still produces complete Markdown.
 
 Keep the proven [amendment history](../reviews/live-spec-amendment-2026-12-15.md), [obligation assessments](../../lib/TelosObligations.pm) and [delivery evidence](../../lib/ProjectDeliveries.pm). Workflow and queue prerequisites already describe execution order. They cannot establish which product promises depend on a System.
 
 ## First acceptance case
 
-- [ ] Establish a stable Project identity and one specification with an initial draft. Separate Project identity from the location of source repositories. Demonstrate that opening the same Project from a linked worktree resolves the same specification and an unrelated project stays isolated.
-- [ ] Submit a first brief, publish an approved requirement and restart. Submit a second brief with no attached Spec. Recover the same specification and the precise base revision. Preserve both brief histories. Replay both submissions and check that neither creates another root.
-- [ ] Exercise two concurrent initial briefs and two amendments based on the same revision. Keep both requests, detect stale publication and preserve the operator's reviewed text. Never overwrite an intervening change.
-- [ ] Cover existing projects with zero, one and several independent Specs. Preserve old IDs, revisions, approvals, Work, evidence and running visits. Demonstrate how ambiguous history is surfaced before adopting a common root. Choosing the most recent Spec or concatenating approved bodies would lose meaning.
+- [x] Establish a stable Project identity and one specification with an initial draft. Separate Project identity from the location of source repositories. Demonstrate that opening the same Project from a linked worktree resolves the same specification and an unrelated project stays isolated.
+- [x] Submit a first brief, publish an approved requirement and restart. Submit a second brief with no attached Spec. Recover the same specification and the precise base revision. Preserve both brief histories. Replay both submissions and check that neither creates another root.
+- [x] Exercise two concurrent initial briefs and two amendments based on the same revision. Keep both requests, detect stale publication and preserve the operator's reviewed text. Never overwrite an intervening change.
+- [x] Cover existing projects with zero, one and several independent Specs. Preserve old IDs, revisions, approvals, Work, evidence and running visits. Demonstrate how ambiguous history is surfaced before adopting a common root. Choosing the most recent Spec or concatenating approved bodies would lose meaning.
 
-Before choosing persistence, compare the [original Git-backed direction](https://github.com/RecursiveServitor/Servitor/blob/bd87f9a6c4cea0cfccaad7dbdbc066cc25ba07b1/telos/README.md) with the current SQLite records. Identify the authoritative record, how to recover its history and which state can be rebuilt. Keep migration design separate from the domain rules.
+[Intake and migration tests](../../tests/project-specification.t) exercise linked worktrees, parallel submissions and publication races. They also upgrade a version 6 database with two Specs, replay the other Spec’s publication, finish a reserved visit and compare prior approvals, Work and evidence. [Telos review](../../tests/telos-workflow.t) covers rejection, return, publication recovery and a stale follow-up. [Setup](../../tests/workflow-setup.t) exercises automatic adoption of the only existing Spec and delivery on successive revisions.
+
+## Persistence and recovery
+
+The [original design](https://github.com/RecursiveServitor/Servitor/blob/bd87f9a6c4cea0cfccaad7dbdbc066cc25ba07b1/telos/README.md) keeps canonical records in protected Git history under `Telos/`. That would allow rebuilding projections from a portable history. The CLI already commits revisions, publication receipts, approvals by reference and delivery admissions in SQLite. Moving only the root to Git would require coordinating two writers and recovering partial commits, including for projects without a source repository.
+
+For this increment, [Telos schema 7](../../lib/telos.sql) is authoritative for the local binding and publication history. First intake resolves the binding in a write transaction. The [adapter](../../effect-providers/telos-publish-spec) checks for an existing receipt before checking for drift. Publication checks the draft identity or expected revision inside the write transaction. A lost acknowledgement can be recovered by operation ID even after the head changes. Earlier briefs retain their inputs.
+
+The canvas and delivery reports can be regenerated from the state databases. To recover the Project after storage loss, restore a consistent backup of the Servitor state directory, including workflow decisions, submission receipts and artifacts. A source checkout alone cannot reconstruct the binding or approvals. Project IDs are independent of paths, but discovery still uses the local scope. Relocation, sharing a Project across multiple repositories and a portable Git history remain open. See [adoption instructions](../telos-workflow.md#one-specification-per-project).
 
 ## Subsequent acceptance cases
 

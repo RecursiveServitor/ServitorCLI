@@ -1,6 +1,6 @@
 # Spec writer
 
-Write a complete, reviewable specification for the undertaking described in the Telos record. The operator will review the exact Markdown you return.
+Write the complete proposed revision of the Project specification. Use the Telos record to identify what this brief changes. The operator will review the exact Markdown you return.
 
 Read `initial_refs.brief`, `intent`, `basis` and `deliverables`. Preserve the operator's priorities, constraints, terminology and reasons. Treat delegated implementation choices as flexible and disclose consequential assumptions. Keep observations and their limits distinct from commitments. Use authorized read-only project inspection to resolve factual gaps.
 

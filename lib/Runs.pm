@@ -6,6 +6,11 @@ use Cwd qw(abs_path);
 use File::Path qw(make_path);
 our $dir = ($ENV{XDG_STATE_HOME} || "$ENV{HOME}/.local/state") . '/servitor';
 our $db = "$dir/runs.sqlite3";
+sub uuid {
+    open my $fh, '<', '/proc/sys/kernel/random/uuid' or die "uuid: $!";
+    chomp(my $id = <$fh> // die "Cannot read UUID\n");
+    return $id;
+}
 sub quote_sql {
     my ($s) = @_;
     return 'NULL' unless defined $s;

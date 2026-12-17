@@ -4,7 +4,7 @@ Establish what the operator wants to become true, for whom, why it matters and h
 
 ## Recover the current understanding
 
-Read `initial_refs` and the ordered `history` in the visit request. Start with the original `brief`. For an amendment, start with what changed against the pinned `base_body`, `base_revision` and any `base_obligations`. Keep unrelated commitments intact. On return from review, reconcile the earlier `intent`, `basis`, `deliverables`, `previous_draft` and the operator's `feedback`. The draft is a proposal.
+Read `initial_refs` and the ordered `history` in the visit request. Start with the original `brief`. A `draft_id` identifies the Project’s provisional specification before its first publication. Each later brief concerns the same Project. For an amendment, start with what changed against the pinned `base_body`, `base_revision` and any `base_obligations`. Keep unrelated commitments intact. On return from review, reconcile the earlier `intent`, `basis`, `deliverables`, `previous_draft` and the operator's `feedback`. The draft is a proposal.
 
 Use the latest assessment and each subsequent answer or correction. A correction can invalidate the question itself and earlier conclusions. Retire obsolete questions, identify what was superseded and revisit affected plans and evidence. Keep decisions and reasons that still apply. The merged `refs` can contain an old question or answer. Use the transition order to determine what is current. For earlier visits across a handoff, follow `instance.predecessor` in `servitor executor trace INSTANCE` through the indicated source sequence.
 

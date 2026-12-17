@@ -48,6 +48,7 @@
             "previous_draft": "result.previous_draft", "feedback": "result.feedback"
           },
           "optional_inputs": {
+            "project_id": "initial.project_id", "draft_id": "initial.draft_id",
             "spec_id": "initial.spec_id", "base_revision": "initial.base_revision",
             "base_body": "initial.base_body", "base_obligations": "initial.base_obligations"
           }
@@ -59,7 +60,7 @@
           "target": "project-spec",
           "approved_input": "body",
           "inputs": {"title": "initial.title", "body": "draft"},
-          "optional_inputs": {"spec_id": "initial.spec_id", "base_revision": "initial.base_revision"}
+          "optional_inputs": {"draft_id": "initial.draft_id", "spec_id": "initial.spec_id", "base_revision": "initial.base_revision"}
         },
         "outcomes": {"published": "publish"}
       }

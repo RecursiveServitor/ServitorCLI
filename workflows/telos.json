@@ -1,6 +1,7 @@
 {
   "version": 1,
   "id": "telos",
+  "project_specification": true,
   "triggers": [{
     "id": "intake",
     "event": "composer.submitted",
@@ -9,6 +10,7 @@
     "prompt": "What do you want to achieve or change?",
     "attachments": ["spec"],
     "inputs": {
+      "project_id": "project.id", "draft_id": "project.draft_id",
       "brief": "text", "title": "title", "spec_id": "spec.id",
       "base_revision": "spec.revision", "base_body": "spec.body",
       "base_obligations": "spec.obligations"
@@ -67,6 +69,7 @@
             "intent": "result.intent", "basis": "result.basis", "deliverables": "result.deliverables"
           },
           "optional_inputs": {
+            "project_id": "initial.project_id", "draft_id": "initial.draft_id",
             "spec_id": "initial.spec_id", "base_revision": "initial.base_revision",
             "base_body": "initial.base_body", "base_obligations": "initial.base_obligations",
             "previous_draft": "initial.previous_draft", "feedback": "initial.feedback"

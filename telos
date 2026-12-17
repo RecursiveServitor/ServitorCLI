@@ -21,7 +21,7 @@ Usage: servitor telos COMMAND [options]
   implement --spec-id SPEC --spec-revision REV --operation-id UUID
   obligation {define|list|assess} [options] (see obligation --help)
   spec receipt --operation-id ID
-  spec publish [--title TITLE | --id SPEC --expected REV] --body-file PATH [--operation-id ID]
+  spec publish [--title TITLE [--draft-id ID] | --id SPEC --expected REV] --body-file PATH [--operation-id ID]
   spec list
   event list [--after SEQUENCE]
   spec show --id SPEC [--revision REV]
@@ -46,7 +46,7 @@ Output is one JSON object per line. A busy database exits with status 75.
 HELP
 
 my %options = (
-    'spec publish' => [qw(title=s id=s expected=s body-file=s operation-id=s source-instance=s source-visit=s source-approval=s)],
+    'spec publish' => [qw(title=s draft-id=s id=s expected=s body-file=s operation-id=s source-instance=s source-visit=s source-approval=s)],
     'event list' => [qw(after=s)],
     'spec admit' => [qw(interview=s approval=s operation-id=s decision=s)],
     'spec receipt' => [qw(operation-id=s)],
@@ -127,11 +127,7 @@ sub markdown {
     return $raw ? $body : qsql($body);
 }
 
-sub uuid {
-    open my $fh, '<', '/proc/sys/kernel/random/uuid' or die "uuid: $!";
-    chomp(my $id = <$fh>);
-    return $id;
-}
+sub uuid { Runs::uuid() }
 
 sub parse_ref {
     my $ref = required('ref');
@@ -219,7 +215,7 @@ sub publish_spec {
     }
     my ($id, $sql);
     if (defined $opt{id}) {
-        die "--title applies to the first publication\n" if defined $opt{title};
+        die "--title and --draft-id apply to the first publication\n" if defined $opt{title} || defined $opt{'draft-id'};
         $id = qsql(required('id'));
         my $expected = number('expected', 1);
         $sql = StateDB::guard('spec_revision_conflict', "NOT ($new) OR EXISTS (SELECT 1 FROM specs
@@ -230,11 +226,17 @@ sub publish_spec {
         $sql .= "UPDATE specs SET current_revision=current_revision+1 WHERE id=$id AND $new;";
     } else {
         die "--expected requires --id\n" if defined $opt{expected};
-        $id = qsql(uuid());
+        my $root = "(SELECT spec_id FROM project_specifications WHERE scope=$project)";
+        my $draft = defined $opt{'draft-id'} ? qsql(required('draft-id')) : undef;
+        $id = $draft // "coalesce($root," . qsql(uuid()) . ")";
         my $title = qsql(required('title'));
-        $sql = StateDB::guard('publication_replay_conflict',"($new) OR EXISTS
+        $sql = defined $draft ? StateDB::guard('project_draft_mismatch',"$draft=$root") : '';
+        $sql .= StateDB::guard('spec_revision_conflict',"NOT ($new) OR NOT EXISTS
+            (SELECT 1 FROM specs WHERE id=$id)");
+        my $match = defined $draft ? "AND p.spec_id=$draft" : '';
+        $sql .= StateDB::guard('publication_replay_conflict',"($new) OR EXISTS
             (SELECT 1 FROM ($receipt) p JOIN spec_revisions r USING(spec_id,revision)
-             JOIN specs s ON s.id=p.spec_id WHERE p.revision=1 AND r.body=$body AND s.title=$title)");
+             JOIN specs s ON s.id=p.spec_id WHERE p.revision=1 AND r.body=$body AND s.title=$title $match)");
         $sql .= "INSERT INTO specs SELECT $id,$project,$title,unixepoch(),1 WHERE $new;";
     }
     return $sql . "INSERT INTO spec_revisions

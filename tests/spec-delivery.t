@@ -394,17 +394,20 @@ for my $kind (qw(document software)) {
         is_deeply([map { $_->{status} } @{$original_workflow->{checks}}],
             [qw(incomplete verified)],'compared original row retains the verification history');
         is($original_workflow->{authorization_id},$run,'compared original row retains its Run');
-        is_deeply([raw_lines(qw(project deliveries --spec-id),$id)],[$by_spec{$spec}],
-            'UUID filtering preserves the raw incomplete row with verification history');
+        is_deeply([$missing,$rest],["telos:spec:$id:3","telos:spec:$id:4"],
+            'later approvals continue the intervening direct revision');
+        my @filtered = raw_lines(qw(project deliveries --spec-id),$id);
+        is_deeply(\@filtered,\@raw,'UUID filtering retains the complete history in order');
+        is_deeply([raw_lines(qw(project deliveries --spec),$spec)],[$by_spec{$spec}],
+            'exact revision preserves the raw incomplete row with verification history');
 
-        my ($missing_id) = $missing =~ /\Atelos:spec:([^:]+):1\z/;
         my $continued = decode_json($by_spec{$missing})->{workflows}[0];
         is_deeply($continued->{previous},$absent->{workflows}[0],
             'compared continuation row retains the previous execution, checks and gap');
         is($continued->{authorization_id},$affected,'compared continuation retains its Run');
         is($continued->{previous}{authorization_id},$affected,'compared previous execution retains the same Run');
-        is_deeply([raw_lines(qw(project deliveries --spec-id),$missing_id)],[$by_spec{$missing}],
-            'UUID filtering preserves the raw continuation row with previous evidence');
+        is_deeply([raw_lines(qw(project deliveries --spec),$missing)],[$by_spec{$missing}],
+            'exact revision preserves the raw continuation row with previous evidence');
     } else {
         isnt($history->[0]{refs}{candidate},$delivery->{candidate},'defect repaired on fresh commit');
         is($item->{checks}[1]{candidate},$item->{checks}[2]{candidate},'test and review cover the same revision');

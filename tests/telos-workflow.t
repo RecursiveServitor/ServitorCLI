@@ -235,7 +235,8 @@ my $stopped = one(qw(executor trace),$partial);
 is($stopped->{instance}{outcome},'cancelled','partial interview does not declare success');
 is_deeply([map { $_->{name} } @{$stopped->{history}}],[qw(ask stop)],'partial understanding remains available');
 
-# Exercise both distributed artifacts, including both paths out of review.
+# Exercise both distributed artifacts in a fresh Project, including both paths out of review.
+$ENV{XDG_STATE_HOME} = "$dir/scan-state";
 copy("$root/workflows/spec.json",'.servitor/workflows/spec.json') or die $!;
 copy("$root/workflows/spec-writer-v1.md",'.servitor/roles/spec-writer.md') or die $!;
 put('.servitor/workflows.json',{version=>1,entry_points=>{brief=>'telos'},workflows=>{
@@ -244,6 +245,10 @@ ok(one(qw(workflow check spec))->{ok},'Spec artifact checks against the return s
 ok(one(qw(workflow check telos))->{ok},'Telos checks against the Spec selection');
 my @before = rows(qw(telos event list));
 my $start = submit('full',$brief);
+my $first_request = read_file('submission');
+my $root_spec = one(qw(project specification));
+is($root_spec->{state},'draft','the first intake reserves a draft without publishing');
+is(one(qw(workflow instance show --id),$start)->{refs}{project_id},$root_spec->{project_id},'interview pins the Project');
 my $title = one(qw(workflow instance show --id),$start)->{refs}{title};
 my $writer = until_event('successor_started')->{detail};
 my $review = question($writer);
@@ -286,7 +291,7 @@ my $apply = until_event('effect_apply_intent');
 my $action = one(qw(action show),$apply->{action});
 is($action->{data}{authorization_id},$run,'publication is attributed to the same Run');
 is($action->{data}{effect}{approval},$final->{id},'effect carries approval identity');
-is_deeply($action->{data}{effect}{inputs},{title=>$title,body=>$final->{request}{preview}},
+is_deeply($action->{data}{effect}{inputs},{title=>$title,body=>$final->{request}{preview},draft_id=>$root_spec->{spec_id}},
     'executor extras cannot change the approved text, title or destination');
 my ($sqlite) = grep { -x $_ } map { "$_/sqlite3" } split /:/,$ENV{PATH};
 mkdir 'cut' or die $!;
@@ -305,6 +310,9 @@ is(scalar @events,1+@before,'only one new publication');
 is($events[-1]{approval},$final->{id},'publication carries the exact approval');
 is($events[-1]{instance},$new_writer,'publication identifies the approved workflow');
 my ($spec_id) = $events[-1]{subject} =~ /^telos:spec:([^:]+):1$/;
+is($spec_id,$root_spec->{spec_id},'the reviewed draft became revision one of the reserved root');
+put('submission',$first_request);
+is(one(qw(project composer --file submission))->{id},$start,'first submission replay finds the original interview');
 my $approved = one(qw(telos spec show --id),$spec_id);
 is($approved->{body},$final->{request}{preview},'exact reviewed Markdown published');
 is($approved->{title},$title,'title pinned to original request');
@@ -338,7 +346,9 @@ my $account = one(qw(telos graph --node),"workflow:$start");
 is_deeply([map { $_->{label} } @{$account->{fields}}],['Intent','Decisions and evidence','Deliverables'],
     'selected detail uses fields declared by the pinned policy');
 
-my $amend = submit('revise',$brief,$events[-1]{subject});
+my $amend = submit('revise',$brief);
+is(context($start,0)->{initial_refs}{project_id},one(qw(workflow instance show --id),$amend)->{refs}{project_id},
+   'an unattached follow-up finds the same Project after restart');
 my $amend_writer = until_event('successor_started')->{detail};
 my $amend_review = question($amend_writer);
 my %later = map { $_->{key} => $_ } @{one(qw(telos graph))->{nodes}};
@@ -347,6 +357,7 @@ is($later{"workflow:$amend_writer"}{base_ref},$events[-1]{subject},'review retai
 is(context($amend_writer,0)->{initial_refs}{base_body},$approved->{body},'Spec amendment sees the approved base');
 put('concurrent.md',"A newer operator revision.\n");
 one(qw(telos spec publish --id),$spec_id,qw(--expected 1 --body-file concurrent.md));
+is(one(qw(project composer --file submission))->{id},$amend,'follow-up replay after advancement keeps its interview');
 reply($amend_review,'approve');
 until_event('publish_intent');
 my $conflict = one('step');

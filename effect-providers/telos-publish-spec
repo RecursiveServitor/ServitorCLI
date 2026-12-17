@@ -8,6 +8,7 @@ use Digest::SHA qw(sha256_hex);
 use File::Temp;
 use JSON::PP;
 use TelosInterview ();
+use ProjectSpecification ();
 
 my $command = shift // '';
 die "Expected observe or apply\n" unless $command eq 'observe' || $command eq 'apply';
@@ -16,10 +17,12 @@ my $inputs = $intent->{inputs};
 die "Spec publication requires body, plus title or an exact base revision\n"
     unless ref($inputs) eq 'HASH' && defined $inputs->{body}
     && (defined($inputs->{title}) || defined($inputs->{spec_id}))
-    && (defined($inputs->{spec_id}) == defined($inputs->{base_revision}));
+    && (defined($inputs->{spec_id}) == defined($inputs->{base_revision}))
+    && !(defined $inputs->{draft_id} && (defined $inputs->{spec_id} || defined $inputs->{delivery_target}));
 my @scope = ('--operation-id',$intent->{operation_id});
 my @base = defined($inputs->{spec_id})
     ? ('--id',$inputs->{spec_id},'--expected',$inputs->{base_revision}) : ('--title',$inputs->{title});
+push @base,'--draft-id',$inputs->{draft_id} if defined $inputs->{draft_id};
 my $delivery = defined($inputs->{delivery_target})
     ? TelosInterview::delivery_proposal(@$inputs{qw(body obligations delivery_target)}) : undef;
 
@@ -29,6 +32,7 @@ sub observe {
         my ($spec) = TelosInterview::rows('telos','spec','show','--id',$receipt->{spec_id},'--revision',$receipt->{revision});
         return {state=>'conflict',detail=>'Published spec differs from pinned inputs'}
             unless $spec->{body} eq $inputs->{body}
+                && (!defined($inputs->{draft_id}) || $spec->{id} eq $inputs->{draft_id})
                 && (defined($inputs->{spec_id})
                     ? $spec->{id} eq $inputs->{spec_id} && $spec->{revision} == $inputs->{base_revision}+1
                     : $spec->{title} eq $inputs->{title} && $spec->{revision} == 1)
@@ -49,6 +53,11 @@ sub observe {
             unless ($inputs->{spec_id}//'') eq ($base->{spec_id}//'')
                 && ($inputs->{base_revision}//'') eq ($base->{base_revision}//'')
                 && (defined $base->{spec_id} || $inputs->{title} eq ($base->{title}//''));
+    }
+    if (defined $inputs->{draft_id}) {
+        my $root = ProjectSpecification::inspect();
+        return {state=>'conflict',detail=>'Spec advanced since this visit pinned the initial draft'}
+            unless $root->{state} eq 'draft' && $root->{spec_id} eq $inputs->{draft_id};
     }
     if (defined $inputs->{spec_id}) {
         my ($head) = TelosInterview::rows('telos','spec','show','--id',$inputs->{spec_id});

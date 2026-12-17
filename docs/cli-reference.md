@@ -113,6 +113,10 @@ progress. See `servitor workflow --help` for the full interface.
 
 ## Telos
 
+Use `servitor project specification` to [inspect the Project root](telos-workflow.md#one-specification-per-project). For several independent legacy Specs, `servitor project specification --adopt SPEC_ID` designates one existing Spec. It cannot replace a binding. The starter handles projects with zero or one existing Spec automatically.
+
+For a bound Project, the low-level `spec publish --title` form below can publish the initial draft once. Use `servitor telos spec publish --id "$spec_id" --expected "$revision" --body-file spec.md` for subsequent revisions. Direct publication by itself records no workflow approval.
+
 `servitor telos` stores published specs, derived work, executions,
 evidence, and acceptance decisions in `telos.sqlite3` alongside the queue and
 run databases. It shares the work queue's project scope. The author supplies

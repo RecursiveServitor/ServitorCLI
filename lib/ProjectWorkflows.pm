@@ -5,6 +5,7 @@ use Digest::SHA qw(sha256_hex);
 use File::Spec;
 use JSON::PP;
 use ProjectScope ();
+use ProjectSpecification ();
 use ExecutorProfiles ();
 use Authorization ();
 use Runs ();
@@ -17,7 +18,7 @@ use TelosObligations ();
 my $json = JSON::PP->new->canonical->utf8;
 my $db = "$Runs::dir/servitor.sqlite3";
 my %composer_field = map { $_=>1 } qw(text title spec.ref spec.id spec.revision spec.body spec.obligations
-    project.delivery_target project.interpreter_provider);
+    project.id project.draft_id project.delivery_target project.interpreter_provider);
 sub quote { TelosObligations::quote($_[0]) }
 sub project { quote(ProjectScope::key()) }
 sub payload { quote($json->encode($_[0])) }
@@ -70,6 +71,8 @@ sub normalize_artifact {
         && ref($artifact->{children} // {}) eq 'HASH'
         && ref($artifact->{triggers} // []) eq 'ARRAY'
         && ref($artifact->{subscriptions} // []) eq 'ARRAY';
+    die "Invalid project_specification setting for '$name'\n"
+        if exists $artifact->{project_specification} && !JSON::PP::is_bool($artifact->{project_specification});
     my %trigger;
     for my $t (@{$artifact->{triggers} // []}) {
         die "Invalid composer trigger for '$name'\n" unless ref($t) eq 'HASH'
@@ -249,22 +252,35 @@ sub start_brief {
     my $project = project();
     my $instance = quote($id);
     my $inputs = payload($refs);
+    my $digest = TelosObligations::digest($refs);
     my ($receipt) = @{StateDB::query($db,"SELECT * FROM workflow_brief_starts
         WHERE project=$project AND instance=$instance;",1)};
     my ($existing) = $receipt ? () : TelosInterview::rows('workflow','instance','list','--id',$id);
+    my ($registry,$selection,$artifact);
+    unless ($receipt || ($existing && TelosInterview::is_interview($existing))) {
+        $registry = runtime_configuration();
+        $selection = $registry->{entry_points}{brief};
+        $artifact = $registry->{workflows}{$selection} if defined $selection;
+        if ($artifact && $artifact->{project_specification}) {
+            $refs = {%$refs,%{ProjectSpecification::pin($refs->{spec_id})}};
+            $refs->{base_obligations} = JSON::PP->new->canonical->encode(
+                TelosObligations::definitions(@$refs{qw(spec_id base_revision)})) if defined $refs->{spec_id};
+            $inputs = payload({request_digest=>$digest,pinned=>$refs});
+        }
+    }
     Authorization::bind_submission('brief',$brief,$receipt // $existing);
     my $shadow = Authorization::binding_id($brief);
-    if ($receipt && (JSON::PP->new->canonical->encode($refs) ne $receipt->{inputs}
-        || ($receipt->{shadow_authorization_id}//'') ne ($shadow//''))) {
-        exit 49 if $ENV{SERVITOR_API_ERRORS};
-        die "Brief start was already recorded with different inputs\n";
-    }
-    unless ($receipt) {
-        return if $existing && TelosInterview::is_interview($existing);
-        my $registry = runtime_configuration();
-        my $selection = $registry->{entry_points}{brief};
-        return unless defined $selection && ref($registry->{workflows}{$selection});
-        my $artifact = $registry->{workflows}{$selection};
+    if ($receipt) {
+        my $saved = JSON::PP->new->decode($receipt->{inputs});
+        my $matches = exists $saved->{pinned} ? $digest eq $saved->{request_digest}
+            : JSON::PP->new->canonical->encode($refs) eq $receipt->{inputs};
+        unless ($matches && ($receipt->{shadow_authorization_id}//'') eq ($shadow//'')) {
+            exit 49 if $ENV{SERVITOR_API_ERRORS};
+            die "Brief start was already recorded with different inputs\n";
+        }
+        $refs = $saved->{pinned} // $saved;
+    } else {
+        return unless $artifact;
         my $policy = configured_policy($artifact,$validate);
         my $definition = $policy->{definition};
         activate($registry,$validate);
@@ -372,11 +388,22 @@ sub submit_composer {
                 $fields{'project.interpreter_provider'} = $delivery->{provider} // $delivery->{providers}{planning};
             }
         }
+        my %base;
         if (my $ref = $request->{spec}) {
             composer_error(68,'This workflow does not accept a specification attachment.') unless @{$entry->{attachments}};
             my ($id,$revision) = ($ref =~ /\Atelos:spec:([^:]+):([1-9][0-9]*)\z/);
             my ($spec) = TelosInterview::rows('telos','spec','show','--id',$id,'--revision',$revision);
-            @fields{qw(title spec.ref spec.id spec.revision spec.body)} = ($spec->{title},$ref,@$spec{qw(id revision body)});
+            @base{qw(spec_id base_revision title base_body)} = @$spec{qw(id revision title body)};
+        }
+        if ($entry->{artifact}{project_specification}) {
+            %base = (%base,%{ProjectSpecification::pin($base{spec_id})});
+            $fields{'project.id'} = $base{project_id};
+            $fields{'project.draft_id'} = $base{draft_id} if defined $base{draft_id};
+        }
+        if (my $id = $base{spec_id}) {
+            my $revision = $base{base_revision};
+            @fields{qw(title spec.ref spec.id spec.revision)} = ($base{title},"telos:spec:$id:$revision",$id,$revision);
+            $fields{'spec.body'} = $base{base_body} if length($base{base_body}//'');
             $fields{'spec.obligations'} = JSON::PP->new->canonical->encode(TelosObligations::definitions($id,$revision))
                 if $bound{'spec.obligations'};
         }

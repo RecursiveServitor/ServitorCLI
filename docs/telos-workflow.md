@@ -2,6 +2,21 @@
 
 The [current starter](servitor.md#initialize-and-start-a-project) installs Telos, Spec, Setup and Improvement as separate project workflows. Each can be edited or replaced. The [Telos artifact](../workflows/telos.json) accepts a composer brief and an optional Spec revision. Its [Interpreter role](../workflows/telos-interpreter-v2.md) describes how to infer requirements, inspect project evidence, distinguish assumptions from commitments and decide when to ask. The project selects the executor through its `default` profile.
 
+## One specification per Project
+
+With the current starter, submit the next brief in the same Project. Telos automatically reads the current Spec. Attaching an earlier revision of the same Spec pins that exact context. A proposal based on an outdated revision cannot overwrite a newer publication.
+
+Run `servitor project specification` to inspect the binding without changing it.
+
+| State | What happens on the next new brief |
+| --- | --- |
+| `unbound` | With no prior Spec, Telos reserves a Project ID and draft ID. With one existing Spec, Telos adopts its ID and history. |
+| `draft` | Briefs share the same provisional Spec ID. Each proposal and response stays in its own interview history. Only one first publication can succeed. |
+| `published` | Telos pins the title, revision, body and obligations when the brief is submitted, including while dispatch is paused. |
+| `ambiguous` | Inspect the listed candidates. Use `servitor telos spec show --id SPEC_ID` to read each one. Once you know which represents the Project, run `servitor project specification --adopt SPEC_ID` and resubmit the brief. |
+
+Adoption is permanent for this binding. It preserves independent histories and never combines their contents. An attachment cannot choose a different root. Linked worktrees share the binding in the same Servitor state directory. A separate clone starts with a separate scope.
+
 ## Opt in
 
 Fresh projects already have these files. For an [existing project](servitor.md#upgrade-an-existing-project) with a configured `default` executor profile, copy the following files to adopt interpretation and drafting. Keep any existing customizations when merging these examples.
@@ -12,6 +27,8 @@ Fresh projects already have these files. For an [existing project](servitor.md#u
 | [Interpreter role](../workflows/telos-interpreter-v2.md) | `.servitor/roles/telos-interpreter.md` |
 | [Spec](../workflows/spec.json) | `.servitor/workflows/spec.json` |
 | [Spec writer role](../workflows/spec-writer-v1.md) | `.servitor/roles/spec-writer.md` |
+
+For an earlier copy of the starter, update both workflow artifacts together. The Telos artifact declares `project_specification: true`, binds `project.id` and `project.draft_id` at intake and forwards them through handoffs. The Spec artifact carries the draft ID into publication and back through reconsideration. Existing custom workflows keep their own intake behavior. Once a Project is bound, publishers must use its root for new Project revisions.
 
 Merge the selections and entry points into `.servitor/workflows.json`. Selection names are editable. Keep each handoff's destination in sync with the registry.
 
@@ -103,7 +120,7 @@ After publication, **View approval** reopens the decision that authorized that e
 
 ## What survives a restart
 
-Each Interpreter visit receives the original inputs and the ordered transitions. An amendment retains its attached Spec's ID, revision, body and obligations even if the current revision changes. The Interpreter can inspect the project within its existing authority. It can proceed directly to drafting.
+Each Interpreter visit receives the original inputs and the ordered transitions. An amendment retains its resolved Spec's ID, revision, body and obligations even if the current revision changes. The Interpreter can inspect the project within its existing authority. It can proceed directly to drafting.
 
 | Result | Durable record | Next step |
 | --- | --- | --- |

@@ -16,6 +16,7 @@ use POSIX qw(WNOHANG);
 use Time::HiRes qw(clock_gettime CLOCK_MONOTONIC);
 use ProjectScope;
 use ProjectWorkflows ();
+use ProjectSpecification ();
 use Quiescence ();
 use Reflection ();
 use ReflectionFollowup ();
@@ -55,6 +56,7 @@ Usage: servitor COMMAND [options]
   pause | resume
   drain
   status
+  project specification [--adopt SPEC_ID]
   project brief --file PATH
   project composer [--file PATH]
   project subscriptions
@@ -100,6 +102,7 @@ my %options = (
     'action retry' => [qw(id=s expected=s attempt=s operation-id=s)],
     'action archive' => [qw(instance=s expected=s)],
     'actualization retry' => [qw(instance=s)],
+    'project specification' => [qw(adopt=s json)],
     'project brief' => [qw(file=s)],
     'project composer' => [qw(file=s json)],
     'project deliveries' => [qw(spec=s spec-id=s@ json)],
@@ -2319,6 +2322,8 @@ if ($command eq 'workflow catalog') {
         next if defined($delivery_spec_prefix) && index($report->{spec},$delivery_spec_prefix) != 0;
         line($report);
     }
+} elsif ($command eq 'project specification') {
+    line(defined $opt{adopt} ? ProjectSpecification::resolve($opt{adopt}) : ProjectSpecification::inspect());
 } elsif ($command eq 'project subscriptions') {
     line($_) for ProjectWorkflows::receipts();
 } elsif ($command eq 'project composer' && !defined $opt{file}) {
