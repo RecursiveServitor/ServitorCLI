@@ -2,6 +2,8 @@
 use strict;
 use warnings;
 use File::Temp qw(tempdir);
+use Digest::SHA qw(sha256_hex);
+use Fcntl qw(LOCK_EX);
 use FindBin;
 use lib "$FindBin::Bin/../lib";
 use JSON::PP;
@@ -106,7 +108,17 @@ put('criteria',$criteria);
 put('policy.json','{}');
 my @retry = (qw(workflow retry --id),$action->{id},qw(--expected 0 --attempt),$action->{data}{launch_id},
     qw(--operation-id 3ba02c42-f7c8-4355-a716-9f128c62b3e8));
-my $receipt = one(@retry);
+my $lock = "$dir/state/servitor/servitor/" . sha256_hex("dir:$dir") . "/controller.lock";
+open my $guard,'>>',$lock or die $!;
+flock($guard,LOCK_EX) or die $!;
+is(system("$root/bin/servitor",@retry) >> 8,75,'long contention reports a temporary failure');
+is(one(qw(action show),$action->{id})->{state},'failed','lock timeout leaves the failed action untouched');
+open my $submission,'-|',"$root/bin/servitor",@retry or die $!;
+sleep 0.5;
+close $guard or die $!;
+my $line=<$submission>;
+ok(close($submission),'Retry waits for the current controller step');
+my $receipt = $line ? decode_json($line) : undef;
 is_deeply(one(@retry),$receipt,'retry intent replays');
 until_event('decision_requested');
 my $applied = one(qw(action show),$action->{id});

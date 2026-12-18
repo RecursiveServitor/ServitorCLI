@@ -393,7 +393,7 @@ for my $r (@actions) {
     my $launch = delete $r->{launch_id};
     my $recovery = delete $r->{recovery};
     my $investigations = delete $r->{investigations};
-    $recovery = $recovery ? decode_json($recovery) : undef;
+    $recovery = $recovery ? JSON::PP->new->decode($recovery) : undef;
     my $token = delete $r->{retry_token};
     my $outcome = delete $r->{outcome};
     my $checkpoint = delete $r->{checkpoint};
@@ -420,7 +420,7 @@ for my $r (@actions) {
         blocker=>'Resume from the retained delivery checkpoint.'},1) if $legacy_retry;
     if ($retry) {
         if ($retry_data && $retry->{available}) {
-            my $data = decode_json($retry_data);
+            my $data = JSON::PP->new->decode($retry_data);
             if (WorkflowRecovery::can_retest($data,sub { 1 })) {
                 $repeat_checks{"run:$data->{run_id}"} = $retry;
             }
@@ -432,7 +432,7 @@ for my $r (@actions) {
         $instance_node->{recovery_state} = $r->{state};
     }
     $instance_node->{retrying_prerequisite} = 1 if $previous && $current && !$instance_node->{terminal};
-    for my $old (@{$previous ? decode_json($previous) : []}) {
+    for my $old (@{$previous ? JSON::PP->new->decode($previous) : []}) {
         next unless $old->{run_id};
         my $run = "run:$old->{run_id}";
         node($run,'run',$old->{actual_provider}//$r->{provider}//'Executor','failed',id=>$old->{run_id});
@@ -448,7 +448,7 @@ for my $r (@actions) {
         edge($key,"run:$r->{run_id}",'scheduled');
         $nodes{"run:$r->{run_id}"}{retry} = $retry if $retry;
     }
-    my @investigations = @{$investigations ? decode_json($investigations) : []};
+    my @investigations = @{$investigations ? JSON::PP->new->decode($investigations) : []};
     push @investigations, $recovery if $recovery;
     for my $investigation (@investigations) {
         my $id = $investigation->{id} or next;

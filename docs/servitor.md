@@ -242,7 +242,7 @@ the transferred claim and supersedes any previous retry token.
 
 ## Workflow Retry and recovery
 
-A failed controller action appears with **Retry** on its workflow node and in its details. Use `servitor workflow retry --id ACTION --expected VISIT --attempt ATTEMPT --operation-id UUID` to submit the same action from the CLI. Read the current action and attempt from `servitor telos graph`. Reuse the operation ID if acknowledgement is lost. An ordinary retry preserves the workflow visit, pinned inputs, and role instructions. Its new attempt links to the old one.
+A failed controller action appears with **Retry** on its workflow node and in its details. Use `servitor workflow retry --id ACTION --expected VISIT --attempt ATTEMPT --operation-id UUID` to submit the same action from the CLI. Read the current action and attempt from `servitor telos graph`. Retry waits up to three seconds for a controller step to release the Project lock. Exit 75 means the lock remained busy and no retry started. Reuse the operation ID after that timeout or a lost acknowledgement. An ordinary retry preserves the workflow visit, pinned inputs, and role instructions. Its new attempt links to the old one.
 
 The canvas shows the latest provider progress in the execution inspector. After ten minutes of running, an attempt also appears under **Notices** with its elapsed time and latest observation. A silent adapter may still be working. A full or unavailable progress log limits what Servitor can report. The notice has no effect on execution.
 

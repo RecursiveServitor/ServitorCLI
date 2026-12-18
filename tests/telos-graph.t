@@ -134,6 +134,32 @@ is($release->{workflow_status}{state},'waiting','dependency blockage retains the
 is($release->{workflow_status}{obstruction},'blocked_prerequisite','failure differs from an ordinary prerequisite wait');
 is($visits{'workflow:alpha'}{workflow_status}{lifecycle},'active','v1 blocked is active');
 is($visits{'workflow:alpha'}{workflow_status}{obstruction},'blocked','v1 exposes the obstruction');
+# StateDB returns decoded text, including JSON nested in a failed action.
+# All four records can carry material from the operator or the executor.
+row('pause');
+my $label = "Caf\x{e9} \x{2014} \x{20ac}19.89";
+my $failed = encode_json({
+    visit=>'review',delivery_check=>{},initial_refs=>{spec_body=>$label},
+    scheduled=>1,run_id=>'stopped-check',recovery_policy=>{read_only=>1},
+    previous_attempts=>[{run_id=>'old-check',actual_provider=>$label}],
+    investigations=>[{id=>'old-investigation',provider=>$label}],
+    recovery=>{id=>'new-investigation',provider=>$label},
+});
+$failed =~ s/'/''/g;
+system('sqlite3',"$root/state/servitor/servitor.sqlite3",
+    "INSERT INTO actions(id,project,instance,sequence,state,data)
+     SELECT 'unicode-review',project,'active-done',0,'failed','$failed' FROM control") == 0 or die;
+# A settled check and recorded investigations are visible in the scheduler.
+system('sqlite3',"$root/state/servitor/runs.sqlite3",
+    "CREATE TABLE IF NOT EXISTS runs(id TEXT PRIMARY KEY,state TEXT);
+     INSERT INTO runs(id,state) VALUES ('old-investigation','failed'),('new-investigation','failed'),
+       ('stopped-check','stopped')") == 0 or die;
+my %retried = map { $_->{key}=>$_ } @{graph()->{nodes}};
+is($retried{'workflow:active-done'}{retry}{action},'unicode-review','Unicode in a pinned Spec preserves Retry');
+ok($retried{'workflow:active-done'}{retry}{retest},'the settled check can be repeated');
+for my $id (qw(old-check old-investigation new-investigation)) {
+    is($retried{"run:$id"}{title},$label,"$id retains the Unicode label");
+}
 chdir "$root/B" or die $!;
 my $other=graph();
 isnt($other->{project},$g->{project},'storage keys separate projects');

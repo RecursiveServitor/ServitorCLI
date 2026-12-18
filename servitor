@@ -2442,7 +2442,7 @@ if ($command eq 'workflow catalog') {
         || $command eq 'action retry' || $command eq 'action reassign' || $command eq 'actualization retry' || $command eq 'project brief') {
         my $lock = project_lock('controller');
         my $web_control = $ENV{SERVITOR_API_ERRORS} && $command =~ /\A(?:pause|resume)\z/;
-        my $wait = $web_control || $command eq 'project brief';
+        my $wait = $web_control || $command eq 'project brief' || $command eq 'action retry';
         my $locked = $wait ? wait_for_controller_lock($lock) : try_lock($lock);
         unless ($locked) { print STDERR "Controller step in progress\n"; exit 75 }
         if ($command =~ /^effect /) { line(resolve_effect()); exit }
