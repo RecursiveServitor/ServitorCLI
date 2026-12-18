@@ -21,7 +21,8 @@ Telos maintains the [living Project specification](docs/project-specification.md
 - [x] A [scripted mixed brief](docs/reviews/mixed-brief-2026-12-18.md) let a repair proceed while a new capability awaited review. The Project workflow could also keep both requests together or delegate decomposition to a separate visit.
 - [x] In [RowProof](docs/reviews/live-rowproof-2026-12-18.md), live Telos opened Work only when the operator also wanted the CSV corrected. Declining the PDF left the repair running under revision 1.
 - [x] In a [scripted interview](docs/reviews/work-during-interview-2026-12-18.md), an independent repair reached verification while the format question stayed open. A corrected premise, a new answer and ending the interview all preserved the original Work.
-- [ ] Compare [open questions with live Telos](docs/plans/project-specification.md#mixed-brief). Does it wait when the answer determines the repair and proceed when the answer only concerns the new feature?
+- [x] In [PrintChoice](docs/reviews/live-printchoice-2026-12-18.md), live Telos waited for a format choice when it determined the repair. An independent repair survived a controller restart and the end of the interview.
+- [ ] Let a brief [identify a Feature or System](docs/plans/project-specification.md#focus-a-brief) within the Project specification. Keep the workflow responsible for deciding which commitments apply.
 
 See the [implementation plan](docs/plans/project-specification.md) for the first acceptance case, decomposition into Systems and Features, and how changes affect Work.
 

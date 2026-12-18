@@ -51,7 +51,15 @@ The [starter](../telos-workflow.md#mixed-briefs) supports the [design's](../proj
 
 The [interview scenario](../reviews/work-during-interview-2026-12-18.md) exercises the [design's feedback rule](../project-specification.md#interpret-every-brief-in-context) before a proposal is ready. The starter can ask a question in parallel with independent Work. Projects can also keep both requests on hold. The test covers a corrected premise, an answer, cancellation, lost acknowledgement and replay.
 
-Next, compare two live follow-ups against the same approved baseline and damaged delivery. Give the operator a genuine choice about a new output format. In one brief, the choice also determines whether to repair the copy. In the other, the operator wants the corrected download either way. Check what starts before the answer, what the operator sees and what survives ending the interview. Let Telos choose the route. Record both decisions and trace any Work to the original approval.
+In [PrintChoice](../reviews/live-printchoice-2026-12-18.md), live Telos asked which format the recipient required. Only the unconditional repair started while the question was open. It retained the same Work and approval across a controller restart, then verified after the trial operator ended the interview.
+
+## Focus a brief
+
+The [design](../project-specification.md#interpret-every-brief-in-context) allows the operator to identify a particular Feature. Today `project brief` can name a specification revision and pass its contracts to the workflow. It has no structured input for the particular contract the operator is looking at.
+
+- Exercise two Features sharing a System. Submit a brief about one Feature. Resolve the selection against the pinned Project specification and make the relevant dependencies inspectable. Preserve ordinary briefs and Projects without a decomposition.
+- Treat the selection as context. Let the configured workflow assess whether the request concerns the Feature, its shared System or a new commitment. Preserve the operator's words and the original approval boundaries.
+- Check an unknown selection, a changed revision and replay after publication. An earlier selection must remain intelligible without silently moving to a later contract.
 
 ## Reconciliation checkpoint
 

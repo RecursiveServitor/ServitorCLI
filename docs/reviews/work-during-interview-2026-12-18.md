@@ -22,4 +22,4 @@ An approved export promises every matching row. The follow-up asks for a missing
 
 ## Limits
 
-The executor responses were scripted. They test execution, recovery and operator interaction once a route is chosen. [RowProof](live-rowproof-2026-12-18.md) tested live judgment with a proposal ready to draft. Live judgment with an unanswered question remains open.
+The executor responses were scripted. They test execution, recovery and operator interaction once a route is chosen. [RowProof](live-rowproof-2026-12-18.md) tested live judgment with a proposal ready to draft. [PrintChoice](live-printchoice-2026-12-18.md) tested live judgment with an unanswered question and a controller restart.
