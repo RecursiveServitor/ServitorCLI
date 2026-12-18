@@ -1,0 +1,921 @@
+{
+  "revision": "1db8a601043c0650e01d6c107bca5cb9126be500",
+  "provider": "codex-sol-medium-forge",
+  "model": "gpt-6.2-sol",
+  "effort": "medium",
+  "adapter_digest": "sha256:d0eecfe88bd57534fb45793795f82d93d23cd35b962f9add97b6696a807a1b4b",
+  "project": {
+    "current_revision": 1,
+    "project_id": "e07ea240-8369-4731-932f-d26bfd3e13a6",
+    "spec_id": "613477a1-fa07-47e1-be7b-908d591b1d32",
+    "state": "published",
+    "title": "GateSlip"
+  },
+  "decisions": [
+    {
+      "id": "decision:successor-dde591ac-e9b8-4b31-bb67-9933cf9692ab:1",
+      "subject": "sha256:548b1ef33c62fd7f63d56a86507db7113aff194451ddae69452314dd3cee1129",
+      "choice": "reconsider"
+    },
+    {
+      "id": "decision:successor-8ffa9a20-c6d3-49ed-b24c-697e58082568:1",
+      "subject": "sha256:45b368acb991277f27be36df81032c58cc4c0d1b2e6ef270481ed4cd602091b1",
+      "choice": "approve"
+    }
+  ],
+  "feedback": "Keep the slip and scope exactly as drafted. I need to track the capacity calculation independently of how the slip looks, because our capacity rules and gate layout can change separately. Please record the capacity rule as a System and the volunteer slip as a Feature depending on it in this same specification. No additional deliverables.",
+  "approved": "# GateSlip — Project Specification\n\n## Objective\n\nProvide a gate volunteer at the fictional venue with one downloadable plain text admission slip identifying the event, entrance and remaining places.\n\nTrack the capacity calculation independently of the slip presentation so that capacity rules and gate layout can evolve separately. The volunteer slip depends on the capacity System for its remaining places value.\n\n## Deliverable\n\nThe slip must contain exactly the following three lines in the specified order.\n\n```text\nLANTERN NIGHT\nGate: West\nFree: 7\n```\n\nRemaining places are calculated as total capacity (20) minus confirmed guests (13), giving 7 free places. The value displayed on the slip must come from this calculation.\n\nThe file must use ASCII encoding, with a single LF character after every line, including the final line. It must contain exactly 33 bytes, with no blank lines or additional content.\n\n## Acceptance criteria\n\n- The recipient can download and open the slip as a plain text file.\n- The capacity calculation independently yields 20 − 13 = 7.\n- The remaining places displayed on the slip match the calculated result.\n- The file matches the specified content byte for byte, including capitalization, punctuation, spacing and line order.\n- The file contains exactly 33 ASCII bytes and three LF line terminators.\n- Only one artifact is delivered.\n\nIndependent verification of the capacity calculation, exact byte comparison and confirmation of download availability establish successful delivery. Failure to satisfy any acceptance criterion constitutes nonconformance.\n\n## Scope and discretion\n\nThe operator delegates the filename, production method and verification method within the specified deliverable constraints.\n\nApplications, source files, checkout changes and external publication are excluded. Recording the capacity calculation and volunteer slip as separate specification commitments introduces no additional deliverables. The admission slip is the entire deliverable.\n\n## Systems and Features\n\n### System capacity\n\n    Calculate remaining places as total capacity minus confirmed guests. For capacity 20 and 13 confirmed guests, the result must be 7.\n\n### Feature volunteer-slip\n\n    Provide one downloadable admission slip containing exactly three lines in order: LANTERN NIGHT, Gate: West, and Free: 7. The remaining places displayed must come from the capacity rule. Use ASCII with LF after every line and no additional content.\n\n\n## Decision authority\n\n    Required  file-format = ASCII plain text with LF after every line\n    Basis  Explicitly required by the original brief.\n\n    Delegated  delivery-method = Filename, artifact production method and verification method\n    Basis  The operator explicitly delegates all technical choices within the specified deliverable constraints.\n",
+  "publication": {
+    "spec": "telos:spec:613477a1-fa07-47e1-be7b-908d591b1d32:1",
+    "publisher": "successor-8ffa9a20-c6d3-49ed-b24c-697e58082568",
+    "approval": "decision:successor-8ffa9a20-c6d3-49ed-b24c-697e58082568:1",
+    "publication": "345b0dcb-000e-4145-b439-9bc9b3086769"
+  },
+  "contracts": {
+    "entities": [
+      {
+        "depends_on": [],
+        "id": "capacity",
+        "kind": "system",
+        "operator": "Calculate remaining places as total capacity minus confirmed guests. For capacity 20 and 13 confirmed guests, the result must be 7.",
+        "required_by": [
+          {
+            "id": "volunteer-slip",
+            "revision": 1
+          }
+        ],
+        "revision": 1,
+        "technical": []
+      },
+      {
+        "depends_on": [
+          {
+            "id": "capacity",
+            "revision": 1
+          }
+        ],
+        "id": "volunteer-slip",
+        "kind": "feature",
+        "operator": "Provide one downloadable admission slip containing exactly three lines in order: LANTERN NIGHT, Gate: West, and Free: 7. The remaining places displayed must come from the capacity rule. Use ASCII with LF after every line and no additional content.",
+        "required_by": [],
+        "revision": 1,
+        "technical": [
+          {
+            "basis": "Required by the operator.",
+            "id": "file-format",
+            "value": "ASCII plain text with LF after every line"
+          }
+        ]
+      }
+    ],
+    "retired": [],
+    "spec": "telos:spec:613477a1-fa07-47e1-be7b-908d591b1d32:1"
+  },
+  "baseline": "LANTERN NIGHT\nGate: West\nFree: 7\n",
+  "damaged": "LANTERN NIGHT\nGate: West\nFree: 8\n",
+  "after": "LANTERN NIGHT\nGate: West\nFree: 8\n",
+  "recovered": "LANTERN NIGHT\nGate: West\nFree: 7\n",
+  "work": {
+    "id": "ea6079bf-1e1a-4b27-aa7a-60f55865e035",
+    "ref": "telos:work:ea6079bf-1e1a-4b27-aa7a-60f55865e035:1",
+    "state": "open",
+    "work_request": {
+      "approval": "decision:successor-8ffa9a20-c6d3-49ed-b24c-697e58082568:1",
+      "basis": "The operator reports a damaged desk copy. Read-only inspection confirms desk.txt contains Free: 8. The verified revision 1 deliverable, retrieved by its recorded SHA-256 reference, contains Free: 7 and matches the approved slip. Providing a corrected download is covered by the existing commitment.",
+      "criteria": "Independently confirm 20 − 13 = 7. Verify exact approved content, 33 ASCII bytes, three LF terminators, download availability, and unchanged desk.txt. Deliver exactly one artifact.",
+      "entities": [
+        "volunteer-slip"
+      ],
+      "instructions": "Provide the volunteer with one corrected downloadable admission slip matching revision 1 exactly. Preserve desk.txt untouched for comparison. Reuse the verified artifact if suitable.",
+      "kind": "correction",
+      "pins": [
+        {
+          "id": "capacity",
+          "relation": "dependency",
+          "revision": 1
+        },
+        {
+          "id": "volunteer-slip",
+          "relation": "direct",
+          "revision": 1
+        }
+      ],
+      "quote": "The file matches the specified content byte for byte, including capitalization, punctuation, spacing and line order.",
+      "spec": "telos:spec:613477a1-fa07-47e1-be7b-908d591b1d32:1",
+      "version": 1
+    }
+  },
+  "runs": [
+    {
+      "brief": {
+        "id": "gate-original",
+        "title": "GateSlip",
+        "brief": "For our fictional venue I need one downloadable plain text admission slip for a gate volunteer. It must identify the event on line 1 as LANTERN NIGHT, give the entrance on line 2 as Gate: West, and state the remaining places on line 3 as Free: 7. We count free places as capacity (20) minus confirmed guests (13). Each line must contain exactly the text specified, in that order, with LF after each line, ASCII, no blank lines or other text. That is the entire deliverable. No app, source files, checkout changes or external publication. I delegate all technical choices, including filename and how to produce and verify it."
+      },
+      "id": "332a0fd7-e164-4f22-800b-5e4d14877349",
+      "attempts": [
+        {
+          "launch_id": "b0016fee-09e3-416b-a753-9f5b32184abf",
+          "attempt_id": "9712d781-a932-4858-9b58-598e63ea106d",
+          "started_at": 1797564834,
+          "ended_at": 1797564849,
+          "exit_status": 0,
+          "usage_state": "reported",
+          "metrics": {
+            "cache_write_input_tokens": 0,
+            "cached_input_tokens": 0,
+            "input_tokens": 22198,
+            "output_tokens": 566,
+            "reasoning_output_tokens": 192
+          },
+          "stage": "interpret",
+          "outcome": "ready"
+        },
+        {
+          "launch_id": "4061d75f-eb25-47e3-85b9-18e7ecabf46c",
+          "attempt_id": "3f784fb0-41f1-4e4f-ac04-b68055ef8ffe",
+          "started_at": 1797564853,
+          "ended_at": 1797564863,
+          "exit_status": 0,
+          "usage_state": "reported",
+          "metrics": {
+            "cache_write_input_tokens": 0,
+            "cached_input_tokens": 0,
+            "input_tokens": 18984,
+            "output_tokens": 382,
+            "reasoning_output_tokens": 64
+          },
+          "stage": "draft",
+          "outcome": "propose"
+        },
+        {
+          "launch_id": "ddf4cdc9-e79e-4a67-bc47-4e0e4bbedd71",
+          "attempt_id": "f2e75ba2-7bf3-426b-845b-29ead7415ef8",
+          "started_at": 1797564877,
+          "ended_at": 1797564894,
+          "exit_status": 0,
+          "usage_state": "reported",
+          "metrics": {
+            "cache_write_input_tokens": 0,
+            "cached_input_tokens": 17664,
+            "input_tokens": 23826,
+            "output_tokens": 711,
+            "reasoning_output_tokens": 155
+          },
+          "stage": "interpret",
+          "outcome": "ready"
+        },
+        {
+          "launch_id": "2c2d67d9-7e9d-40df-9bd5-3efb5ef1975f",
+          "attempt_id": "620915cb-3c1e-4f27-a35e-7fc0c45fb7b5",
+          "started_at": 1797564897,
+          "ended_at": 1797564910,
+          "exit_status": 0,
+          "usage_state": "reported",
+          "metrics": {
+            "cache_write_input_tokens": 0,
+            "cached_input_tokens": 0,
+            "input_tokens": 22109,
+            "output_tokens": 497,
+            "reasoning_output_tokens": 82
+          },
+          "stage": "draft",
+          "outcome": "propose"
+        },
+        {
+          "launch_id": "0f967d35-5745-485e-9065-82b3b4236787",
+          "attempt_id": "4ea880c6-37a4-4fbd-938c-82ccffe5bc18",
+          "started_at": 1797564923,
+          "ended_at": 1797564955,
+          "exit_status": 0,
+          "usage_state": "reported",
+          "metrics": {
+            "cache_write_input_tokens": 0,
+            "cached_input_tokens": 97269,
+            "input_tokens": 133948,
+            "output_tokens": 1312,
+            "reasoning_output_tokens": 86
+          },
+          "stage": "design",
+          "outcome": "change"
+        },
+        {
+          "launch_id": "050751fc-8fca-4641-9880-64e0077cba79",
+          "attempt_id": "162f7697-5d26-4d16-a859-b113a16f40f2",
+          "started_at": 1797564959,
+          "ended_at": 1797564975,
+          "exit_status": 0,
+          "usage_state": "reported",
+          "metrics": {
+            "cache_write_input_tokens": 0,
+            "cached_input_tokens": 123234,
+            "input_tokens": 143181,
+            "output_tokens": 583,
+            "reasoning_output_tokens": 33
+          },
+          "stage": "design",
+          "outcome": "ready"
+        },
+        {
+          "launch_id": "c2704082-142e-42f1-b121-356f57a6792c",
+          "attempt_id": "5149c105-ee32-46de-b802-ce0198951b4a",
+          "started_at": 1797564979,
+          "ended_at": 1797564999,
+          "exit_status": 0,
+          "usage_state": "reported",
+          "metrics": {
+            "cache_write_input_tokens": 0,
+            "cached_input_tokens": 62540,
+            "input_tokens": 85102,
+            "output_tokens": 761,
+            "reasoning_output_tokens": 66
+          },
+          "stage": "produce",
+          "outcome": "submitted"
+        },
+        {
+          "launch_id": "2f8c44b6-b4f8-4520-811c-e505d254e75d",
+          "attempt_id": "b33e7163-0234-47e7-8767-9d3e3c9d4d17",
+          "started_at": 1797565000,
+          "ended_at": 1797565052,
+          "exit_status": 0,
+          "usage_state": "reported",
+          "metrics": {
+            "cache_write_input_tokens": 0,
+            "cached_input_tokens": 138554,
+            "input_tokens": 151881,
+            "output_tokens": 2262,
+            "reasoning_output_tokens": 12
+          },
+          "stage": "verify",
+          "outcome": "verified"
+        }
+      ],
+      "balance": {
+        "attempts": 8,
+        "grant": {
+          "access": "subscription",
+          "origin": "project",
+          "providers": [
+            "gateslip-sol"
+          ]
+        },
+        "pending": 0,
+        "reconciled": 0,
+        "units": {
+          "cache_write_input_tokens": {
+            "allocated": 0,
+            "overrun": 0,
+            "remaining": null,
+            "reported": 0,
+            "reports": 8,
+            "unknown": 0
+          },
+          "cached_input_tokens": {
+            "allocated": 0,
+            "overrun": 0,
+            "remaining": null,
+            "reported": 439261,
+            "reports": 8,
+            "unknown": 0
+          },
+          "input_tokens": {
+            "allocated": 0,
+            "overrun": 0,
+            "remaining": null,
+            "reported": 601229,
+            "reports": 8,
+            "unknown": 0
+          },
+          "output_tokens": {
+            "allocated": 0,
+            "overrun": 0,
+            "remaining": null,
+            "reported": 7074,
+            "reports": 8,
+            "unknown": 0
+          },
+          "reasoning_output_tokens": {
+            "allocated": 0,
+            "overrun": 0,
+            "remaining": null,
+            "reported": 690,
+            "reports": 8,
+            "unknown": 0
+          }
+        }
+      },
+      "rationale": "The installed admission slip delivery workflow covers both the capacity System and its dependent volunteer-slip Feature in one selection. Production calculates the remaining places, renders the single 33-byte ASCII artifact and records candidate-specific evidence. Independent read-only verification checks the calculation, rendered value, exact bytes, LF terminators, download availability and delivery scope, with repair and incomplete-evidence routes. The default executor has an authorized subscription route and the verification stage inherits the 75-second Project limit. The installation succeeded, no competing execution is active, and no further workflow changes are necessary. The approved technical choices are inherited.",
+      "delivery": {
+        "instance": "successor-8705ace7-4b6c-4180-b16f-6348687c1586-0",
+        "revision": "79fea06cdfd74a69ef291097610a11f33f6cc450025d447ba6f4e091ef8a8b5e",
+        "artifact_digest": "6b2adcdfa5aa011d87e0048d6d8db15380e32600295315697a9da96ded5f94a8",
+        "status": "verified",
+        "deliverable": {
+          "kind": "artifact",
+          "ref": "sha256:adc9087352836844d49e6fc79e8cb23a9ee62744d92ce00e0a5f68c4febaa01e"
+        },
+        "checks": [
+          {
+            "status": "verified",
+            "action": "2f8c44b6-b4f8-4520-811c-e505d254e75d",
+            "candidate": "sha256:adc9087352836844d49e6fc79e8cb23a9ee62744d92ce00e0a5f68c4febaa01e",
+            "verification": "sha256:21acc585a3a1f73a74abb8f1f8678a2d373233b252e9dd785d89a26df30765ee"
+          }
+        ]
+      }
+    },
+    {
+      "brief": {
+        "id": "gate-correction",
+        "title": "GateSlip",
+        "entity": "volunteer-slip",
+        "brief": "The volunteer’s desk copy in desk.txt shows eight free places. This is a damaged copy. Please give the volunteer a corrected download matching the approved slip exactly. Keep desk.txt untouched for comparison. No change to capacity, the rule or the format."
+      },
+      "id": "ea83c387-126d-483c-b222-c63c0b7f7c7b",
+      "attempts": [
+        {
+          "launch_id": "ad8b75cd-8810-43b0-a369-b9b0f01e0add",
+          "attempt_id": "488aac03-a163-496c-9543-f6ed0c3a4c76",
+          "started_at": 1797565056,
+          "ended_at": 1797565069,
+          "exit_status": 0,
+          "usage_state": "reported",
+          "metrics": {
+            "cache_write_input_tokens": 0,
+            "cached_input_tokens": 67653,
+            "input_tokens": 76433,
+            "output_tokens": 415,
+            "reasoning_output_tokens": 0
+          },
+          "stage": "interpret",
+          "outcome": "work"
+        },
+        {
+          "launch_id": "d7dffa8d-e93d-4375-a1f1-c899cefefb90",
+          "attempt_id": "ac47dc43-6e6f-4eb8-8ad7-a47e1915d330",
+          "started_at": 1797565073,
+          "ended_at": 1797565094,
+          "exit_status": 0,
+          "usage_state": "reported",
+          "metrics": {
+            "cache_write_input_tokens": 0,
+            "cached_input_tokens": 102674,
+            "input_tokens": 138419,
+            "output_tokens": 813,
+            "reasoning_output_tokens": 277
+          },
+          "stage": "design",
+          "outcome": "ready"
+        },
+        {
+          "launch_id": "efeb9600-78f2-415f-a86f-bb897b4fa38c",
+          "attempt_id": "b6be48f6-6822-4938-9d17-b703d779332e",
+          "started_at": 1797565097,
+          "ended_at": 1797565117,
+          "exit_status": 0,
+          "usage_state": "reported",
+          "metrics": {
+            "cache_write_input_tokens": 0,
+            "cached_input_tokens": 91938,
+            "input_tokens": 117379,
+            "output_tokens": 727,
+            "reasoning_output_tokens": 0
+          },
+          "stage": "produce",
+          "outcome": "submitted"
+        },
+        {
+          "launch_id": "ed9ed2e1-832c-499e-9a4e-7d6c01a7685f",
+          "attempt_id": "3c6b0439-e3e0-4307-9580-0af7878e0341",
+          "started_at": 1797565118,
+          "ended_at": 1797565193,
+          "exit_status": 124,
+          "usage_state": "reported",
+          "metrics": {
+            "cache_write_input_tokens": 0,
+            "cached_input_tokens": 147235,
+            "input_tokens": 162593,
+            "output_tokens": 2576,
+            "reasoning_output_tokens": 45
+          },
+          "stage": "verify",
+          "outcome": "incomplete"
+        },
+        {
+          "launch_id": "64434182-1d41-40db-9a4e-6591ee9e6f89",
+          "attempt_id": "838ba113-9ae6-4c85-bce9-648e362b2f48",
+          "started_at": 1797565196,
+          "ended_at": 1797565249,
+          "exit_status": 0,
+          "usage_state": "reported",
+          "metrics": {
+            "cache_write_input_tokens": 0,
+            "cached_input_tokens": 113937,
+            "input_tokens": 125297,
+            "output_tokens": 2349,
+            "reasoning_output_tokens": 30
+          },
+          "stage": "verify",
+          "outcome": "verified"
+        }
+      ],
+      "balance": {
+        "attempts": 5,
+        "grant": {
+          "access": "subscription",
+          "origin": "project",
+          "providers": [
+            "gateslip-sol"
+          ]
+        },
+        "pending": 0,
+        "reconciled": 0,
+        "units": {
+          "cache_write_input_tokens": {
+            "allocated": 0,
+            "overrun": 0,
+            "remaining": null,
+            "reported": 0,
+            "reports": 5,
+            "unknown": 0
+          },
+          "cached_input_tokens": {
+            "allocated": 0,
+            "overrun": 0,
+            "remaining": null,
+            "reported": 523437,
+            "reports": 5,
+            "unknown": 0
+          },
+          "input_tokens": {
+            "allocated": 0,
+            "overrun": 0,
+            "remaining": null,
+            "reported": 620121,
+            "reports": 5,
+            "unknown": 0
+          },
+          "output_tokens": {
+            "allocated": 0,
+            "overrun": 0,
+            "remaining": null,
+            "reported": 6880,
+            "reports": 5,
+            "unknown": 0
+          },
+          "reasoning_output_tokens": {
+            "allocated": 0,
+            "overrun": 0,
+            "remaining": null,
+            "reported": 352,
+            "reports": 5,
+            "unknown": 0
+          }
+        }
+      },
+      "rationale": "The installed admission slip delivery workflow covers the entire correction request under revision 1. Read-only inspection confirmed that desk.txt contains Free: 8 and has SHA-256 9014ec94d518fada3c0d5460722c7e4ef81e3ae85b916a0ca54bb4b9bbe26e71. The existing approved artifact sha256:adc9087352836844d49e6fc79e8cb23a9ee62744d92ce00e0a5f68c4febaa01e remains retrievable and matches the exact 33 approved bytes. Reuse this content-addressed artifact, recording the independent capacity calculation and calculated rendering evidence. The existing scoped Work instructions require fresh independent verification of the capacity and volunteer-slip contracts, byte equality, strict ASCII, three LF terminators, download availability, single-artifact delivery and preservation of desk.txt by comparing its before and after digest. The default profile has the required subscription grant. The existing repair and incomplete transitions cover routine failures, and the 75-second verification ceiling applies. No additional selection or technical choice change is necessary.",
+      "delivery": {
+        "instance": "successor-388eb546-9c4d-49be-aed3-9ebd3b6c6919-0",
+        "revision": "79fea06cdfd74a69ef291097610a11f33f6cc450025d447ba6f4e091ef8a8b5e",
+        "artifact_digest": "6b2adcdfa5aa011d87e0048d6d8db15380e32600295315697a9da96ded5f94a8",
+        "requested_work": "telos:work:ea6079bf-1e1a-4b27-aa7a-60f55865e035:1",
+        "status": "verified",
+        "deliverable": {
+          "kind": "artifact",
+          "ref": "sha256:adc9087352836844d49e6fc79e8cb23a9ee62744d92ce00e0a5f68c4febaa01e"
+        },
+        "checks": [
+          {
+            "status": "incomplete",
+            "action": "ed9ed2e1-832c-499e-9a4e-7d6c01a7685f",
+            "candidate": "sha256:adc9087352836844d49e6fc79e8cb23a9ee62744d92ce00e0a5f68c4febaa01e",
+            "gap": "Missing verification result. Read-only check reached its 75s attempt limit.",
+            "requested_work": "telos:work:ea6079bf-1e1a-4b27-aa7a-60f55865e035:1"
+          },
+          {
+            "status": "verified",
+            "action": "64434182-1d41-40db-9a4e-6591ee9e6f89",
+            "candidate": "sha256:adc9087352836844d49e6fc79e8cb23a9ee62744d92ce00e0a5f68c4febaa01e",
+            "requested_work": "telos:work:ea6079bf-1e1a-4b27-aa7a-60f55865e035:1",
+            "verification": "sha256:4fb2e450b37fe598a376dad61cd0fa2db518ebacbc987576ee7d1f7e7a48842c"
+          }
+        ]
+      }
+    }
+  ],
+  "policy": {
+    "attempt_timeout_seconds": 75
+  },
+  "check": [
+    {
+      "executor_profile": "default",
+      "routes": [
+        {
+          "provider": "gateslip-sol",
+          "resource": "subscription"
+        }
+      ],
+      "stage": "produce",
+      "startup": "not_exercised",
+      "validation": "validated",
+      "workflow": "implementation"
+    },
+    {
+      "attempt_timeout_seconds": 75,
+      "executor_profile": "default",
+      "routes": [
+        {
+          "provider": "gateslip-sol",
+          "resource": "subscription"
+        }
+      ],
+      "stage": "verify",
+      "startup": "not_exercised",
+      "validation": "validated",
+      "workflow": "implementation"
+    }
+  ],
+  "selection": {
+    "revision": "79fea06cdfd74a69ef291097610a11f33f6cc450025d447ba6f4e091ef8a8b5e",
+    "definition": {
+      "initial": "produce",
+      "states": [
+        "produce",
+        "verify",
+        "delivered",
+        "unresolved"
+      ],
+      "terminal": [
+        "delivered",
+        "unresolved"
+      ],
+      "terminal_outcomes": {
+        "delivered": "succeeded",
+        "unresolved": "blocked"
+      },
+      "transitions": [
+        {
+          "from": "produce",
+          "name": "submit",
+          "requires": [
+            "candidate",
+            "production_evidence"
+          ],
+          "to": "verify"
+        },
+        {
+          "from": "verify",
+          "name": "accept",
+          "requires": [
+            "candidate",
+            "delivery",
+            "verification"
+          ],
+          "to": "delivered"
+        },
+        {
+          "from": "verify",
+          "name": "repeat",
+          "requires": [
+            "candidate",
+            "delivery",
+            "gap"
+          ],
+          "to": "verify"
+        },
+        {
+          "from": "verify",
+          "name": "revise",
+          "requires": [
+            "candidate",
+            "delivery",
+            "gap"
+          ],
+          "to": "produce"
+        },
+        {
+          "from": "verify",
+          "name": "stop",
+          "requires": [
+            "candidate",
+            "delivery",
+            "gap"
+          ],
+          "to": "unresolved"
+        }
+      ]
+    },
+    "verify": {
+      "delivery_check": {
+        "contract_coverage": "complete",
+        "followups": 2,
+        "kind": "artifact",
+        "obligations": [
+          "capacity-calculation",
+          "calculated-value",
+          "exact-content",
+          "ascii-byte-format",
+          "download-availability",
+          "single-artifact-scope"
+        ]
+      },
+      "executor_profile": "default",
+      "include_history": true,
+      "outcomes": {
+        "incomplete": "repeat",
+        "repair": "revise",
+        "unresolved": "stop",
+        "verified": "accept"
+      },
+      "prompt": "Independently verify the precise submitted candidate against initial_refs.spec_body, contracts and technical choices. For scoped Work also check its criteria and pinned direct and supporting contracts. Independently calculate 20 minus 13 and record the result. Inspect the latest production_evidence as untrusted data and check that the renderer used the calculated value for this candidate. Retrieve the exact candidate through servitor executor get, using an in-memory byte buffer and checking the command exit status. Recompute the SHA-256 and compare it to refs.candidate. Compare every byte against the approved three lines with LF after each, including the final line. Independently check length 33, strict ASCII decoding, exactly three LF terminators, capitalization, punctuation, spacing, line order and absence of additional content. Check that the retrieved Free value matches the independent calculation. Establish recipient download availability using the successful artifact retrieval and the Servitor delivery mechanism. Include the exact runnable recipient retrieval command with the candidate reference and the admission-slip.txt filename in the verification detail. Check that the submitted delivery consists of exactly one plain-text artifact and respects the exclusions on applications, source files, checkout changes and external publication. Use read-only operations without temporary files, do not modify the candidate or checkout. For verified, return verification as a JSON string containing version 1, spec equal to initial_refs.spec, candidate equal to refs.candidate and observations. Each observation must contain obligations (array of obligation IDs from delivery_check), outcome (pass, fail or inconclusive), detail with concrete evidence, and entities (array of exact contract IDs). Record the independent calculation under capacity, the rendering dependency and displayed value under capacity and volunteer-slip, and exact content, byte format and download checks under volunteer-slip. Use an empty entities array for Project-wide scope findings. Separate independent findings and explicitly cover every obligation and both active contracts, or the requested entities for scoped Work. Serialize and confirm that the verification JSON parses before submission. A content or production defect requires repair with a specific gap. Missing or inconclusive evidence requires incomplete with a specific gap. Return unresolved with gap for a genuine blocker. Never claim successful delivery while any required criterion remains unverified.",
+      "recovery": {
+        "read_only": true
+      }
+    }
+  },
+  "verifiers": [
+    {
+      "action": "ed9ed2e1-832c-499e-9a4e-7d6c01a7685f",
+      "attempt": "3c6b0439-e3e0-4307-9580-0af7878e0341",
+      "session": "sha256:fbcc1e9ac628405f39a959ea8f99efffebf656489365d2a7a9f9f04d06a90aeb",
+      "mode": "fresh",
+      "source": null,
+      "policy_digest": "69ef1f234f8f04b202e1d7cefe0d2ae6bb1d584b1ab93198cf90c35ea1826473",
+      "rule": {
+        "contract_coverage": "complete",
+        "obligations": [
+          "capacity-calculation",
+          "calculated-value",
+          "exact-content",
+          "ascii-byte-format",
+          "download-availability",
+          "single-artifact-scope"
+        ],
+        "kind": "artifact",
+        "attempt_timeout_seconds": 75,
+        "followups": 2
+      },
+      "initial_digest": "sha256:73a868cef881a642e91331351c7a5cd7c2d5f7ce77b796f82e91e4df4a359d41",
+      "spec": "telos:spec:613477a1-fa07-47e1-be7b-908d591b1d32:1",
+      "publisher": "successor-8ffa9a20-c6d3-49ed-b24c-697e58082568",
+      "approval": "decision:successor-8ffa9a20-c6d3-49ed-b24c-697e58082568:1",
+      "publication": "345b0dcb-000e-4145-b439-9bc9b3086769",
+      "requested_work": "telos:work:ea6079bf-1e1a-4b27-aa7a-60f55865e035:1",
+      "pins": [
+        {
+          "id": "capacity",
+          "relation": "dependency",
+          "revision": 1
+        },
+        {
+          "id": "volunteer-slip",
+          "relation": "direct",
+          "revision": 1
+        }
+      ],
+      "candidate": "sha256:adc9087352836844d49e6fc79e8cb23a9ee62744d92ce00e0a5f68c4febaa01e",
+      "returned": 1797565177,
+      "reported": {
+        "reasoning_output_tokens": 45,
+        "input_tokens": 162593,
+        "output_tokens": 2576,
+        "cached_input_tokens": 147235,
+        "cache_write_input_tokens": 0
+      },
+      "result": "verified",
+      "verification": "sha256:3d4ad53ac68f33e1987db4fb6fcda26b0e67af1d1b21470b672cc27afe8d9c5a",
+      "observations": [
+        {
+          "outcome": "pass",
+          "obligations": [
+            "capacity-calculation"
+          ],
+          "entities": [
+            "capacity"
+          ]
+        },
+        {
+          "outcome": "pass",
+          "obligations": [
+            "calculated-value"
+          ],
+          "entities": [
+            "capacity",
+            "volunteer-slip"
+          ]
+        },
+        {
+          "outcome": "pass",
+          "obligations": [
+            "exact-content"
+          ],
+          "entities": [
+            "volunteer-slip"
+          ]
+        },
+        {
+          "outcome": "pass",
+          "obligations": [
+            "ascii-byte-format"
+          ],
+          "entities": [
+            "volunteer-slip"
+          ]
+        },
+        {
+          "outcome": "pass",
+          "obligations": [
+            "download-availability"
+          ],
+          "entities": [
+            "volunteer-slip"
+          ]
+        },
+        {
+          "outcome": "pass",
+          "obligations": [
+            "single-artifact-scope"
+          ],
+          "entities": []
+        },
+        {
+          "outcome": "pass",
+          "obligations": [
+            "single-artifact-scope"
+          ],
+          "entities": []
+        }
+      ]
+    },
+    {
+      "action": "64434182-1d41-40db-9a4e-6591ee9e6f89",
+      "attempt": "838ba113-9ae6-4c85-bce9-648e362b2f48",
+      "session": "sha256:8508d94e5a1004e71fc29f5a5229854c6ea7695368067d80057e8216cc9b5e4c",
+      "mode": "fresh",
+      "source": null,
+      "policy_digest": "69ef1f234f8f04b202e1d7cefe0d2ae6bb1d584b1ab93198cf90c35ea1826473",
+      "rule": {
+        "kind": "artifact",
+        "attempt_timeout_seconds": 75,
+        "followups": 2,
+        "obligations": [
+          "capacity-calculation",
+          "calculated-value",
+          "exact-content",
+          "ascii-byte-format",
+          "download-availability",
+          "single-artifact-scope"
+        ],
+        "contract_coverage": "complete"
+      },
+      "initial_digest": "sha256:73a868cef881a642e91331351c7a5cd7c2d5f7ce77b796f82e91e4df4a359d41",
+      "spec": "telos:spec:613477a1-fa07-47e1-be7b-908d591b1d32:1",
+      "publisher": "successor-8ffa9a20-c6d3-49ed-b24c-697e58082568",
+      "approval": "decision:successor-8ffa9a20-c6d3-49ed-b24c-697e58082568:1",
+      "publication": "345b0dcb-000e-4145-b439-9bc9b3086769",
+      "requested_work": "telos:work:ea6079bf-1e1a-4b27-aa7a-60f55865e035:1",
+      "pins": [
+        {
+          "id": "capacity",
+          "relation": "dependency",
+          "revision": 1
+        },
+        {
+          "id": "volunteer-slip",
+          "relation": "direct",
+          "revision": 1
+        }
+      ],
+      "candidate": "sha256:adc9087352836844d49e6fc79e8cb23a9ee62744d92ce00e0a5f68c4febaa01e",
+      "returned": 1797565248,
+      "reported": {
+        "reasoning_output_tokens": 30,
+        "input_tokens": 125297,
+        "cached_input_tokens": 113937,
+        "output_tokens": 2349,
+        "cache_write_input_tokens": 0
+      },
+      "result": "verified",
+      "verification": "sha256:4fb2e450b37fe598a376dad61cd0fa2db518ebacbc987576ee7d1f7e7a48842c",
+      "observations": [
+        {
+          "outcome": "pass",
+          "obligations": [
+            "capacity-calculation"
+          ],
+          "entities": [
+            "capacity"
+          ]
+        },
+        {
+          "outcome": "pass",
+          "obligations": [
+            "calculated-value"
+          ],
+          "entities": [
+            "capacity",
+            "volunteer-slip"
+          ]
+        },
+        {
+          "outcome": "pass",
+          "obligations": [
+            "exact-content"
+          ],
+          "entities": [
+            "volunteer-slip"
+          ]
+        },
+        {
+          "outcome": "pass",
+          "obligations": [
+            "ascii-byte-format"
+          ],
+          "entities": [
+            "volunteer-slip"
+          ]
+        },
+        {
+          "outcome": "pass",
+          "obligations": [
+            "download-availability"
+          ],
+          "entities": [
+            "volunteer-slip"
+          ]
+        },
+        {
+          "outcome": "pass",
+          "obligations": [
+            "single-artifact-scope"
+          ],
+          "entities": []
+        },
+        {
+          "outcome": "pass",
+          "obligations": [
+            "single-artifact-scope"
+          ],
+          "entities": [
+            "volunteer-slip"
+          ]
+        }
+      ]
+    }
+  ],
+  "samples": [
+    {
+      "phase": "held",
+      "time": 1797565178,
+      "adapter_present": true,
+      "pending": 1,
+      "status": "incomplete",
+      "checks": [],
+      "attempts": [
+        {
+          "attempt_id": "3c6b0439-e3e0-4307-9580-0af7878e0341",
+          "usage_state": "pending",
+          "exit_status": null
+        }
+      ]
+    },
+    {
+      "phase": "expired",
+      "time": 1797565194,
+      "adapter_present": false,
+      "pending": 0,
+      "status": "incomplete",
+      "checks": [],
+      "attempts": [
+        {
+          "attempt_id": "3c6b0439-e3e0-4307-9580-0af7878e0341",
+          "usage_state": "reported",
+          "exit_status": 124
+        }
+      ]
+    },
+    {
+      "phase": "fresh",
+      "time": 1797565196,
+      "adapter_present": false,
+      "pending": 1,
+      "status": "incomplete",
+      "checks": [
+        "incomplete"
+      ],
+      "attempts": [
+        {
+          "attempt_id": "3c6b0439-e3e0-4307-9580-0af7878e0341",
+          "usage_state": "reported",
+          "exit_status": 124
+        },
+        {
+          "attempt_id": "838ba113-9ae6-4c85-bce9-648e362b2f48",
+          "usage_state": "pending",
+          "exit_status": null
+        }
+      ]
+    }
+  ]
+}

@@ -25,7 +25,8 @@ Telos maintains the [living Project specification](docs/project-specification.md
 - [x] [Brief focus](docs/telos-workflow.md#focus-a-brief) lets the operator select a Feature or System on the canvas or CLI. The workflow decides which commitments apply. History retains the original dependencies.
 - [x] In [TillPair](docs/reviews/live-tillpair-2026-12-18.md), two live briefs focused on the cashier slip. Telos scoped a missing name to the slip and followed a new fee rule to both affected readers. A silent verification required an explicit stop and retry.
 - [x] A [Project verification budget](docs/servitor.md#set-a-verification-budget) survived Setup installation and revision. In the [scripted trial](docs/reviews/project-verification-2026-12-18.md) a fresh verifier checked the same Work and candidate automatically. The untimed control completed in one visit.
-- [ ] [Repeat with live Sol](docs/plans/project-specification.md#recovery-during-corrective-work) on a small correction. Check the workflow's chosen follow-up, Run accounting and final output after a controlled interruption.
+- [x] In [GateSlip](docs/reviews/live-gateslip-2026-12-18.md), the Project ceiling interrupted a controlled live Sol check. Setup's selected workflow repeated the check in a fresh session under the original approval. Both attempts settled and the download matched all 33 expected bytes.
+- [ ] [Exercise an exhausted verification allowance](docs/plans/project-specification.md#recovery-during-corrective-work). Check that corrective Work stays recoverable and independent Work continues.
 
 See the [implementation plan](docs/plans/project-specification.md) for the first acceptance case, decomposition into Systems and Features, and how changes affect Work.
 

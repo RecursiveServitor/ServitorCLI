@@ -68,7 +68,9 @@ The TillPair verifier had a follow-up allowance and no deadline. The trial opera
 
 The [controlled recovery trial](../reviews/project-verification-2026-12-18.md) applied a [Project ceiling](../servitor.md#set-a-verification-budget) to Setup's new and revised selections. A stopped verification retained its reported usage. The fresh verifier checked the same candidate and Work against the original approval and contract revisions. An untimed control exceeded the test deadline in one successful visit. Silence alone cannot establish that an executor has failed.
 
-Next, exercise the same path with live Sol on a small correction. Let Setup choose its own workflow and follow-up allowance. Delay only the first eligible check in the trial adapter. Compare the candidate and approval with the repeat, audit the two usage records and check the final output independently. Record any manual intervention or exhausted allowance.
+The [live GateSlip trial](../reviews/live-gateslip-2026-12-18.md) let Setup choose the workflow and follow-up allowance. A controlled delay interrupted the first correction verifier. A fresh Sol session automatically verified the same candidate and pinned Work under the same approval. Both usage reports settled in the corrective Run and the downloaded artifact matched all 33 expected bytes.
+
+Next, interrupt every check in a bounded scripted correction. Confirm that verification stays incomplete after the allowance runs out, the Run has no pending reservations, and the original approval and candidate stay visible for recovery. Start independent Work during the correction to check that it can finish on its own.
 
 ## Reconciliation checkpoint
 
