@@ -1013,11 +1013,19 @@ A scheduled read-only verifier can declare a `delivery_check` on its policy stag
 
 The optional [contract coverage policy](telos-workflow.md#link-findings-to-contracts) adds `entities` to each verification observation for a decomposed Spec. Use `"contract_coverage": "complete"` for a whole assignment or `"contract_coverage": "observations"` for one contribution. A workflow without this option retains the original format.
 
-A workflow may add `"attempt_timeout_seconds": 900` inside `delivery_check` to give each provider attempt fifteen minutes. Omit the field for no time limit. Use a positive integer of up to nine digits. Choose a limit only when the work has a meaningful time budget. Progress messages and canvas notices have no effect on it. Admission waits and operator decisions are outside the timer.
+#### Set a verification budget
+
+To give each eligible read-only delivery check up to fifteen minutes per provider attempt, add `"verification": {"attempt_timeout_seconds": 900}` at the top level of the existing `.servitor/workflows.json`.
+
+Setup sees the ceiling in `workflow_catalog.verification`. It applies to newly selected workflows, including revisions and child workflows. The controller pins it with the selected policy. Changing the setting invalidates stale catalog revisions for workflows containing delivery checks. Work already selected retains its budget. The portable workflow artifact and its digest stay unchanged.
+
+A workflow can set its own `delivery_check.attempt_timeout_seconds`. The shorter limit applies. Both settings take a positive integer of up to nine digits. Omit both for no deadline. Run `servitor workflow check implementation` with your selection name to see the resolved `attempt_timeout_seconds` for each eligible stage. Progress messages and silence have no effect on the deadline. Admission waits and operator decisions are outside the timer.
 
 When the limit expires, Servitor ends the local adapter process group, waits for the adapter to exit and records an incomplete check. It ignores any premature result and accounts for the invocation. The workflow's follow-up allowance, transition and Run grants determine whether another visit can start. A repeat uses a fresh session. The delivery report retains the gap and candidate. An explicit operator stop still requires an explicit retry.
 
-Use this option only with a read-only adapter whose work stays within its process group. Detached processes and remote jobs can outlive that group. Checks owning a task workspace or specifying a recovery verifier are ineligible.
+Choose a Project ceiling only if all affected adapters keep their work within the local process group. Detached processes and remote jobs can outlive that group. Checks owning a task workspace or specifying a recovery verifier do not inherit the ceiling. Declaring an explicit timeout on such a check is an error.
+
+#### Supply verification evidence
 
 Use `artifact` for project-scoped SHA-256 refs or `git_commit` for full Git commit IDs. Every incoming transition must supply `candidate`. The initial `spec`, `spec_body`, `publication`, `approval` and `publisher` must match one immutable publication. The verifier receives these as `initial_refs`. For `verified`, return `refs.verification` as a JSON string containing an object of this form, substituting the actual references and observations.
 

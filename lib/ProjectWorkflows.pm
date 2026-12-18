@@ -59,14 +59,19 @@ sub checks {
     return $grant->{checks} // {};
 }
 
+sub bindings {
+    my ($registry,$selection) = @_;
+    return (checks($registry,$selection),$registry->{verification});
+}
+
 sub artifact {
-    my ($source,$root,$checks) = @_;
+    my ($source,$root,$checks,$verification) = @_;
     $root //= Runs::project();
-    return normalize_artifact(read_artifact($source,$root),$root,$source,$checks);
+    return normalize_artifact(read_artifact($source,$root),$root,$source,$checks,$verification);
 }
 
 sub normalize_artifact {
-    my ($artifact,$root,$name,$checks) = @_;
+    my ($artifact,$root,$name,$checks,$verification) = @_;
     die "Invalid workflow artifact for '$name'\n" unless ref($artifact) eq 'HASH'
         && ($artifact->{version}//0) eq '1' && TelosObligations::token($artifact->{id})
         && ref($artifact->{definition}) eq 'HASH' && ref($artifact->{policy}) eq 'HASH'
@@ -113,6 +118,12 @@ sub normalize_artifact {
     $artifact->{policy}{definition} = $artifact->{id};
     for my $stage (values %{$artifact->{policy}{states}}) {
         die "Invalid workflow stage for '$name'\n" unless ref($stage) eq 'HASH';
+        # Keep the Project ceiling separate from an explicit stage deadline.
+        # Workspace ownership is known only when binding the actual visit.
+        delete $stage->{project_attempt_timeout_seconds};
+        if ($verification && $stage->{delivery_check}) {
+            $stage->{project_attempt_timeout_seconds} = $verification->{attempt_timeout_seconds};
+        }
         if (exists $stage->{check}) {
             ExecutorProfiles::fields('named check stage',$stage,qw(check outcomes));
             my $key = $stage->{check};
@@ -134,7 +145,7 @@ sub normalize_artifact {
     }
     for my $child (sort keys %{$artifact->{children} // {}}) {
         die "Invalid child selection '$child'\n" unless TelosObligations::token($child);
-        normalize_artifact($artifact->{children}{$child},$root,"$name/$child");
+        normalize_artifact($artifact->{children}{$child},$root,"$name/$child",undef,$verification);
     }
     my %subscription;
     for my $sub (@{$artifact->{subscriptions} // []}) {
@@ -173,7 +184,7 @@ sub configuration {
     for my $name (sort keys %{$registry->{workflows}}) {
         my $source = $registry->{workflows}{$name};
         die "Invalid selection '$name'\n" unless TelosObligations::token($name) && TelosObligations::text($source);
-        $registry->{workflows}{$name} = artifact($source,$root,checks($registry,$name));
+        $registry->{workflows}{$name} = artifact($source,$root,bindings($registry,$name));
     }
     if (exists $registry->{entry_points}{brief}) {
         my $name = $registry->{entry_points}{brief};
@@ -196,6 +207,11 @@ sub registry {
         && ($registry->{version}//0) eq '1' && (!exists $registry->{workflows} || ref($registry->{workflows}) eq 'HASH')
         && (!exists $registry->{entry_points} || ref($registry->{entry_points}) eq 'HASH');
     $registry->{workflows} //= {};
+    if (exists $registry->{verification}) {
+        my $rule = $registry->{verification};
+        ExecutorProfiles::fields('project verification',$rule,'attempt_timeout_seconds');
+        ExecutorProfiles::check_timeout($rule->{attempt_timeout_seconds});
+    }
     if (exists $registry->{recovery}) {
         my $recovery = $registry->{recovery};
         die "Invalid recovery provider in $file\n" unless ref($recovery) eq 'HASH'
@@ -248,7 +264,7 @@ sub successor_artifact {
     my $registry = registry();
     my $source = $registry->{workflows}{$selection};
     die "Unknown workflow selection '$selection'\n" unless TelosObligations::text($source);
-    my $artifact = artifact($source,Runs::project(),checks($registry,$selection));
+    my $artifact = artifact($source,Runs::project(),bindings($registry,$selection));
     # Resolve only a destination-declared question. The changed initial state
     # becomes part of the definition digest before any successor can start.
     if (exists $handoff->{decision_entry}) {

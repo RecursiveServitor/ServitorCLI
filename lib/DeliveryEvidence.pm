@@ -132,16 +132,25 @@ sub bind_job {
     }
 }
 
+sub effective_check {
+    my ($stage,$work) = @_;
+    my $rule = $stage->{delivery_check};
+    die "A timed delivery check cannot own a task workspace\n"
+        if $work && exists $rule->{attempt_timeout_seconds};
+    my $ceiling = $stage->{project_attempt_timeout_seconds};
+    return $rule if $work || $stage->{recovery}{verify} || !defined $ceiling
+        || (exists $rule->{attempt_timeout_seconds} && $rule->{attempt_timeout_seconds} <= $ceiling);
+    return {%$rule,attempt_timeout_seconds=>$ceiling};
+}
+
 sub bind {
     my ($data,$stage,$edges,$states,$lookup) = @_;
     edges($stage,$edges);
-    die "A timed delivery check cannot own a task workspace\n"
-        if $data->{work} && exists $stage->{delivery_check}{attempt_timeout_seconds};
+    $data->{delivery_check} = effective_check($stage,$data->{work});
     my $source = $data->{history}[-1];
     die "Delivery verification requires an incoming candidate\n"
         unless $source && TelosObligations::text($source->{refs}{candidate});
     $data->{delivery_spec} = publication($data->{initial_refs});
-    $data->{delivery_check} = $stage->{delivery_check};
     bind_job($data,$states,$lookup) if $states;
     # The receipt, candidate and diagnostic are controller outputs. Never
     # require the verifier to manufacture them to satisfy an outgoing edge.

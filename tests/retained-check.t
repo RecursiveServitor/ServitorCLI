@@ -158,12 +158,16 @@ CHECK
         delete $setup->{subscriptions};
         delete $setup->{policy}{role_bindings};
         my $setup_states = $setup->{policy}{states};
+        # This fixture starts directly from a brief. There is no published
+        # Spec authority to interpret in its title-only handoff.
+        delete @{$setup_states->{design}}{qw(result_interpreters invalid_result)};
         $setup_states->{install}{workflow_install}{selections} = ['implementation'];
         $setup_states->{select}{workflow_select}{selections} = ['implementation'];
         $setup_states->{select}{workflow_select}{handoff}{inputs} = {title=>'initial.title'};
         put('setup.json',$setup);
         put('.servitor/executors.json',{version=>1,executors=>{default=>{providers=>[{provider=>'scripted'}]}}});
         $registry = {version=>1,workflows=>{setup=>'setup.json'},entry_points=>{brief=>'setup'},
+            verification=>{attempt_timeout_seconds=>1},
             installation=>{implementation=>{executor_profiles=>['default'],
                 checks=>{unit=>{argv=>$job->{argv},resource=>'build-test'}}}}};
         put('.servitor/workflows.json',$registry);
@@ -182,7 +186,10 @@ CHECK
         });
         my $catalog = one(qw(workflow catalog));
         is_deeply($catalog->{workflows}{implementation}{artifact},$artifact,'portable installed artifact has only named authority');
-        ok(one(qw(workflow check implementation))->{ok},'installed check resolves under its selection');
+        my $checked = one(qw(workflow check implementation));
+        ok($checked->{ok},'installed check resolves under its selection');
+        ok(!grep({ exists $_->{attempt_timeout_seconds} } @{$checked->{stages}}),
+            'verification ceiling excludes named build jobs and writable visits');
         my $before = $catalog->{workflows}{implementation}{revision};
         $registry = decode_json(do { open my $f,'<','.servitor/workflows.json' or die; local $/; <$f> });
         $registry->{installation}{implementation}{checks}{unit}{argv} = ['/bin/false'];

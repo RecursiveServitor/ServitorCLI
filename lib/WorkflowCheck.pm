@@ -19,10 +19,10 @@ my $json = JSON::PP->new->canonical->utf8;
 
 # Validate in scratch and retain the resolved policy without installing it.
 sub prepare {
-    my ($root,$source,$selection,$validate,$scratch) = @_;
+    my ($root,$source,$selection,$validate,$scratch,$registry) = @_;
     my $project = Runs::project();
     my $artifact = ProjectWorkflows::artifact($source,$project,
-        ProjectWorkflows::checks(ProjectWorkflows::registry(),$selection));
+        ProjectWorkflows::bindings($registry // ProjectWorkflows::registry(),$selection));
     return prepare_artifact($root,$source,$selection,$validate,$artifact,$scratch);
 }
 
@@ -53,7 +53,7 @@ sub checked {
     my $source = $selection =~ /\Abuiltin:/ ? $selection : $registry->{workflows}{$selection};
     die "Unknown workflow selection '$selection'\n" unless defined $source && !ref($source);
     my $scratch = tempdir(CLEANUP=>1);
-    my ($prepared,$stages) = prepare($root,$source,$selection,$validate,$scratch);
+    my ($prepared,$stages) = prepare($root,$source,$selection,$validate,$scratch,$registry);
     my $policy = $prepared->{policy};
     my @stages = @$stages;
     if (defined $probe) {
@@ -186,6 +186,9 @@ sub validate_stages {
             if ($stage->{delivery_check}) {
                 require DeliveryEvidence;
                 require WorkflowStatus;
+                my $check = DeliveryEvidence::effective_check($stage);
+                $entry->{attempt_timeout_seconds} = $check->{attempt_timeout_seconds}
+                    if exists $check->{attempt_timeout_seconds};
                 my @incoming = grep { $_->{to} eq $visit } values %edges;
                 die "$label/$visit: delivery check needs an incoming candidate\n"
                     unless $visit ne $artifact->{definition}{initial} && @incoming

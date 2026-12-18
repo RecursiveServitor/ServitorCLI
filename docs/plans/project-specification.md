@@ -66,7 +66,9 @@ In [TillPair](../reviews/live-tillpair-2026-12-18.md), two live briefs selected 
 
 The TillPair verifier had a follow-up allowance and no deadline. The trial operator stopped one silent visit. [Read-only deadlines](../reviews/live-verification-deadline-2026-12-15.md) already support automatic repeat when a workflow sets a time budget.
 
-Next, give a Project a time budget for eligible read-only verification. Check how Setup can carry that policy into new and revised workflows. Interrupt one attempt under controlled conditions and confirm the same candidate, approval, Work and contract revisions reach a fresh verifier. Preserve the stopped attempt's accounting and distinguish unreported usage. Include a control with no deadline. Silence alone cannot establish that an executor has failed.
+The [controlled recovery trial](../reviews/project-verification-2026-12-18.md) applied a [Project ceiling](../servitor.md#set-a-verification-budget) to Setup's new and revised selections. A stopped verification retained its reported usage. The fresh verifier checked the same candidate and Work against the original approval and contract revisions. An untimed control exceeded the test deadline in one successful visit. Silence alone cannot establish that an executor has failed.
+
+Next, exercise the same path with live Sol on a small correction. Let Setup choose its own workflow and follow-up allowance. Delay only the first eligible check in the trial adapter. Compare the candidate and approval with the repeat, audit the two usage records and check the final output independently. Record any manual intervention or exhausted allowance.
 
 ## Reconciliation checkpoint
 

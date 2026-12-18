@@ -51,7 +51,7 @@ sub check {
             WorkflowCatalog::permitted($entry->{artifact},undef,WorkflowCatalog::grant($registry,$name));
         }
         my $artifact = ProjectWorkflows::normalize_artifact($entry->{artifact},Runs::project(),$name,
-            ProjectWorkflows::checks($registry,$name));
+            ProjectWorkflows::bindings($registry,$name));
         my %checked_definitions;
         my ($checked) = WorkflowCheck::prepare_artifact($root,$entry->{source},$name,$validate,
             $artifact,undef,\%checked_definitions);

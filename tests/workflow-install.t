@@ -316,4 +316,52 @@ is(json('context')->{authorization_id},$replacement_run->{authorization_id},'new
 put('result',{outcome=>'accepted',refs=>{assessment=>'Matches the brief'}});
 until_event('transition_receipt');
 is(head('new-start')->{state},'done','installed example completes');
+# The budget belongs to the Project. Neither installation nor a subsequent
+# edit should copy the resolved limit back into the portable artifact.
+my $doc = $empty->{examples}{'document-delivery'}{artifact};
+my $rule = $doc->{policy}{states}{review}{delivery_check};
+sub review_budget {
+    my ($check) = @_;
+    my ($review) = grep { $_->{stage} eq 'review' } @{$check->{stages}};
+    return $review->{attempt_timeout_seconds};
+}
+put('candidate',$doc);
+my $plain = one(qw(workflow check writing --file candidate));
+is(review_budget($plain),undef,'no time limit by default');
+put('parent.json',{%$example,children=>{guide=>$doc}});
+change(sub { $_[0]{workflows}{parent} = 'parent.json' });
+my $parent_revision = catalog()->{workflows}{parent}{revision};
+change(sub { $_[0]{verification} = {attempt_timeout_seconds=>30} });
+isnt(catalog()->{workflows}{parent}{revision},$parent_revision,'nested check changes the selection revision');
+my ($child) = grep { $_->{workflow} eq 'parent/guide' && $_->{stage} eq 'review' }
+    @{one(qw(workflow check parent))->{stages}};
+is($child->{attempt_timeout_seconds},30,'nested check inherits the ceiling');
+my $timed = one(qw(workflow check writing --file candidate));
+is(review_budget($timed),30,'candidate check sees the project limit');
+is($timed->{digest},$plain->{digest},'same portable candidate digest across budget changes');
+is($timed->{expected},$plain->{expected},'unrelated workflow keeps its revision');
+ok(!grep({ $_->{stage} eq 'write' && exists $_->{attempt_timeout_seconds} } @{$timed->{stages}}),
+    'writing has no deadline');
+my $created = install({selection=>'writing',operation_id=>'delivery',expected=>$timed->{expected},artifact=>$doc},1);
+is(review_budget(one(qw(workflow check writing))),30,'installed workflow resolves the same deadline');
+is_deeply(catalog()->{workflows}{writing}{artifact},$doc,'no deadline written into original');
+change(sub { $_[0]{verification}{attempt_timeout_seconds} = 20 });
+my $update = {selection=>'writing',operation_id=>'update-budget',expected=>$created->{revision},artifact=>$doc};
+like(install($update,0)->{error},qr/conflict/,'a stale delivery revision cannot overwrite changed policy');
+$update->{expected} = catalog()->{workflows}{writing}{revision};
+$rule->{attempt_timeout_seconds} = 40;
+install($update,1);
+is(review_budget(one(qw(workflow check writing))),20,'revision cannot extend the Project budget');
+is_deeply(catalog()->{workflows}{writing}{artifact},$doc,'the longer declared limit remains portable');
+$rule->{attempt_timeout_seconds} = 5;
+put('candidate',$doc);
+is(review_budget(one(qw(workflow check writing --file candidate))),5,'stricter workflow deadline wins');
+$rule->{attempt_timeout_seconds} = '40';
+like(install({%$update,operation_id=>'invalid-time',expected=>catalog()->{workflows}{writing}{revision}},0)->{error},
+    qr/attempt_timeout_seconds/,'Project limit cannot hide invalid workflow input');
+for my $bad (undef,{},[],{attempt_timeout_seconds=>0},{attempt_timeout_seconds=>'2'},
+        {attempt_timeout_seconds=>3,followups=>5}) {
+    change(sub { $_[0]{verification} = $bad });
+    ok(system($cli,qw(workflow catalog)) != 0,'reject malformed Project verification policy');
+}
 done_testing;

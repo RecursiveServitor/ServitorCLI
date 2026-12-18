@@ -93,7 +93,20 @@ if ($visit eq 'design') {
             $reason = 'Keep the theme. Recheck rounding for ' . join(', ',@features);
         }
     }
-    $result = {outcome=>'ready',refs=>{plan=>encode_json({selections=>['implementation'],rationale=>$reason})}};
+    my $catalog = $ctx->{workflow_catalog};
+    my $selected = $catalog->{workflows}{implementation};
+    if (!$selected || ($initial->{requested_work} && $selected->{artifact}{id} eq 'document-delivery')) {
+        die unless $catalog->{verification}{attempt_timeout_seconds} == 2;
+        my $artifact = ($selected || $catalog->{examples}{'document-delivery'})->{artifact};
+        if ($selected) {
+            $artifact->{id} = 'corrected-statement';
+            $artifact->{policy}{states}{review}{prompt} .= ' Compare the final row IDs.';
+        }
+        $result = {outcome=>'change',refs=>{proposal=>encode_json({selection=>'implementation',
+            expected=>($selected ? $selected->{revision} : undef),artifact=>$artifact})}};
+    } else {
+        $result = {outcome=>'ready',refs=>{plan=>encode_json({selections=>['implementation'],rationale=>$reason})}};
+    }
 } elsif ($visit eq 'write') {
     open STDIN,'<',"$ENV{FIXTURE}/sample" or die $!;
     $result = {outcome=>'submitted',refs=>{candidate=>decode_json(call(qw(executor put)))->{ref}}};
@@ -101,6 +114,17 @@ if ($visit eq 'design') {
     my $candidate = $ctx->{refs}{candidate};
     my $body = call('executor','get',$candidate);
     die unless $body eq 'Rows 1, 2 and 3.';
+    if (-f "$ENV{FIXTURE}/stall") {
+        unlink "$ENV{FIXTURE}/stall" or die $!;
+        open my $usage,'>',$ENV{SERVITOR_USAGE_FILE} or die $!;
+        print {$usage} '{"tokens":17}';
+        close $usage or die $!;
+        sleep 10;
+    } elsif (-f "$ENV{FIXTURE}/control") {
+        die if exists $ctx->{delivery_check}{attempt_timeout_seconds};
+        sleep 3;
+        unlink "$ENV{FIXTURE}/control" or die $!;
+    }
     my @entities = $initial->{work_request} ? @{JSON::PP->new->decode($initial->{work_request})->{entities}}
         : qw(export report import ledger theme);
     my $report = {version=>1,spec=>$initial->{spec},candidate=>$candidate,
@@ -123,11 +147,16 @@ SCRIPT
 put('sample','Rows 1, 2 and 3.');
 one(qw(init --provider mock --executable fixture --subscription));
 my $path = '.servitor/workflows.json';
-open my $fh,'<',$path or die $!;
-my $registry = decode_json(do { local $/; <$fh> });
-close $fh;
-$registry->{workflows}{implementation} = '.servitor/examples/document-delivery.json';
-put($path,$registry);
+sub budget {
+    my ($seconds) = @_;
+    open my $fh,'<',$path or die $!;
+    my $registry = decode_json(do { local $/; <$fh> });
+    close $fh;
+    if (defined $seconds) { $registry->{verification} = {attempt_timeout_seconds=>$seconds} }
+    else { delete $registry->{verification} }
+    put($path,$registry);
+}
+budget(2);
 sub brief {
     my ($id,$brief,$result) = @_;
     put('brief',{id=>$id,title=>'Invoices',brief=>$brief});
@@ -153,6 +182,8 @@ one(qw(workflow decision respond --id),$decision,qw(--file approval));
 until_event('idle');
 my $before = one(qw(project deliveries));
 is($before->{status},'verified','initial delivery verified');
+my ($review_stage) = grep { $_->{stage} eq 'review' } @{one(qw(workflow check implementation))->{stages}};
+is($review_stage->{attempt_timeout_seconds},2,'new Setup installation inherits the Project budget');
 my @history = rows(qw(telos event list));
 my $db = "$ENV{XDG_STATE_HOME}/servitor/telos.sqlite3";
 system('sqlite3',$db,'DROP TABLE work_requests; PRAGMA user_version=9;') == 0 or die;
@@ -191,6 +222,13 @@ my @delegate = qw(--authority policy:review);
 my ($premature) = WorkflowCheck::command('',$cli,@accept,@delegate);
 ok($premature,'earlier verification without the Work binding cannot authorize acceptance');
 my $setup = until_event('successor_started')->{detail};
+until_event('selection_activated');
+my $revised = one(qw(workflow catalog))->{workflows}{implementation}{artifact};
+is($revised->{id},'corrected-statement','Setup revised the delivery workflow');
+ok(!exists $revised->{policy}{states}{review}{delivery_check}{attempt_timeout_seconds},
+    'Project policy stays out of the stored artifact');
+budget(undef); # The already selected delivery must retain the ceiling.
+put('stall','once');
 until_event('idle');
 my @items = rows(qw(telos work list));
 is(scalar @items,1,'one correction for the original Project revision');
@@ -205,6 +243,24 @@ ok(!exists $report->{pending_work},'dispatch clears the pending reference');
 is($report->{status},'verified','corrected delivery verified');
 my ($member) = grep { $_->{requested_work} } @{$report->{workflows}};
 is($member->{checks}[-1]{requested_work},$item->{ref},'independent check refers to the same Work');
+is_deeply([map { $_->{status} } @{$member->{checks}}],[qw(incomplete verified)],
+    'one timed-out check followed by automatic verification');
+like($member->{checks}[0]{gap},qr/2s attempt limit/,'the selected budget survives a registry change');
+my ($stopped,$repeat) = map { one(qw(action show),$_->{action})->{data} } @{$member->{checks}};
+is($stopped->{refs}{candidate},$member->{deliverable}{ref},'stopped check saw the delivered candidate');
+is($repeat->{refs}{candidate},$stopped->{refs}{candidate},'repeat checks the same bytes');
+is_deeply($repeat->{initial_refs},$stopped->{initial_refs},'same publication, approval, Work and contract revisions');
+is($repeat->{initial_refs}{approval},$decision,'original approval retained');
+is($repeat->{initial_refs}{requested_work},$item->{ref},'no second Work request');
+is_deeply($json->decode($repeat->{initial_refs}{work_request})->{pins},$item->{work_request}{pins},
+    'direct and dependency revisions reach the fresh check');
+my $session = one(qw(run sessions),$repeat->{run_id});
+ok(!$session->{source_attempt_id} && $session->{attempt_id} ne $stopped->{attempt_id},'fresh verifier session');
+my @charges = grep { $_->{attempt_id} eq $stopped->{attempt_id} } rows(qw(authorization launches --id),$next);
+is(scalar @charges,1,'stopped visit charged to the corrective Run once');
+is_deeply([@{$charges[0]}{qw(exit_status usage_state metrics)}],[124,'reported',{tokens=>17}],
+    'stopped verifier retains its reported usage');
+is(one(qw(run progress),$repeat->{run_id})->{attempt}{usage_state},'missing','unreported usage remains unknown');
 for my $id ($setup,$member->{instance}) {
     my $instance = one(qw(workflow instance show --id),$id);
     is($instance->{authorization_id},$next,'no spending from the original Run');
@@ -243,8 +299,13 @@ is(scalar rows(qw(telos evidence list --work-id),$item->{id}),1,'no duplicate ev
 # an unrelated correction to distinguish useful evidence from stale checks.
 my $theme = {%$request,quote=>'Use dark mode.',entities=>['theme'],instructions=>'Fix dark mode.',
     criteria=>'Use the approved theme.',basis=>'Feedback on the theme.'};
+put('control','once');
 brief('appearance','Fix dark mode.',{outcome=>'work',refs=>{request=>$json->encode($theme)}});
 until_event('idle');
+ok(!-e 'control','next selection without a ceiling can exceed the old limit');
+my ($control) = grep { $_->{requested_work} && $_->{requested_work} ne $item->{ref} }
+    @{one(qw(project deliveries))->{workflows}};
+is_deeply([map { $_->{status} } @{$control->{checks}}],['verified'],'untimed verification completes in one visit');
 brief('second-repair','The last row is sometimes lost.',$work);
 until_event('selection_activated');
 until_event('transition_receipt');

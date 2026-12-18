@@ -28,6 +28,19 @@ my $stage = {executor_profile=>'default',include_history=>JSON::PP::true,recover
     outcomes=>{verified=>'close',incomplete=>'repeat',repair=>'return',unresolved=>'end'},
     delivery_check=>{kind=>'artifact',obligations=>[qw(a b)],followups=>1}};
 ok(eval { WorkflowResult::validate_stage($stage); 1 },'valid declaration');
+{
+    my $timed = {%$stage,project_attempt_timeout_seconds=>30};
+    is(DeliveryEvidence::effective_check($timed)->{attempt_timeout_seconds},30,'eligible visit inherits limit');
+    is_deeply(DeliveryEvidence::effective_check($timed,{id=>'task'}),$stage->{delivery_check},
+        'task workspace does not inherit a deadline');
+    my $verifier = {%$timed,recovery=>{%{$stage->{recovery}},verify=>'local'}};
+    is_deeply(DeliveryEvidence::effective_check($verifier),$stage->{delivery_check},
+        'existing recovery verifier keeps its policy');
+    ok(!exists $stage->{delivery_check}{attempt_timeout_seconds},'binding never mutates the original rule');
+    local $timed->{delivery_check}{attempt_timeout_seconds} = 10;
+    eval { DeliveryEvidence::effective_check($timed,{id=>'task'}) };
+    like($@,qr/task workspace/,'explicit incompatible limit still rejected');
+}
 for my $mutate (
     sub { $_[0]{delivery_check}{kind}='path' },
     sub { $_[0]{delivery_check}{obligations}=['a','a'] },

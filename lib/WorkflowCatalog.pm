@@ -84,6 +84,12 @@ sub pin_stage {
     }
 }
 
+sub has_delivery_check {
+    my ($artifact) = @_;
+    return 1 if grep { ref($_) eq 'HASH' && $_->{delivery_check} } values %{$artifact->{policy}{states}};
+    return scalar grep { has_delivery_check($_) } values %{$artifact->{children} // {}};
+}
+
 sub selected {
     my ($registry,$name) = @_;
     my $source = $registry->{workflows}{$name};
@@ -101,6 +107,7 @@ sub selected {
         $checks{$check} = ProjectWorkflows::checks($registry,$name)->{$check};
     }
     push @revision,\%checks if keys %checks;
+    push @revision,$registry->{verification} if $registry->{verification} && has_delivery_check($artifact);
     return {source=>$source,artifact=>$artifact,revision=>digest(\@revision)};
 }
 
@@ -109,6 +116,7 @@ sub catalog {
     my $examples = $registry->{examples} // ServitorRunner::read_record("$TelosInterview::root/bundles/examples.json");
     die "Invalid workflow examples\n" unless ref($examples) eq 'HASH';
     my $catalog = {version=>1,workflows=>{},examples=>{},installation=>{}};
+    $catalog->{verification} = $registry->{verification} if $registry->{verification};
     for my $name (sort keys %{$registry->{workflows}}) {
         $catalog->{workflows}{$name} = selected($registry,$name);
     }
@@ -264,7 +272,7 @@ sub check {
     # Normalization resolves local paths and annotates the policy. Keep
     # those details out of the portable artifact and its digest.
     my $copy = ProjectWorkflows::normalize_artifact(decode_json(encode_json($artifact)),Runs::project(),$selection,
-        ProjectWorkflows::checks($registry,$selection));
+        ProjectWorkflows::bindings($registry,$selection));
     my ($prepared,$stages) = WorkflowCheck::prepare_artifact($root,'candidate',$selection,$validate,$copy);
     my %terminal = map { $_=>1 } @{$copy->{definition}{terminal} // []};
     for my $state (@{$copy->{definition}{states}}) {
