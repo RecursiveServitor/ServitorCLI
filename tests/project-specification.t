@@ -77,6 +77,12 @@ ok(!-f $db,'inspection creates no Telos storage');
 
 my ($trigger) = @{one(qw(project composer))->{triggers}};
 my %destination = map { $_=>$trigger->{$_} } qw(selection trigger revision);
+ok($trigger->{accepts_focus},'starter advertises the optional contract selection');
+put('early',{id=>'early',title=>'Ledger',brief=>'Show totals.',entity=>'report'});
+reject(qr/published Project specification/,qw(project brief --file early));
+put('unattached',{%destination,operation_id=>'missing-spec',text=>'Show totals.',entity=>'report'});
+reject(qr/specification attachment/,qw(project composer --file unattached));
+is(root()->{state},'unbound','invalid selections do not reserve a draft');
 sub pair {
     my ($rev) = @_;
     my @ids = ("a$rev","b$rev");

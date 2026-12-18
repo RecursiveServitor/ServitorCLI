@@ -15,7 +15,7 @@
       "brief": "text", "title": "title", "spec_id": "spec.id",
       "base_revision": "spec.revision", "base_body": "spec.body",
       "base_obligations": "spec.obligations", "base_authority": "spec.authority",
-      "base_contracts": "spec.contracts"
+      "base_contracts": "spec.contracts", "focus": "spec.focus"
     }
   }],
   "definition": {
@@ -111,6 +111,7 @@
               },
               "optional_inputs": {
                 "project_id": "initial.project_id", "base_obligations": "initial.base_obligations",
+                "focus": "initial.focus",
                 "base_contracts": "initial.base_contracts", "previous_contracts": "initial.previous_contracts",
                 "base_authority": "initial.base_authority", "previous_authority": "initial.previous_authority",
                 "previous_draft": "initial.previous_draft", "feedback": "initial.feedback"
@@ -142,6 +143,7 @@
               },
               "optional_inputs": {
                 "project_id": "initial.project_id", "base_obligations": "initial.base_obligations",
+                "focus": "initial.focus",
                 "base_contracts": "initial.base_contracts", "previous_contracts": "initial.previous_contracts",
                 "base_authority": "initial.base_authority", "previous_authority": "initial.previous_authority",
                 "previous_draft": "initial.previous_draft", "feedback": "initial.feedback"
@@ -173,6 +175,7 @@
           "optional_inputs": {
             "project_id": "initial.project_id", "draft_id": "initial.draft_id",
             "spec_id": "initial.spec_id", "base_revision": "initial.base_revision",
+            "focus": "initial.focus",
             "base_contracts": "initial.base_contracts", "previous_contracts": "initial.previous_contracts",
             "base_authority": "initial.base_authority", "previous_authority": "initial.previous_authority",
             "base_body": "initial.base_body", "base_obligations": "initial.base_obligations",

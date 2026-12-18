@@ -1200,7 +1200,48 @@ function composerRouteProblem(target) {
   if (!trigger) return composerCatalogError || "Choose a workflow for this draft.";
   if (target?.action === "revise" && !trigger.attachments.includes("spec"))
     return "Choose a workflow that accepts specifications, or detach the specification.";
+  if (target?.entity && !trigger.accepts_focus)
+    return "Choose a workflow that accepts this focus, or select the whole specification.";
   return "";
+}
+function contractLabel(entity) {
+  const kind = entity.kind === "system" ? "System" : "Feature";
+  return kind + " · " + entity.id + " · r" + entity.revision;
+}
+async function showBriefFocus(target, trigger) {
+  const attachment = $("composer-target");
+  attachment.querySelector("#brief-focus")?.remove();
+  if (target?.action !== "revise" || (!trigger?.accepts_focus && !target.entity)) return;
+  const picker = el("select");
+  picker.id = "brief-focus";
+  picker.setAttribute("aria-label", "Brief focus");
+  picker.add(new Option("Whole specification", ""));
+  const saved = target.entity && new Option(target.entity, target.entity, false, true);
+  if (saved) picker.add(saved);
+  picker.hidden = !target.entity;
+  picker.onchange = () => {
+    if (picker.value) target.entity = picker.value;
+    else delete target.entity;
+    save(sessionStorage, "compose_target", target);
+    if (!trigger?.accepts_focus) updateComposerRoute();
+    updateComposer();
+  };
+  attachment.append(picker);
+  if (!trigger?.accepts_focus) return;
+  try {
+    const { contracts } = await request(specRevisionPath(target));
+    if (!picker.isConnected) return;
+    for (const entity of contracts?.entities ?? []) {
+      const option = new Option(contractLabel(entity), entity.id);
+      option.title = entity.operator;
+      if (entity.id === target.entity) saved.replaceWith(option);
+      else picker.add(option);
+    }
+    picker.value = target.entity ?? "";
+    picker.hidden = picker.options.length === 1;
+  } catch (error) {
+    if (picker.isConnected) notice("Could not load Systems and Features. " + error.message);
+  }
 }
 function saveDraftChoice() {
   if (isComposerStart(composeTarget))
@@ -1210,6 +1251,7 @@ const defaultComposerPrompt = "What do you want to build?";
 function updateComposerRoute() {
   const picker = $("composer-workflow");
   const problem = composerRouteProblem(composeTarget);
+  showBriefFocus(composeTarget, selectedTrigger());
   picker.hidden = !isComposerStart(composeTarget) || !composerTriggers.length;
   picker.value = selectedTrigger() ? composerChoice : "";
   $("composer-route-status").textContent = problem;
@@ -1272,7 +1314,8 @@ function updateComposer() {
   const acknowledged = decision && acknowledgedDecisions.has(signature([project, target.id]));
   const start = isComposerStart(target);
   const mismatch = start && draftBudget?.authorization_id &&
-    (draftBudget.objective !== $("brief").value || draftBudget.spec !== composerSpec(target));
+    (draftBudget.objective !== $("brief").value || draftBudget.spec !== composerSpec(target) ||
+      draftBudget.entity !== target?.entity);
   const pendingBudget = read(sessionStorage, "pending", null)?.budget;
   budgetEditor.render(draftBudget, start, !!submitting, !!pendingBudget, mismatch);
   if (start) {
@@ -1645,6 +1688,16 @@ function renderInterview(n, s) {
     proposal = history.filter((h) => h.name === "propose").at(-1);
   if (n.kind === "brief") {
     detail.append(markdown(s.brief));
+    if (s.focus) {
+      const base = index.get(s.focus.spec);
+      detail.append(el("h2", "Brief focus"), el("p", contractLabel(s.focus)));
+      if (s.focus.operator) detail.append(markdown(s.focus.operator));
+      for (const [label, links] of [["Depends on", s.focus.depends_on], ["Required by", s.focus.required_by]]) {
+        if (links.length) detail.append(el("p", label + " " +
+          links.map(link => link.id + " r" + link.revision).join(", "), "meta"));
+      }
+      if (base) detail.append(pinnedRevisionDetails(base, index.get(specHeads.get(base.id))));
+    }
     if (index.has("interview:" + n.id))
       detail.append(btn("Open change", () => openNode("interview:" + n.id)));
     if (s.spec_ref)
@@ -2344,7 +2397,7 @@ async function submit(item) {
       // Keep that grant pinned so a corrected route cannot charge twice.
       if (item.budget && body.authorization_id) {
         changeBudget({ ...item.budget, authorization_id: body.authorization_id,
-          objective: body.text, spec: body.spec });
+          objective: body.text, spec: body.spec, entity: body.entity });
       }
       save(sessionStorage, "pending", null);
       notice(item.budget && body.authorization_id ? "Run " + body.authorization_id + " authorized. Brief not queued. " + e.message : e.message);
@@ -2387,6 +2440,7 @@ composer.onsubmit = async (e) => {
   const { selection, trigger: triggerId, revision } = trigger;
   const body = { operation_id: crypto.randomUUID(), text: brief, selection, trigger: triggerId, revision };
   if (composerSpec(target)) body.spec = composerSpec(target);
+  if (body.spec && target.entity) body.entity = target.entity;
   if (draftBudget?.authorization_id) body.authorization_id = draftBudget.authorization_id;
   let anchor, placement;
   if (!graph.nodes.length) {

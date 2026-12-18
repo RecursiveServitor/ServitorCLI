@@ -185,24 +185,35 @@ sub prepare_review {
     TelosAuthority::prepare_review($instance,$refs);
 }
 
-sub view {
-    my ($spec,$wanted) = @_;
-    my $graph = $spec->{contracts} // empty();
-    my $choices = choices($spec->{authority} // TelosAuthority::empty());
+# Use the same revision-specific edges for inspection and brief context.
+sub linked_entities {
+    my ($graph,$wanted) = @_;
     my (%items,%incoming);
     for my $entity (@{$graph->{entities}}) {
         $items{$entity->{id}} = $entity;
         push @{$incoming{$_}},$entity->{id} for @{$entity->{depends_on}};
     }
-    die "Unknown contract '$wanted' at this revision\n" if defined $wanted && !$items{$wanted};
+    return [] if defined $wanted && !$items{$wanted};
     my @entities;
     for my $id (defined $wanted ? ($wanted) : sort keys %items) {
         my $item = $items{$id};
-        push @entities,{%$item,technical=>[map { $choices->{$_} } @{$item->{technical}}],
+        push @entities,{%$item,
             depends_on=>[map { +{id=>$_,revision=>$items{$_}{revision}} } @{$item->{depends_on}}],
             required_by=>[map { +{id=>$_,revision=>$items{$_}{revision}} } @{$incoming{$id}//[]}]};
     }
-    return {spec=>"telos:spec:$spec->{id}:$spec->{revision}",entities=>\@entities,retired=>$graph->{retired}};
+    return \@entities;
+}
+
+sub view {
+    my ($spec,$wanted) = @_;
+    my $graph = $spec->{contracts} // empty();
+    my $entities = linked_entities($graph,$wanted);
+    die "Unknown contract '$wanted' at this revision\n" if defined $wanted && !@$entities;
+    my $choices = choices($spec->{authority} // TelosAuthority::empty());
+    for my $item (@$entities) {
+        $item->{technical} = [map { $choices->{$_} } @{$item->{technical}}];
+    }
+    return {spec=>"telos:spec:$spec->{id}:$spec->{revision}",entities=>$entities,retired=>$graph->{retired}};
 }
 
 1;

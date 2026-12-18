@@ -2473,7 +2473,11 @@ cp "$FIXTURE/result-$(wc -l < "$FIXTURE/calls")" "$SERVITOR_RESULT_FILE"
   const outputs = [
     { outcome: "ask", refs: { intent: brief, basis: "Publication date unresolved.", question } },
     { outcome: "ready", refs: intent }, proposal(first), proposal(second),
-    { outcome: "ready", refs: { ...intent, deliverables: "Pocket edition and a map" } }, proposal(final),
+    { outcome: "ready", refs: { ...intent, deliverables: "Pocket edition and a map",
+      contracts: JSON.stringify({ version: 1, retired: [], entities: [
+        { id: "places", kind: "system", operator: "Use the same place names.", depends_on: [], technical: [] },
+        { id: "map", kind: "feature", operator: "Supply a separate map.", depends_on: ["places"], technical: [] },
+      ] }) } }, proposal(final),
   ];
   outputs.forEach((value, i) => writeFileSync(join(dir, "result-" + (i + 1)), JSON.stringify(value)));
   const call = (...args) => execFileSync(cli, args, {
@@ -2494,7 +2498,12 @@ cp "$FIXTURE/result-$(wc -l < "$FIXTURE/calls")" "$SERVITOR_RESULT_FILE"
   const click = name => panel.getByRole("button", { name, exact: true }).click();
   const send = async text => {
     await field.fill(text);
-    await page.locator("#composer-send").click();
+    // After reload the composer can be ready before the decision panel mounts.
+    const [receipt] = await Promise.all([
+      page.waitForResponse(r => r.request().method() === "POST" && r.url().endsWith("/response")),
+      page.locator("#composer-send").click(),
+    ]);
+    assert.ok(receipt.ok(), await receipt.text());
     await panel.locator("[data-decision-response]").first().waitFor({ state: "hidden" });
   };
   const selected = () => decodeURIComponent(new URL(page.url()).hash.slice(1));
@@ -2588,16 +2597,28 @@ cp "$FIXTURE/result-$(wc -l < "$FIXTURE/calls")" "$SERVITOR_RESULT_FILE"
   const followup = "Restore the missing map and add a translation.";
   const language = "Which language should we add?";
   const request = { kind: "correction", quote: final, basis: "The map is already required.",
-    instructions: "Restore the missing map.", criteria: "Check for the separate map.", entities: [] };
+    instructions: "Restore the missing map.", criteria: "Check for the separate map.", entities: ["map"] };
   writeFileSync(join(dir, "result-" + (outputs.length + 1)), JSON.stringify({
     outcome: "work_question", refs: { intent: followup, basis: "Language unresolved.", question: language,
       request: JSON.stringify(request) },
   }));
-  await page.getByLabel("What do you want to achieve or change?").fill(followup);
-  await page.getByRole("button", { name: "Submit brief", exact: true }).click();
+  await path.getByText("Published r1").click();
+  await click("Revise specification");
+  const focus = page.getByRole("combobox", { name: "Brief focus" });
+  await focus.selectOption({ label: "System · places · r1" });
+  await focus.selectOption({ label: "Feature · map · r1" });
+  await field.fill(followup);
+  await page.reload();
+  await focus.waitFor();
+  assert.equal(await focus.inputValue(), "map");
+  assert.equal(await field.inputValue(), followup);
+  await page.getByRole("button", { name: "Submit revision brief", exact: true }).click();
   await page.waitForFunction(old => location.hash.startsWith("#workflow") &&
     decodeURIComponent(location.hash.slice(1)) !== old, originalReview);
   const opening = await review(language);
+  const [branch] = call("workflow", "instance", "show", "--id", opening.slice("workflow:".length));
+  assert.deepEqual(JSON.parse(branch.refs.focus), { spec: published, id: "map", kind: "feature", revision: 1,
+    depends_on: [{ id: "places", revision: 1 }], required_by: [] });
   await panel.getByText(/Independent Work will continue/).first().waitFor();
   await panel.getByRole("navigation", { name: "Parallel workflows" }).getByText("2 · Open Work").waitFor();
   await click("Answer");
@@ -2609,6 +2630,11 @@ cp "$FIXTURE/result-$(wc -l < "$FIXTURE/calls")" "$SERVITOR_RESULT_FILE"
   const [answer] = call("workflow", "transition", "history", "--id", opening.slice("workflow:".length));
   assert.equal(answer.refs.answer, "Danish");
   assert.equal(answer.expected, 0);
+  await path.getByText("Brief", { exact: true }).click();
+  await panel.getByText("Feature · map · r1", { exact: true }).waitFor();
+  await panel.getByText("Depends on places r1", { exact: true }).waitFor();
+  await click("Based on r1");
+  await panel.getByText("Revision 1", { exact: true }).waitFor();
   assert.equal(readFileSync(join(dir, "calls"), "utf8").trim().split("\n").length, outputs.length + 1);
   await page.close();
 });

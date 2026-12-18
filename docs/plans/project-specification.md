@@ -55,11 +55,12 @@ In [PrintChoice](../reviews/live-printchoice-2026-12-18.md), live Telos asked wh
 
 ## Focus a brief
 
-The [design](../project-specification.md#interpret-every-brief-in-context) allows the operator to identify a particular Feature. Today `project brief` can name a specification revision and pass its contracts to the workflow. It has no structured input for the particular contract the operator is looking at.
+The [CLI and canvas](../telos-workflow.md#focus-a-brief) can identify a System or Feature within a pinned Project revision. The configured workflow decides which commitments apply.
 
-- Exercise two Features sharing a System. Submit a brief about one Feature. Resolve the selection against the pinned Project specification and make the relevant dependencies inspectable. Preserve ordinary briefs and Projects without a decomposition.
-- Treat the selection as context. Let the configured workflow assess whether the request concerns the Feature, its shared System or a new commitment. Preserve the operator's words and the original approval boundaries.
-- Check an unknown selection, a changed revision and replay after publication. An earlier selection must remain intelligible without silently moving to a later contract.
+- In the [contract tests](../../tests/telos-contracts.t), a brief about a report leads through a separate decomposition workflow to a change in the shared ledger. The export and report both depend on that System. Replaying the brief after publication preserves the earlier ledger revision. Unknown selections and attempts to substitute another Feature fail.
+- The [canvas test](../../tests/web/canvas.mjs) exercises selection, reload, a renamed workflow, a parallel question and the original brief history. The provider responses are scripted.
+
+Next, select the same Feature in two live briefs against one approved baseline. In one, report a local defect covered by an existing promise. In the other, change a rule that affects a second Feature through a shared System. Give Telos the observations in the operator's terms. Inspect which contracts it cites, what requires approval and which evidence it rechecks. Preserve the selection in both histories.
 
 ## Reconciliation checkpoint
 

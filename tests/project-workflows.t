@@ -149,6 +149,10 @@ my $lock_dir = "$dir/state/servitor/servitor/" . sha256_hex("dir:$dir");
     is(($receipt ? decode_json($receipt) : {})->{node},'workflow:custom-brief','project entry point starts a custom publisher');
 }
 is(one(@start)->{node},'workflow:custom-brief','brief replay recovers the configured instance');
+put('brief.json',encode_json({%$brief,entity=>'report'}));
+ok(reject(@start),'replay cannot add a focus to a legacy workflow receipt');
+put('brief.json',encode_json({%$brief,id=>'unfocused',entity=>'report'}));
+ok(reject(@start),'a workflow without Project context cannot discard an explicit selection');
 my %changed=%$brief;
 delete $changed{shadow_authorization_id};
 put('brief.json',encode_json(\%changed));

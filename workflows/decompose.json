@@ -77,6 +77,7 @@
             "draft_id": "initial.draft_id",
             "spec_id": "initial.spec_id",
             "base_revision": "initial.base_revision",
+            "focus": "initial.focus",
             "base_contracts": "initial.base_contracts",
             "previous_contracts": "initial.previous_contracts",
             "base_authority": "initial.base_authority",

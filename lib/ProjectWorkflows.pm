@@ -20,7 +20,7 @@ use TelosObligations ();
 
 my $json = JSON::PP->new->canonical->utf8;
 my $db = "$Runs::dir/servitor.sqlite3";
-my %composer_field = map { $_=>1 } qw(text title spec.ref spec.id spec.revision spec.body spec.obligations spec.authority spec.contracts
+my %composer_field = map { $_=>1 } qw(text title spec.ref spec.id spec.revision spec.body spec.obligations spec.authority spec.contracts spec.focus
     project.id project.draft_id project.delivery_target project.interpreter_provider);
 sub quote { TelosObligations::quote($_[0]) }
 sub project { quote(ProjectScope::key()) }
@@ -104,6 +104,8 @@ sub normalize_artifact {
         die "Invalid composer input for '$name'\n" if grep {
             !defined || ref || !$composer_field{$_} || (!$spec && /^spec\./)
         } values %{$t->{inputs}};
+        die "Contract focus requires project_specification for '$name'\n"
+            if !$artifact->{project_specification} && grep { $_ eq 'spec.focus' } values %{$t->{inputs}};
         die "Composer trigger for '$name' must bind text to a valid input\n"
             unless (grep { $_ eq 'text' } values %{$t->{inputs}})
                 && !(grep { !TelosObligations::token($_) } keys %{$t->{inputs}});
@@ -282,13 +284,28 @@ sub pin_policy {
         . payload($policy) . ") ON CONFLICT DO NOTHING;");
 }
 
+# Resolve context from the same immutable snapshot as the brief. The workflow
+# still chooses the scope of any resulting Work.
+sub contract_focus {
+    my ($base,$entity) = @_;
+    composer_error(68,'Invalid contract ID.') unless eval { TelosContracts::key($entity) };
+    composer_error(69,'Select a contract from a published Project specification.')
+        unless defined $base->{base_contracts};
+    my $graph = JSON::PP->new->decode($base->{base_contracts});
+    my ($item) = @{TelosContracts::linked_entities($graph,$entity)};
+    composer_error(69,"Unknown contract '$entity' at this revision.") unless $item;
+    return TelosContracts::serialize({spec=>"telos:spec:$base->{spec_id}:$base->{base_revision}",
+        map { $_=>$item->{$_} } qw(id revision kind depends_on required_by)});
+}
+
 sub start_brief {
     my ($brief,$refs,$validate) = @_;
     my $id = $brief->{id};
     my $project = project();
     my $instance = quote($id);
     my $inputs = payload($refs);
-    my $digest = TelosObligations::digest($refs);
+    my $focused = exists $brief->{entity};
+    my $digest = TelosObligations::digest($focused ? {%$refs,entity=>$brief->{entity}} : $refs);
     my ($receipt) = @{StateDB::query($db,"SELECT * FROM workflow_brief_starts
         WHERE project=$project AND instance=$instance;",1)};
     my ($existing) = $receipt ? () : TelosInterview::rows('workflow','instance','list','--id',$id);
@@ -298,18 +315,26 @@ sub start_brief {
         $selection = $registry->{entry_points}{brief};
         $artifact = $registry->{workflows}{$selection} if defined $selection;
         if ($artifact && $artifact->{project_specification}) {
+            if ($focused && !defined $refs->{spec_id}) {
+                my $root = ProjectSpecification::inspect();
+                composer_error(69,'Select a contract from a published Project specification.')
+                    if $root->{state} eq 'unbound' && !@{$root->{candidates}};
+            }
             $refs = {%$refs,%{ProjectSpecification::pin($refs->{spec_id})}};
             $refs->{base_obligations} = JSON::PP->new->canonical->encode(
                 TelosObligations::definitions(@$refs{qw(spec_id base_revision)})) if defined $refs->{spec_id};
+            $refs->{focus} = contract_focus($refs,$brief->{entity}) if $focused;
             $inputs = payload({request_digest=>$digest,pinned=>$refs});
         }
     }
+    composer_error(68,'Contract focus requires a Project specification workflow.')
+        if $focused && !$receipt && !($artifact && $artifact->{project_specification});
     Authorization::bind_submission('brief',$brief,$receipt // $existing);
     my $shadow = Authorization::binding_id($brief);
     if ($receipt) {
         my $saved = JSON::PP->new->decode($receipt->{inputs});
         my $matches = exists $saved->{pinned} ? $digest eq $saved->{request_digest}
-            : JSON::PP->new->canonical->encode($refs) eq $receipt->{inputs};
+            : !$focused && JSON::PP->new->canonical->encode($refs) eq $receipt->{inputs};
         unless ($matches && ($receipt->{shadow_authorization_id}//'') eq ($shadow//'')) {
             exit 49 if $ENV{SERVITOR_API_ERRORS};
             die "Brief start was already recorded with different inputs\n";
@@ -365,6 +390,7 @@ sub composer_configuration {
                 selection=>$selection, trigger=>$trigger->{id},
                 revision=>sha256_hex($json->encode([$artifact,$trigger])),
                 label=>$trigger->{label}, prompt=>$trigger->{prompt}, attachments=>$trigger->{attachments} // [],
+                (grep { $_ eq 'spec.focus' } values %{$trigger->{inputs}}) ? (accepts_focus=>JSON::PP::true) : (),
                 artifact=>$artifact, inputs=>$trigger->{inputs},
             };
         }
@@ -425,6 +451,8 @@ sub submit_composer {
             }
         }
         my %base;
+        composer_error(68,'Contract focus requires a specification attachment and a compatible workflow.')
+            if exists $request->{entity} && (!$entry->{accepts_focus} || !$request->{spec});
         if (my $ref = $request->{spec}) {
             composer_error(68,'This workflow does not accept a specification attachment.') unless @{$entry->{attachments}};
             my ($id,$revision) = ($ref =~ /\Atelos:spec:([^:]+):([1-9][0-9]*)\z/);
@@ -441,6 +469,7 @@ sub submit_composer {
         if (my $id = $base{spec_id}) {
             my $revision = $base{base_revision};
             @fields{qw(title spec.ref spec.id spec.revision)} = ($base{title},"telos:spec:$id:$revision",$id,$revision);
+            $fields{'spec.focus'} = contract_focus(\%base,$request->{entity}) if exists $request->{entity};
             $fields{'spec.contracts'} = $base{base_contracts} if defined $base{base_contracts};
             $fields{'spec.authority'} = $base{base_authority} if defined $base{base_authority};
             $fields{'spec.body'} = $base{base_body} if length($base{base_body}//'');

@@ -142,12 +142,25 @@ SCRIPT
     my $id;
     for my $rev (1..($route eq 'inline' ? 1 : 2)) {
         my $brief = $rev == 1 ? 'Read invoices and show and export totals.' : 'Round per line instead.';
-        put('brief',{id=>"intro-$rev",title=>'Ledger',brief=>$brief});
+        put('brief',{id=>"intro-$rev",title=>'Ledger',brief=>$brief,
+            $rev == 2 ? (entity=>'report') : ()});
         my $refs = {authority=>$json->encode($authority),intent=>$brief,basis=>'Brief',deliverables=>'Report'};
         $refs->{contracts} = $json->encode(graph(entity('totals','feature',$brief,[],['rounding']))) if $route eq 'inline';
         put('result',{outcome=>'ready',refs=>$refs});
         one(qw(project brief --file brief));
         my $writer = until_event('successor_started')->{detail};
+        my $focus;
+        if ($rev == 2) {
+            my $initial = one(qw(workflow instance show --id intro-2))->{refs};
+            is($initial->{brief},$brief,'the selected Feature leaves the operator text intact');
+            $focus = $initial->{focus};
+            is_deeply($json->decode($focus // '{}'),{
+                spec=>"telos:spec:$id:1",id=>'report',kind=>'feature',revision=>1,
+                depends_on=>[{id=>'import',revision=>1},{id=>'ledger',revision=>1}],required_by=>[]
+            },'implicit Project head pins the Feature and both Systems');
+            is(one(qw(workflow instance show --id),$writer)->{refs}{focus},$focus,
+                'the separate decomposition visit receives the selection');
+        }
         if ($route eq 'separate') {
             if ($rev == 1) {
                 put('result',{outcome=>'ready',refs=>{contracts=>$json->encode(graph($report))}});
@@ -159,6 +172,8 @@ SCRIPT
             put('result',{outcome=>'ready',refs=>{contracts=>$json->encode($proposal),authority=>'forged'}});
             $writer = until_event('successor_started')->{detail};
         }
+        is(one(qw(workflow instance show --id),$writer)->{refs}{focus},$focus,
+            'the writer receives the same optional context') if $rev == 2;
         put('result',$rev == 2 ? {outcome=>'reuse_prose',refs=>{reuse_revision=>'1'}} :
             {outcome=>'propose',refs=>{draft=>"Invoice totals.\n",contracts=>'forged'}});
         until_event('decision_requested');
@@ -181,6 +196,42 @@ SCRIPT
             $route eq 'inline' ? ['totals'] : [qw(export import ledger report)],'same brief with different decomposition');
     }
     next if $route eq 'inline';
+    # The report prompted a change to the shared System. It did not dictate the split.
+    one(qw(project brief --file brief));
+    my $old = one(qw(workflow instance show --id intro-2))->{refs};
+    is($json->decode($old->{focus} // '{}')->{depends_on}[1]{revision},1,'retry retains the earlier dependency');
+    my $run = one(qw(workflow instance show --id intro-2))->{authorization_id};
+    my $detail = one(qw(telos graph --node brief:intro-2))->{focus};
+    is($detail->{spec},"telos:spec:$id:1",'history opens the original specification');
+    is($detail->{depends_on}[1]{revision},1,'history shows the original ledger revision');
+    put('other',{id=>'intro-2',title=>'Ledger',brief=>'Round per line instead.',entity=>'export',authorization_id=>$run});
+    my ($conflict,undef,$reason) = WorkflowCheck::command('',$cli,qw(project brief --file other));
+    ok($conflict && $reason =~ /different inputs/,'a replay cannot switch Features');
+    my $target = {id=>'target',spec_id=>$id,expected_revision=>2,brief=>'Check both totals.'};
+    for my $bad ('missing',undef,{id=>'ledger',revision=>1}) {
+        put('bad',{%$target,entity=>$bad});
+        my ($failed,undef,$error) = WorkflowCheck::command('',$cli,qw(project brief --file bad));
+        ok($failed && $error =~ /contract/i,'unknown, null and forged selections rejected before intake');
+    }
+    put('system',{%$target,entity=>'ledger'});
+    one(qw(project brief --file system));
+    my $system = $json->decode(one(qw(workflow instance show --id target))->{refs}{focus} // '{}');
+    is_deeply($system,{spec=>"telos:spec:$id:2",kind=>'system',id=>'ledger',revision=>2,
+        depends_on=>[],required_by=>[{id=>'export',revision=>1},{id=>'report',revision=>1}]},
+        'explicit System focus shows both Features and the updated contract');
+    my ($entry) = @{one(qw(project composer))->{triggers}};
+    my $draft = {operation_id=>'historical',text=>'Explain earlier totals.',spec=>"telos:spec:$id:1",
+        entity=>'report',map { $_=>$entry->{$_} } qw(selection trigger revision)};
+    put('draft',$draft);
+    my $receipt = one(qw(project composer --file draft));
+    is_deeply(one(qw(project composer --file draft)),$receipt,'focused composer replay returns the same receipt');
+    my ($rc,$saved) = WorkflowCheck::command('','sqlite3',"$ENV{XDG_STATE_HOME}/servitor/servitor.sqlite3",
+        "SELECT inputs FROM workflow_composer_starts WHERE operation='historical'");
+    is($rc,0,'read queued inputs');
+    is(decode_json($saved)->{focus},$old->{focus},'historical composer selection resolves the original edges');
+    put('draft',{%$draft,entity=>'export',authorization_id=>$receipt->{authorization_id}});
+    my ($changed,undef,$message) = WorkflowCheck::command('',$cli,qw(project composer --file draft));
+    ok($changed && $message =~ /already been used/,'composer retry cannot silently select another Feature');
     my $ledger_view = one(qw(telos spec contracts --id),$id,qw(--entity ledger))->{entities}[0];
     is_deeply($ledger_view->{required_by},[{id=>'export',revision=>1},{id=>'report',revision=>1}],'two Features share the System');
     is_deeply($ledger_view->{technical},$authority->{technical},'technical choices resolve with basis');

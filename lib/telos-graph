@@ -648,6 +648,21 @@ if ($trace) {
     } elsif ($kind eq 'brief' && $n->{workflow}) {
         my ($i) = TelosInterview::rows('workflow','instance','show','--id',$id);
         $record = {brief=>$i->{refs}{brief}};
+        # Follow the submission receipt even if a trigger renamed its input.
+        if ($controller_schema->{user_version} >= 7) {
+            my $instance = Runs::quote_sql($id);
+            my ($focus) = rows('servitor',"SELECT json_extract(request,'\$.spec') spec,
+                    json_extract(request,'\$.entity') entity
+                FROM workflow_composer_starts WHERE project=$project AND instance=$instance
+                UNION ALL SELECT json_extract(json_extract(inputs,'\$.pinned.focus'),'\$.spec'),
+                    json_extract(json_extract(inputs,'\$.pinned.focus'),'\$.id')
+                FROM workflow_brief_starts WHERE project=$project AND instance=$instance");
+            if ($focus && defined $focus->{entity} && $focus->{spec} =~ /\Atelos:spec:([^:]+):([0-9]+)\z/) {
+                my ($view) = TelosInterview::rows('telos','spec','contracts','--id',$1,
+                    '--revision',$2,'--entity',$focus->{entity});
+                $record->{focus} = {spec=>$view->{spec},%{$view->{entities}[0]}};
+            }
+        }
     } elsif ($kind eq 'brief' || $kind eq 'draft' || $kind eq 'interview') {
         ($record)=TelosInterview::rows('telos','interview','show','--id',$id,'--history');
     }

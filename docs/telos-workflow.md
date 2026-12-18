@@ -19,6 +19,24 @@ Run `servitor project specification` to inspect the binding without changing it.
 
 Adoption is permanent for this binding. It preserves independent histories and never combines their contents. An attachment cannot choose a different root. Linked worktrees share the binding in the same Servitor state directory. A separate clone starts with a separate scope.
 
+## Focus a brief
+
+Attach a Spec revision on the canvas and choose a System or Feature under **Brief focus**. Leave **Whole specification** selected for a general request. A workflow offers the selector when its composer trigger binds `spec.focus` and the attachment contains contracts.
+
+For example, the operator might select the reporting Feature and ask why totals differ across screens. Telos can investigate the shared ledger System, check other consumers and decide which commitments apply. Selecting the report grants no approval for changing a rounding rule. Open **Brief** in workflow history to inspect the selected contract, its immediate dependencies and consumers, and the original Project revision.
+
+The CLI accepts an optional `entity` ID. This example assumes the Project has a published Feature called `report`.
+
+```sh
+servitor project brief --file - <<'JSON'
+{"id":"check-totals","title":"Totals","entity":"report","brief":"Why do the totals differ across screens?"}
+JSON
+```
+
+With a title, Telos uses the current Project revision. To discuss an earlier revision, replace `title` with `spec_id` and `expected_revision`. The ID must be active at that revision. Replaying a submission preserves its original selection and dependency revisions.
+
+A Project specification workflow receives `initial_refs.focus` as a JSON string containing `spec`, `id`, `kind`, `revision`, `depends_on` and `required_by`. Both link arrays contain IDs and revisions of immediate neighbors. The complete graph remains in `base_contracts`. The starter passes focus through clarification, decomposition, drafting and return to Telos. Work still uses the scope chosen by the workflow. Earlier copies can opt in by [binding the composer input](plans/telos-composer-workflows.md) and forwarding `initial.focus` through optional handoff inputs.
+
 ## Explore a provisional draft
 
 Before first publication, a Project can have enough direction for a prototype or research while requirements are still open. Telos can use the `explore` outcome. Each experiment pins the brief, provisional draft and assumptions. It needs no Systems or Features.
