@@ -151,6 +151,15 @@ case $action in
           THEN '/' || p.id || '/' || $id ELSE '' END,'submitting',$provider || ' @ ' || $when,unixepoch()
       FROM (SELECT 1) LEFT JOIN runs p ON p.id=$parent;"
     ;;
+  resubmitting)
+    process_identity "$PPID"
+    sql="UPDATE runs SET state='submitting',detail=$(quote "$1") || ' @ ' || $(quote "$2"),
+            updated=unixepoch() WHERE id=$id AND state='resubmit';
+      CREATE TEMP TABLE resubmit_guard(ok INTEGER CONSTRAINT stale_resubmission CHECK(ok=1));
+      INSERT INTO resubmit_guard VALUES(changes());
+      UPDATE run_resources SET submitter=$PPID,identity=$(quote "$identity") WHERE run=$id;"
+    state_event="INSERT INTO events SELECT id,updated,'resubmitting',detail FROM runs WHERE id=$id;"
+    ;;
   queued)
     guard_id=NULL
     receipt_check="SELECT 'cleanup' FROM stopped WHERE run=$id;"
@@ -208,7 +217,9 @@ case $action in
     fi
     entry_sql=
     if [[ $action == starting ]]; then
-      entry_sql="INSERT INTO launch_entries SELECT run_id FROM launch_keys WHERE run_id=$id;"
+      entry_sql="CREATE TEMP TABLE entry_guard(ok INTEGER CONSTRAINT launch_awaiting_resubmission CHECK(ok=1));
+          INSERT INTO entry_guard SELECT 0 FROM runs WHERE id=$id AND state='resubmit';
+          INSERT INTO launch_entries SELECT run_id FROM launch_keys WHERE run_id=$id;"
     fi
     sql="$entry_sql UPDATE runs SET state=$(quote "$action"),detail=$(quote "$1"),
       output=$(quote "${@:2:1}"),skip=$(quote "${@:3:1}"),pid=$(quote "${@:4:1}"),

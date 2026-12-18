@@ -355,6 +355,7 @@ if [[ -v options[--result-contract] ]]; then
 fi
 digest=
 replay_submission=0
+run_state=
 job_id=
 receipt_json() {
   if (( continuation )); then
@@ -401,7 +402,7 @@ if [[ -v options[--launch-key] ]]; then
         [[ $job_id =~ ^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$ ]] || fail 'Missing or invalid job identity for launch key.'
       fi
       run_state=$(sqlite3 -readonly -cmd '.timeout 10000' "$state_dir/runs.sqlite3" "SELECT state FROM runs WHERE id='$launch_key'")
-      if [[ $run_state != submitting ]]; then
+      if [[ $run_state != submitting && $run_state != resubmit ]]; then
         if (( continuation )); then printf 'Job ID: %s\n' "$job_id" >&2; fi
         if (( json_receipt )); then receipt_json; else printf 'servitor monitor %s\n' "$launch_key" >&2; fi
         exit 0
@@ -600,7 +601,9 @@ if [[ -n ${SERVITOR_WORKSPACE_GATE:-} ]]; then
   flock -x 7
   [[ ! -e $SERVITOR_WORKSPACE_GATE/closed.json ]] || fail 'Task workspace handoff already closed.'
 fi
-if (( ! replay_submission )); then
+if [[ $run_state == resubmit ]]; then
+  "$SERVITOR_RECORDER" resubmitting "$provider" "$at_time"
+elif (( ! replay_submission )); then
   "$SERVITOR_RECORDER" create "$parent_run" "$provider" "$at_time" "$generation" "$run_name" "$role_path" "$((reuse || continuation))" "$source_attempt" "$digest" "$binding_id"
 fi
 if [[ -n ${SERVITOR_WORKSPACE_GATE:-} ]]; then exec 7>&-; fi

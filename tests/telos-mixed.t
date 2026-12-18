@@ -75,6 +75,7 @@ else
 fi
 echo 'job 1 at now' >&2
 AT
+put('atq',"#!/bin/sh\nprintf '1 now\\n'\n",1);
 put('fixture',<<'SCRIPT',1);
 #!/usr/bin/env perl
 use strict;

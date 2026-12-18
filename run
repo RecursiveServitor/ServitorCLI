@@ -56,10 +56,15 @@ sub list_runs {
     $scope .= ' AND r.parent=' . Runs::quote_sql($parent) if defined $parent;
     $scope .= " AND r.state NOT IN ('finished','failed','rejected','stopped')" unless $all;
     my $job = $tables->{jobs} ? ',(SELECT id FROM jobs WHERE run=r.id) AS job_id' : '';
-    my $rows = read_runs("SELECT r.id AS run_id,r.parent AS parent_id,r.root AS root_id,
+    my $query = "SELECT r.id AS run_id,r.parent AS parent_id,r.root AS root_id,
         r.generation,r.state,r.updated AS updated_at,r.pid,r.identity$job
-        FROM runs r WHERE $scope ORDER BY r.rowid");
+        FROM runs r WHERE $scope";
+    my $rows = read_runs("$query ORDER BY r.rowid");
     for my $row (@$rows) {
+        if (runner_lost($row)) {
+            my $launch = Runs::quote_sql($row->{run_id});
+            $row = read_runs("$query AND r.id=$launch")->[0] or next;
+        }
         $row->{runner_lost} = JSON::PP::true if runner_lost($row);
         delete @$row{qw(pid identity)};
         delete $row->{job_id} unless defined $row->{job_id};
@@ -69,7 +74,7 @@ sub list_runs {
 
 sub runner_lost {
     my ($row) = @_;
-    return $row->{state} ne 'stopped' && $row->{pid} && $row->{identity}
+    return $row->{state} !~ /\A(?:finished|failed|rejected|stopped)\z/ && $row->{pid} && $row->{identity}
         && Runs::identity($row->{pid}) ne $row->{identity};
 }
 
@@ -163,11 +168,14 @@ if ($ARGV[0] eq 'show') {
     my $entry = $tables{admission_checkpoints}
         ? ',(SELECT entry FROM admission_checkpoints WHERE run=r.id) AS admission_entry' : '';
     my $query = $tables{run_results}
-        ? "SELECT r.id AS run_id,r.state,r.detail,r.pid,r.identity,x.body,x.attempt_id,a.provider$entry
+        ? "SELECT r.id AS run_id,r.state,r.detail,r.pid,r.identity,x.body,x.attempt_id,a.provider$entry,r.at_id
            FROM runs r LEFT JOIN run_results x ON x.run_id=r.id
            LEFT JOIN provider_attempts a ON a.attempt_id=x.attempt_id WHERE r.id=$id"
-        : "SELECT id AS run_id,state,detail,pid,identity FROM runs WHERE id=$id";
+        : "SELECT id AS run_id,state,detail,pid,identity,at_id FROM runs WHERE id=$id";
     my $row = read_runs($query)->[0];
+    # Completion can commit between the first query and the PID check.
+    $row = read_runs($query)->[0] if runner_lost($row);
+    delete $row->{at_id} unless $row->{state} eq 'queued' && defined $row->{at_id};
     delete $row->{admission_entry} unless defined $row->{admission_entry};
     $row = {%$row,%$binding} if $binding;
     my $body = delete $row->{body};

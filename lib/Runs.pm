@@ -29,6 +29,44 @@ sub query {
 sub has_launches_table {
     return -f $db && @{query(1,"SELECT 1 FROM sqlite_master WHERE type='table' AND name='runs'")};
 }
+sub at_queue {
+    open my $queue, '-|', 'timeout', '-k', '1', '3', 'atq' or return;
+    my %ids;
+    my $valid = 1;
+    while (<$queue>) {
+        next unless /\S/;
+        if (/^\s*(\d+)\s/) { $ids{$1}=1 }
+        else { $valid=0 }
+    }
+    return \%ids if close($queue) && $valid;
+    return;
+}
+
+# A missing queue entry can be a launch crossing into the runner. Change
+# state only if the keyed runner has yet to claim entry in the same DB.
+sub reopen_queue {
+    my ($run) = @_;
+    return 1 if $run->{state} eq 'resubmit';
+    return unless $run->{state} eq 'queued' && ($run->{at_id}//'') =~ /\A\d+\z/;
+    my $queue = at_queue();
+    return unless $queue && !$queue->{$run->{at_id}};
+    # Older schedulers may have queued launches without an entry fence.
+    return unless query(1,"SELECT count(*) AS tables FROM sqlite_master
+        WHERE name IN ('launch_keys','launch_entries','stopped')")->[0]{tables} == 3;
+    my ($id,$at) = map { quote_sql($_) } @$run{qw(run_id at_id)};
+    my ($receipt) = @{query(0,"BEGIN IMMEDIATE;
+        UPDATE runs SET state='resubmit',detail='Scheduler queue entry missing before runner entry',
+            at_id=NULL,updated=unixepoch()
+        WHERE id=$id AND state='queued' AND at_id=$at
+            AND EXISTS (SELECT 1 FROM launch_keys WHERE run_id=$id)
+            AND NOT EXISTS (SELECT 1 FROM launch_entries WHERE run_id=$id)
+            AND NOT EXISTS (SELECT 1 FROM stopped WHERE run=$id);
+        INSERT INTO events SELECT id,updated,state,detail FROM runs WHERE id=$id AND changes()>0;
+        SELECT changes() AS reopened;
+        COMMIT;")};
+    return $receipt->{reopened};
+}
+
 sub project {
     my $path = abs_path('.');
     my $p = $path;

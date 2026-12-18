@@ -89,6 +89,8 @@ available in the canvas when an active drain finishes.
 
 Press Ctrl+C to stop waiting without discarding the drain request. A running controller continues draining. Run `servitor drain` again to continue waiting or take over reconciliation. Use `servitor resume` to cancel the drain and reopen dispatch. An ambiguous scheduler submission can keep the drain pending until the run settles.
 
+If `atq` confirms that an acknowledged job is gone before runner entry, the controller parks the launch as `resubmit`. Drain leaves it parked. Ordinary dispatch resubmits it with the original launch key and queue claim, and the entry receipt allows one runner through even if a late copy starts. An unreadable scheduler queue leaves the previous observation in force. If a runner exits during result inspection, the controller checks again for the completion receipt before escalating to recovery.
+
 ## Policy and executor contract
 
 Supply a local JSON file. The policy is copied into the controller database

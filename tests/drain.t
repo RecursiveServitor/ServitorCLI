@@ -142,7 +142,8 @@ set -eu
 cat >/dev/null
 printf '%s\n' '{"outcome":"ok","refs":{"receipt":"scheduled result"}}' > "$SERVITOR_RESULT_FILE"
 PROVIDER
-chmod 0700, 'at', '.servitor/providers/drain-fixture' or die $!;
+put('atq',"#!/bin/sh\nprintf '1 now\\n'\n");
+chmod 0700, 'at', 'atq', '.servitor/providers/drain-fixture' or die $!;
 put('scheduled.json',encode_json({definition=>'drain-fixture',
     states=>{working=>{provider=>'drain-fixture',outcomes=>{ok=>'finish'}}}}));
 start_visit('scheduled');

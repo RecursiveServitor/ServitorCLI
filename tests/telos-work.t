@@ -68,6 +68,7 @@ chdir $dir or die $!;
 local $ENV{FIXTURE} = $dir;
 my $run_at = "#!/bin/sh\nsh || :\necho 'job 1 at now' >&2\n";
 put('at',$run_at,1);
+put('atq',"#!/bin/sh\nprintf '1 now\\n'\n",1);
 put('fixture',<<'SCRIPT',1);
 #!/usr/bin/env perl
 use strict;

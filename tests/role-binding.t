@@ -120,7 +120,8 @@ print {$out} encode_json({result=>{$outcome=>{refs=>$refs,extra_refs=>[]}}});
 close $out or die $!;
 print encode_json({type=>'thread.started',thread_id=>'1d758e82-2abd-4c12-8fa9-e775ff589cdf'}),"\n";
 PROVIDER
-chmod 0700, 'at','codex' or die $!;
+put('atq',"#!/bin/sh\nprintf '9 now\\n'\n");
+chmod 0700, 'at','atq','codex' or die $!;
 symlink 'codex','copilot' or die $!;
 make_path('.servitor/providers');
 for my $provider (qw(reviewer copilot)) {

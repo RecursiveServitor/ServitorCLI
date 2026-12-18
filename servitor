@@ -241,10 +241,17 @@ sub wait_for_controller_lock {
     return 1;
 }
 
-sub scheduled_run_exists {
+sub scheduled_run {
     my ($launch) = @_;
-    return $launch && -f $Runs::db && @{Runs::query(1,"SELECT 1 FROM sqlite_master WHERE name='runs'")}
-        && @{Runs::query(1,"SELECT 1 FROM runs WHERE id=" . sql_text($launch))};
+    return unless $launch && -f $Runs::db && @{Runs::query(1,"SELECT 1 FROM sqlite_master WHERE name='runs'")};
+    return Runs::query(1,"SELECT state FROM runs WHERE id=" . sql_text($launch))->[0];
+}
+
+sub scheduled_run_exists { defined(scheduled_run($_[0])) }
+
+sub scheduled_submission_exists {
+    my $run = scheduled_run($_[0]);
+    return defined($run) && $run->{state} ne 'resubmit';
 }
 
 sub action_run_ids {
@@ -256,7 +263,7 @@ sub action_run_ids {
 
 sub run_live {
     my ($run) = @_;
-    return !$run->{runner_lost} && $run->{state} !~ /\A(?:finished|failed|rejected|stopped|admission_wait)\z/;
+    return !$run->{runner_lost} && $run->{state} !~ /\A(?:finished|failed|rejected|stopped|admission_wait|resubmit)\z/;
 }
 
 sub events {
@@ -1270,6 +1277,9 @@ sub reconcile_investigation {
     my $d = $action->{data};
     my $r = $d->{recovery};
     my $run = component('run','show',$r->{id})->[0];
+    if (Runs::reopen_queue($run)) {
+        return record($action,'recovery_queued','recovery_queue_entry_lost','Scheduled recovery runner has not entered');
+    }
     if ($run->{state} ne 'finished') {
         return record($action,'recovery_blocked','recovery_failed',
             $run->{runner_lost} ? 'Recovery runner stopped without a receipt.' : $run->{detail})
@@ -1605,7 +1615,7 @@ sub advance {
 
     if ($current && $state eq 'recovery_queued') {
         return record($action,'recovery_running','recovery_receipt_reconciled')
-            if $draining && scheduled_run_exists($d->{recovery}{id});
+            if $draining && scheduled_submission_exists($d->{recovery}{id});
         return if paused();
         return unless delivery_available($instance);
         my $receipt = eval { recovery_dispatch($action) };
@@ -1840,7 +1850,7 @@ sub advance {
     }
     if ($d->{scheduled} && ($state eq 'launch_requested' || $state eq 'running')) {
         if ($state eq 'launch_requested') {
-            if (($draining || $d->{reflection_launch} || $instance->{id} =~ /^followup-/) && scheduled_run_exists($launch)) {
+            if (($draining || $d->{reflection_launch} || $instance->{id} =~ /^followup-/) && scheduled_submission_exists($launch)) {
                 $d->{run_id} = $launch;
                 return record($action,'running','launch_receipt_reconciled');
             }
@@ -1907,6 +1917,9 @@ sub advance {
             return record($action,'running','launch_dispatched');
         }
         my $run = component('run','show',$launch)->[0];
+        if (Runs::reopen_queue($run)) {
+            return record($action,'launch_requested','scheduler_queue_entry_lost','Scheduled runner has not entered');
+        }
         if (my $entry = waiting_entry($run)) { return park_admission($action,$run,$entry) }
         if ($run->{state} eq 'finished') {
             $d->{attempt_id} = $run->{attempt_id};
@@ -2105,11 +2118,11 @@ sub drain_evidence {
     my $d = $action->{data};
     my $launch = $d->{launch_id} // $action->{id};
     if ($probe eq 'launch') {
-        return {dispatched=>$d->{scheduled} ? scheduled_run_exists($launch)
+        return {dispatched=>$d->{scheduled} ? scheduled_submission_exists($launch)
             : ServitorRunner::observe("$directory/launches/$launch")->{state} ne 'pending'};
     }
     # The scheduler can have a receipt before we recorded the launch.
-    return {dispatched=>1} if $probe eq 'recovery' && scheduled_run_exists($d->{recovery}{id});
+    return {dispatched=>1} if $probe eq 'recovery' && scheduled_submission_exists($d->{recovery}{id});
     return {} unless $probe eq 'runner' || $probe eq 'recovery';
     my $live = grep { run_live(component('run','show',$_)->[0]) } action_run_ids($d,$launch);
     return {live=>$live || ServitorRunner::observe("$directory/launches/$launch")->{state} eq 'running'};
