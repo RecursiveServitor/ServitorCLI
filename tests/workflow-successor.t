@@ -100,7 +100,17 @@ for my $invalid ({selection=>'unknown'},{transition=>'again'},{inputs=>{x=>'visi
     $copy->{definition}{transitions}[2]{requires} = ['successors'];
     write_json($first,$copy);
     ok(one(qw(workflow check station.one))->{ok},'parallel handoff with independent bindings');
+    $copy->{decision_entries} = {confirm=>'mix'};
+    $handoff->{targets}[1]{decision_entry} = 'confirm';
+    write_json($first,$copy);
+    ok(one(qw(workflow check station.one))->{ok},'decision entry binds the subject');
+    for my $state ('pour','sealed','missing') {
+        local $copy->{decision_entries}{confirm} = $state;
+        write_json($first,$copy);
+        ok(reject(qw(workflow check station.one)),'entry must refer to an operator decision');
+    }
     for my $bad ({selection=>'unknown'},{selection=>'station.two'},
+                 {decision_entry=>'unknown'},{inputs=>{},optional_inputs=>{brief=>'initial.brief'}},
                  {inputs=>{authorization_id=>'initial.brief'}},{transition=>'again'}) {
         local $handoff->{targets}[1] = {%{$handoff->{targets}[1]},%$bad};
         write_json($first,$copy);

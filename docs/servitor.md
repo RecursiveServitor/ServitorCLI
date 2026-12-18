@@ -738,6 +738,12 @@ Run `servitor workflow check SELECTION` on each selection. It checks the handoff
 
 Follow `refs.successor` on the terminal transition or inspect `instance.predecessor` in `servitor executor trace INSTANCE`. The predecessor identifies the source instance, incoming sequence and operation, input bindings, selection and destination policy digest.
 
+### Opening a question at handoff
+
+A receiving workflow can expose an operator decision as an alternative starting point. For example, [Telos](../workflows/telos.json) declares `"decision_entries": {"interview": "clarify"}` at the top level. A handoff can use `"selection": "telos", "decision_entry": "interview"` to show the question immediately. Ordinary intake still starts at `interpret`.
+
+The sending policy must bind all references used by the prompt, subject and preview in required `inputs`. The entry must name a declared nonterminal decision. Executor stages, terminal states and delivery reviews are ineligible. Run `servitor workflow check` on both selections after editing. The chosen starting state is part of the pinned definition, and the entry name is part of the replayed bindings. The operator response is the first transition in the receiving workflow.
+
 ## Child workflows and joins
 
 For a project-specific planning loop, register each child at the parent visit that requested it. The caller supplies a stable child ID, pinned definition, expected terminal state, optional required terminal result refs (`--require NAME=VALUE`), and initial refs. Registration and instance creation share one Workflow transaction. Retrying the identical request recovers the child. A child ID cannot be rebound to a different parent, visit, definition, inputs or condition.

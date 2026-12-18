@@ -5,6 +5,7 @@ use Digest::SHA qw(sha256_hex);
 use File::Spec;
 use JSON::PP;
 use ProjectScope ();
+use WorkflowStore ();
 use ProjectSpecification ();
 use TelosAuthority ();
 use TelosContracts ();
@@ -75,6 +76,21 @@ sub normalize_artifact {
         && ref($artifact->{subscriptions} // []) eq 'ARRAY';
     die "Invalid project_specification setting for '$name'\n"
         if exists $artifact->{project_specification} && !JSON::PP::is_bool($artifact->{project_specification});
+    if (exists $artifact->{decision_entries}) {
+        my $entries = $artifact->{decision_entries};
+        die "Expected named decision entries for '$name'\n" unless ref($entries) eq 'HASH';
+        my %states = map { $_=>1 } @{$artifact->{definition}{states}};
+        delete @states{@{$artifact->{definition}{terminal} // []}};
+        for my $entry (keys %$entries) {
+            WorkflowStore::name($entry);
+            my $state = WorkflowStore::name($entries->{$entry});
+            my $stage = $artifact->{policy}{states}{$state};
+            die "Entry '$entry' must name a nonterminal decision in '$name'\n"
+                unless $states{$state} && ref($stage) eq 'HASH' && keys(%$stage)==1
+                    && ref($stage->{decision}) eq 'HASH'
+                    && !exists $stage->{decision}{delivery_review};
+        }
+    }
     my %trigger;
     for my $t (@{$artifact->{triggers} // []}) {
         die "Invalid composer trigger for '$name'\n" unless ref($t) eq 'HASH'
@@ -231,6 +247,21 @@ sub successor_artifact {
     my $source = $registry->{workflows}{$selection};
     die "Unknown workflow selection '$selection'\n" unless TelosObligations::text($source);
     my $artifact = artifact($source,Runs::project(),checks($registry,$selection));
+    # Resolve only a destination-declared question. The changed initial state
+    # becomes part of the definition digest before any successor can start.
+    if (exists $handoff->{decision_entry}) {
+        my $entry = $handoff->{decision_entry};
+        my $state = $artifact->{decision_entries}{$entry}
+            // die "Unknown decision entry '$entry' in '$selection'\n";
+        my $decision = $artifact->{policy}{states}{$state}{decision};
+        my @required = (@$decision{qw(prompt_ref subject_ref subject_digest_ref preview_ref)},
+                        @{$decision->{preview_refs} // []});
+        for my $ref (@required) {
+            next unless defined $ref;
+            die "Decision entry '$entry' requires input '$ref'\n" unless exists $handoff->{inputs}{$ref};
+        }
+        $artifact->{definition}{initial} = $state;
+    }
     my $initial = $artifact->{policy}{states}{$artifact->{definition}{initial}};
     die "Successor '$selection' requires an initial policy stage that can run without a prior result\n"
         unless $initial && !exists $initial->{handoff};

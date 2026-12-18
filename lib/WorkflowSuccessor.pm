@@ -18,18 +18,19 @@ sub validate_stage {
         my %seen;
         for my $target (@{$h->{targets}}) {
             die "Invalid handoff target\n" unless ref($target) eq 'HASH'
-                && !grep { $_ ne 'selection' && $_ ne 'inputs' && $_ ne 'optional_inputs' } keys %$target;
+                && !grep { $_ ne 'selection' && $_ ne 'decision_entry' && $_ ne 'inputs' && $_ ne 'optional_inputs' } keys %$target;
             validate_stage({handoff=>{%$target,transition=>$h->{transition}}});
             die "Duplicate successor selection\n" if $seen{$target->{selection}}++;
         }
         return;
     }
-    my %allowed = map { $_=>1 } qw(selection transition inputs optional_inputs);
+    my %allowed = map { $_=>1 } qw(selection decision_entry transition inputs optional_inputs);
     die "Invalid handoff stage\n" unless keys(%$stage)==1 && ref($h) eq 'HASH'
         && !grep { !$allowed{$_} } keys %$h;
     die "Invalid workflow selection\n" unless defined($h->{selection}) && !ref($h->{selection})
         && $h->{selection} =~ /\A[a-zA-Z0-9][a-zA-Z0-9_.-]{0,99}\z/;
     WorkflowStore::name($h->{transition});
+    WorkflowStore::name($h->{decision_entry}) if exists $h->{decision_entry};
     validate_inputs($h);
 }
 

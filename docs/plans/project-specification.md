@@ -49,7 +49,9 @@ The [starter](../telos-workflow.md#mixed-briefs) supports the [design's](../proj
 
 [RowProof](../reviews/live-rowproof-2026-12-18.md) compared two live briefs against the same revision and damaged copy. Telos sent a PDF-only change through review. When asked for the corrected CSV too, it opened independent Work that completed after the PDF proposal was withdrawn.
 
-The current starter requires the amendment to be ready for drafting before it can split the brief. Next, exercise the [design's feedback rule](../project-specification.md#interpret-every-brief-in-context) when the amendment still needs clarification. Let the Project choose whether to start independent Work while asking a question or hold the whole request. An answer, correction of the premise, cancellation or restart must preserve existing Work without duplicating it. A repair that depends on the answer must wait.
+The [interview scenario](../reviews/work-during-interview-2026-12-18.md) exercises the [design's feedback rule](../project-specification.md#interpret-every-brief-in-context) before a proposal is ready. The starter can ask a question in parallel with independent Work. Projects can also keep both requests on hold. The test covers a corrected premise, an answer, cancellation, lost acknowledgement and replay.
+
+Next, compare two live follow-ups against the same approved baseline and damaged delivery. Give the operator a genuine choice about a new output format. In one brief, the choice also determines whether to repair the copy. In the other, the operator wants the corrected download either way. Check what starts before the answer, what the operator sees and what survives ending the interview. Let Telos choose the route. Record both decisions and trace any Work to the original approval.
 
 ## Reconciliation checkpoint
 

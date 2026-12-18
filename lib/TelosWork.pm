@@ -101,23 +101,32 @@ sub interpret {
 # can supply the Work branch's authority, contract graph and approval.
 sub interpret_mixed {
     my ($instance,$refs) = @_;
-    mixed($instance,$refs,\&TelosContracts::check_interpretation,'contracts');
+    mixed($instance,$refs,'deliverables',\&TelosContracts::check_interpretation,qw(authority contracts));
 }
 
 sub interpret_mixed_authority {
     my ($instance,$refs) = @_;
-    mixed($instance,$refs,\&TelosAuthority::check_interpretation);
+    mixed($instance,$refs,'deliverables',\&TelosAuthority::check_interpretation,'authority');
+}
+
+sub interpret_work_question {
+    my ($instance,$refs) = @_;
+    mixed($instance,$refs,'question');
+    my $request = $json->decode($refs->{request});
+    $refs->{basis} .= "\n\nIndependent Work will continue even if you end this interview.\n\n"
+        . $request->{instructions};
 }
 
 sub mixed {
-    my ($instance,$refs,$check,@extra) = @_;
+    my ($instance,$refs,$field,$check,@extra) = @_;
+    my @fields = ('intent','basis',$field);
     my %work = (request=>$refs->{request});
     interpret($instance,\%work);
-    for my $field (qw(intent basis deliverables)) {
-        die "Missing amendment $field\n" unless TelosObligations::text($refs->{$field});
+    for my $name (@fields) {
+        die "Missing amendment $name\n" unless TelosObligations::text($refs->{$name});
     }
-    $check->($instance,$refs);
-    my %review = map { $_=>$refs->{$_} } (qw(intent basis deliverables authority),@extra);
+    $check->($instance,$refs) if $check;
+    my %review = map { $_=>$refs->{$_} } (@fields,@extra);
     $review{request} = delete $work{request};
     %$refs = (%review, map { ("work_$_"=>$work{$_}) } keys %work);
 }

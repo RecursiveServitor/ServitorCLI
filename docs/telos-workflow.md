@@ -72,14 +72,20 @@ Use `servitor telos work list` to see the request. [Trace the Work](cli-referenc
 
 “Fix the missing last row and add PDF export” contains two requests. Would restoring the row still be wanted, authorized and independently verifiable if the operator declined PDF? If so, Telos can choose `mixed`. Otherwise it should propose the whole change for review or clarify the dependency with the operator.
 
-The starter expects the complete `ready` references plus a [Work request](#work-against-an-approved-commitment) in `refs.request`. The request's basis should explain why the repair stands on its own. The interpreter checks the quoted commitment and resolves dependencies against the approved revision. It checks the amendment separately. The [configured handoff](../workflows/telos.json) then starts two workflows under the brief's Run.
+For `mixed`, the starter expects the complete `ready` references plus a [Work request](#work-against-an-approved-commitment) in `refs.request`. The request's basis should explain why the repair stands on its own. The interpreter checks the quoted commitment and resolves dependencies against the approved revision. It checks the amendment separately. The [configured handoff](../workflows/telos.json) then starts two workflows under the brief's Run.
 
 - Work receives the original publication, approval, authority, contracts and scoped request. Its evidence stays on that revision even if the amendment publishes first.
 - Spec receives the proposed revision and a copy of the dispatched request as `parallel_request`. Spec asks for review. Returning to Telos preserves the request so reconsideration cannot dispatch it again. Ending the proposal leaves the repair running.
 
-To keep mixed requests together, remove the `mixed` outcome and result interpreter, the `split` state and its policy, and the two transitions through it. Update the prompt to send the combined proposal through `ready`. Ordinary covered requests can still use `work`. The [regression test](../tests/telos-mixed.t) exercises both configurations.
+### Work during an interview
 
-To adopt the split in an existing Project, merge the new Telos state, transitions, bindings and prompt with your installed version. Carry `parallel_request` through the Spec return and Telos handoff, and update the Interpreter and Spec writer roles. Check both selections with `servitor workflow check`.
+Suppose the operator asks for the missing row and a printable export, but only the operator knows which format the recipient accepts. The `work_question` outcome combines the usual `ask` fields (`intent`, `basis`, `question`) with one covered `request`. No proposed contracts or new decisions are needed yet. If the answer affects the scope, authority or verification of the repair, use `ask` alone.
+
+The starter opens Work and a [decision in Telos](servitor.md#opening-a-question-at-handoff) in one handoff. The interview shows the question, its basis and the instructions for the independent Work. The operator can answer, correct the premise or end the interview. Ending it leaves the repair running. The interview can ask further questions and use the Project's configured decomposition route when ready. `parallel_request` follows the amendment through review and reconsideration.
+
+The two split routes are independent settings. To hold everything until the interview settles, remove the `work_question` outcome and interpreter, the `split_question` state and policy, and both transitions through it. To keep the requests together through review too, do the same for `mixed` and `split`. Update the prompt to use `ask` while a question is open and `ready` for the whole proposal. Standalone covered requests can still use `work`. The [regression test](../tests/telos-mixed.t) exercises both approaches.
+
+To adopt either route in an existing Project, merge the corresponding Telos state, transitions, interpreter binding and prompt with your installed version. For questions, include the top-level `decision_entries` declaration and point the second target of `split_question` at your Telos selection. Carry `parallel_request` through the Spec return and Telos handoff, and update the Interpreter and Spec writer roles. Check both selections with `servitor workflow check`.
 
 ## Decision authority
 
@@ -96,6 +102,7 @@ The Project controls where this work happens. Each interpreter below is a named 
 
 | Starter workflow and outcome | Interpreter | Result |
 | --- | --- | --- |
+| Telos returns `work_question` | `telos.work-question.v1` | Check the independent request against the approved revision and bind the unresolved question to the interview. |
 | Telos returns `mixed` | `telos.mixed.v1` | Validate Work against the approved revision and check the proposed decisions and contracts separately. |
 | Telos returns `ready` | `telos.contracts.v1` | Validate `authority`, account for previous decisions and check the `contracts` proposal. |
 | Spec returns `propose` | `telos.review.v1` | Append operator-facing contracts, retirements and decisions from the immutable handoff to the writer’s Markdown before computing the review digest. |
@@ -239,7 +246,7 @@ Merge the selections and entry points into `.servitor/workflows.json`. Selection
 }
 ```
 
-Configure [Setup](#add-setup-after-approval) below or point the Work handoff to your own planning workflow. Run `servitor workflow check NAME` for each selection. To keep a review-only installation, omit the technical route described [above](#revise-a-delegated-technical-choice) from Spec and remove the `work`, `mixed` and `explore` outcomes and interpreters, the `open_work`, `split` and `exploration` stages and their transitions from Telos. Existing subscriptions still govern what starts on publication.
+Configure [Setup](#add-setup-after-approval) below or point the Work handoff to your own planning workflow. Run `servitor workflow check NAME` for each selection. To keep a review-only installation, omit the technical route described [above](#revise-a-delegated-technical-choice) from Spec and remove the `work`, `mixed`, `work_question` and `explore` outcomes and interpreters, the `open_work`, `split`, `split_question` and `exploration` stages and their transitions from Telos. Existing subscriptions still govern what starts on publication.
 
 The earlier `starter-v1` bundle and `servitor telos interview` retain the [combined interview](telos-interview.md). Existing visits continue under their pinned policies.
 

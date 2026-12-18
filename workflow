@@ -370,13 +370,14 @@ sub start_successor {
         my $separate = $many && !exists $h->{inputs};
         if ($separate) {
             die "Cannot combine shared and per-target bindings\n" if exists $h->{optional_inputs};
-            fields($target,qw(selection definition policy_digest inputs optional_inputs));
+            fields($target,qw(selection decision_entry definition policy_digest inputs optional_inputs));
         } else {
             fields($target,qw(selection definition policy_digest));
         }
         my ($name,$def,$hash) = @$target{qw(selection definition policy_digest)};
         my $binding = {%$h,selection=>$name};
         if ($separate) {
+            $binding->{decision_entry} = $target->{decision_entry} if exists $target->{decision_entry};
             $binding->{inputs} = $target->{inputs};
             $binding->{optional_inputs} = $target->{optional_inputs} if exists $target->{optional_inputs};
         }

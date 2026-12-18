@@ -20,7 +20,8 @@ Telos maintains the [living Project specification](docs/project-specification.md
 - [x] In [StageCards](docs/reviews/live-stagecards-2026-12-17.md), live Telos opened corrective Work for a missing cue under the existing approval. Adding wait times went to Spec review. [Work traces](docs/cli-reference.md#explain-blocked-work) show the quoted commitment and exact acceptance evidence.
 - [x] A [scripted mixed brief](docs/reviews/mixed-brief-2026-12-18.md) let a repair proceed while a new capability awaited review. The Project workflow could also keep both requests together or delegate decomposition to a separate visit.
 - [x] In [RowProof](docs/reviews/live-rowproof-2026-12-18.md), live Telos opened Work only when the operator also wanted the CSV corrected. Declining the PDF left the repair running under revision 1.
-- [ ] Test a [mixed brief with an open question](docs/plans/project-specification.md#mixed-brief). An independent repair should be able to proceed while Telos waits for the operator to clarify the new feature.
+- [x] In a [scripted interview](docs/reviews/work-during-interview-2026-12-18.md), an independent repair reached verification while the format question stayed open. A corrected premise, a new answer and ending the interview all preserved the original Work.
+- [ ] Compare [open questions with live Telos](docs/plans/project-specification.md#mixed-brief). Does it wait when the answer determines the repair and proceed when the answer only concerns the new feature?
 
 See the [implementation plan](docs/plans/project-specification.md) for the first acceptance case, decomposition into Systems and Features, and how changes affect Work.
 

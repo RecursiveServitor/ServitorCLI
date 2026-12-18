@@ -158,12 +158,15 @@ my $file = '.servitor/workflows/telos.json';
 my $starter = read_json($file);
 my $custom = decode_json(encode_json($starter));
 my $states = $custom->{policy}{states};
-delete $states->{interpret}{outcomes}{mixed};
-delete $states->{interpret}{result_interpreters}{mixed};
-delete $states->{split};
+for my $outcome (qw(mixed work_question)) {
+    delete $states->{interpret}{outcomes}{$outcome};
+    delete $states->{interpret}{result_interpreters}{$outcome};
+}
+delete @$states{qw(split split_question)};
 my $def = $custom->{definition};
-$def->{states} = [grep { $_ ne 'split' } @{$def->{states}}];
-$def->{transitions} = [grep { $_->{from} ne 'split' && $_->{to} ne 'split' } @{$def->{transitions}}];
+my %removed = map { $_=>1 } qw(split split_question);
+$def->{states} = [grep { !$removed{$_} } @{$def->{states}}];
+$def->{transitions} = [grep { !$removed{$_->{from}} && !$removed{$_->{to}} } @{$def->{transitions}}];
 $states->{interpret}{prompt} = 'For a combined request, propose the whole change for review.';
 put($file,$custom);
 ok(one(qw(workflow check telos))->{ok},'review-only handling for mixed briefs is valid');
@@ -179,11 +182,28 @@ advance('decision_requested');
 respond(decision(),'stop');
 advance('idle');
 
+my $open = 'Fix the missing last row and add a printable export.';
+my $ask = {intent=>'Restore all rows. Add a printable format.',basis=>'The recipient must choose a format.',
+    question=>'Does the printer need PDF or plain text?'};
+my $parallel = {outcome=>'work_question',refs=>{%$ask,request=>$json->encode($request),
+    contracts=>'forged',authority=>'forged',work_approval=>'forged',run_overrides=>'forged'}};
+for my $case (qw(together dependent)) {
+    put($file,$starter) if $case eq 'dependent';
+    brief("hold-$case",$case eq 'together' ? $open : 'Only repair the row if the new print format needs it.',
+        {outcome=>'ask',refs=>{%$ask,request=>$json->encode($request)}});
+    advance('decision_requested');
+    is(decision()->{instance},"hold-$case","$case question stays in the original interview");
+    is(scalar rows(qw(telos work list)),0,'a request field alone never dispatches Work');
+    respond(decision(),'stop');
+    advance('idle');
+}
+
 my $index = 0;
-for my $choice (qw(reconsider reconsider approve)) {
+for my $case (qw(stop answer inline partition approve)) {
     ++$index;
     my $id = "both-$index";
-    my $separate = $index == 2;
+    my $separate = $case eq 'partition';
+    my $question = $case eq 'answer' || $case eq 'stop';
     if ($separate) {
         $registry->{workflows}{partition} = 'builtin:decompose';
         put($path,$registry);
@@ -202,21 +222,30 @@ for my $choice (qw(reconsider reconsider approve)) {
         put($file,$starter);
     }
     my $bad = {outcome=>'mixed',refs=>{%{$mixed->{refs}},request=>$json->encode({%$request,entities=>['pdf']})}};
-    my $run = brief($id,$wording,$index==1 ? $bad : $mixed);
-    if ($index == 1) {
+    my $result = $question ? $parallel : $mixed;
+    my $run = brief($id,$question ? $open : $wording,
+        $case eq 'stop' ? {outcome=>'work_question',refs=>{%{$parallel->{refs}},question=>' '}}
+        : $case eq 'inline' ? $bad : $result);
+    if ($case eq 'stop') {
+        advance('transition_receipt');
+        like(history($id)->[-1]{refs}{diagnostic},qr/Missing amendment question/,'missing question is corrected before dispatch');
+        is(scalar rows(qw(telos work list)),0,'invalid question starts no repair');
+        put('interpret',$parallel);
+    }
+    if ($case eq 'inline') {
         advance('transition_receipt');
         like(history($id)->[-1]{refs}{diagnostic},qr/Unknown contract/,'proposed-only contract cannot justify repair');
         put('interpret',{outcome=>'mixed',refs=>{%{$mixed->{refs}},contracts=>graph($source)}});
         advance('transition_receipt');
         like(history($id)->[-1]{refs}{diagnostic},qr/Missing contract/,'bad proposal never starts a repair');
-        is(scalar rows(qw(telos work list)),0,'neither invalid attempt starts Work');
+        is(scalar rows(qw(telos work list)),$index-1,'neither invalid attempt starts Work');
         put('interpret',$mixed);
     }
     isnt($run,$initial,'new brief has its own Run');
     my $budget = one(qw(authorization balance --id),$run)->{resources}{subscription}{grant};
     advance('transition_receipt');
     my $incoming = history($id)->[-1];
-    is($incoming->{name},'mixed','Telos selects the split') or die explain $incoming;
+    is($incoming->{name},$result->{outcome},'Telos selects the split') or die explain $incoming;
     my $prep = advance('prepare');
     my $data = one(qw(action show),$prep->{action})->{data};
     my $plan = $data->{handoff};
@@ -227,7 +256,7 @@ for my $choice (qw(reconsider reconsider approve)) {
     }
     my @launch = (qw(workflow successor start-many --id),$id,'--expected',$incoming->{sequence},
         '--operation-id',$prep->{action},'--file','plan');
-    if ($index == 1) {
+    if ($case eq 'inline' || $case eq 'stop') {
         my @prior = rows(qw(workflow instance list));
         for my $bad ({missing=>'result.never'}, {run_overrides=>'initial.brief'}) {
             my $copy = decode_json(encode_json($plan));
@@ -245,10 +274,18 @@ for my $choice (qw(reconsider reconsider approve)) {
         put('plan',$copy);
         my ($rc) = WorkflowCheck::command('',$cli,@launch);
         ok($rc,'replay cannot rebind the amendment');
+        if ($question) {
+            $copy = decode_json(encode_json($plan));
+            delete $copy->{targets}[1]{decision_entry};
+            put('plan',$copy);
+            my ($rc) = WorkflowCheck::command('',$cli,@launch);
+            ok($rc,'replay cannot change the opening decision');
+            put($file,$custom); # Recovery must use the prepared policy.
+        }
     }
     advance('successors_started');
     my $children = $json->decode(history($id)->[-1]{refs}{successors});
-    is_deeply([map { $_->{selection} } @$children],['work',$separate ? 'partition' : 'spec'],'one child per configured route');
+    is_deeply([map { $_->{selection} } @$children],['work',$question ? 'telos' : $separate ? 'partition' : 'spec'],'one child per configured route');
     my ($repair,$proposal) = map { instance($_->{instance}) } @$children;
     for my $child ($repair,$proposal) {
         is($child->{authorization_id},$run,'inherits the same Run');
@@ -258,14 +295,19 @@ for my $choice (qw(reconsider reconsider approve)) {
     is($repair->{refs}{approval},$approval->{id},'uses the original approval');
     is($repair->{refs}{spec},$base->{spec},'uses the original publication');
     unlike(encode_json($repair->{refs}),qr/PDF|forged/,'proposal and forged fields absent from repair');
-    if ($separate) {
+    if ($question) {
+        is($proposal->{state},'clarify','interview opens directly at the configured decision');
+        is($proposal->{sequence},0,'no executor repeats the question');
+        is($proposal->{refs}{base_body},instance($id)->{refs}{base_body},'interview retains its original baseline');
+        unlike(encode_json($proposal->{refs}),qr/forged/,'no unapproved decision reaches the interview');
+    } elsif ($separate) {
         ok(!exists $incoming->{refs}{contracts},'interview cannot supply decomposition for the separate stage');
     } else {
         like($proposal->{refs}{contracts},qr/pdf/,'proposed contract reaches review');
     }
-    like($proposal->{refs}{authority},qr/PDF/,'new decision reaches review');
+    like($proposal->{refs}{authority},qr/PDF/,'new decision reaches review') unless $question;
     ok(!exists $proposal->{refs}{approval},'proposal has no inherited approval');
-    is($proposal->{refs}{parallel_request},$repair->{refs}{request},'Spec knows which repair is independent');
+    is($proposal->{refs}{parallel_request},$repair->{refs}{request},'the other branch knows which repair is independent');
     my %node = map { $_->{key}=>$_ } @{one(qw(telos graph))->{nodes}};
     my $root = $node{"workflow:$id"};
     is_deeply($root->{successor_keys},[map {"workflow:$_->{instance}"} @$children],'graph retains both branches');
@@ -279,9 +321,17 @@ for my $choice (qw(reconsider reconsider approve)) {
     is_deeply($json->decode($replay->{refs}{successors}),$children,'no extra successors');
     advance('decision_requested');
     my $review = decision();
-    like($review->{request}{preview},qr/Offer PDF export/,'new contract reaches review');
+    if ($question) {
+        is($review->{instance},$proposal->{id},'interview owns the question');
+        is($review->{request}{prompt},$ask->{question},'exact unresolved choice');
+        is($review->{request}{subject},'sha256:'.sha256_hex($ask->{question}),'question digest bound');
+        like($review->{request}{preview},qr/Independent Work.*\Q$request->{instructions}\E/s,'operator sees what continues');
+        put($file,$starter);
+    } else {
+        like($review->{request}{preview},qr/Offer PDF export/,'new contract reaches review');
+    }
     advance('waiting') unless -s 'held';
-    ok(-s 'held','Work reaches verification while Spec awaits review') or die explain history($id);
+    ok(-s 'held','Work reaches verification while the operator decision is open') or die explain history($id);
     my @work = rows(qw(telos work list));
     is(scalar @work,$index,'one correction for the brief');
     my ($item) = grep { $_->{state} eq 'open' } @work;
@@ -289,8 +339,29 @@ for my $choice (qw(reconsider reconsider approve)) {
         {id=>'export',relation=>'direct',revision=>1},{id=>'ledger',relation=>'dependency',revision=>1}],
         'Work pins only approved dependencies');
     is(one(qw(project specification))->{current_revision},1,'proposal cannot advance the head');
-    respond($review,$choice,$choice eq 'reconsider' ? 'Drop the new feature.' : undef);
-    if ($choice eq 'reconsider') {
+    is_deeply(decision(),$review,'decision survives further controller steps');
+    if ($case eq 'answer') {
+        respond($review,'correct','The printer is a person, not a device.');
+        put('interpret',$parallel);
+        advance('transition_receipt');
+        like(history($proposal->{id})->[-1]{refs}{diagnostic},qr/already dispatched/,'correction cannot repeat Work');
+        put('interpret',{outcome=>'ask',refs=>{%$ask,question=>'Which format does the recipient prefer?'}});
+        advance('decision_requested');
+        my $next = decision();
+        isnt($next->{request}{subject},$review->{request}{subject},'new question has its own subject');
+        respond($next,'answer','PDF');
+        is(history($proposal->{id})->[-1]{refs}{answer},'PDF','answer reaches the interview');
+        put('interpret',{outcome=>'ready',refs=>\%proposal});
+        advance('decision_requested');
+        $review = decision();
+        like($review->{request}{preview},qr/Offer PDF export/,'answered question leads to review');
+        is(instance($review->{instance})->{refs}{parallel_request},$repair->{refs}{request},'approval retains the original dispatch');
+    }
+    if ($case eq 'stop') {
+        respond($review,'stop');
+        is(instance($proposal->{id})->{state},'stopped','ending the interview ends only that branch');
+    } elsif ($case ne 'approve') {
+        respond($review,'reconsider','Drop the new feature.');
         my $back = advance('successor_started')->{detail};
         is(instance($back)->{refs}{parallel_request},$repair->{refs}{request},'reconsideration knows the repair was dispatched');
         put('interpret',$mixed);
@@ -301,6 +372,7 @@ for my $choice (qw(reconsider reconsider approve)) {
         respond(decision(),'stop');
         is(one(qw(project specification))->{current_revision},1,'rejected feature unpublished');
     } else {
+        respond($review,'approve');
         advance('subscription_started');
         is(one(qw(project specification))->{current_revision},2,'new approval publishes while correction is running');
     }

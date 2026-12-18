@@ -2424,6 +2424,8 @@ scenario("follow-renamed-interview-and-review-across-reloads", async ({ ctx, dir
     artifact.id = "custom-" + name;
     const def = artifact.definition;
     const rename = Object.fromEntries(def.states.map((s, i) => [s, name + i]));
+    for (const [entry, state] of Object.entries(artifact.decision_entries ?? {}))
+      artifact.decision_entries[entry] = rename[state];
     def.initial = rename[def.initial];
     def.states = def.states.map(s => rename[s]);
     def.terminal = def.terminal.map(s => rename[s]);
@@ -2442,8 +2444,14 @@ scenario("follow-renamed-interview-and-review-across-reloads", async ({ ctx, dir
   }
   for (const [role, version] of [["telos-interpreter", "v2"], ["spec-writer", "v1"]])
     writeFileSync(join(dir, ".servitor/roles/" + role + ".md"), source(role + "-" + version + ".md"));
+  // This canvas fixture records Work without launching a delivery workflow.
+  const work = JSON.parse(source("work.json"));
+  work.definition.states = ["open", "sent"];
+  work.definition.transitions = [{ ...work.definition.transitions[0], to: "sent" }];
+  delete work.policy.states.dispatch;
+  put("workflows/work.json", work);
   put("workflows.json", { version: 1, entry_points: { brief: "north" },
-    workflows: { north: ".servitor/workflows/north.json", south: ".servitor/workflows/south.json", explore: "builtin:explore", work: "builtin:work" } });
+    workflows: { north: ".servitor/workflows/north.json", south: ".servitor/workflows/south.json", explore: "builtin:explore", work: ".servitor/workflows/work.json" } });
   put("executors.json", { version: 1, executors: { default: { providers: [{ provider: "scripted" }] } } });
   put("resources.json", { version: 1, providers: { scripted: "pool" }, resources: { pool: {} } });
   put("run-defaults.json", { version: 1, grants: { pool: { access: "subscription" } } });
@@ -2575,6 +2583,33 @@ cp "$FIXTURE/result-$(wc -l < "$FIXTURE/calls")" "$SERVITOR_RESULT_FILE"
   assert.equal(selected(), originalReview);
   assert.equal(call("authorization", "list").length, 1);
   assert.equal(readFileSync(join(dir, "calls"), "utf8").trim().split("\n").length, outputs.length);
+
+  // The renamed interview can open a question at visit zero alongside Work.
+  const followup = "Restore the missing map and add a translation.";
+  const language = "Which language should we add?";
+  const request = { kind: "correction", quote: final, basis: "The map is already required.",
+    instructions: "Restore the missing map.", criteria: "Check for the separate map.", entities: [] };
+  writeFileSync(join(dir, "result-" + (outputs.length + 1)), JSON.stringify({
+    outcome: "work_question", refs: { intent: followup, basis: "Language unresolved.", question: language,
+      request: JSON.stringify(request) },
+  }));
+  await page.getByLabel("What do you want to achieve or change?").fill(followup);
+  await page.getByRole("button", { name: "Submit brief", exact: true }).click();
+  await page.waitForFunction(old => location.hash.startsWith("#workflow") &&
+    decodeURIComponent(location.hash.slice(1)) !== old, originalReview);
+  const opening = await review(language);
+  await panel.getByText(/Independent Work will continue/).first().waitFor();
+  await panel.getByRole("navigation", { name: "Parallel workflows" }).getByText("2 · Open Work").waitFor();
+  await click("Answer");
+  await field.fill("Danish");
+  await page.reload();
+  await page.getByLabel(language).waitFor();
+  assert.equal(await field.inputValue(), "Danish");
+  await send("Danish");
+  const [answer] = call("workflow", "transition", "history", "--id", opening.slice("workflow:".length));
+  assert.equal(answer.refs.answer, "Danish");
+  assert.equal(answer.expected, 0);
+  assert.equal(readFileSync(join(dir, "calls"), "utf8").trim().split("\n").length, outputs.length + 1);
   await page.close();
 });
 

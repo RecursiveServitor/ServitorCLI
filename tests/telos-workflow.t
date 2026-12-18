@@ -149,7 +149,9 @@ PROVIDER
 
 my $role = '.servitor/roles/telos-interpreter.md';
 copy("$root/workflows/telos-interpreter-v2.md",$role) or die $!;
-copy("$root/workflows/telos.json",'.servitor/workflows/intake.json') or die $!;
+my $intake = decode_json(read_file("$root/workflows/telos.json"));
+$intake->{policy}{states}{split_question}{handoff}{targets}[1]{selection} = 'discovery';
+put('.servitor/workflows/intake.json',$intake);
 put('.servitor/workflows.json',{version=>1,entry_points=>{brief=>'discovery'},workflows=>{
     discovery=>'.servitor/workflows/intake.json',spec=>'draft.json',explore=>'builtin:explore',work=>'builtin:work'}});
 put('.servitor/executors.json',{version=>1,executors=>{default=>{providers=>[{provider=>'scripted'}]}}});
@@ -239,6 +241,7 @@ is_deeply([map { $_->{name} } @{$stopped->{history}}],[qw(ask stop)],'partial un
 
 # Exercise both distributed artifacts in a fresh Project, including both paths out of review.
 $ENV{XDG_STATE_HOME} = "$dir/scan-state";
+copy("$root/workflows/telos.json",'.servitor/workflows/intake.json') or die $!;
 copy("$root/workflows/spec.json",'.servitor/workflows/spec.json') or die $!;
 copy("$root/workflows/spec-writer-v1.md",'.servitor/roles/spec-writer.md') or die $!;
 put('.servitor/workflows.json',{version=>1,entry_points=>{brief=>'telos'},workflows=>{
