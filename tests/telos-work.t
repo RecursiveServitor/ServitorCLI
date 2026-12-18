@@ -31,11 +31,11 @@ sub rows {
 }
 sub one { (rows(@_))[0] }
 sub until_event {
-    my ($event) = @_;
+    my ($event,$matches) = @_;
     for (1..80) {
         my $step = one('step');
         my $got = $step->{event}//$step->{status}//'';
-        return $step if $got eq $event;
+        return $step if $got eq $event && (!$matches || $matches->($step));
         die encode_json($step) if $got =~ /blocked|failed|recovery|idle/;
     }
     die "Never reached $event\n";
@@ -66,7 +66,8 @@ is_deeply($investigation->{pins},[],'Project investigation needs no artificial S
 
 chdir $dir or die $!;
 local $ENV{FIXTURE} = $dir;
-put('at',"#!/bin/sh\nsh || :\necho 'job 1 at now' >&2\n",1);
+my $run_at = "#!/bin/sh\nsh || :\necho 'job 1 at now' >&2\n";
+put('at',$run_at,1);
 put('fixture',<<'SCRIPT',1);
 #!/usr/bin/env perl
 use strict;
@@ -107,15 +108,31 @@ if ($visit eq 'design') {
     } else {
         $result = {outcome=>'ready',refs=>{plan=>encode_json({selections=>['implementation'],rationale=>$reason})}};
     }
+} elsif ($visit eq 'assess') {
+    my $prior = decode_json($initial->{evidence});
+    die unless $prior->{requested_work} eq $initial->{requested_work}
+        && $prior->{checks}[-1]{status} eq 'unresolved';
+    $result = {outcome=>'ready',refs=>{plan=>encode_json({selections=>['supplement'],
+        rationale=>'Verify the retained statement with the separately configured review policy.'})}};
 } elsif ($visit eq 'write') {
-    open STDIN,'<',"$ENV{FIXTURE}/sample" or die $!;
-    $result = {outcome=>'submitted',refs=>{candidate=>decode_json(call(qw(executor put)))->{ref}}};
+    my $candidate;
+    if ($initial->{previous}) {
+        my $prior = decode_json($initial->{evidence});
+        $candidate = $prior->{checks}[-1]{candidate};
+    } else {
+        open STDIN,'<',"$ENV{FIXTURE}/sample" or die $!;
+        $candidate = decode_json(call(qw(executor put)))->{ref};
+    }
+    $result = {outcome=>'submitted',refs=>{candidate=>$candidate}};
 } elsif ($visit eq 'review') {
     my $candidate = $ctx->{refs}{candidate};
     my $body = call('executor','get',$candidate);
     die unless $body eq 'Rows 1, 2 and 3.';
-    if (-f "$ENV{FIXTURE}/stall") {
-        unlink "$ENV{FIXTURE}/stall" or die $!;
+    my $request = $initial->{work_request} ? JSON::PP->new->decode($initial->{work_request}) : undef;
+    my $stall = -f "$ENV{FIXTURE}/stall";
+    if ($stall || (-f "$ENV{FIXTURE}/exhaust" && $request && !$initial->{previous}
+        && grep { $_ eq 'export' } @{$request->{entities}})) {
+        unlink "$ENV{FIXTURE}/stall" or die $! if $stall;
         open my $usage,'>',$ENV{SERVITOR_USAGE_FILE} or die $!;
         print {$usage} '{"tokens":17}';
         close $usage or die $!;
@@ -125,8 +142,7 @@ if ($visit eq 'design') {
         sleep 3;
         unlink "$ENV{FIXTURE}/control" or die $!;
     }
-    my @entities = $initial->{work_request} ? @{JSON::PP->new->decode($initial->{work_request})->{entities}}
-        : qw(export report import ledger theme);
+    my @entities = $request ? @{$request->{entities}} : qw(export report import ledger theme);
     my $report = {version=>1,spec=>$initial->{spec},candidate=>$candidate,
         observations=>[map { +{obligations=>$ctx->{delivery_check}{obligations},entities=>[$_],
             outcome=>'pass',detail=>"$_ checked against $body"} } @entities]};
@@ -147,11 +163,13 @@ SCRIPT
 put('sample','Rows 1, 2 and 3.');
 one(qw(init --provider mock --executable fixture --subscription));
 my $path = '.servitor/workflows.json';
+sub registry {
+    open my $fh,'<',$path or die $!;
+    return decode_json(do { local $/; <$fh> });
+}
 sub budget {
     my ($seconds) = @_;
-    open my $fh,'<',$path or die $!;
-    my $registry = decode_json(do { local $/; <$fh> });
-    close $fh;
+    my $registry = registry();
     if (defined $seconds) { $registry->{verification} = {attempt_timeout_seconds=>$seconds} }
     else { delete $registry->{verification} }
     put($path,$registry);
@@ -306,10 +324,7 @@ ok(!-e 'control','next selection without a ceiling can exceed the old limit');
 my ($control) = grep { $_->{requested_work} && $_->{requested_work} ne $item->{ref} }
     @{one(qw(project deliveries))->{workflows}};
 is_deeply([map { $_->{status} } @{$control->{checks}}],['verified'],'untimed verification completes in one visit');
-brief('second-repair','The last row is sometimes lost.',$work);
-until_event('selection_activated');
-until_event('transition_receipt');
-put('at',<<'AT',1);
+my $hold_at = <<'AT';
 #!/bin/bash
 # Like at, preserve the submitting process's exported Servitor variables.
 {
@@ -318,9 +333,19 @@ put('at',<<'AT',1);
 } > "$FIXTURE/held"
 echo 'job 1 at now' >&2
 AT
-until_event('waiting');
-ok(-s 'held','review queued on the original specification');
-put('at',"#!/bin/sh\nsh || :\necho 'job 1 at now' >&2\n",1);
+sub hold_review {
+    my ($run) = @_;
+    until_event('transition_receipt',sub {
+        my $action = one(qw(action show),$_[0]{action})->{data};
+        return ($action->{authorization_id}//'') eq $run && $action->{visit} eq 'write';
+    });
+    unlink 'held' or die $! if -e 'held';
+    put('at',$hold_at,1);
+    until_event('waiting');
+    put('at',$run_at,1);
+    ok(-s 'held','queued a fresh verifier invocation');
+}
+hold_review(brief('second-repair','The last row is sometimes lost.',$work));
 $contracts->{entities}[2]{operator} = 'Round each invoice before summing.';
 $ready->{refs}{contracts} = $json->encode($contracts);
 brief('rounding','Change ledger rounding.',$ready);
@@ -367,10 +392,78 @@ is($by_work{$unaffected->{work}}{applicability},'unchanged','unrelated verified 
 is_deeply($json->decode(one(qw(workflow instance show --id),$designer)->{refs}{reconciliation}),
     $snapshot,'late receipt cannot rewrite the original planning inputs');
 is_deeply(one(qw(project reconcile --revision 1))->{work},[],'earlier target excludes later revisions');
+
+subtest 'Exhausted verification remains scoped and recoverable' => sub {
+    budget(2);
+    my $affected = brief('exhaust-verification','Restore the last row in the revised statement.',$work);
+    hold_review($affected);
+    my @report = (qw(project deliveries --spec),$refs->{spec});
+    my ($held) = grep { $_->{authorization_id} eq $affected } @{one(@report)->{workflows}};
+    is($held->{state},'review','first corrective verifier is held before it runs');
+    is_deeply($held->{checks},[],'no check result while the verifier waits');
+
+    my $registry = registry();
+    delete $registry->{verification};
+    $registry->{workflows}{supplement} = '.servitor/examples/document-delivery.json';
+    put($path,$registry);
+    put('exhaust','every eligible visit');
+    my $independent = brief('independent-theme','Correct the dark mode appearance.',{outcome=>'work',
+        refs=>{request=>$json->encode($theme)}});
+    until_event('waiting');
+    my ($sibling) = grep { $_->{authorization_id} eq $independent } @{one(@report)->{workflows}};
+    is($sibling->{status},'verified','independent Work finishes while the first verifier waits');
+    isnt($sibling->{requested_work},$held->{requested_work},'independent delivery has its own Work');
+
+    is(system('bash','held'),124 << 8,'held verifier exits at its pinned deadline');
+    until_event('quiescence_offered');
+    my $incomplete = one(@report);
+    is($incomplete->{status},'incomplete','only the stalled correction remains unverified');
+    my ($stalled) = grep { $_->{instance} eq $held->{instance} } @{$incomplete->{workflows}};
+    is($stalled->{state},'unresolved','selected workflow reaches its non-success terminal state');
+    is_deeply([map { $_->{status} } @{$stalled->{checks}}],[qw(incomplete incomplete unresolved)],
+        'two follow-ups allowed and no fourth verifier');
+    my $candidate = $stalled->{checks}[0]{candidate};
+    for my $check (@{$stalled->{checks}}) {
+        like($check->{gap},qr/2s attempt limit/,'each attempt reached the pinned Project limit');
+        is_deeply([@$check{qw(approval candidate requested_work verification)}],
+            [$approval,$candidate,$held->{requested_work},undef],'the timed-out check retains its scope and no passing evidence');
+    }
+    my ($artifact_status,$bytes) = WorkflowCheck::command('',$cli,'executor','get',$candidate);
+    is_deeply([$artifact_status,$bytes],[0,'Rows 1, 2 and 3.'],'stalled candidate remains retrievable');
+    my @attempts = grep { ($_->{exit_status}//0) == 124 } rows(qw(authorization launches --id),$affected);
+    is_deeply([map { [$_->{usage_state},$_->{metrics}{tokens}] } @attempts],
+        [map { ['reported',17] } 1..3],'all three interrupted attempts report usage');
+    is(one(qw(authorization balance --id),$affected)->{resources}{subscription}{pending},0,
+        'all reservations released before Improvement starts');
+
+    my $observer = until_event('subscription_started')->{instance};
+    my $visit = one(qw(workflow instance show --id),$observer);
+    is($visit->{authorization_id},$affected,'Improvement retains the corrective Run');
+    is_deeply([@{$visit->{refs}}{qw(spec approval requested_work previous)}],
+        [$refs->{spec},$approval,$held->{requested_work},$held->{instance}],
+        'Improvement receives the original publication and Work binding');
+    is_deeply($json->decode($visit->{refs}{evidence}),$stalled,'Improvement sees all gaps and the retained candidate');
+    until_event('idle');
+    my $recovered = one(@report);
+    my ($replacement) = grep { $_->{authorization_id} eq $affected } @{$recovered->{workflows}};
+    is($replacement->{selection},'supplement','configured Improvement chooses a different workflow');
+    is_deeply([$replacement->{status},$replacement->{deliverable}{ref},$replacement->{requested_work}],
+        ['verified',$candidate,$held->{requested_work}],'fresh verification recovers the original correction');
+    is_deeply($replacement->{previous},$stalled,'all prior gaps stay in delivery history');
+    is_deeply((grep { $_->{authorization_id} eq $independent } @{$recovered->{workflows}})[0],
+        $sibling,'independent delivery stays intact');
+    is($recovered->{status},'verified','the recorded replacement satisfies the outstanding delivery');
+    is(one(qw(authorization balance --id),$affected)->{resources}{subscription}{pending},0,
+        'recovery leaves no pending reservation');
+    is(one('step')->{status},'idle','another idle pass never repeats recovery');
+    unlink 'exhaust' or die $!;
+};
+
+my $work_count = scalar rows(qw(telos work list));
 brief('feature','The prototype should also export PDF.',$ready);
 until_event('successor_started');
 put('result',{outcome=>'propose',refs=>{draft=>'Statement of invoices with PDF export.'}});
 my $amend = until_event('decision_requested');
 like(one(qw(workflow decision show --id),$amend->{decision})->{request}{preview},qr/PDF/,'new capability goes to review');
-is(scalar rows(qw(telos work list)),3,'no Work opened from an unapproved proposal');
+is(scalar rows(qw(telos work list)),$work_count,'no Work opened from an unapproved proposal');
 done_testing;

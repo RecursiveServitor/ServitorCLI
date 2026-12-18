@@ -70,7 +70,9 @@ The [controlled recovery trial](../reviews/project-verification-2026-12-18.md) a
 
 The [live GateSlip trial](../reviews/live-gateslip-2026-12-18.md) let Setup choose the workflow and follow-up allowance. A controlled delay interrupted the first correction verifier. A fresh Sol session automatically verified the same candidate and pinned Work under the same approval. Both usage reports settled in the corrective Run and the downloaded artifact matched all 33 expected bytes.
 
-Next, interrupt every check in a bounded scripted correction. Confirm that verification stays incomplete after the allowance runs out, the Run has no pending reservations, and the original approval and candidate stay visible for recovery. Start independent Work during the correction to check that it can finish on its own.
+In the [scripted exhaustion trial](../../tests/telos-work.t), a theme correction verified under its own Run while the invoice verifier was queued. Once released, the invoice check and its two follow-ups each reached the pinned two-second ceiling. The delivery stayed incomplete and the corrective Run settled all three usage reports. Improvement received the exact Work, approval, candidate, and failed checks. Its separately configured workflow performed a new verification on the retained candidate under the same Run. The delivery report kept the earlier checks and the independent result.
+
+The trial reached quiescence before Improvement started. The next comparison can keep the independent correction active and check when Improvement is offered. Compare that with active sibling selections for the same Work, which form one delivery obligation together.
 
 ## Reconciliation checkpoint
 

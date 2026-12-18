@@ -26,7 +26,8 @@ Telos maintains the [living Project specification](docs/project-specification.md
 - [x] In [TillPair](docs/reviews/live-tillpair-2026-12-18.md), two live briefs focused on the cashier slip. Telos scoped a missing name to the slip and followed a new fee rule to both affected readers. A silent verification required an explicit stop and retry.
 - [x] A [Project verification budget](docs/servitor.md#set-a-verification-budget) survived Setup installation and revision. In the [scripted trial](docs/reviews/project-verification-2026-12-18.md) a fresh verifier checked the same Work and candidate automatically. The untimed control completed in one visit.
 - [x] In [GateSlip](docs/reviews/live-gateslip-2026-12-18.md), the Project ceiling interrupted a controlled live Sol check. Setup's selected workflow repeated the check in a fresh session under the original approval. Both attempts settled and the download matched all 33 expected bytes.
-- [ ] [Exercise an exhausted verification allowance](docs/plans/project-specification.md#recovery-during-corrective-work). Check that corrective Work stays recoverable and independent Work continues.
+- [x] In the [scripted exhaustion trial](tests/telos-work.t), an independent correction verified while the first verifier was queued. Three timed-out checks settled with the original approval and candidate intact. Improvement selected a different workflow to verify that candidate under the corrective Run.
+- [ ] [Compare Improvement eligibility with unrelated Work still active](docs/plans/project-specification.md#recovery-during-corrective-work). Check which execution group needs to settle before the correction can be reconsidered.
 
 See the [implementation plan](docs/plans/project-specification.md) for the first acceptance case, decomposition into Systems and Features, and how changes affect Work.
 
