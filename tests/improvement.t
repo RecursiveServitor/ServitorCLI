@@ -75,11 +75,15 @@ sub rejection {
         authorization_id=>'run',status=>'incomplete'};
     my $excluded = [];
     my $valid = 1;
+    my $open = 1;
+    my $other = {terminal=>1};
+    my $sibling = {instance=>'other',selection=>'notes',status=>'verified'};
     local *StateDB::query = sub { $excluded };
+    local *TelosWork::is_open = sub { $open };
     local *DeliveryEvidence::publication = sub { die "changed" unless $valid; return {revision=>2} };
     local *ProjectDeliveries::reports = sub {
-        %{$_[3]} = (pub=>$owner,source=>{authorization_id=>'run'},attempt=>$execution,other=>{terminal=>1});
-        return {%$refs,workflows=>[$item,{instance=>'other',selection=>'notes',status=>'verified'}]};
+        %{$_[3]} = (pub=>$owner,source=>{authorization_id=>'run'},attempt=>$execution,other=>$other);
+        return {%$refs,workflows=>[$item,$sibling]};
     };
     my $observe = sub { [ProjectDeliveries::stalled('test','project')] };
     my $published = {%$refs,contracts=>TelosContracts::serialize(TelosContracts::empty()),
@@ -96,6 +100,15 @@ sub rejection {
         is_deeply($observe->(),[{version=>1,inputs=>{%$published,requested_work=>$item->{requested_work},
             work_request=>'scope'},delivery=>$item,siblings=>[]}],
             'corrective Work keeps its own Run and scope apart from earlier delivery');
+        {
+            local $other->{terminal}=0;
+            is(scalar @{$observe->()},1,'active unrelated delivery does not block the correction');
+            local $sibling->{requested_work}=$item->{requested_work};
+            is_deeply($observe->(),[],'active selection for the same Work blocks recovery');
+        }
+        $open=0;
+        is_deeply($observe->(),[],'closed Work cannot start Improvement');
+        $open=1;
     }
     { local $item->{authorization_id}; is_deeply($observe->(),[],'no implicit Run') }
     { local $item->{previous}={}; is_deeply($observe->(),[],'no recursive improvement') }
@@ -106,5 +119,20 @@ sub rejection {
     $valid = 1;
     $excluded = [{instance=>'attempt'}];
     is_deeply($observe->(),[],'exclude a consumed or externally committed attempt');
+}
+{
+    no warnings 'redefine';
+    local *ProjectWorkflows::project = sub { "'project'" };
+    my @checked;
+    local *StateDB::query = sub {
+        push @checked,$_[1];
+        return [{work=>'telos:work:repair:1'}];
+    };
+    local *TelosWork::is_open = sub { 0 };
+    my $observer = {id=>'observer',refs=>{trigger=>'quiescence:1'}};
+    my $replacement = {id=>'child',refs=>{},predecessor=>{instance=>'observer'}};
+    like(ProjectWorkflows::obsolete_continuation($_),qr/no longer open/,
+        'durable recovery scope applies without a canonical Work input') for $observer,$replacement;
+    like($_,qr/r\.instance='observer'/,'look up the observer receipt') for @checked;
 }
 done_testing;

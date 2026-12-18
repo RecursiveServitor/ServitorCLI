@@ -5,6 +5,7 @@ use Cwd qw(abs_path);
 use File::Path qw(make_path);
 use File::Temp qw(tempdir);
 use FindBin;
+use lib "$FindBin::Bin/../lib";
 use JSON::PP;
 use Test::More;
 use POSIX ();
@@ -132,6 +133,17 @@ is_deeply(catalog()->{workflows},{},'no half-installed selection');
 my $first = install($request,1);
 is($first->{digest},$report->{digest},'installation uses checked content');
 is_deeply(install($request,1),$first,'lost receipt replays');
+require WorkflowInstall;
+my $obstruction = 'Corrective Work is no longer open.';
+my $unexpected_validation = sub { die 'unexpected installation validation' };
+my $registry_before = read_file($path);
+is_deeply(WorkflowInstall::apply($root,$unexpected_validation,$request,undef,$obstruction),
+    $first,'obsolete continuation can recover its committed installation receipt');
+my $obsolete = WorkflowInstall::apply($root,$unexpected_validation,
+    {%$request,operation_id=>'obsolete',expected=>$first->{revision}},undef,$obstruction);
+ok(!$obsolete->{ok},'obsolete continuation cannot commit a new installation');
+is($obsolete->{error},$obstruction,'rejected installation retains the Work obstruction');
+is(read_file($path),$registry_before,'replay and rejection preserve the registry');
 is(catalog()->{workflows}{writing}{revision},$first->{revision},'catalog provides expected revision');
 ok(one(qw(workflow check writing))->{ok},'installed example checks normally');
 my $copy = decode_json(encode_json($example));

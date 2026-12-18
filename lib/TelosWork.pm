@@ -181,6 +181,15 @@ sub persist {
     return {state=>'present',target=>$intent->{target},candidate=>$intent->{candidate},release=>"telos:work:$id:1"};
 }
 
+sub is_open {
+    my ($ref) = @_;
+    my ($id,$rev) = ($ref//'') =~ /\Atelos:work:([^:]+):([1-9][0-9]{0,17})\z/ or return 0;
+    my $project = TelosObligations::project();
+    my $key = quote($id);
+    return !!@{TelosObligations::read_rows("SELECT 1 FROM telos_work WHERE project=$project
+        AND id=$key AND revision=$rev AND current_revision=$rev AND state='open'")};
+}
+
 sub verify {
     my ($inputs) = @_;
     return unless exists $inputs->{requested_work} || exists $inputs->{work_request};

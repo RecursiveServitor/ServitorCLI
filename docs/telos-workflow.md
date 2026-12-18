@@ -323,7 +323,7 @@ For a fixed-width display, put the board in a fenced code block and keep the fen
 
 ## Reconsider a stalled delivery
 
-[Improvement](../workflows/improvement.json) is installed alongside Setup in new projects. To add it manually, copy it to `.servitor/workflows/improvement.json`, add `"improvement": ".servitor/workflows/improvement.json"` to the registry's `workflows` object, and keep the installation grants from the Setup example. Check it with `servitor workflow check improvement`. The next quiescent pass can pick up existing stalled deliveries, including ones from before activation.
+[Improvement](../workflows/improvement.json) is installed alongside Setup in new projects. To add it manually, copy it to `.servitor/workflows/improvement.json`, add `"improvement": ".servitor/workflows/improvement.json"` to the registry's `workflows` object, and keep the installation grants from the Setup example. Check it with `servitor workflow check improvement`. The controller can pick up existing stalled deliveries after activation, including while unrelated Work is active.
 
 Improvement reads the approved text and earlier checks for one execution. It can leave the gap open with a rationale, investigate a specific question, or choose a changed or additional workflow to complete the missing work. It can propose one installation before choosing. A rejected proposal or selection ends this attempt with an inspectable error. Setup can replace the policy for future observations.
 
@@ -332,7 +332,7 @@ The continuation receives the original approval, Spec and Run, plus `previous` (
 - Use `servitor project subscriptions` and `servitor executor trace INSTANCE` to see the assessment, investigation, proposals and handoff.
 - Use `servitor project deliveries --spec "$spec"` to follow the current result. The replaced entry, including failed checks, is under `previous`. Other selections retain their own receipts.
 
-See [scoped quiescence](servitor.md#observe-one-stalled-delivery) for eligibility and replay rules.
+See [stalled delivery eligibility](servitor.md#observe-one-stalled-delivery) for execution groups and replay rules.
 
 ## Follow a brief on the canvas
 

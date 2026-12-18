@@ -62,7 +62,7 @@ sub validate_request {
 # Validation failures are ordinary results for the designing workflow.
 # Storage errors propagate so the controller retries the same operation.
 sub apply {
-    my ($root,$validate,$request,$scope) = @_;
+    my ($root,$validate,$request,$scope,$obstruction) = @_;
     my $base = Runs::project().'/.servitor';
     my $dir = directory($base);
     flock($dir,LOCK_EX) or die "Lock workflow registry: $!\n";
@@ -80,6 +80,7 @@ sub apply {
         if ($receipt) {
             die "Conflicting installation operation\n" unless $receipt->{request_digest} eq $digest;
         } else {
+            die "$obstruction\n" if $obstruction;
             $prior = WorkflowCatalog::selected($registry,$name);
             die "Workflow selection conflict for '$name'\n" unless revision($prior) eq ($request->{expected}//'');
             $check = WorkflowCatalog::check($root,$validate,$registry,$name,$request->{artifact},$prior,$scope);
@@ -123,12 +124,12 @@ sub apply {
 }
 
 sub from_visit {
-    my ($root,$validate,$id,$install,$raw) = @_;
+    my ($root,$validate,$id,$install,$raw,$obstruction) = @_;
     my $request = eval { JSON::PP->new->decode($raw // '') };
     return {ok=>JSON::PP::false,error=>'Expected an installation proposal without operation_id'}
         unless ref($request) eq 'HASH' && !exists $request->{operation_id};
     $request->{operation_id} = $id;
-    return apply($root,$validate,$request,$install->{scope});
+    return apply($root,$validate,$request,$install->{scope},$obstruction);
 }
 
 1;

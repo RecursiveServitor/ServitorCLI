@@ -569,6 +569,11 @@ sub prepare {
     my $replayed = ReflectionFollowup::recover_start($db,$project,$instance->{id},\&selected_policy);
     return $replayed if $replayed;
     my $config = policy($instance) or return;
+    if (ProjectWorkflows::obsolete_continuation($instance)) {
+        my $data = {visit=>$instance->{state},definition=>$instance->{definition},revision=>$instance->{revision},
+            Authorization::fields($instance)};
+        return save_prepared($instance,$existing // uuid(),$config,$data,'');
+    }
     my $stage = $config->{states}{$instance->{state}} or return;
     if (my $handoff = $stage->{handoff}) {
         die "Handoff requires an incoming result\n" unless $instance->{sequence} > 0;
@@ -1494,6 +1499,13 @@ sub advance {
         return if $current && !delivery_available($instance);
         return transfer_dispatch($action,$run_dir);
     }
+    my $obsolete = $current && ProjectWorkflows::obsolete_continuation($instance);
+    # A reserved installation still needs replay or rejection. An installed
+    # receipt must settle its transition before retiring the next visit.
+    my $settling_installation = $state =~ /\Ainstallation_(?:requested|rejected)\z/
+        || ($state eq 'transition_requested' && $d->{workflow_install}
+            && ($d->{result}{outcome}//'') eq 'installed');
+    $current = 0 if $obsolete && !$settling_installation;
     if ($current && ($state eq 'prepared' || $state eq 'launch_requested')
         && (Actualization::is_parent($instance) || Actualization::is_child($instance))) {
         die "Project no longer authorizes this actualization request\n"
@@ -1549,7 +1561,7 @@ sub advance {
         }
         if ($state eq 'installation_requested') {
             require WorkflowInstall;
-            my $receipt = WorkflowInstall::from_visit($FindBin::Bin,\&selected_policy,$id,$install,$d->{proposal});
+            my $receipt = WorkflowInstall::from_visit($FindBin::Bin,\&selected_policy,$id,$install,$d->{proposal},$obsolete);
             my $outcome = $receipt->{ok} ? 'installed' : 'rejected';
             $d->{result} = {outcome=>$outcome,refs=>{installation=>$json->encode($receipt)}};
             $d->{edge} = $install->{$outcome};
@@ -1687,7 +1699,7 @@ sub advance {
                 component('telos','execution','update','--id',$execution,'--status','cancelled');
             }
         }
-        return record($action,'superseded','visit_changed');
+        return record($action,'superseded',$obsolete ? 'continuation_withdrawn' : 'visit_changed',$obsolete || undef);
     }
 
     if ($state eq 'prepared') {
@@ -2133,6 +2145,12 @@ sub quiet_step {
     # A committed start under retry backoff is never an obsolete offer.
     @$pending = grep { !$heads->{$_->{instance}} } @$pending;
     return {event=>'subscription_progress'} if $pass->{changed};
+    my @stalled = grep { $_->{scope} } @$pending;
+    @$pending = grep { !$_->{scope} } @$pending;
+    if ($pass->{stalled} || @stalled) {
+        my $result = ProjectWorkflows::stalled_start(\@stalled);
+        return $result if $result;
+    }
     my $actions = actions("state NOT IN ('applied','recorded')");
     my $o = {actions=>$actions,now=>time};
     return unless ControllerSchedule::quiescence($o)->{eligible};
@@ -2252,7 +2270,7 @@ sub step {
         chomp $planning_error;
         return {status=>'waiting',blocker=>$planning_error};
     }
-    if ($pass->{quiet} || @{rows("SELECT 1 FROM reflection_followups WHERE project=$project
+    if ($pass->{quiet} || $pass->{stalled} || @{rows("SELECT 1 FROM reflection_followups WHERE project=$project
         AND (state IN ('pending','blocked') OR (state='started' AND operation='improve' AND reason IS NULL)) LIMIT 1")}) {
         my $result = eval { quiet_step($stop,$pass,$instances) };
         if (my $error = $@) {

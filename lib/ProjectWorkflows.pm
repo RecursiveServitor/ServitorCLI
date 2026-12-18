@@ -17,6 +17,7 @@ use StateDB ();
 use SubscriptionSources ();
 use TelosInterview ();
 use TelosObligations ();
+use TelosWork ();
 
 my $json = JSON::PP->new->canonical->utf8;
 my $db = "$Runs::dir/servitor.sqlite3";
@@ -779,7 +780,9 @@ sub reconcile {
     for my $source (@$sources) {
         my $body = JSON::PP->new->decode($source->{body});
         my $sub = $body->{subscription};
-        $pass->{quiet} = 1 if $sub->{event} eq 'project.quiescent';
+        if ($sub->{event} eq 'project.quiescent') {
+            $pass->{$sub->{scope} ? 'stalled' : 'quiet'} = 1;
+        }
         my $reader = SubscriptionSources::source($sub)->{read} or next;
         my $event = $reader->($db,$project,$source,$sub);
         next unless $event;
@@ -861,23 +864,40 @@ sub dispatch_pending {
 # been removed. Replaying the pinned start verifies its identity and inputs.
 sub quiet_pending {
     my $project = project();
-    return StateDB::query($db,"SELECT r.*,b.digest,s.through_sequence FROM quiescence_bindings b
+    return StateDB::query($db,"SELECT r.*,b.digest,s.through_sequence,
+        json_extract(s.body,'\$.subscription.scope') AS scope FROM quiescence_bindings b
         JOIN workflow_subscription_receipts r USING(subscription,sequence)
         JOIN workflow_subscriptions s ON s.id=r.subscription
         WHERE b.project=$project AND r.state IN ('pending','blocked')
         ORDER BY b.sequence,r.subscription",1);
 }
 
-sub quiet_start {
-    my ($pending,$snapshot) = @_;
-    my @snapshots = ($snapshot);
+# Match the durable offer, even after the subscription changes. The observer
+# and its selected successor both need the original Work to remain open.
+sub obsolete_continuation {
+    my ($instance) = @_;
+    my $parent = ($instance->{predecessor}//{})->{instance};
+    return unless defined $parent || ($instance->{refs}{trigger}//'') =~ /\Aquiescence:/;
     my $project = project();
-    my $scoped = StateDB::query($db,"SELECT 1 FROM workflow_subscriptions WHERE project=$project
-        AND through_sequence IS NULL AND json_extract(body,'\$.subscription.scope')='stalled_delivery' LIMIT 1",1);
-    if (@$scoped) {
-        require ProjectDeliveries;
-        push @snapshots,ProjectDeliveries::stalled($db,$project);
-    }
+    my $origin = quote($parent // $instance->{id});
+    my ($row) = @{StateDB::query($db,"SELECT json_extract(p.body,'\$.delivery.requested_work') AS work
+        FROM quiescence_bindings b JOIN project_snapshots p USING(project,digest)
+        JOIN workflow_subscription_receipts r USING(subscription,sequence)
+        WHERE b.project=$project AND r.instance=$origin
+          AND json_type(p.body,'\$.delivery.requested_work')='text'",1)};
+    return 'Corrective Work is no longer open at its original revision.'
+        if $row && !TelosWork::is_open($row->{work});
+    return;
+}
+
+sub stalled_start {
+    my ($pending) = @_;
+    require ProjectDeliveries;
+    return quiet_start($pending,ProjectDeliveries::stalled($db,project()));
+}
+
+sub quiet_start {
+    my ($pending,@snapshots) = @_;
     my %current = map { sha256_hex($json->encode($_))=>1 } @snapshots;
     for my $r (@$pending) {
         next if !defined($r->{through_sequence}) && $current{$r->{digest}};

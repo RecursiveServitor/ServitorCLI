@@ -8,6 +8,7 @@ use StateDB ();
 use TelosInterview ();
 use TelosObligations ();
 use TelosAuthority ();
+use TelosWork ();
 use TelosContracts ();
 
 # Project the committed handoff, never the current catalog. A workflow may
@@ -198,15 +199,20 @@ sub stalled {
     my @stalled;
     for my $report (@reports) {
         my @items = @{$report->{workflows}};
-        next if grep { !$instances{$_->{instance}}{terminal} } @items;
+        my %groups;
+        push @{$groups{$_->{requested_work}//''}},$_ for @items;
         for my $item (@items) {
             my $id = $item->{instance};
+            my $work = $item->{requested_work};
+            my $group = $groups{$work//''};
             next if $item->{previous} || $excluded{$id} || $item->{status} eq 'verified';
             my $run = $item->{authorization_id} or next;
             # A later request has its own Run. Only the original dispatch
             # inherits the publisher's authorization.
             next unless ($instances{$item->{source}}{authorization_id}//'') eq $run;
-            next unless $item->{requested_work} || ($instances{$report->{publisher}}{authorization_id}//'') eq $run;
+            next if grep { !$instances{$_->{instance}}{terminal} } @$group;
+            next unless defined($work) ? TelosWork::is_open($work)
+                : ($instances{$report->{publisher}}{authorization_id}//'') eq $run;
             my $child = $instances{$id};
             next if ($child->{outcome}//'') =~ /\A(?:cancelled|rejected)\z/;
             my $last = $item->{checks}[-1];
@@ -227,8 +233,7 @@ sub stalled {
             $inputs{contracts} = $refs->{contracts} // TelosContracts::serialize(TelosContracts::empty());
             $inputs{authority} = $refs->{authority} // TelosAuthority::serialize(TelosAuthority::empty());
             $inputs{technical} = $refs->{technical} // '[]';
-            my @siblings = sort map { $_->{selection} } grep { $_->{instance} ne $id
-                && ($_->{requested_work}//'') eq ($item->{requested_work}//'') } @items;
+            my @siblings = sort map { $_->{selection} } grep { $_->{instance} ne $id } @$group;
             push @stalled,{version=>1,delivery=>$item,inputs=>\%inputs,siblings=>\@siblings};
         }
     }

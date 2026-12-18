@@ -397,6 +397,7 @@ subtest 'Exhausted verification remains scoped and recoverable' => sub {
     budget(2);
     my $affected = brief('exhaust-verification','Restore the last row in the revised statement.',$work);
     hold_review($affected);
+    rename 'held','invoice-review' or die $!;
     my @report = (qw(project deliveries --spec),$refs->{spec});
     my ($held) = grep { $_->{authorization_id} eq $affected } @{one(@report)->{workflows}};
     is($held->{state},'review','first corrective verifier is held before it runs');
@@ -409,15 +410,15 @@ subtest 'Exhausted verification remains scoped and recoverable' => sub {
     put('exhaust','every eligible visit');
     my $independent = brief('independent-theme','Correct the dark mode appearance.',{outcome=>'work',
         refs=>{request=>$json->encode($theme)}});
-    until_event('waiting');
+    hold_review($independent);
     my ($sibling) = grep { $_->{authorization_id} eq $independent } @{one(@report)->{workflows}};
-    is($sibling->{status},'verified','independent Work finishes while the first verifier waits');
+    is($sibling->{state},'review','independent Work reaches review before the first verifier runs');
     isnt($sibling->{requested_work},$held->{requested_work},'independent delivery has its own Work');
 
-    is(system('bash','held'),124 << 8,'held verifier exits at its pinned deadline');
+    is(system('bash','invoice-review'),124 << 8,'held verifier exits at its pinned deadline');
     until_event('quiescence_offered');
     my $incomplete = one(@report);
-    is($incomplete->{status},'incomplete','only the stalled correction remains unverified');
+    is($incomplete->{status},'incomplete','the report remains incomplete while verification is outstanding');
     my ($stalled) = grep { $_->{instance} eq $held->{instance} } @{$incomplete->{workflows}};
     is($stalled->{state},'unresolved','selected workflow reaches its non-success terminal state');
     is_deeply([map { $_->{status} } @{$stalled->{checks}}],[qw(incomplete incomplete unresolved)],
@@ -443,7 +444,7 @@ subtest 'Exhausted verification remains scoped and recoverable' => sub {
         [$refs->{spec},$approval,$held->{requested_work},$held->{instance}],
         'Improvement receives the original publication and Work binding');
     is_deeply($json->decode($visit->{refs}{evidence}),$stalled,'Improvement sees all gaps and the retained candidate');
-    until_event('idle');
+    until_event('waiting');
     my $recovered = one(@report);
     my ($replacement) = grep { $_->{authorization_id} eq $affected } @{$recovered->{workflows}};
     is($replacement->{selection},'supplement','configured Improvement chooses a different workflow');
@@ -451,12 +452,61 @@ subtest 'Exhausted verification remains scoped and recoverable' => sub {
         ['verified',$candidate,$held->{requested_work}],'fresh verification recovers the original correction');
     is_deeply($replacement->{previous},$stalled,'all prior gaps stay in delivery history');
     is_deeply((grep { $_->{authorization_id} eq $independent } @{$recovered->{workflows}})[0],
-        $sibling,'independent delivery stays intact');
-    is($recovered->{status},'verified','the recorded replacement satisfies the outstanding delivery');
+        $sibling,'Improvement leaves the active independent delivery intact');
+    is(system('bash','held'),0,'independent verifier completes after Improvement');
+    until_event('idle');
+    is(one(@report)->{status},'verified','both independent deliveries verify');
     is(one(qw(authorization balance --id),$affected)->{resources}{subscription}{pending},0,
         'recovery leaves no pending reservation');
     is(one('step')->{status},'idle','another idle pass never repeats recovery');
     unlink 'exhaust' or die $!;
+};
+
+subtest 'Superseded corrective Work cannot be recovered' => sub {
+    for my $phase (qw(before-offer offered queued)) {
+        budget(2);
+        put('exhaust','every eligible visit');
+        my $run = brief("stale-$phase",'Restore the last row in the revised statement.',$work);
+        until_event('transition_receipt',sub {
+            my $action = one(qw(action show),$_[0]{action})->{data};
+            return ($action->{authorization_id}//'') eq $run && ($action->{result}{outcome}//'') eq 'unresolved';
+        });
+        my @report = (qw(project deliveries --spec),$refs->{spec});
+        my ($stalled) = grep { $_->{authorization_id} eq $run } @{one(@report)->{workflows}};
+        is($stalled->{state},'unresolved',"$phase has an exhausted correction");
+        until_event('quiescence_offered') if $phase ne 'before-offer';
+        if ($phase eq 'queued') {
+            until_event('subscription_started');
+            unlink 'held' or die $! if -e 'held';
+            put('at',$hold_at,1);
+            until_event('waiting');
+            put('at',$run_at,1);
+            ok(-s 'held','the assessor has a queued launch');
+        }
+
+        my ($id) = $stalled->{requested_work} =~ /\Atelos:work:([^:]+):1\z/ or die 'Missing Work';
+        my @launches = rows(qw(authorization launches --id),$run);
+        is(one(qw(telos work supersede --id),$id,qw(--expected 1))->{state},'superseded',"$phase Work superseded");
+        is(system('bash','held'),1 << 8,'queued assessor is denied provider entry') if $phase eq 'queued';
+        until_event('subscription_ignored') if $phase eq 'offered';
+        my @events;
+        for (1..80) {
+            my $step = one('step');
+            push @events,$step->{event} if $step->{event};
+            last if ($step->{status}//'') eq 'idle';
+            die encode_json($step) if $_ == 80 || ($step->{event}//'') eq 'blocked';
+        }
+        ok(!grep({ $_ eq 'quiescence_offered' || $_ eq 'subscription_started' } @events),
+            "$phase does not start another recovery");
+        my @after = rows(qw(authorization launches --id),$run);
+        is_deeply([sort map { $_->{launch_id} } @after],[sort map { $_->{launch_id} } @launches],
+            "$phase creates no further launches");
+        is_deeply([grep { $_->{attempt_id} } @after],[grep { $_->{attempt_id} } @launches],
+            "$phase uses no further provider attempts");
+        my ($historical) = grep { $_->{authorization_id} eq $run } @{one(@report)->{workflows}};
+        is_deeply($historical,$stalled,"$phase preserves the historical gaps");
+        unlink 'exhaust' or die $!;
+    }
 };
 
 my $work_count = scalar rows(qw(telos work list));

@@ -978,9 +978,11 @@ To see which earlier results still have the same contract scope, run `servitor p
 
 ### Observe one stalled delivery
 
-The [Improvement example](telos-workflow.md#reconsider-a-stalled-delivery) subscribes to `project.quiescent` with `"scope": "stalled_delivery"`. An ordinary project snapshot has no Run binding. The scoped form derives its authority from the selected execution, checks that the publisher and selecting workflow share that measured Run, and rechecks the approved publication. Workflow names and state names are project choices.
+The [Improvement example](telos-workflow.md#reconsider-a-stalled-delivery) subscribes to `project.quiescent` with `"scope": "stalled_delivery"`. A scoped offer inherits the Run of the selected execution and its selecting workflow, and rechecks the approved publication. The initial delivery also inherits the publisher's Run. Corrective Work carries its own Run. Workflow names and state names are project choices.
 
-An offer requires a settled group of selected workflows. A terminal unresolved check qualifies, as does a blocked or successful execution with no delivery checks. Waiting for quota, an active operator decision and a missing previously verified output do not qualify. Executions with recorded external effects, publications or subsequent handoffs are excluded.
+An offer requires the selections for the same Work revision to settle. For an initial delivery, the group is the publication's initial selections. Recovery can run while unrelated Work is active. A terminal unresolved check qualifies, as does a blocked or successful execution with no delivery checks. Waiting for quota, an active operator decision and a missing previously verified output do not qualify. Executions with recorded external effects, publications or subsequent handoffs are excluded.
+
+Corrective recovery requires the pinned Work revision to be current and open. Superseding, revising or accepting the Work invalidates an outstanding offer and prevents further recovery launches. The earlier attempts and checks stay in delivery history.
 
 The scoped event exposes `instance`, `selection`, `evidence`, `spec`, `spec_body`, `title`, `approval`, `publisher` and `publication` alongside the ordinary snapshot reference and digest. Only one observer starts per original execution. Repeated idle passes, changes elsewhere and replacing the observer do not reset this allowance. If several copies subscribe, the earliest active binding gets the first offer.
 
