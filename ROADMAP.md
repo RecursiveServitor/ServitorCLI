@@ -23,7 +23,8 @@ Telos maintains the [living Project specification](docs/project-specification.md
 - [x] In a [scripted interview](docs/reviews/work-during-interview-2026-12-18.md), an independent repair reached verification while the format question stayed open. A corrected premise, a new answer and ending the interview all preserved the original Work.
 - [x] In [PrintChoice](docs/reviews/live-printchoice-2026-12-18.md), live Telos waited for a format choice when it determined the repair. An independent repair survived a controller restart and the end of the interview.
 - [x] [Brief focus](docs/telos-workflow.md#focus-a-brief) lets the operator select a Feature or System on the canvas or CLI. The workflow decides which commitments apply. History retains the original dependencies.
-- [ ] [Compare two focused briefs with live Telos](docs/plans/project-specification.md#focus-a-brief). Can it distinguish a defect confined to one Feature from a change to the shared System?
+- [x] In [TillPair](docs/reviews/live-tillpair-2026-12-18.md), two live briefs focused on the cashier slip. Telos scoped a missing name to the slip and followed a new fee rule to both affected readers. A silent verification required an explicit stop and retry.
+- [ ] [Exercise unattended recovery](docs/plans/project-specification.md#recovery-during-corrective-work) with a Project-configured time budget for read-only verification. Check how Setup carries that budget through workflow changes.
 
 See the [implementation plan](docs/plans/project-specification.md) for the first acceptance case, decomposition into Systems and Features, and how changes affect Work.
 

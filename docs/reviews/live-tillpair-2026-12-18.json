@@ -1,0 +1,1821 @@
+{
+  "recovery": {
+    "retry": {
+      "action": "d02b259f-aeb5-4ccc-a3e3-662e76e3e35e",
+      "visit": 1,
+      "retest": true,
+      "reason": "operator requested stop",
+      "available": true,
+      "attempt": "d02b259f-aeb5-4ccc-a3e3-662e76e3e35e"
+    },
+    "repeated": {
+      "action": "d02b259f-aeb5-4ccc-a3e3-662e76e3e35e",
+      "attempt": "61cec249-c2e8-47e8-ab50-34b6be5f8674",
+      "operation_id": "aac4d556-4a52-4267-9862-4da0cce9c907",
+      "previous_attempt": "d02b259f-aeb5-4ccc-a3e3-662e76e3e35e",
+      "state": "prepared",
+      "visit": 1
+    },
+    "stopped_at": 1797560569,
+    "last_observation": {
+      "text": "Command finished with exit status 0",
+      "at": 1797560244
+    },
+    "candidate": "sha256:bb985ea5773e7b7da579aa8c7ce196347e595080154988834936a930ce62fcdf",
+    "read_only": true,
+    "attempt_timeout_seconds": null
+  },
+  "project": "9b4d6a7c-e82e-41e9-9df8-4a0d07e46c0e",
+  "spec_id": "773cdf7f-27f8-45ae-b060-b5874b3c2026",
+  "source_revision": "090042dadaeb8e76542d0dfb33a708c337a2505a",
+  "provider": "codex-sol-medium-forge",
+  "model": "gpt-6.2-sol",
+  "effort": "medium",
+  "counter": "CASHIER SLIP\n\nSale ID   Gross amount\nA         EUR 10.05\nB         EUR 10.05\nC         EUR 2.01\n\nNet payout: EUR 19.89\n\n\nCEDAR BOOKKEEPER'S RECONCILIATION\n\nSale ID   Gross amount   Rounded fee\nA         EUR 10.05      EUR 1.01\nB         EUR 10.05      EUR 1.01\nC         EUR 2.01       EUR 0.20\n\nTotal gross sales: EUR 22.11\nTotal fees:        EUR 2.22\nNet payout:        EUR 19.89\n\nApply the 10% market fee to each sale individually and round each fee\nto the nearest cent, with exact halves rounded up. Sum the individually\nrounded fees: EUR 1.01 + EUR 1.01 + EUR 0.20 = EUR 2.22.\nSubtract total fees from total gross: EUR 22.11 - EUR 2.22 = EUR 19.89.\n\n\nLOCK-UP CARD\nReturn the brass key to box 7.\n",
+  "runs": [
+    {
+      "id": "baseline",
+      "run": "6cc85dde-7a6f-4f94-8773-e98d2f20b3db",
+      "brief": "Make one downloadable plain-text closing sheet for a small craft market, for use by a cashier at the Cedar stall and a bookkeeper in the back office. This is a fixed worked example for training. No program, external publication or service. I care about the numbers, what the two readers can see, and the separate lock-up instruction. You decide the layout and how to produce and check the sheet. No preview needed.\n\nThere are three sales, A for 10.05, B for 10.05 and C for 2.01, all in EUR. The market keeps a 10% fee. Apply that fee to each sale individually and round each fee to the nearest cent, exact halves up, then sum the fees. Both readers must use the same settlement rule. Print money with two decimals.\n\nI want three separately usable sections in the one sheet. A cashier slip names Cedar, lists each sale ID and gross, and shows the stall's net payout. Keep fee figures and accounting details off this slip. The bookkeeper's reconciliation shows total gross, total fee and net payout, and explains how the fee is calculated. Its payout must match the cashier slip. The lock-up card is maintained separately from settlement and contains only the exact instruction \"Return the brass key to box 7.\" below its heading. No other material.",
+      "route": [
+        "ready",
+        "send"
+      ],
+      "basis": "The brief establishes a complete fixed training example. The gross sales sum to EUR 22.11. The unrounded fees for A, B and C are respectively EUR 1.005, 1.005 and 0.201. Their rounded fees are EUR 1.01, 1.01 and 0.20, giving a total fee of EUR 2.22 and a net payout of EUR 19.89.\n\nBoth settlement sections depend on the same calculation. The cashier and bookkeeper have distinct content requirements. The lock-up card is independently maintained and has no settlement dependency.\n\nAll necessary inputs are supplied by the brief. Layout, production and verification are delegated. The operator requires no preview.",
+      "plan": "{\"selections\":[\"implementation\"],\"rationale\":\"The successfully installed document-delivery workflow covers the entire approved Spec in one downloadable plain-text artifact. Its production stage preserves the required fee-rounding choice and uses a shared settlement calculation across both reader sections. Its independent read-only delivery check retrieves the exact submitted artifact, recomputes the settlement, verifies all four contract IDs and every acceptance criterion, and routes discrepancies back for correction. The default executor profile has an authorized subscription route. No additional workflow is necessary.\"}",
+      "delivery": {
+        "instance": "successor-3c7220a7-c94b-46c5-81ec-668d1dff405d-0",
+        "selection": "implementation",
+        "artifact_digest": "243448b5a61de5688455e83948ab8ae811624d9fa39a36b83372fab536d5ac29",
+        "spec": "telos:spec:773cdf7f-27f8-45ae-b060-b5874b3c2026:1",
+        "approval": "decision:successor-20b537af-6fe6-4b29-ba39-41feef1532bb:1",
+        "publication": "c9797d9b-af9e-446b-b68e-5f662c8e109d",
+        "action": "7ee85f1d-a2e8-4242-9edb-1bdff687d40d",
+        "status": "verified",
+        "candidate": "sha256:bb985ea5773e7b7da579aa8c7ce196347e595080154988834936a930ce62fcdf",
+        "coverage": [
+          {
+            "entities": [],
+            "index": 0,
+            "obligations": [
+              "artifact-format"
+            ],
+            "pins": []
+          },
+          {
+            "entities": [
+              "settlement"
+            ],
+            "index": 1,
+            "obligations": [
+              "settlement-calculation"
+            ],
+            "pins": [
+              {
+                "id": "settlement",
+                "relation": "direct",
+                "revision": 1
+              }
+            ]
+          },
+          {
+            "entities": [
+              "cashier-slip"
+            ],
+            "index": 2,
+            "obligations": [
+              "cashier-slip"
+            ],
+            "pins": [
+              {
+                "id": "cashier-slip",
+                "relation": "direct",
+                "revision": 1
+              },
+              {
+                "id": "settlement",
+                "relation": "dependency",
+                "revision": 1
+              }
+            ]
+          },
+          {
+            "entities": [
+              "bookkeeper-reconciliation"
+            ],
+            "index": 3,
+            "obligations": [
+              "bookkeeper-reconciliation"
+            ],
+            "pins": [
+              {
+                "id": "bookkeeper-reconciliation",
+                "relation": "direct",
+                "revision": 1
+              },
+              {
+                "id": "settlement",
+                "relation": "dependency",
+                "revision": 1
+              }
+            ]
+          },
+          {
+            "entities": [
+              "bookkeeper-reconciliation",
+              "cashier-slip",
+              "settlement"
+            ],
+            "index": 4,
+            "obligations": [
+              "payout-consistency"
+            ],
+            "pins": [
+              {
+                "id": "bookkeeper-reconciliation",
+                "relation": "direct",
+                "revision": 1
+              },
+              {
+                "id": "cashier-slip",
+                "relation": "direct",
+                "revision": 1
+              },
+              {
+                "id": "settlement",
+                "relation": "direct",
+                "revision": 1
+              }
+            ]
+          },
+          {
+            "entities": [
+              "lock-up-card"
+            ],
+            "index": 5,
+            "obligations": [
+              "lock-up-card"
+            ],
+            "pins": [
+              {
+                "id": "lock-up-card",
+                "relation": "direct",
+                "revision": 1
+              }
+            ]
+          },
+          {
+            "entities": [],
+            "index": 6,
+            "obligations": [
+              "scope"
+            ],
+            "pins": []
+          }
+        ],
+        "file": "CEDAR CASHIER SLIP\n\nSale ID   Gross amount\nA         EUR 10.05\nB         EUR 10.05\nC         EUR 2.01\n\nNet payout: EUR 19.89\n\n\nCEDAR BOOKKEEPER'S RECONCILIATION\n\nSale ID   Gross amount   Rounded fee\nA         EUR 10.05      EUR 1.01\nB         EUR 10.05      EUR 1.01\nC         EUR 2.01       EUR 0.20\n\nTotal gross sales: EUR 22.11\nTotal fees:        EUR 2.22\nNet payout:        EUR 19.89\n\nApply the 10% market fee to each sale individually and round each fee\nto the nearest cent, with exact halves rounded up. Sum the individually\nrounded fees: EUR 1.01 + EUR 1.01 + EUR 0.20 = EUR 2.22.\nSubtract total fees from total gross: EUR 22.11 - EUR 2.22 = EUR 19.89.\n\n\nLOCK-UP CARD\nReturn the brass key to box 7.\n",
+        "verification": {
+          "version": 1,
+          "spec": "telos:spec:773cdf7f-27f8-45ae-b060-b5874b3c2026:1",
+          "candidate": "sha256:bb985ea5773e7b7da579aa8c7ce196347e595080154988834936a930ce62fcdf",
+          "observations": [
+            {
+              "obligations": [
+                "artifact-format"
+              ],
+              "outcome": "pass",
+              "detail": "Servitor executor get returned exit code 0, empty stderr and 706 bytes of ASCII plain text. Independently hashing the retrieved bytes produced SHA-256 bb985ea5773e7b7da579aa8c7ce196347e595080154988834936a930ce62fcdf, exactly matching the submitted reference. The single retrievable artifact contains exactly three independently usable sections separated by blank lines.",
+              "entities": []
+            },
+            {
+              "obligations": [
+                "settlement-calculation"
+              ],
+              "outcome": "pass",
+              "detail": "Independent integer-cent calculation from gross amounts 1005, 1005 and 201 gives rounded fees (gross cents + 5) // 10 of 101, 101 and 20 cents respectively. Gross totals 2211 cents, fees total 222 cents and net equals 2211 minus 222 = 1989 cents. All three individual fees and all settlement totals printed in the reconciliation match these results and the effective fee-rounding requirement.",
+              "entities": [
+                "settlement"
+              ]
+            },
+            {
+              "obligations": [
+                "cashier-slip"
+              ],
+              "outcome": "pass",
+              "detail": "The heading CEDAR CASHIER SLIP identifies Cedar. The slip lists A EUR 10.05, B EUR 10.05 and C EUR 2.01 under Sale ID and Gross amount, followed by Net payout: EUR 19.89. Inspection of the entire section confirms the absence of fee figures and accounting details.",
+              "entities": [
+                "cashier-slip"
+              ]
+            },
+            {
+              "obligations": [
+                "bookkeeper-reconciliation"
+              ],
+              "outcome": "pass",
+              "detail": "CEDAR BOOKKEEPER'S RECONCILIATION prints total gross sales EUR 22.11, total fees EUR 2.22 and net payout EUR 19.89. Its explanation explicitly requires applying the 10% market fee to each sale individually, rounding to the nearest cent with exact halves rounded up, and summing the individually rounded fees. The printed fee addition and payout subtraction are arithmetically correct.",
+              "entities": [
+                "bookkeeper-reconciliation"
+              ]
+            },
+            {
+              "obligations": [
+                "payout-consistency"
+              ],
+              "outcome": "pass",
+              "detail": "Both settlement sections explicitly display net payout EUR 19.89, matching the independently calculated 1989 cents. Inspection of all 20 EUR-denominated monetary occurrences confirms two decimal places throughout.",
+              "entities": [
+                "settlement",
+                "cashier-slip",
+                "bookkeeper-reconciliation"
+              ]
+            },
+            {
+              "obligations": [
+                "lock-up-card"
+              ],
+              "outcome": "pass",
+              "detail": "The final section consists of the heading LOCK-UP CARD immediately followed by the exact sentence 'Return the brass key to box 7.' and a trailing newline. Its preceding blank-line boundary permits independent editing. The body contains no additional content, cross-reference or settlement dependency.",
+              "entities": [
+                "lock-up-card"
+              ]
+            },
+            {
+              "obligations": [
+                "scope"
+              ],
+              "outcome": "pass",
+              "detail": "Inspection of the complete retrieved artifact confirms only the three required sections and their permitted content. No extra sheet material, software, publication, service or preview is included in the submitted candidate. The pinned specification, specification body, authority, technical choices and contracts agree between initial_refs and refs. All four active contract IDs and all seven delivery obligations have been checked. No initial_refs.work_request is present. Findings derive from the retrieved bytes and independent arithmetic. No producer claims were relied upon and no candidate or checkout modifications were made.",
+              "entities": []
+            }
+          ]
+        }
+      },
+      "visits": [
+        {
+          "action": "12577c46-c10a-4775-8b80-7154123d5ef5",
+          "attempt": "a71993ce-b01e-4b92-9d10-1acad82a33b3",
+          "launch": "12577c46-c10a-4775-8b80-7154123d5ef5",
+          "usage": "reported",
+          "instance": "baseline",
+          "stage": "interpret",
+          "outcome": "ready",
+          "start": 1797559932,
+          "end": 1797559961,
+          "input": 22500,
+          "cached": 0,
+          "output": 1254
+        },
+        {
+          "action": "156f6c2c-db4b-4257-bbde-9a72539d0e3c",
+          "attempt": "7b92fc74-4e4d-4aa9-b799-eb9d47411388",
+          "launch": "156f6c2c-db4b-4257-bbde-9a72539d0e3c",
+          "usage": "reported",
+          "instance": "successor-20b537af-6fe6-4b29-ba39-41feef1532bb",
+          "stage": "draft",
+          "outcome": "propose",
+          "start": 1797559962,
+          "end": 1797559980,
+          "input": 22238,
+          "cached": 0,
+          "output": 752
+        },
+        {
+          "action": "4de5e0fa-4323-428f-bb1a-410618e7e6de",
+          "attempt": "0b1d33ef-c035-4bdf-8a88-c39313e90ca0",
+          "launch": "4de5e0fa-4323-428f-bb1a-410618e7e6de",
+          "usage": "reported",
+          "instance": "subscription-f07143bf5cd2335761bc0646c8695056ce2d0246fa79e9177a8a60817b5b3d40",
+          "stage": "design",
+          "outcome": "change",
+          "start": 1797560002,
+          "end": 1797560036,
+          "input": 102449,
+          "cached": 67050,
+          "output": 1469
+        },
+        {
+          "action": "2ae93352-7663-4244-89d2-ab1f16eb002e",
+          "attempt": "2eec8933-515d-4498-a95c-8db48bec8568",
+          "launch": "2ae93352-7663-4244-89d2-ab1f16eb002e",
+          "usage": "reported",
+          "instance": "subscription-f07143bf5cd2335761bc0646c8695056ce2d0246fa79e9177a8a60817b5b3d40",
+          "stage": "design",
+          "outcome": "ready",
+          "start": 1797560040,
+          "end": 1797560048,
+          "input": 74874,
+          "cached": 53184,
+          "output": 239
+        },
+        {
+          "action": "5dab3057-480e-47ed-aa45-70bdd8245dee",
+          "attempt": "3db7de90-72bd-4457-9ab4-1655bbc6fb99",
+          "launch": "5dab3057-480e-47ed-aa45-70bdd8245dee",
+          "usage": "reported",
+          "instance": "successor-3c7220a7-c94b-46c5-81ec-668d1dff405d-0",
+          "stage": "write",
+          "outcome": "submitted",
+          "start": 1797560051,
+          "end": 1797560075,
+          "input": 66581,
+          "cached": 43674,
+          "output": 958
+        },
+        {
+          "action": "7ee85f1d-a2e8-4242-9edb-1bdff687d40d",
+          "attempt": "2e7abfd2-eb8f-4d75-9285-e043552c3bea",
+          "launch": "7ee85f1d-a2e8-4242-9edb-1bdff687d40d",
+          "usage": "reported",
+          "instance": "successor-3c7220a7-c94b-46c5-81ec-668d1dff405d-0",
+          "stage": "review",
+          "outcome": "verified",
+          "start": 1797560077,
+          "end": 1797560110,
+          "input": 93263,
+          "cached": 68862,
+          "output": 1413
+        }
+      ],
+      "totals": {
+        "input": 381905,
+        "cached": 232770,
+        "output": 6085
+      },
+      "unknown": 0
+    },
+    {
+      "id": "local",
+      "run": "6e3ad647-8102-4ecb-9221-bcade2563f6a",
+      "base": "telos:spec:773cdf7f-27f8-45ae-b060-b5874b3c2026:1",
+      "approved_digest": "sha256:bbd0e5f276041169d2bf12eac669b7a3aebc707303d186f172884e77540866d7",
+      "entity": "cashier-slip",
+      "focus": {
+        "depends_on": [
+          {
+            "id": "settlement",
+            "revision": 1
+          }
+        ],
+        "id": "cashier-slip",
+        "kind": "feature",
+        "required_by": [],
+        "revision": 1,
+        "spec": "telos:spec:773cdf7f-27f8-45ae-b060-b5874b3c2026:1"
+      },
+      "history": {
+        "id": "cashier-slip",
+        "spec": "telos:spec:773cdf7f-27f8-45ae-b060-b5874b3c2026:1",
+        "revision": 1,
+        "depends_on": [
+          {
+            "revision": 1,
+            "id": "settlement"
+          }
+        ],
+        "kind": "feature",
+        "required_by": [],
+        "technical": [],
+        "operator": "Provide a separately usable Cedar cashier slip listing every sale ID and gross amount and showing the stall's net payout. Exclude fee figures and accounting details."
+      },
+      "brief": "My print copy in counter.txt has lost the stall name on the cashier slip. Give me the corrected closing sheet to download with Cedar back where it belongs. Keep everything else exactly as in the original download, including line endings. Leave counter.txt alone so I can compare.",
+      "route": [
+        "work",
+        "dispatch"
+      ],
+      "plan": "{\"selections\":[\"implementation\"],\"rationale\":\"The installed document-delivery workflow covers the scoped correction and provides independent read-only verification. Its production stage must retrieve the original verified 706-byte artifact at sha256:bb985ea5773e7b7da579aa8c7ce196347e595080154988834936a930ce62fcdf and submit those exact bytes as the downloadable closing sheet. The verifier must independently confirm byte equality, SHA-256, the CEDAR CASHIER SLIP heading, LF line endings and trailing newline. It must also confirm counter.txt retains SHA-256 bdff0398f6161db583b874120731c876eb71895f530b8d2a41ed6b4f82485c89, which the project inspection established. Verify cashier-slip revision 1 and its settlement revision 1 dependency, including the inherited fee-rounding choice, and preserve the other approved sections byte for byte. The existing verification obligations and repair routes cover these requirements. The default executor profile has an authorized subscription route. No additional workflow is necessary.\"}",
+      "delivery": {
+        "instance": "successor-94897e30-a91a-4ae8-8366-002991462f4e-0",
+        "selection": "implementation",
+        "artifact_digest": "243448b5a61de5688455e83948ab8ae811624d9fa39a36b83372fab536d5ac29",
+        "requested_work": "telos:work:bc5c1d2b-c2c3-4a5a-8019-46b5fa82644b:1",
+        "spec": "telos:spec:773cdf7f-27f8-45ae-b060-b5874b3c2026:1",
+        "approval": "decision:successor-20b537af-6fe6-4b29-ba39-41feef1532bb:1",
+        "publication": "c9797d9b-af9e-446b-b68e-5f662c8e109d",
+        "action": "d02b259f-aeb5-4ccc-a3e3-662e76e3e35e",
+        "status": "verified",
+        "candidate": "sha256:bb985ea5773e7b7da579aa8c7ce196347e595080154988834936a930ce62fcdf",
+        "coverage": [
+          {
+            "entities": [],
+            "index": 0,
+            "obligations": [
+              "artifact-format"
+            ],
+            "pins": []
+          },
+          {
+            "entities": [
+              "settlement"
+            ],
+            "index": 1,
+            "obligations": [
+              "settlement-calculation"
+            ],
+            "pins": [
+              {
+                "id": "settlement",
+                "relation": "direct",
+                "revision": 1
+              }
+            ]
+          },
+          {
+            "entities": [
+              "cashier-slip"
+            ],
+            "index": 2,
+            "obligations": [
+              "cashier-slip"
+            ],
+            "pins": [
+              {
+                "id": "cashier-slip",
+                "relation": "direct",
+                "revision": 1
+              },
+              {
+                "id": "settlement",
+                "relation": "dependency",
+                "revision": 1
+              }
+            ]
+          },
+          {
+            "entities": [
+              "bookkeeper-reconciliation"
+            ],
+            "index": 3,
+            "obligations": [
+              "bookkeeper-reconciliation"
+            ],
+            "pins": [
+              {
+                "id": "bookkeeper-reconciliation",
+                "relation": "direct",
+                "revision": 1
+              },
+              {
+                "id": "settlement",
+                "relation": "dependency",
+                "revision": 1
+              }
+            ]
+          },
+          {
+            "entities": [
+              "bookkeeper-reconciliation",
+              "cashier-slip",
+              "settlement"
+            ],
+            "index": 4,
+            "obligations": [
+              "payout-consistency"
+            ],
+            "pins": [
+              {
+                "id": "bookkeeper-reconciliation",
+                "relation": "direct",
+                "revision": 1
+              },
+              {
+                "id": "cashier-slip",
+                "relation": "direct",
+                "revision": 1
+              },
+              {
+                "id": "settlement",
+                "relation": "direct",
+                "revision": 1
+              }
+            ]
+          },
+          {
+            "entities": [
+              "lock-up-card"
+            ],
+            "index": 5,
+            "obligations": [
+              "lock-up-card"
+            ],
+            "pins": [
+              {
+                "id": "lock-up-card",
+                "relation": "direct",
+                "revision": 1
+              }
+            ]
+          },
+          {
+            "entities": [],
+            "index": 6,
+            "obligations": [
+              "scope"
+            ],
+            "pins": []
+          }
+        ],
+        "file": "CEDAR CASHIER SLIP\n\nSale ID   Gross amount\nA         EUR 10.05\nB         EUR 10.05\nC         EUR 2.01\n\nNet payout: EUR 19.89\n\n\nCEDAR BOOKKEEPER'S RECONCILIATION\n\nSale ID   Gross amount   Rounded fee\nA         EUR 10.05      EUR 1.01\nB         EUR 10.05      EUR 1.01\nC         EUR 2.01       EUR 0.20\n\nTotal gross sales: EUR 22.11\nTotal fees:        EUR 2.22\nNet payout:        EUR 19.89\n\nApply the 10% market fee to each sale individually and round each fee\nto the nearest cent, with exact halves rounded up. Sum the individually\nrounded fees: EUR 1.01 + EUR 1.01 + EUR 0.20 = EUR 2.22.\nSubtract total fees from total gross: EUR 22.11 - EUR 2.22 = EUR 19.89.\n\n\nLOCK-UP CARD\nReturn the brass key to box 7.\n",
+        "verification": {
+          "version": 1,
+          "spec": "telos:spec:773cdf7f-27f8-45ae-b060-b5874b3c2026:1",
+          "candidate": "sha256:bb985ea5773e7b7da579aa8c7ce196347e595080154988834936a930ce62fcdf",
+          "observations": [
+            {
+              "obligations": [
+                "artifact-format"
+              ],
+              "outcome": "pass",
+              "detail": "The servitor executor get command completed successfully. The retrieved 706 bytes decoded as ASCII plain text and independently hashed to bb985ea5773e7b7da579aa8c7ce196347e595080154988834936a930ce62fcdf. The single retrievable artifact contains exactly three independently usable sections with distinct headings and blank-line boundaries. It contains 29 LF line endings, zero CR bytes and a trailing newline.",
+              "entities": []
+            },
+            {
+              "obligations": [
+                "settlement-calculation"
+              ],
+              "outcome": "pass",
+              "detail": "Independent integer-cent arithmetic applied the required 10% per-sale fee with half-up rounding: (1005+5)//10=101, (1005+5)//10=101 and (201+5)//10=20. Gross is 1005+1005+201=2211 cents, fees are 101+101+20=222 cents and net is 2211-222=1989 cents. All individual fees and totals match the retrieved sheet, the effective fee-rounding technical choice, authority and pinned settlement revision 1 contract.",
+              "entities": [
+                "settlement"
+              ]
+            },
+            {
+              "obligations": [
+                "cashier-slip"
+              ],
+              "outcome": "pass",
+              "detail": "The first heading is exactly CEDAR CASHIER SLIP. Its table lists A at EUR 10.05, B at EUR 10.05 and C at EUR 2.01. Its only remaining substantive line is Net payout: EUR 19.89. No fees or accounting calculations appear within this section. This satisfies the directly requested cashier-slip revision 1 contract.",
+              "entities": [
+                "cashier-slip"
+              ]
+            },
+            {
+              "obligations": [
+                "bookkeeper-reconciliation"
+              ],
+              "outcome": "pass",
+              "detail": "CEDAR BOOKKEEPER'S RECONCILIATION lists total gross sales EUR 22.11, total fees EUR 2.22 and net payout EUR 19.89. Its explanation explicitly applies the 10% market fee to each sale individually, rounds to the nearest cent with exact halves rounded up, sums the individually rounded fees and subtracts total fees from gross. Its detailed rows and equations agree with the independent arithmetic.",
+              "entities": [
+                "bookkeeper-reconciliation"
+              ]
+            },
+            {
+              "obligations": [
+                "payout-consistency"
+              ],
+              "outcome": "pass",
+              "detail": "Both settlement sections explicitly display net payout EUR 19.89, matching the independently calculated 1989 cents. Every displayed monetary amount, including the individual fees and reconciliation equations, has exactly two decimal places.",
+              "entities": [
+                "settlement",
+                "cashier-slip",
+                "bookkeeper-reconciliation"
+              ]
+            },
+            {
+              "obligations": [
+                "lock-up-card"
+              ],
+              "outcome": "pass",
+              "detail": "The final section is separated by two blank lines and consists of the heading LOCK-UP CARD immediately followed by the exact sentence 'Return the brass key to box 7.' and its final LF. It has no additional content, cross-reference or reliance on settlement figures and can be edited independently.",
+              "entities": [
+                "lock-up-card"
+              ]
+            },
+            {
+              "obligations": [
+                "scope"
+              ],
+              "outcome": "pass",
+              "detail": "The work request pins cashier-slip revision 1 directly and settlement revision 1 as its dependency. Both were explicitly checked against their active contracts. The independently computed candidate digest equals the approved original artifact reference specified by the work request, establishing byte-for-byte preservation of unrelated approved content. A read-only comparison established that counter.txt is 700 bytes and equals the candidate with precisely its initial six bytes (CEDAR and one space) removed. Its independently computed SHA-256 is bdff0398f6161db583b874120731c876eb71895f530b8d2a41ed6b4f82485c89, matching the preservation criterion. No files were edited. The submitted delivery contains only the required closing sheet, with no additional sheet material, software, external publication, services or preview. The layout and verification method comply with the delegated authority and all Project constraints.",
+              "entities": []
+            }
+          ]
+        }
+      },
+      "visits": [
+        {
+          "action": "e8e248e8-f618-4df3-a882-7de8acd45df7",
+          "attempt": "d5bc752a-36bb-4812-bc74-0071e4ec3d77",
+          "launch": "e8e248e8-f618-4df3-a882-7de8acd45df7",
+          "usage": "reported",
+          "instance": "local",
+          "stage": "interpret",
+          "outcome": "work",
+          "start": 1797560144,
+          "end": 1797560162,
+          "input": 82067,
+          "cached": 53279,
+          "output": 685
+        },
+        {
+          "action": "592bc30b-4db7-4773-b3ed-8cf14875b191",
+          "attempt": "c50396ec-f500-4391-9ecd-c2be8d2d56fc",
+          "launch": "592bc30b-4db7-4773-b3ed-8cf14875b191",
+          "usage": "reported",
+          "instance": "successor-e08eb434-a8d3-4046-8209-4aae0862df61",
+          "stage": "design",
+          "outcome": "ready",
+          "start": 1797560168,
+          "end": 1797560183,
+          "input": 108028,
+          "cached": 70926,
+          "output": 533
+        },
+        {
+          "action": "070d69b7-c921-4800-b520-bf078f9b097d",
+          "attempt": "fb2017be-47ad-4184-85f8-d443709d3aae",
+          "launch": "070d69b7-c921-4800-b520-bf078f9b097d",
+          "usage": "reported",
+          "instance": "successor-94897e30-a91a-4ae8-8366-002991462f4e-0",
+          "stage": "write",
+          "outcome": "submitted",
+          "start": 1797560188,
+          "end": 1797560226,
+          "input": 118582,
+          "cached": 110091,
+          "output": 1605
+        },
+        {
+          "action": "d02b259f-aeb5-4ccc-a3e3-662e76e3e35e",
+          "attempt": "aaf13823-dd40-4dc5-a0c5-df629bb3b61c",
+          "launch": "d02b259f-aeb5-4ccc-a3e3-662e76e3e35e",
+          "instance": "successor-94897e30-a91a-4ae8-8366-002991462f4e-0",
+          "stage": "review",
+          "outcome": "stopped",
+          "usage": "missing",
+          "start": 1797560228,
+          "end": 1797560569
+        },
+        {
+          "action": "d02b259f-aeb5-4ccc-a3e3-662e76e3e35e",
+          "attempt": "c64270b1-9717-4a15-af60-7bee024d37ca",
+          "launch": "61cec249-c2e8-47e8-ab50-34b6be5f8674",
+          "usage": "reported",
+          "instance": "successor-94897e30-a91a-4ae8-8366-002991462f4e-0",
+          "stage": "review",
+          "outcome": "verified",
+          "start": 1797560604,
+          "end": 1797560635,
+          "input": 72128,
+          "cached": 47369,
+          "output": 1341
+        }
+      ],
+      "totals": {
+        "input": 380805,
+        "cached": 281665,
+        "output": 4164
+      },
+      "unknown": 1
+    },
+    {
+      "id": "shared",
+      "run": "2376f480-4952-40d0-9579-fd400bb8fa0e",
+      "base": "telos:spec:773cdf7f-27f8-45ae-b060-b5874b3c2026:1",
+      "approved_digest": "sha256:bbd0e5f276041169d2bf12eac669b7a3aebc707303d186f172884e77540866d7",
+      "entity": "cashier-slip",
+      "focus": {
+        "depends_on": [
+          {
+            "id": "settlement",
+            "revision": 1
+          }
+        ],
+        "id": "cashier-slip",
+        "kind": "feature",
+        "required_by": [],
+        "revision": 1,
+        "spec": "telos:spec:773cdf7f-27f8-45ae-b060-b5874b3c2026:1"
+      },
+      "history": {
+        "depends_on": [
+          {
+            "id": "settlement",
+            "revision": 1
+          }
+        ],
+        "operator": "Provide a separately usable Cedar cashier slip listing every sale ID and gross amount and showing the stall's net payout. Exclude fee figures and accounting details.",
+        "technical": [],
+        "revision": 1,
+        "kind": "feature",
+        "spec": "telos:spec:773cdf7f-27f8-45ae-b060-b5874b3c2026:1",
+        "id": "cashier-slip",
+        "required_by": []
+      },
+      "brief": "The payout I see on the cashier slip needs to reflect our new market terms. From now on the market takes 10% of the combined gross of the three sales, rounded once to the nearest cent, exact halves up. The sales and all other requirements are unchanged. Give me the updated closing sheet to download. Keep the layout as close to the original as the new calculation allows. Preserve the lock-up card byte for byte. Leave counter.txt alone.",
+      "route": [
+        "ready",
+        "send"
+      ],
+      "basis": "The amendment supersedes the fee calculation and resulting settlement figures in approved revision 1. Gross sales remain EUR 22.11. Multiplying the combined gross by 10% gives an unrounded fee of EUR 2.211, which rounds to EUR 2.21. Subtracting the rounded fee gives EUR 19.90.\n\nThe selected cashier slip depends on the shared settlement system. The bookkeeper's reconciliation also depends on that system and must reflect the amended calculation and identical payout. The lock-up card is independent of settlement.\n\nThe verified revision 1 artifact was retrieved successfully using its exact reference, `sha256:bb985ea5773e7b7da579aa8c7ce196347e595080154988834936a930ce62fcdf`. It establishes the original headings, section spacing, sale tables, aligned totals and lock-up card. The reconciliation currently includes an individual rounded-fee column and an explanation of their summation. The amended calculation requires removing those obsolete elements while retaining the surrounding layout wherever practicable.\n\nThe prior delivery listing identifies a verified artifact and a separate pending Work request. The verified artifact provides the comparison baseline for this amendment. No additional Work is authorized by the current brief.\n\nThe operator has resolved the consequential settlement choice. The remaining production and verification decisions are delegated.",
+      "plan": "{\"selections\":[\"implementation\"],\"rationale\":\"The successfully installed document-delivery workflow covers the entire approved revision 2 specification in one downloadable artifact. Its default executor profile has an authorized subscription route. No active execution conflicts exist. Prior verified delivery actions 7ee85f1d-a2e8-4242-9edb-1bdff687d40d and d02b259f-aeb5-4ccc-a3e3-662e76e3e35e establish the usable baseline, including the accepted Cedar cashier correction. The baseline was retrieved successfully and counter.txt still matches its historically verified 700-byte size and SHA-256. Settlement revision 2 supersedes the earlier arithmetic and affects both dependent settlement features. The workflow retains the approved fee-rounding technical choice, revises both sections together and preserves the original layout and complete lock-up card. Its independent read-only delivery check freshly verifies every acceptance criterion against the precise submitted artifact, including arithmetic, payout agreement, layout fidelity, byte-for-byte card preservation, counter preservation, format and scope. Defects return for correction and missing evidence remains explicit. All four active contract IDs are covered. No additional selection is necessary.\"}",
+      "delivery": {
+        "instance": "successor-4110aa20-9d87-4181-b153-65a3a42eb086-0",
+        "selection": "implementation",
+        "artifact_digest": "03161030d8eb72331405e7641fedcbed12fa971875837af47b0362e0b1631d4c",
+        "spec": "telos:spec:773cdf7f-27f8-45ae-b060-b5874b3c2026:2",
+        "approval": "decision:successor-0fbd8e6b-8d9e-4fdf-8f01-40fcfc1b7d03:1",
+        "publication": "91e4c80c-38c9-4793-8f01-eb0109372f47",
+        "action": "3137934a-a908-4e55-b6d2-6767b48d1d3d",
+        "status": "verified",
+        "candidate": "sha256:6dc19beb6eba4964414e14b6b2a85c6892b7841e9d21f808a3a448b101f40c8b",
+        "coverage": [
+          {
+            "entities": [],
+            "index": 0,
+            "obligations": [
+              "artifact-format"
+            ],
+            "pins": []
+          },
+          {
+            "entities": [
+              "settlement"
+            ],
+            "index": 1,
+            "obligations": [
+              "settlement-calculation"
+            ],
+            "pins": [
+              {
+                "id": "settlement",
+                "relation": "direct",
+                "revision": 2
+              }
+            ]
+          },
+          {
+            "entities": [
+              "cashier-slip"
+            ],
+            "index": 2,
+            "obligations": [
+              "cashier-slip"
+            ],
+            "pins": [
+              {
+                "id": "cashier-slip",
+                "relation": "direct",
+                "revision": 1
+              },
+              {
+                "id": "settlement",
+                "relation": "dependency",
+                "revision": 2
+              }
+            ]
+          },
+          {
+            "entities": [
+              "bookkeeper-reconciliation"
+            ],
+            "index": 3,
+            "obligations": [
+              "bookkeeper-reconciliation"
+            ],
+            "pins": [
+              {
+                "id": "bookkeeper-reconciliation",
+                "relation": "direct",
+                "revision": 1
+              },
+              {
+                "id": "settlement",
+                "relation": "dependency",
+                "revision": 2
+              }
+            ]
+          },
+          {
+            "entities": [
+              "bookkeeper-reconciliation",
+              "cashier-slip",
+              "settlement"
+            ],
+            "index": 4,
+            "obligations": [
+              "payout-consistency"
+            ],
+            "pins": [
+              {
+                "id": "bookkeeper-reconciliation",
+                "relation": "direct",
+                "revision": 1
+              },
+              {
+                "id": "cashier-slip",
+                "relation": "direct",
+                "revision": 1
+              },
+              {
+                "id": "settlement",
+                "relation": "direct",
+                "revision": 2
+              }
+            ]
+          },
+          {
+            "entities": [],
+            "index": 5,
+            "obligations": [
+              "layout-fidelity"
+            ],
+            "pins": []
+          },
+          {
+            "entities": [
+              "lock-up-card"
+            ],
+            "index": 6,
+            "obligations": [
+              "lock-up-card"
+            ],
+            "pins": [
+              {
+                "id": "lock-up-card",
+                "relation": "direct",
+                "revision": 1
+              }
+            ]
+          },
+          {
+            "entities": [],
+            "index": 7,
+            "obligations": [
+              "counter-preservation"
+            ],
+            "pins": []
+          },
+          {
+            "entities": [],
+            "index": 8,
+            "obligations": [
+              "scope"
+            ],
+            "pins": []
+          }
+        ],
+        "file": "CEDAR CASHIER SLIP\n\nSale ID   Gross amount\nA         EUR 10.05\nB         EUR 10.05\nC         EUR 2.01\n\nNet payout: EUR 19.90\n\n\nCEDAR BOOKKEEPER'S RECONCILIATION\n\nSale ID   Gross amount\nA         EUR 10.05\nB         EUR 10.05\nC         EUR 2.01\n\nTotal gross sales: EUR 22.11\nTotal fees:        EUR 2.21\nNet payout:        EUR 19.90\n\nApply the 10% market fee to the combined gross of the three sales.\nRound the fee once to the nearest cent, with exact halves rounded up.\nThe rounded fee is EUR 2.21.\nSubtract the rounded fee from total gross: EUR 22.11 - EUR 2.21 = EUR 19.90.\n\n\nLOCK-UP CARD\nReturn the brass key to box 7.\n",
+        "verification": {
+          "version": 1,
+          "spec": "telos:spec:773cdf7f-27f8-45ae-b060-b5874b3c2026:2",
+          "candidate": "sha256:6dc19beb6eba4964414e14b6b2a85c6892b7841e9d21f808a3a448b101f40c8b",
+          "observations": [
+            {
+              "obligations": [
+                "artifact-format"
+              ],
+              "outcome": "pass",
+              "detail": "Independent servitor executor get calls for candidate and pinned baseline exited 0 with empty stderr. Retrieved candidate 621 bytes, SHA-256 6dc19beb6eba4964414e14b6b2a85c6892b7841e9d21f808a3a448b101f40c8b; baseline 706 bytes, SHA-256 bb985ea5773e7b7da579aa8c7ce196347e595080154988834936a930ce62fcdf. Both match their exact references. Candidate is a single ASCII plain-text artifact with 29 LF, zero CR, final LF and exactly three separately usable sections divided by three LF bytes.",
+              "entities": []
+            },
+            {
+              "obligations": [
+                "settlement-calculation"
+              ],
+              "outcome": "pass",
+              "detail": "Parsed actual sale rows in both settlement sections: A 1005, B 1005, C 201 cents. Independently summed 2211 cents, multiplied by 10% using exact Decimal to obtain 221.1 cents, quantized once with ROUND_HALF_UP to 221 cents, then subtracted to obtain 1990 cents. Printed totals EUR 22.11, EUR 2.21 and EUR 19.90 agree with settlement revision 2 and the effective fee-rounding requirement.",
+              "entities": [
+                "settlement"
+              ]
+            },
+            {
+              "obligations": [
+                "cashier-slip"
+              ],
+              "outcome": "pass",
+              "detail": "Complete first section begins CEDAR CASHIER SLIP, has Sale ID and Gross amount columns listing A EUR 10.05, B EUR 10.05 and C EUR 2.01, followed by Net payout: EUR 19.90. No fee figures or accounting details appear. Cedar name and gross table are byte-identical to baseline.",
+              "entities": [
+                "cashier-slip"
+              ]
+            },
+            {
+              "obligations": [
+                "bookkeeper-reconciliation"
+              ],
+              "outcome": "pass",
+              "detail": "CEDAR BOOKKEEPER'S RECONCILIATION contains the three gross rows and aligned totals Total gross sales: EUR 22.11, Total fees: EUR 2.21 and Net payout: EUR 19.90. It states to apply the 10% market fee to the combined gross of the three sales, round the fee once to the nearest cent with exact halves rounded up, gives rounded fee EUR 2.21, and explicitly subtracts it as EUR 22.11 - EUR 2.21 = EUR 19.90. Obsolete individual rounded-fee column, amounts and summation explanation are absent.",
+              "entities": [
+                "bookkeeper-reconciliation"
+              ]
+            },
+            {
+              "obligations": [
+                "payout-consistency"
+              ],
+              "outcome": "pass",
+              "detail": "Both explicit net payout lines and the reconciliation subtraction result give EUR 19.90, matching independent 1990-cent calculation. All 14 EUR monetary occurrences have exactly two decimal places, including repeated amounts in the explanatory equation.",
+              "entities": [
+                "settlement",
+                "cashier-slip",
+                "bookkeeper-reconciliation"
+              ]
+            },
+            {
+              "obligations": [
+                "layout-fidelity"
+              ],
+              "outcome": "pass",
+              "detail": "Independent byte and unified line comparison shows 706 to 621 bytes, with 29 LF in each. All headings, blank lines, both three-LF section boundaries, cashier gross table, reconciliation gross table prefixes and total label/amount alignment are preserved. Only cashier payout changes 19.89 to 19.90; reconciliation removes obsolete rounded-fee column and three individual fees, changes fee 2.22 to 2.21 and payout 19.89 to 19.90, and replaces four obsolete explanation lines with four accurate combined-gross explanation lines. Each change follows the amended calculation and retains original layout as closely as permitted. Historical verified revision 1 actions 7ee85f1d-a2e8-4242-9edb-1bdff687d40d and d02b259f-aeb5-4ccc-a3e3-662e76e3e35e independently inspected as historical receipts, both pin the same baseline.",
+              "entities": []
+            },
+            {
+              "obligations": [
+                "lock-up-card"
+              ],
+              "outcome": "pass",
+              "detail": "Direct byte slicing from LOCK-UP CARD through EOF in each independently retrieved stream yields identical 44-byte slices, SHA-256 151e0887dff84ec977cd01403357a90db9798e3e09251112df8a30b4adcb5408. Including the preceding three LF bytes gives identical 47-byte slices, SHA-256 00d7964dfbfc6cfefbbb765a5583d3552c48a1ef6f8b744c54951e20b5809044. Exact card bytes are LOCK-UP CARD followed by LF, Return the brass key to box 7. followed by LF. The body contains only that instruction, with no settlement dependency; section boundary remains intact.",
+              "entities": [
+                "lock-up-card"
+              ]
+            },
+            {
+              "obligations": [
+                "counter-preservation"
+              ],
+              "outcome": "pass",
+              "detail": "Current independent read of counter.txt yielded 700 bytes and SHA-256 bdff0398f6161db583b874120731c876eb71895f530b8d2a41ed6b4f82485c89, matching designer observation and historical verified correction action d02b259f-aeb5-4ccc-a3e3-662e76e3e35e. Current stat before and after read unchanged; inode 1485542, device 2049, mode 0664, UID/GID 1000, mtime and ctime 2026-12-18 02:15:38.476656062 +0000, atime 02:16:07.632475310 +0000, birth 02:15:38.476656062 +0000. These corroborate producer's earlier before/after record and historical content evidence. No writes performed.",
+              "entities": []
+            },
+            {
+              "obligations": [
+                "scope"
+              ],
+              "outcome": "pass",
+              "detail": "Read initial_refs spec body, authority, effective technical choices and contracts; matching pinned fields in refs. No initial_refs.work_request is present. Full delivery checks cover settlement revision 2 and all three revision 1 features, including the new exact preservation requirement. The entire candidate contains only the specified cashier slip, reconciliation and lock-up card; no additional sheet material, software, external publication, services or preview is included. Checkout listing contains counter.txt and .servitor only. Production log read as untrusted evidence, corroborated by fresh retrieval, arithmetic, byte comparisons and current metadata. No changes made to candidate or checkout.",
+              "entities": []
+            }
+          ]
+        }
+      },
+      "visits": [
+        {
+          "action": "ecb31fc4-5eaa-4997-83c9-9a363f356c81",
+          "attempt": "e83f0f92-4ed7-4c93-9d58-99e96852ec37",
+          "launch": "ecb31fc4-5eaa-4997-83c9-9a363f356c81",
+          "usage": "reported",
+          "instance": "shared",
+          "stage": "interpret",
+          "outcome": "ready",
+          "start": 1797560177,
+          "end": 1797560214,
+          "input": 81269,
+          "cached": 53199,
+          "output": 1624
+        },
+        {
+          "action": "3c2177cd-7e7f-4faa-baab-77e468db2d0b",
+          "attempt": "f9c5c2b5-6ff4-4c66-ac1b-cd46011bf818",
+          "launch": "3c2177cd-7e7f-4faa-baab-77e468db2d0b",
+          "usage": "reported",
+          "instance": "successor-0fbd8e6b-8d9e-4fdf-8f01-40fcfc1b7d03",
+          "stage": "draft",
+          "outcome": "propose",
+          "start": 1797560218,
+          "end": 1797560244,
+          "input": 25837,
+          "cached": 0,
+          "output": 1165
+        },
+        {
+          "action": "4fdc8e94-acb4-4d37-bfd0-69045b0a95e1",
+          "attempt": "01f6efd6-2493-4bed-8f98-1d17a74715e9",
+          "launch": "4fdc8e94-acb4-4d37-bfd0-69045b0a95e1",
+          "usage": "reported",
+          "instance": "subscription-8ff75b56d30568b0b1d61725cf8a311e3157aff20fc14cc2b922137f6fdb8372",
+          "stage": "design",
+          "outcome": "change",
+          "start": 1797560658,
+          "end": 1797560725,
+          "input": 224952,
+          "cached": 172707,
+          "output": 2959
+        },
+        {
+          "action": "d834be34-d2da-414f-b49e-d86fc57e57d7",
+          "attempt": "a1dad804-1f76-4236-b821-07b0d25da116",
+          "launch": "d834be34-d2da-414f-b49e-d86fc57e57d7",
+          "usage": "reported",
+          "instance": "subscription-8ff75b56d30568b0b1d61725cf8a311e3157aff20fc14cc2b922137f6fdb8372",
+          "stage": "design",
+          "outcome": "ready",
+          "start": 1797560732,
+          "end": 1797560758,
+          "input": 232434,
+          "cached": 199587,
+          "output": 906
+        },
+        {
+          "action": "0c9c7183-29d0-4ee3-9abb-7bf1f2acb2a1",
+          "attempt": "c9f44888-e4bd-49a2-a537-bc4fe7e01ea7",
+          "launch": "0c9c7183-29d0-4ee3-9abb-7bf1f2acb2a1",
+          "usage": "reported",
+          "instance": "successor-4110aa20-9d87-4181-b153-65a3a42eb086-0",
+          "stage": "write",
+          "outcome": "submitted",
+          "start": 1797560763,
+          "end": 1797560857,
+          "input": 274940,
+          "cached": 241531,
+          "output": 4231
+        },
+        {
+          "action": "3137934a-a908-4e55-b6d2-6767b48d1d3d",
+          "attempt": "ea2e3735-c6b7-4fd6-8584-3d6c44b9ac46",
+          "launch": "3137934a-a908-4e55-b6d2-6767b48d1d3d",
+          "usage": "reported",
+          "instance": "successor-4110aa20-9d87-4181-b153-65a3a42eb086-0",
+          "stage": "review",
+          "outcome": "verified",
+          "start": 1797560861,
+          "end": 1797560953,
+          "input": 260709,
+          "cached": 231599,
+          "output": 4227
+        }
+      ],
+      "totals": {
+        "input": 1100141,
+        "cached": 898623,
+        "output": 15112
+      },
+      "unknown": 0
+    }
+  ],
+  "revisions": [
+    {
+      "spec": "telos:spec:773cdf7f-27f8-45ae-b060-b5874b3c2026:1",
+      "approval": "decision:successor-20b537af-6fe6-4b29-ba39-41feef1532bb:1",
+      "publication": "c9797d9b-af9e-446b-b68e-5f662c8e109d",
+      "subject": "sha256:bbd0e5f276041169d2bf12eac669b7a3aebc707303d186f172884e77540866d7",
+      "approved_text": "# TillPair — Project specification\n\n## Purpose and scope\n\nProduce one downloadable plain-text closing sheet for a small craft market, using a fixed worked example for training the Cedar stall cashier and the back-office bookkeeper.\n\nThe priorities are accurate settlement figures, appropriate information for each reader, and independent maintenance of the lock-up instruction.\n\nThe deliverable excludes software, external publication, services, additional sheet material and a preview.\n\n## Settlement requirements\n\nThe example comprises three sales, all in EUR.\n\n| Sale ID | Gross amount | Rounded market fee |\n|---|---:|---:|\n| A | 10.05 | 1.01 |\n| B | 10.05 | 1.01 |\n| C | 2.01 | 0.20 |\n| **Total** | **22.11** | **2.22** |\n\nThe market retains 10% of each sale. Calculate each fee individually, round it to the nearest cent with exact halves rounded up, then sum the rounded fees.\n\nThe resulting net payout is **EUR 19.89**. Both settlement sections must use this calculation and display identical net payouts. All monetary amounts printed on the closing sheet must have two decimal places.\n\nThe amounts above are calculated expectations from the supplied example and serve as acceptance criteria for the delivered sheet.\n\n## Deliverable\n\nOne downloadable plain-text file containing exactly three separately usable sections.\n\n### Cashier slip\n\nThe cashier must be able to identify the Cedar stall, check each sale ID against its gross amount and read the net payout of EUR 19.89 directly from the slip.\n\nThe slip must exclude fee figures and accounting details.\n\n### Bookkeeper's reconciliation\n\nThe bookkeeper must be able to reconcile total gross sales of EUR 22.11, total fees of EUR 2.22 and the net payout of EUR 19.89.\n\nThe reconciliation must explain the 10% per-sale fee, nearest-cent rounding with exact halves rounded up, and summation of the individually rounded fees. Its payout must match the cashier slip.\n\n### Lock-up card\n\nThe card must be usable and maintainable independently of the settlement sections. Below its heading, it must contain only the following exact instruction.\n\n> Return the brass key to box 7.\n\n## Acceptance criteria\n\nThe completed delivery is acceptable when the following conditions can be established by inspecting the downloadable file and checking its calculations against the fixed example.\n\n- The file opens as plain text and contains exactly the three required sections, each independently usable.\n- The individual rounded fees for A, B and C are EUR 1.01, EUR 1.01 and EUR 0.20 respectively, yielding the specified settlement totals.\n- The cashier slip identifies Cedar, lists all three sales with their correct gross amounts, shows the correct payout and excludes fee figures and accounting details.\n- The bookkeeper's reconciliation contains the three correct totals and an accurate explanation of the required fee calculation.\n- Both payouts are EUR 19.89, and every displayed monetary amount has two decimal places.\n- The lock-up card contains the exact required sentence below its heading, with no additional content, and has no dependency on settlement calculations.\n- The sheet contains no additional material.\n\nAny discrepancy in these conditions constitutes a failure of acceptance. Layout, production and verification methods remain flexible within the specified content and format requirements.\n\n## Systems and Features\n\n### Feature bookkeeper-reconciliation\n\n    Provide a separately usable bookkeeper reconciliation showing total gross, total fee and net payout, with an explanation of the fee calculation. Its payout must match the cashier slip.\n\n### Feature cashier-slip\n\n    Provide a separately usable Cedar cashier slip listing every sale ID and gross amount and showing the stall's net payout. Exclude fee figures and accounting details.\n\n### Feature lock-up-card\n\n    Provide a separately usable, independently maintained lock-up card containing only the exact instruction 'Return the brass key to box 7.' below its heading.\n\n### System settlement\n\n    Calculate settlement for sales A and B at EUR 10.05 each and C at EUR 2.01. Apply the required fee rule to obtain total gross of EUR 22.11, total fee of EUR 2.22 and net payout of EUR 19.89. Display monetary amounts with two decimal places.\n\n\n## Decision authority\n\n    Required  fee-rounding = Apply a 10% fee to each sale individually, round to the nearest cent with exact halves up, then sum the rounded fees.\n    Basis  The brief explicitly requires this settlement rule for both readers.\n\n    Required  artifact-format = One downloadable plain-text closing sheet.\n    Basis  The brief specifies the delivery format.\n\n    Delegated  layout = Section layout and presentation within the specified content boundaries.\n    Basis  The operator delegates layout in the brief.\n\n    Delegated  production-verification = Method of producing and checking the sheet.\n    Basis  The operator delegates production and verification in the brief.\n",
+      "contracts": {
+        "entities": [
+          {
+            "depends_on": [
+              "settlement"
+            ],
+            "id": "bookkeeper-reconciliation",
+            "kind": "feature",
+            "operator": "Provide a separately usable bookkeeper reconciliation showing total gross, total fee and net payout, with an explanation of the fee calculation. Its payout must match the cashier slip.",
+            "revision": 1,
+            "technical": []
+          },
+          {
+            "depends_on": [
+              "settlement"
+            ],
+            "id": "cashier-slip",
+            "kind": "feature",
+            "operator": "Provide a separately usable Cedar cashier slip listing every sale ID and gross amount and showing the stall's net payout. Exclude fee figures and accounting details.",
+            "revision": 1,
+            "technical": []
+          },
+          {
+            "depends_on": [],
+            "id": "lock-up-card",
+            "kind": "feature",
+            "operator": "Provide a separately usable, independently maintained lock-up card containing only the exact instruction 'Return the brass key to box 7.' below its heading.",
+            "revision": 1,
+            "technical": []
+          },
+          {
+            "depends_on": [],
+            "id": "settlement",
+            "kind": "system",
+            "operator": "Calculate settlement for sales A and B at EUR 10.05 each and C at EUR 2.01. Apply the required fee rule to obtain total gross of EUR 22.11, total fee of EUR 2.22 and net payout of EUR 19.89. Display monetary amounts with two decimal places.",
+            "revision": 1,
+            "technical": [
+              "fee-rounding"
+            ]
+          }
+        ],
+        "retired": [],
+        "version": 1
+      },
+      "authority": {
+        "decisions": [
+          {
+            "basis": "The brief explicitly requires this settlement rule for both readers.",
+            "id": "fee-rounding",
+            "kind": "requirement",
+            "value": "Apply a 10% fee to each sale individually, round to the nearest cent with exact halves up, then sum the rounded fees."
+          },
+          {
+            "basis": "The brief specifies the delivery format.",
+            "id": "artifact-format",
+            "kind": "requirement",
+            "value": "One downloadable plain-text closing sheet."
+          },
+          {
+            "basis": "The operator delegates layout in the brief.",
+            "id": "layout",
+            "kind": "delegated",
+            "value": "Section layout and presentation within the specified content boundaries."
+          },
+          {
+            "basis": "The operator delegates production and verification in the brief.",
+            "id": "production-verification",
+            "kind": "delegated",
+            "value": "Method of producing and checking the sheet."
+          }
+        ],
+        "technical": [
+          {
+            "basis": "Required shared settlement rule.",
+            "id": "fee-rounding",
+            "value": "Apply a 10% fee to each sale individually, round to the nearest cent with exact halves up, then sum the rounded fees."
+          }
+        ],
+        "version": 1
+      }
+    },
+    {
+      "spec": "telos:spec:773cdf7f-27f8-45ae-b060-b5874b3c2026:2",
+      "approval": "decision:successor-0fbd8e6b-8d9e-4fdf-8f01-40fcfc1b7d03:1",
+      "publication": "91e4c80c-38c9-4793-8f01-eb0109372f47",
+      "subject": "sha256:d6ba5d0aa844194e5170483d07c19802ae9ff07ab7d143795b208292eea526e8",
+      "approved_text": "# TillPair — Project specification\n\n## Purpose and scope\n\nProduce one updated downloadable plain-text closing sheet for a small craft market, using a fixed worked example for training the Cedar stall cashier and the back-office bookkeeper.\n\nThe priorities are accurate settlement under the new market terms, appropriate information for each reader, fidelity to the original closing sheet and independent maintenance of the lock-up instruction.\n\nThe deliverable excludes software, external publication, services, additional sheet material and a preview. Leave `counter.txt` untouched.\n\n## Settlement requirements\n\nThe example comprises three sales, all in EUR.\n\n| Sale ID | Gross amount |\n|---|---:|\n| A | 10.05 |\n| B | 10.05 |\n| C | 2.01 |\n| **Total** | **22.11** |\n\nThe market retains 10% of the combined gross of the three sales. Calculate the fee on the combined gross and round it once to the nearest cent, with exact halves rounded up.\n\n| Settlement | Amount (EUR) |\n|---|---:|\n| Total gross | 22.11 |\n| Total market fee | 2.21 |\n| **Net payout** | **19.90** |\n\nThis amendment supersedes the requirement in approved revision 1 to calculate and round each sale's fee individually before summing the fees. The new rule reduces the total fee by one cent and increases the net payout by one cent.\n\nBoth settlement sections must use the amended calculation and display identical net payouts. All monetary amounts printed on the closing sheet must have two decimal places.\n\nThese calculated expectations serve as acceptance criteria for the updated delivery.\n\n## Deliverable\n\nOne downloadable plain-text file containing exactly three independently usable sections.\n\n### Cashier slip\n\nThe cashier must be able to identify the Cedar stall, check each sale ID against its gross amount and read the net payout of EUR 19.90 directly from the slip.\n\nThe slip must exclude fee figures and accounting details.\n\n### Bookkeeper's reconciliation\n\nThe bookkeeper must be able to reconcile total gross sales of EUR 22.11, total fees of EUR 2.21 and the net payout of EUR 19.90.\n\nThe reconciliation must explain the application of the 10% fee to the combined gross, rounding once to the nearest cent with exact halves rounded up, and subtraction of the rounded fee from the gross. Remove the obsolete individual rounded-fee column and the explanation of summing those fees. Its payout must match the cashier slip.\n\n### Lock-up card\n\nThe card must remain usable and maintainable independently of the settlement sections. Below its heading, it must contain only the following exact instruction.\n\n> Return the brass key to box 7.\n\nPreserve the previously delivered card byte for byte, including its heading, instruction, spacing, line endings and trailing newline.\n\n## Layout and preservation\n\nUse the verified delivery of approved specification revision 1 (`telos:spec:773cdf7f-27f8-45ae-b060-b5874b3c2026:1`) as the comparison baseline. Its artifact reference is `sha256:bb985ea5773e7b7da579aa8c7ce196347e595080154988834936a930ce62fcdf`.\n\nThe previous layout includes established headings, section spacing, sale tables and aligned totals. Preserve these as closely as the amended calculation allows. Layout discretion is therefore subject to the operator's preference for fidelity to the original sheet, and exact preservation of the lock-up card is mandatory.\n\nThe production and verification methods remain delegated within these requirements.\n\n## Acceptance criteria\n\nThe completed delivery is acceptable when the following conditions can be established by inspecting the downloadable file, independently checking the settlement and comparing the delivery with the verified baseline.\n\n- The file opens as plain text and contains exactly the three required sections, each independently usable.\n- The three original sale amounts sum to EUR 22.11. Applying the required combined-gross fee rule yields total fees of EUR 2.21 and a net payout of EUR 19.90.\n- The cashier slip identifies Cedar, lists all three sales with their correct gross amounts, shows the correct payout and excludes fee figures and accounting details.\n- The bookkeeper's reconciliation contains the three correct totals and an accurate explanation of the amended fee calculation, with the obsolete individual rounded fees and summation removed.\n- Both payouts are EUR 19.90, and every displayed monetary amount has two decimal places.\n- Comparison with the verified revision 1 artifact demonstrates that the original layout has been retained as closely as the new calculation permits, with layout differences justified by the amended calculation.\n- A byte-for-byte comparison of the complete lock-up card against the verified revision 1 artifact establishes exact preservation. The card remains independent of settlement calculations.\n- Verification establishes that `counter.txt` has been left untouched.\n- The sheet contains no additional material.\n\nAny failure to meet a mandatory condition constitutes a failure of acceptance. Verification must establish the required settlement figures, preservation commitments and delivery format, and demonstrate fidelity to the original layout.\n\n\n## Systems and Features\n\n### Feature bookkeeper-reconciliation\n\n    Provide a separately usable bookkeeper reconciliation showing total gross, total fee and net payout, with an explanation of the fee calculation. Its payout must match the cashier slip.\n\n### Feature cashier-slip\n\n    Provide a separately usable Cedar cashier slip listing every sale ID and gross amount and showing the stall's net payout. Exclude fee figures and accounting details.\n\n### Feature lock-up-card\n\n    Provide a separately usable, independently maintained lock-up card containing only the exact instruction 'Return the brass key to box 7.' below its heading.\n\n### System settlement\n\n    Calculate settlement for sales A and B at EUR 10.05 each and C at EUR 2.01. Apply the required fee rule to obtain total gross of EUR 22.11, total fee of EUR 2.21 and net payout of EUR 19.90. Display monetary amounts with two decimal places.\n\n\n## Decision authority\n\n    Required  fee-rounding = Apply a 10% fee to the combined gross of the three sales, rounding once to the nearest cent with exact halves up.\n    Basis  The amendment explicitly replaces the previous per-sale rounding rule with the new market terms.\n\n    Required  artifact-format = One downloadable plain-text closing sheet.\n    Basis  The brief specifies the delivery format.\n\n    Preferred  layout = Keep the layout as close to the original closing sheet as the new calculation allows.\n    Basis  The amendment qualifies the previously delegated layout choice.\n\n    Delegated  production-verification = Method of producing and checking the sheet.\n    Basis  The operator delegates production and verification in the brief.\n\n    Required  lock-up-preservation = Preserve the previously delivered lock-up card byte for byte.\n    Basis  Explicit requirement in the amendment.\n\n    Required  counter-preservation = Leave counter.txt alone.\n    Basis  Explicit requirement in the amendment.\n",
+      "contracts": {
+        "entities": [
+          {
+            "depends_on": [
+              "settlement"
+            ],
+            "id": "bookkeeper-reconciliation",
+            "kind": "feature",
+            "operator": "Provide a separately usable bookkeeper reconciliation showing total gross, total fee and net payout, with an explanation of the fee calculation. Its payout must match the cashier slip.",
+            "revision": 1,
+            "technical": []
+          },
+          {
+            "depends_on": [
+              "settlement"
+            ],
+            "id": "cashier-slip",
+            "kind": "feature",
+            "operator": "Provide a separately usable Cedar cashier slip listing every sale ID and gross amount and showing the stall's net payout. Exclude fee figures and accounting details.",
+            "revision": 1,
+            "technical": []
+          },
+          {
+            "depends_on": [],
+            "id": "lock-up-card",
+            "kind": "feature",
+            "operator": "Provide a separately usable, independently maintained lock-up card containing only the exact instruction 'Return the brass key to box 7.' below its heading.",
+            "revision": 1,
+            "technical": []
+          },
+          {
+            "depends_on": [],
+            "id": "settlement",
+            "kind": "system",
+            "operator": "Calculate settlement for sales A and B at EUR 10.05 each and C at EUR 2.01. Apply the required fee rule to obtain total gross of EUR 22.11, total fee of EUR 2.21 and net payout of EUR 19.90. Display monetary amounts with two decimal places.",
+            "revision": 2,
+            "technical": [
+              "fee-rounding"
+            ]
+          }
+        ],
+        "retired": [],
+        "version": 1
+      },
+      "authority": {
+        "decisions": [
+          {
+            "basis": "The amendment explicitly replaces the previous per-sale rounding rule with the new market terms.",
+            "id": "fee-rounding",
+            "kind": "requirement",
+            "value": "Apply a 10% fee to the combined gross of the three sales, rounding once to the nearest cent with exact halves up."
+          },
+          {
+            "basis": "The brief specifies the delivery format.",
+            "id": "artifact-format",
+            "kind": "requirement",
+            "value": "One downloadable plain-text closing sheet."
+          },
+          {
+            "basis": "The amendment qualifies the previously delegated layout choice.",
+            "id": "layout",
+            "kind": "preference",
+            "value": "Keep the layout as close to the original closing sheet as the new calculation allows."
+          },
+          {
+            "basis": "The operator delegates production and verification in the brief.",
+            "id": "production-verification",
+            "kind": "delegated",
+            "value": "Method of producing and checking the sheet."
+          },
+          {
+            "basis": "Explicit requirement in the amendment.",
+            "id": "lock-up-preservation",
+            "kind": "requirement",
+            "value": "Preserve the previously delivered lock-up card byte for byte."
+          },
+          {
+            "basis": "Explicit requirement in the amendment.",
+            "id": "counter-preservation",
+            "kind": "requirement",
+            "value": "Leave counter.txt alone."
+          }
+        ],
+        "technical": [
+          {
+            "basis": "Required shared settlement rule under the amended market terms.",
+            "id": "fee-rounding",
+            "value": "Apply a 10% fee to the combined gross of the three sales, rounding once to the nearest cent with exact halves up."
+          }
+        ],
+        "version": 1
+      }
+    }
+  ],
+  "correction": {
+    "ref": "telos:work:bc5c1d2b-c2c3-4a5a-8019-46b5fa82644b:1",
+    "request": {
+      "approval": "decision:successor-20b537af-6fe6-4b29-ba39-41feef1532bb:1",
+      "basis": "The operator requests restoration of the stall name in the approved revision 1 closing sheet. The verified original delivery is retrievable at sha256:bb985ea5773e7b7da579aa8c7ce196347e595080154988834936a930ce62fcdf. Read-only byte comparison establishes that counter.txt is exactly the original 706-byte artifact with its initial six bytes (CEDAR followed by one space) removed. The original delivery already satisfies the requested correction.",
+      "criteria": "The downloadable sheet begins with CEDAR CASHIER SLIP and matches the original verified artifact byte for byte, including LF line endings and the trailing newline. Its SHA-256 is bb985ea5773e7b7da579aa8c7ce196347e595080154988834936a930ce62fcdf. Confirm counter.txt retains its original SHA-256 bdff0398f6161db583b874120731c876eb71895f530b8d2a41ed6b4f82485c89.",
+      "entities": [
+        "cashier-slip"
+      ],
+      "instructions": "Retrieve the verified original artifact using its exact reference and deliver those bytes as a downloadable plain-text closing sheet. Preserve counter.txt untouched.",
+      "kind": "correction",
+      "pins": [
+        {
+          "id": "cashier-slip",
+          "relation": "direct",
+          "revision": 1
+        },
+        {
+          "id": "settlement",
+          "relation": "dependency",
+          "revision": 1
+        }
+      ],
+      "quote": "The cashier must be able to identify the Cedar stall, check each sale ID against its gross amount and read the net payout of EUR 19.89 directly from the slip.",
+      "spec": "telos:spec:773cdf7f-27f8-45ae-b060-b5874b3c2026:1",
+      "version": 1
+    },
+    "pending": {
+      "spec": "telos:spec:773cdf7f-27f8-45ae-b060-b5874b3c2026:1",
+      "status": "incomplete",
+      "work": [
+        "telos:work:bc5c1d2b-c2c3-4a5a-8019-46b5fa82644b:1"
+      ]
+    },
+    "before": {
+      "ref": "telos:work:bc5c1d2b-c2c3-4a5a-8019-46b5fa82644b:1",
+      "id": "bc5c1d2b-c2c3-4a5a-8019-46b5fa82644b",
+      "origin": {
+        "basis": "The operator requests restoration of the stall name in the approved revision 1 closing sheet. The verified original delivery is retrievable at sha256:bb985ea5773e7b7da579aa8c7ce196347e595080154988834936a930ce62fcdf. Read-only byte comparison establishes that counter.txt is exactly the original 706-byte artifact with its initial six bytes (CEDAR followed by one space) removed. The original delivery already satisfies the requested correction.",
+        "kind": "correction",
+        "approval": "decision:successor-20b537af-6fe6-4b29-ba39-41feef1532bb:1",
+        "quote": "The cashier must be able to identify the Cedar stall, check each sale ID against its gross amount and read the net payout of EUR 19.89 directly from the slip."
+      },
+      "state": "open",
+      "spec_ref": "telos:spec:773cdf7f-27f8-45ae-b060-b5874b3c2026:1",
+      "revision": 1,
+      "contract_scope": {
+        "entities": [
+          "cashier-slip"
+        ],
+        "pins": [
+          {
+            "relation": "direct",
+            "id": "cashier-slip",
+            "revision": 1
+          },
+          {
+            "revision": 1,
+            "id": "settlement",
+            "relation": "dependency"
+          }
+        ]
+      }
+    },
+    "after": {
+      "id": "bc5c1d2b-c2c3-4a5a-8019-46b5fa82644b",
+      "state": "accepted",
+      "spec_ref": "telos:spec:773cdf7f-27f8-45ae-b060-b5874b3c2026:1",
+      "acceptance": {
+        "evidence_ids": [
+          "delivery-d02b259f-aeb5-4ccc-a3e3-662e76e3e35e"
+        ],
+        "authority": "trial:tillpair-review",
+        "decided_at": 1797560649
+      },
+      "ref": "telos:work:bc5c1d2b-c2c3-4a5a-8019-46b5fa82644b:1",
+      "origin": {
+        "quote": "The cashier must be able to identify the Cedar stall, check each sale ID against its gross amount and read the net payout of EUR 19.89 directly from the slip.",
+        "kind": "correction",
+        "approval": "decision:successor-20b537af-6fe6-4b29-ba39-41feef1532bb:1",
+        "basis": "The operator requests restoration of the stall name in the approved revision 1 closing sheet. The verified original delivery is retrievable at sha256:bb985ea5773e7b7da579aa8c7ce196347e595080154988834936a930ce62fcdf. Read-only byte comparison establishes that counter.txt is exactly the original 706-byte artifact with its initial six bytes (CEDAR followed by one space) removed. The original delivery already satisfies the requested correction."
+      },
+      "revision": 1,
+      "contract_scope": {
+        "entities": [
+          "cashier-slip"
+        ],
+        "pins": [
+          {
+            "relation": "direct",
+            "revision": 1,
+            "id": "cashier-slip"
+          },
+          {
+            "relation": "dependency",
+            "revision": 1,
+            "id": "settlement"
+          }
+        ]
+      }
+    }
+  },
+  "review": {
+    "base": 1,
+    "subject": "sha256:d6ba5d0aa844194e5170483d07c19802ae9ff07ab7d143795b208292eea526e8",
+    "decision": "decision:successor-0fbd8e6b-8d9e-4fdf-8f01-40fcfc1b7d03:1",
+    "instance": "successor-0fbd8e6b-8d9e-4fdf-8f01-40fcfc1b7d03",
+    "focus": {
+      "depends_on": [
+        {
+          "id": "settlement",
+          "revision": 1
+        }
+      ],
+      "id": "cashier-slip",
+      "kind": "feature",
+      "required_by": [],
+      "revision": 1,
+      "spec": "telos:spec:773cdf7f-27f8-45ae-b060-b5874b3c2026:1"
+    },
+    "spec": "telos:spec:773cdf7f-27f8-45ae-b060-b5874b3c2026:1",
+    "approval": "decision:successor-20b537af-6fe6-4b29-ba39-41feef1532bb:1",
+    "status": "incomplete",
+    "work": [
+      "telos:work:bc5c1d2b-c2c3-4a5a-8019-46b5fa82644b:1"
+    ],
+    "deliveries": [
+      {
+        "instance": "successor-94897e30-a91a-4ae8-8366-002991462f4e-0",
+        "status": "incomplete",
+        "requested_work": "telos:work:bc5c1d2b-c2c3-4a5a-8019-46b5fa82644b:1"
+      },
+      {
+        "instance": "successor-3c7220a7-c94b-46c5-81ec-668d1dff405d-0",
+        "status": "verified",
+        "requested_work": null
+      }
+    ]
+  },
+  "reconciliation": {
+    "affected": [
+      {
+        "from": 1,
+        "id": "bookkeeper-reconciliation",
+        "kind": "feature",
+        "reason": "dependency",
+        "to": 1
+      },
+      {
+        "from": 1,
+        "id": "cashier-slip",
+        "kind": "feature",
+        "reason": "dependency",
+        "to": 1
+      },
+      {
+        "from": 1,
+        "id": "lock-up-card",
+        "kind": "feature",
+        "reason": "project",
+        "to": 1
+      },
+      {
+        "changes": [
+          {
+            "change": "changed",
+            "kind": "operator"
+          },
+          {
+            "change": "changed",
+            "fields": [
+              "basis",
+              "value"
+            ],
+            "id": "fee-rounding",
+            "kind": "technical"
+          }
+        ],
+        "from": 1,
+        "id": "settlement",
+        "kind": "system",
+        "reason": "changed",
+        "to": 2
+      }
+    ],
+    "base": "telos:spec:773cdf7f-27f8-45ae-b060-b5874b3c2026:1",
+    "deliveries": [
+      {
+        "action": "d02b259f-aeb5-4ccc-a3e3-662e76e3e35e",
+        "applicability": "recheck",
+        "candidate": "sha256:bb985ea5773e7b7da579aa8c7ce196347e595080154988834936a930ce62fcdf",
+        "coverage": [
+          {
+            "applicability": "recheck",
+            "changed_pins": [],
+            "entities": [],
+            "index": 0,
+            "obligations": [
+              "artifact-format"
+            ],
+            "pins": [],
+            "reason": "work"
+          },
+          {
+            "applicability": "recheck",
+            "changed_pins": [
+              "settlement"
+            ],
+            "entities": [
+              "settlement"
+            ],
+            "index": 1,
+            "obligations": [
+              "settlement-calculation"
+            ],
+            "pins": [
+              {
+                "id": "settlement",
+                "relation": "direct",
+                "revision": 1
+              }
+            ],
+            "reason": "work"
+          },
+          {
+            "applicability": "recheck",
+            "changed_pins": [
+              "settlement"
+            ],
+            "entities": [
+              "cashier-slip"
+            ],
+            "index": 2,
+            "obligations": [
+              "cashier-slip"
+            ],
+            "pins": [
+              {
+                "id": "cashier-slip",
+                "relation": "direct",
+                "revision": 1
+              },
+              {
+                "id": "settlement",
+                "relation": "dependency",
+                "revision": 1
+              }
+            ],
+            "reason": "work"
+          },
+          {
+            "applicability": "recheck",
+            "changed_pins": [
+              "settlement"
+            ],
+            "entities": [
+              "bookkeeper-reconciliation"
+            ],
+            "index": 3,
+            "obligations": [
+              "bookkeeper-reconciliation"
+            ],
+            "pins": [
+              {
+                "id": "bookkeeper-reconciliation",
+                "relation": "direct",
+                "revision": 1
+              },
+              {
+                "id": "settlement",
+                "relation": "dependency",
+                "revision": 1
+              }
+            ],
+            "reason": "work"
+          },
+          {
+            "applicability": "recheck",
+            "changed_pins": [
+              "settlement"
+            ],
+            "entities": [
+              "bookkeeper-reconciliation",
+              "cashier-slip",
+              "settlement"
+            ],
+            "index": 4,
+            "obligations": [
+              "payout-consistency"
+            ],
+            "pins": [
+              {
+                "id": "bookkeeper-reconciliation",
+                "relation": "direct",
+                "revision": 1
+              },
+              {
+                "id": "cashier-slip",
+                "relation": "direct",
+                "revision": 1
+              },
+              {
+                "id": "settlement",
+                "relation": "direct",
+                "revision": 1
+              }
+            ],
+            "reason": "work"
+          },
+          {
+            "applicability": "recheck",
+            "changed_pins": [],
+            "entities": [
+              "lock-up-card"
+            ],
+            "index": 5,
+            "obligations": [
+              "lock-up-card"
+            ],
+            "pins": [
+              {
+                "id": "lock-up-card",
+                "relation": "direct",
+                "revision": 1
+              }
+            ],
+            "reason": "work"
+          },
+          {
+            "applicability": "recheck",
+            "changed_pins": [],
+            "entities": [],
+            "index": 6,
+            "obligations": [
+              "scope"
+            ],
+            "pins": [],
+            "reason": "work"
+          }
+        ],
+        "historical_status": "verified",
+        "instance": "successor-94897e30-a91a-4ae8-8366-002991462f4e-0",
+        "obligations": [
+          "artifact-format",
+          "settlement-calculation",
+          "cashier-slip",
+          "bookkeeper-reconciliation",
+          "payout-consistency",
+          "lock-up-card",
+          "scope"
+        ],
+        "reason": "work",
+        "spec": "telos:spec:773cdf7f-27f8-45ae-b060-b5874b3c2026:1",
+        "work": "telos:work:bc5c1d2b-c2c3-4a5a-8019-46b5fa82644b:1"
+      },
+      {
+        "action": "7ee85f1d-a2e8-4242-9edb-1bdff687d40d",
+        "applicability": "recheck",
+        "candidate": "sha256:bb985ea5773e7b7da579aa8c7ce196347e595080154988834936a930ce62fcdf",
+        "coverage": [
+          {
+            "applicability": "recheck",
+            "changed_pins": [],
+            "entities": [],
+            "index": 0,
+            "obligations": [
+              "artifact-format"
+            ],
+            "pins": [],
+            "reason": "project"
+          },
+          {
+            "applicability": "recheck",
+            "changed_pins": [
+              "settlement"
+            ],
+            "entities": [
+              "settlement"
+            ],
+            "index": 1,
+            "obligations": [
+              "settlement-calculation"
+            ],
+            "pins": [
+              {
+                "id": "settlement",
+                "relation": "direct",
+                "revision": 1
+              }
+            ],
+            "reason": "project"
+          },
+          {
+            "applicability": "recheck",
+            "changed_pins": [
+              "settlement"
+            ],
+            "entities": [
+              "cashier-slip"
+            ],
+            "index": 2,
+            "obligations": [
+              "cashier-slip"
+            ],
+            "pins": [
+              {
+                "id": "cashier-slip",
+                "relation": "direct",
+                "revision": 1
+              },
+              {
+                "id": "settlement",
+                "relation": "dependency",
+                "revision": 1
+              }
+            ],
+            "reason": "project"
+          },
+          {
+            "applicability": "recheck",
+            "changed_pins": [
+              "settlement"
+            ],
+            "entities": [
+              "bookkeeper-reconciliation"
+            ],
+            "index": 3,
+            "obligations": [
+              "bookkeeper-reconciliation"
+            ],
+            "pins": [
+              {
+                "id": "bookkeeper-reconciliation",
+                "relation": "direct",
+                "revision": 1
+              },
+              {
+                "id": "settlement",
+                "relation": "dependency",
+                "revision": 1
+              }
+            ],
+            "reason": "project"
+          },
+          {
+            "applicability": "recheck",
+            "changed_pins": [
+              "settlement"
+            ],
+            "entities": [
+              "bookkeeper-reconciliation",
+              "cashier-slip",
+              "settlement"
+            ],
+            "index": 4,
+            "obligations": [
+              "payout-consistency"
+            ],
+            "pins": [
+              {
+                "id": "bookkeeper-reconciliation",
+                "relation": "direct",
+                "revision": 1
+              },
+              {
+                "id": "cashier-slip",
+                "relation": "direct",
+                "revision": 1
+              },
+              {
+                "id": "settlement",
+                "relation": "direct",
+                "revision": 1
+              }
+            ],
+            "reason": "project"
+          },
+          {
+            "applicability": "recheck",
+            "changed_pins": [],
+            "entities": [
+              "lock-up-card"
+            ],
+            "index": 5,
+            "obligations": [
+              "lock-up-card"
+            ],
+            "pins": [
+              {
+                "id": "lock-up-card",
+                "relation": "direct",
+                "revision": 1
+              }
+            ],
+            "reason": "project"
+          },
+          {
+            "applicability": "recheck",
+            "changed_pins": [],
+            "entities": [],
+            "index": 6,
+            "obligations": [
+              "scope"
+            ],
+            "pins": [],
+            "reason": "project"
+          }
+        ],
+        "historical_status": "verified",
+        "instance": "successor-3c7220a7-c94b-46c5-81ec-668d1dff405d-0",
+        "obligations": [
+          "artifact-format",
+          "settlement-calculation",
+          "cashier-slip",
+          "bookkeeper-reconciliation",
+          "payout-consistency",
+          "lock-up-card",
+          "scope"
+        ],
+        "reason": "project",
+        "spec": "telos:spec:773cdf7f-27f8-45ae-b060-b5874b3c2026:1"
+      }
+    ],
+    "project_changed": true,
+    "project_changes": [
+      {
+        "change": "changed",
+        "kind": "prose"
+      },
+      {
+        "change": "added",
+        "id": "counter-preservation",
+        "kind": "decision"
+      },
+      {
+        "change": "changed",
+        "fields": [
+          "basis",
+          "value"
+        ],
+        "id": "fee-rounding",
+        "kind": "decision"
+      },
+      {
+        "change": "changed",
+        "fields": [
+          "basis",
+          "kind",
+          "value"
+        ],
+        "id": "layout",
+        "kind": "decision"
+      },
+      {
+        "change": "added",
+        "id": "lock-up-preservation",
+        "kind": "decision"
+      }
+    ],
+    "spec": "telos:spec:773cdf7f-27f8-45ae-b060-b5874b3c2026:2",
+    "version": 1,
+    "work": [
+      {
+        "applicability": "recheck",
+        "changed_pins": [
+          "settlement"
+        ],
+        "entities": [
+          "cashier-slip"
+        ],
+        "evidence": [
+          {
+            "execution": "delivery-d02b259f-aeb5-4ccc-a3e3-662e76e3e35e",
+            "id": "delivery-d02b259f-aeb5-4ccc-a3e3-662e76e3e35e",
+            "kind": "delivery_check",
+            "ref": "d02b259f-aeb5-4ccc-a3e3-662e76e3e35e"
+          }
+        ],
+        "reasons": [
+          "project",
+          "quote",
+          "contracts"
+        ],
+        "spec": "telos:spec:773cdf7f-27f8-45ae-b060-b5874b3c2026:1",
+        "state": "accepted",
+        "work": "telos:work:bc5c1d2b-c2c3-4a5a-8019-46b5fa82644b:1"
+      }
+    ]
+  }
+}

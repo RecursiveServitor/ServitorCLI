@@ -60,7 +60,13 @@ The [CLI and canvas](../telos-workflow.md#focus-a-brief) can identify a System o
 - In the [contract tests](../../tests/telos-contracts.t), a brief about a report leads through a separate decomposition workflow to a change in the shared ledger. The export and report both depend on that System. Replaying the brief after publication preserves the earlier ledger revision. Unknown selections and attempts to substitute another Feature fail.
 - The [canvas test](../../tests/web/canvas.mjs) exercises selection, reload, a renamed workflow, a parallel question and the original brief history. The provider responses are scripted.
 
-Next, select the same Feature in two live briefs against one approved baseline. In one, report a local defect covered by an existing promise. In the other, change a rule that affects a second Feature through a shared System. Give Telos the observations in the operator's terms. Inspect which contracts it cites, what requires approval and which evidence it rechecks. Preserve the selection in both histories.
+In [TillPair](../reviews/live-tillpair-2026-12-18.md), two live briefs selected the same cashier slip. The correction pinned the cashier slip directly and settlement as a dependency. A new fee rule advanced settlement and changed both reader outputs. The earlier acceptance stayed attached to the original revision. Replaying the briefs after publication retained their original context.
+
+## Recovery during corrective Work
+
+The TillPair verifier had a follow-up allowance and no deadline. The trial operator stopped one silent visit. [Read-only deadlines](../reviews/live-verification-deadline-2026-12-15.md) already support automatic repeat when a workflow sets a time budget.
+
+Next, give a Project a time budget for eligible read-only verification. Check how Setup can carry that policy into new and revised workflows. Interrupt one attempt under controlled conditions and confirm the same candidate, approval, Work and contract revisions reach a fresh verifier. Preserve the stopped attempt's accounting and distinguish unreported usage. Include a control with no deadline. Silence alone cannot establish that an executor has failed.
 
 ## Reconciliation checkpoint
 
