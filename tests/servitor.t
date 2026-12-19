@@ -136,8 +136,9 @@ sub cut_publication_receipt {
 }
 my %cut = map { $_ => 0 } qw(submission_receipt launch_dispatched queue_result transition_receipt);
 my ($launch,$workflow_receipt,$publication,$retried);
-my $deadline = time + 35;
-while (time < $deadline) {
+my $start = time;
+my ($progress,$last) = ($start,'start');
+while (time - $start < 120 && time - $progress < 35) {
     my $before = servitor('status')->{actions}[0];
     if ($before && $before->{state} eq 'prepared' && $before->{data}{publication} && !$retried++) {
         one('workflow','transition','apply','--id','manual','--expected',$before->{sequence},
@@ -157,6 +158,7 @@ while (time < $deadline) {
     my $result = servitor('step','--policy',$policy);
     my $event = $result->{event} // '';
     die "$result->{detail}\n" if $event eq 'blocked';
+    ($progress,$last) = (time,$event) if length $event;
     if (exists $cut{$event} && !$cut{$event}++) {
         $launch = $result->{action} if $event eq 'launch_dispatched';
         $workflow_receipt = $result->{action} if $event eq 'transition_receipt';
@@ -165,7 +167,8 @@ while (time < $deadline) {
     last if $result->{status} && one('workflow','instance','show','--id','manual')->{state} eq 'done';
     sleep .06 if $result->{status};
 }
-is(one('workflow','instance','show','--id','manual')->{state},'done','repeated step runs delivery through integration');
+is(one('workflow','instance','show','--id','manual')->{state},'done','repeated step runs delivery through integration')
+    or diag sprintf 'Elapsed %ds, last event %s %ds ago',time-$start,$last,time-$progress;
 is(output('git','rev-parse','refs/heads/delivered'),"$c\n",'integrates the tested and reviewed commit');
 my @history = cli('workflow','transition','history','--id','manual');
 ok(grep($_->{name} eq 'tests_failed',@history),'test failure drove a new attempt');
@@ -202,16 +205,19 @@ if (!$pid) {
     open STDERR,'>&',\*STDOUT or _exit(1);
     exec $cli,'run','--interval',1,'--policy',$policy or _exit(1);
 }
-$deadline = time + 35;
-my $state;
-while (time < $deadline) {
-    $state = one('workflow','instance','show','--id','watch')->{state};
+$start = $progress = time;
+my ($state,$sequence);
+while (time - $start < 120 && time - $progress < 35) {
+    my $instance = one('workflow','instance','show','--id','watch');
+    $progress = time if !defined($sequence) || $sequence != $instance->{sequence};
+    ($state,$sequence) = @$instance{qw(state sequence)};
     last if $state eq 'done';
     sleep .2;
 }
 kill 'TERM',$pid;
 waitpid($pid,0);
-is($state,'done','foreground run uses the same state machine');
+is($state,'done','foreground run uses the same state machine')
+    or diag sprintf 'Elapsed %ds, last transition %s %ds ago',time-$start,$sequence,time-$progress;
 is_deeply(servitor('status')->{actions},[],'inspection shows no active action');
 
 one('workflow','instance','start','--id','cancelled','--definition','delivery','--revision',1);

@@ -143,6 +143,19 @@ sub effective_check {
     return {%$rule,attempt_timeout_seconds=>$ceiling};
 }
 
+# Bind the verifier's own report to the immutable request, including
+# instructions, criteria and contract pins. Recompute at acceptance too.
+sub work_digest {
+    my ($raw) = @_;
+    return 'sha256:' . TelosObligations::digest($json->decode($raw));
+}
+
+sub matches_work {
+    my ($report,$ref,$raw) = @_;
+    return ref($report) eq 'HASH' && ($report->{requested_work}//'') eq $ref
+        && ($report->{work_digest}//'') eq work_digest($raw);
+}
+
 sub bind {
     my ($data,$stage,$edges,$states,$lookup) = @_;
     edges($stage,$edges);
@@ -151,6 +164,12 @@ sub bind {
     die "Delivery verification requires an incoming candidate\n"
         unless $source && TelosObligations::text($source->{refs}{candidate});
     $data->{delivery_spec} = publication($data->{initial_refs});
+    if (defined $data->{initial_refs}{requested_work}) {
+        $data->{delivery_check} = {%{$data->{delivery_check}},
+            work_digest=>work_digest($data->{initial_refs}{work_request})};
+        $data->{prompt} = ($data->{prompt}//'') .
+            ' Check this Work against its instructions and criteria. In the verification JSON include requested_work from initial_refs.requested_work and work_digest from delivery_check.work_digest.';
+    }
     bind_job($data,$states,$lookup) if $states;
     # The receipt, candidate and diagnostic are controller outputs. Never
     # require the verifier to manufacture them to satisfy an outgoing edge.
@@ -209,6 +228,9 @@ sub assess {
             || (exists $result->{refs}{candidate} && $result->{refs}{candidate} ne $candidate)
             || ($report->{candidate}//'') ne $candidate) {
             ($outcome,$gap) = ('incomplete','Verification must identify this Spec revision and submitted output.');
+        } elsif (defined $initial->{requested_work}
+            && !matches_work($report,@$initial{qw(requested_work work_request)})) {
+            ($outcome,$gap) = ('incomplete','Verification must identify this Work revision and work_digest.');
         } else {
             my $ids = $rule->{obligations};
             my $check = ObligationEvidence::publication_check($raw,{map { $_=>1 } @$ids},$ids);

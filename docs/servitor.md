@@ -87,7 +87,7 @@ The Telos canvas header shows when dispatch is paused or draining. Its **Pause**
 and **Resume** buttons update the same project setting as the CLI. Resume becomes
 available in the canvas when an active drain finishes.
 
-Press Ctrl+C to stop waiting without discarding the drain request. A running controller continues draining. Run `servitor drain` again to continue waiting or take over reconciliation. Use `servitor resume` to cancel the drain and reopen dispatch. An ambiguous scheduler submission can keep the drain pending until the run settles.
+Press Ctrl+C to stop waiting without discarding the drain request. A running controller continues draining. Run `servitor drain` again to continue waiting or take over reconciliation. Use `servitor resume` to cancel the drain and reopen dispatch. Drain waits for a live submitter. If the submitter dies before recording the queue receipt, the controller takes the scheduler lock and parks the launch as `resubmit` unless a runner has already claimed entry. Resume reuses the same key even when the queue accepted the first submission.
 
 If `atq` confirms that an acknowledged job is gone before runner entry, the controller parks the launch as `resubmit`. Drain leaves it parked. Ordinary dispatch resubmits it with the original launch key and queue claim, and the entry receipt allows one runner through even if a late copy starts. An unreadable scheduler queue leaves the previous observation in force. If a runner exits during result inspection, the controller checks again for the completion receipt before escalating to recovery.
 
@@ -1023,7 +1023,7 @@ To give each eligible read-only delivery check up to fifteen minutes per provide
 
 Setup sees the ceiling in `workflow_catalog.verification`. It applies to newly selected workflows, including revisions and child workflows. The controller pins it with the selected policy. Changing the setting invalidates stale catalog revisions for workflows containing delivery checks. Work already selected retains its budget. The portable workflow artifact and its digest stay unchanged.
 
-A workflow can set its own `delivery_check.attempt_timeout_seconds`. The shorter limit applies. Both settings take a positive integer of up to nine digits. Omit both for no deadline. Run `servitor workflow check implementation` with your selection name to see the resolved `attempt_timeout_seconds` for each eligible stage. Progress messages and silence have no effect on the deadline. Admission waits and operator decisions are outside the timer.
+A workflow can set its own `delivery_check.attempt_timeout_seconds`. The shorter limit applies. A provider reassignment retains that limit, including across resource admission waits. Both settings take a positive integer of up to nine digits. Omit both for no deadline. Run `servitor workflow check implementation` with your selection name to see the resolved `attempt_timeout_seconds` for each eligible stage. Progress messages and silence have no effect on the deadline. Admission waits and operator decisions are outside the timer.
 
 When the limit expires, Servitor ends the local adapter process group, waits for the adapter to exit and records an incomplete check. It ignores any premature result and accounts for the invocation. The workflow's follow-up allowance, transition and Run grants determine whether another visit can start. A repeat uses a fresh session. The delivery report retains the gap and candidate. An explicit operator stop still requires an explicit retry.
 
@@ -1044,6 +1044,8 @@ Use `artifact` for project-scoped SHA-256 refs or `git_commit` for full Git comm
   ]
 }
 ```
+
+For a corrective delivery, check the instructions and criteria in `initial_refs.work_request`. Include two additional fields at the top level of the verification object. Copy `requested_work` from `initial_refs.requested_work` and `work_digest` from `delivery_check.work_digest`. The digest covers the complete recorded request. Even if the candidate is unchanged, a report for another request or revision cannot verify this correction. Earlier reports remain available for inspection.
 
 Each assigned ID needs an explicit passing observation. A failure requests repair. Missing, stale, malformed or inconclusive evidence requests another check. For a direct `incomplete`, `repair` or `unresolved` response, supply a concrete `refs.gap`. A settled read-only attempt that omitted its result can follow the same bounded path. Uncertain execution still needs recovery. The controller supplies `candidate` and a JSON `delivery` receipt for every check, plus `verification` on success or `gap` otherwise. Route unresolved work to a non-success terminal state.
 

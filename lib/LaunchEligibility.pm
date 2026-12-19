@@ -63,7 +63,7 @@ sub current {
     }
     my $visit = component_row('workflow','instance','show','--id',$request->{instance});
     return 0 unless $visit && $visit->{sequence} == $request->{sequence} && authorized($request,$dir);
-    if ($visit->{predecessor} || ($visit->{refs}{trigger}//'') =~ /\Aquiescence:/) {
+    if (defined $visit->{refs}{requested_work} || $visit->{predecessor} || ($visit->{refs}{trigger}//'') =~ /\Aquiescence:/) {
         require ProjectWorkflows;
         return 0 if ProjectWorkflows::obsolete_continuation($visit);
     }

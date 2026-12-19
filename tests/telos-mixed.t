@@ -115,6 +115,7 @@ if ($visit eq 'interpret') {
     die unless $body eq ($base->{spec_body} =~ /PDF/ ? 'Rows 1-3 and PDF' : 'Rows 1-3');
     my @ids = $base->{requested_work} ? ('export') : map { $_->{id} } @{decode_json($base->{contracts})->{entities}};
     my $report = {version=>1,spec=>$base->{spec},candidate=>$candidate,
+        ($base->{requested_work} ? (requested_work=>$base->{requested_work},work_digest=>$ctx->{delivery_check}{work_digest}) : ()),
         observations=>[map { +{obligations=>$ctx->{delivery_check}{obligations},entities=>[$_],
             outcome=>'pass',detail=>"$_ checked against $body"} } @ids]};
     $result = {outcome=>'verified',refs=>{verification=>encode_json($report)}};

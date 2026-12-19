@@ -98,7 +98,10 @@ while :; do
     SERVITOR_RESUME_HANDLE="$resume_handle" \
     SERVITOR_PROGRESS="${SERVITOR_RECORDER%/*}/emit-progress" \
     SERVITOR_ATTEMPT_ID="$attempt" SERVITOR_WORKER="$worker" \
-    "$@" < "$input"
+    /bin/sh -c '
+      "$SERVITOR_RECORDER" adapter "$SERVITOR_ATTEMPT_ID" || exit 125
+      exec "$@"
+    ' sh "$@" < "$input"
   }
   if [ -n "$result_file" ]; then
     invoke_provider > "$output" 2>"$output.stderr" || status=$?

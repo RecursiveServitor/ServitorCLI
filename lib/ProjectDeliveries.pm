@@ -43,7 +43,7 @@ sub member {
 # An explicit acceptance policy may cite the final checks for one Work
 # revision. Other deliveries on the same publication cannot substitute.
 sub work_checks {
-    my ($db,$project,$spec,$ref) = @_;
+    my ($db,$project,$spec,$ref,$request) = @_;
     my ($report) = reports($db,$project,$spec);
     my @items = grep { ($_->{requested_work}//'') eq $ref } @{$report->{workflows}//[]};
     die "No selected delivery for this Work revision\n" unless @items;
@@ -53,6 +53,9 @@ sub work_checks {
         die "Work delivery requires a verified result from every selection\n"
             unless $item->{status} eq 'verified' && $last && ($last->{requested_work}//'') eq $ref
                 && $last->{spec} eq $spec && $last->{action};
+        my $verification = eval { JSON::PP->new->decode($last->{verification}//'') };
+        die "Verification does not cover this Work revision and request\n"
+            unless DeliveryEvidence::matches_work($verification,$ref,$request);
         push @checks,{instance=>$item->{instance},map { $_=>$last->{$_} } qw(action candidate spec requested_work)};
     }
     return @checks;

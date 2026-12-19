@@ -160,6 +160,9 @@ sub request_route {
     my $request = decode_json(do { local $/; <$fh> });
     die "Workflow launch mismatch\n" unless ($request->{launch_id}//'') eq $launch;
     die "Missing executor route\n" if exists $request->{executor_plan} && !exists $request->{executor_route};
+    die "Timed verification requires a dispatch plan\n"
+        if $request->{delivery_check} && exists $request->{delivery_check}{attempt_timeout_seconds}
+            && !exists $request->{executor_plan};
     return '' unless exists $request->{executor_route};
     my $route = $request->{executor_route};
     fields('executor route',$route,qw(profile provider model effort));

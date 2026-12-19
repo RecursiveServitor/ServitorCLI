@@ -9,7 +9,14 @@ unset SERVITOR_GENERATION SERVITOR_COUNTDOWN SERVITOR_CODEX_FALLBACK
 printf '#!/bin/sh\nexec /bin/sh\n' > at
 printf '#!/bin/sh\ncat >/dev/null\necho primary-error >&2\nexit 17\n' > codex
 printf '#!/bin/sh\ncat > received\necho fallback-output\nexit "$TEST_FALLBACK_STATUS"\n' > copilot
-printf '#!/bin/sh\ntouch "$XDG_STATE_HOME/../perl-called"\nexit 99\n' > perl
+# The recorder resolves project scope with Perl. Keep rejecting provider
+# parsing or other accidental Perl dependencies on this plain fallback path.
+cat > perl <<'PERL'
+#!/bin/sh
+if [ "$2" = -MProjectScope ]; then exec /usr/bin/perl "$@"; fi
+touch "$XDG_STATE_HOME/../perl-called"
+exit 99
+PERL
 chmod +x at codex copilot perl
 # Exercise scheduler fallback independently of the bundled Codex JSON parser.
 mkdir -p engine/providers

@@ -876,6 +876,12 @@ sub quiet_pending {
 # and its selected successor both need the original Work to remain open.
 sub obsolete_continuation {
     my ($instance) = @_;
+    # Setup and ordinary selected deliveries carry the immutable Work ref
+    # directly. Improvement also has a snapshot for custom subscriptions
+    # that omit that optional input.
+    my $work = $instance->{refs}{requested_work};
+    return 'Requested Work is no longer open at its original revision.'
+        if defined $work && exists $instance->{refs}{work_request} && !TelosWork::is_open($work);
     my $parent = ($instance->{predecessor}//{})->{instance};
     return unless defined $parent || ($instance->{refs}{trigger}//'') =~ /\Aquiescence:/;
     my $project = project();

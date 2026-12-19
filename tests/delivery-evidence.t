@@ -115,6 +115,13 @@ is(assess($good)->{edge},'close','successful check still accepted at the limit')
     my $complete = {%$report,observations=>[@{$report->{observations}},{%$pass,entities=>['ledger','theme']}]};
     is(assess($complete)->{edge},'close','combine the explicit findings for one delivery');
     local $data->{initial_refs}{work_request} = encode_json({entities=>['report']});
+    local $data->{initial_refs}{requested_work} = 'telos:work:first:1';
+    is(assess($complete)->{edge},'repeat','same Spec and candidate cannot substitute for Work evidence');
+    $report->{requested_work} = 'telos:work:first:1';
+    $report->{work_digest} = DeliveryEvidence::work_digest('{"entities":["report"],"criteria":"old"}');
+    is(assess($report)->{edge},'repeat','different request digest requires a new check');
+    $report->{work_digest} = DeliveryEvidence::work_digest($data->{initial_refs}{work_request});
+    is(assess({%$report,requested_work=>'telos:work:other:1'})->{edge},'repeat','other Work rejected');
     is(assess($report)->{edge},'close','scoped Work requires only its own direct commitments');
     $data->{delivery_check}{contract_coverage} = 'anything';
     eval { WorkflowResult::validate_stage($data) };

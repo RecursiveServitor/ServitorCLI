@@ -5,7 +5,7 @@ use File::Temp qw(tempdir);
 use FindBin;
 use lib "$FindBin::Bin/../lib";
 use IPC::Open3;
-use JSON::PP qw(decode_json);
+use JSON::PP qw(decode_json encode_json);
 use Test::More;
 
 my $cli = "$FindBin::Bin/../bin/servitor";
@@ -144,18 +144,25 @@ require ProjectDeliveries;
 {
     no warnings qw(once redefine);
     my $ref = 'telos:work:request:1';
+    my $request = '{"criteria":"match all rows"}';
+    my $verification = encode_json({requested_work=>$ref,work_digest=>DeliveryEvidence::work_digest($request)});
     my $item = {instance=>'one',requested_work=>$ref,status=>'verified',
-        checks=>[{requested_work=>$ref,spec=>$first,action=>'review',candidate=>'result'}]};
+        checks=>[{verification=>$verification,requested_work=>$ref,spec=>$first,action=>'review',candidate=>'result'}]};
     my $sibling = {%$item,instance=>'two',status=>'incomplete',
         checks=>[{%{$item->{checks}[0]},action=>'tests'}]};
     local *ProjectDeliveries::reports = sub { return {workflows=>[$item,$sibling,{status=>'incomplete'}]} };
-    eval { ProjectDeliveries::work_checks('db',$project,$first,$ref) };
+    eval { ProjectDeliveries::work_checks('db',$project,$first,$ref,$request) };
     like($@,qr/every selection/,'partial delivery cannot accept the request');
     $sibling->{status} = 'verified';
-    my @checks = ProjectDeliveries::work_checks('db',$project,$first,$ref);
+    {
+        local $sibling->{checks}[0]{verification} = '{}';
+        eval { ProjectDeliveries::work_checks('db',$project,$first,$ref,$request) };
+        like($@,qr/does not cover/,'historical report without Work cannot authorize a new acceptance');
+    }
+    my @checks = ProjectDeliveries::work_checks('db',$project,$first,$ref,$request);
     is_deeply([map { $_->{action} } @checks],[qw(review tests)],'cite each sibling and ignore unrelated work');
     $sibling->{checks}[0]{requested_work} = 'telos:work:request:2';
-    eval { ProjectDeliveries::work_checks('db',$project,$first,$ref) };
+    eval { ProjectDeliveries::work_checks('db',$project,$first,$ref,$request) };
     like($@,qr/every selection/,'mismatched Work binding cannot authorize acceptance');
 }
 done_testing;

@@ -2,6 +2,7 @@ package Runs;
 use strict;
 use warnings;
 use JSON::PP;
+use Fcntl qw(:flock);
 use Cwd qw(abs_path);
 use File::Path qw(make_path);
 our $dir = ($ENV{XDG_STATE_HOME} || "$ENV{HOME}/.local/state") . '/servitor';
@@ -47,17 +48,33 @@ sub at_queue {
 sub reopen_queue {
     my ($run) = @_;
     return 1 if $run->{state} eq 'resubmit';
-    return unless $run->{state} eq 'queued' && ($run->{at_id}//'') =~ /\A\d+\z/;
-    my $queue = at_queue();
-    return unless $queue && !$queue->{$run->{at_id}};
+    my ($lock,$condition,$reason);
+    my ($id,$at) = map { quote_sql($_) } @$run{qw(run_id at_id)};
+    if ($run->{state} eq 'submitting') {
+        # Drain can encounter a scheduler that died on either side of at
+        # acceptance. Serialize parking with all submissions of this key.
+        return unless ($run->{run_id}//'') =~ /\A[0-9a-f-]{36}\z/;
+        open $lock,'>>',"$dir/launch-locks/$run->{run_id}" or return;
+        flock($lock,LOCK_EX|LOCK_NB) or return;
+        return unless @{query(1,"SELECT 1 FROM sqlite_master WHERE type='table' AND name='run_resources'")};
+        my ($owner) = @{query(1,"SELECT submitter,identity FROM run_resources WHERE run=$id")};
+        return if $owner && $owner->{identity} && identity($owner->{submitter}) eq $owner->{identity};
+        $condition = "state='submitting'";
+        $reason = 'Scheduler interrupted before submission receipt';
+    } else {
+        return unless $run->{state} eq 'queued' && ($run->{at_id}//'') =~ /\A\d+\z/;
+        my $queue = at_queue();
+        return unless $queue && !$queue->{$run->{at_id}};
+        $condition = "state='queued' AND at_id=$at";
+        $reason = 'Scheduler queue entry missing before runner entry';
+    }
     # Older schedulers may have queued launches without an entry fence.
     return unless query(1,"SELECT count(*) AS tables FROM sqlite_master
         WHERE name IN ('launch_keys','launch_entries','stopped')")->[0]{tables} == 3;
-    my ($id,$at) = map { quote_sql($_) } @$run{qw(run_id at_id)};
     my ($receipt) = @{query(0,"BEGIN IMMEDIATE;
-        UPDATE runs SET state='resubmit',detail='Scheduler queue entry missing before runner entry',
+        UPDATE runs SET state='resubmit',detail='$reason',
             at_id=NULL,updated=unixepoch()
-        WHERE id=$id AND state='queued' AND at_id=$at
+        WHERE id=$id AND $condition
             AND EXISTS (SELECT 1 FROM launch_keys WHERE run_id=$id)
             AND NOT EXISTS (SELECT 1 FROM launch_entries WHERE run_id=$id)
             AND NOT EXISTS (SELECT 1 FROM stopped WHERE run=$id);

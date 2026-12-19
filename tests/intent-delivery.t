@@ -39,16 +39,26 @@ sub reject { system($cli,@_) != 0 }
 sub interview { one(qw(telos interview show --id intent)) }
 sub until_step {
     my ($check) = @_;
-    my $deadline = time + ($repair || $revise ? 185 : 95);
-    while (time < $deadline) {
+    # Disputes and repairs may run several complete test/review cycles.
+    # Bound a stalled step sequence separately from the whole scenario.
+    my $start = time;
+    my ($progress,$last) = ($start,{});
+    while (time - $start < 240 && time - $progress < 45) {
         my $receipt = one('step');
         die $receipt->{blocker} if $receipt->{blocker};
         die $receipt->{detail} if ($receipt->{event} // '') eq 'blocked';
+        if (defined $receipt->{event}) {
+            $last = $receipt;
+            $progress = time;
+        }
         my $found = $check->($receipt);
         return $found if $found;
         sleep .03 if $receipt->{status};
     }
-    die "Controller did not reach expected state: " . encode_json([rows(qw(workflow instance list))]) . "\n";
+    die "Controller did not reach expected state " . encode_json({
+        elapsed=>int(time-$start),stalled=>int(time-$progress),last_event=>$last,
+        instances=>[map { +{id=>$_->{id},state=>$_->{state},sequence=>$_->{sequence}} }
+            rows(qw(workflow instance list))]}) . "\n";
 }
 
 git(qw(init -q));

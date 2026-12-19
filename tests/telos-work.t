@@ -145,6 +145,7 @@ if ($visit eq 'design') {
     }
     my @entities = $request ? @{$request->{entities}} : qw(export report import ledger theme);
     my $report = {version=>1,spec=>$initial->{spec},candidate=>$candidate,
+        ($initial->{requested_work} ? (requested_work=>$initial->{requested_work},work_digest=>$ctx->{delivery_check}{work_digest}) : ()),
         observations=>[map { +{obligations=>$ctx->{delivery_check}{obligations},entities=>[$_],
             outcome=>'pass',detail=>"$_ checked against $body"} } @entities]};
     # Replay an old passing verification for the same candidate once.
@@ -508,6 +509,28 @@ subtest 'Superseded corrective Work cannot be recovered' => sub {
         is_deeply($historical,$stalled,"$phase preserves the historical gaps");
         unlink 'exhaust' or die $!;
     }
+};
+
+subtest 'Withdrawing a queued ordinary correction prevents writing and verification' => sub {
+    budget(2);
+    my $run = brief('withdraw-writer','Restore the last row in the revised statement.',$work);
+    until_event('selection_activated');
+    unlink 'held' or die $! if -e 'held';
+    put('at',$hold_at,1);
+    until_event('waiting');
+    put('at',$run_at,1);
+    ok(-s 'held','writer queued');
+    my @report = (qw(project deliveries --spec),$refs->{spec});
+    my ($delivery) = grep { $_->{authorization_id} eq $run } @{one(@report)->{workflows}};
+    my ($id) = $delivery->{requested_work} =~ /\Atelos:work:([^:]+):1\z/ or die 'Missing Work';
+    my @attempts = grep { $_->{attempt_id} } rows(qw(authorization launches --id),$run);
+    is(one(qw(telos work supersede --id),$id,qw(--expected 1))->{state},'superseded','withdraw correction');
+    is(system('bash','held'),1 << 8,'queued writer denied provider entry');
+    until_event('idle');
+    is_deeply([grep { $_->{attempt_id} } rows(qw(authorization launches --id),$run)],
+        \@attempts,'no new provider attempts');
+    my ($history) = grep { $_->{authorization_id} eq $run } @{one(@report)->{workflows}};
+    isnt($history->{status},'verified','withdrawn correction cannot become verified');
 };
 
 my $work_count = scalar rows(qw(telos work list));

@@ -481,13 +481,13 @@ sub delivery_evidence {
     my ($id,$rev,$evidence) = @_;
     require ProjectDeliveries;
     die "Verified delivery requires an explicit --authority\n" unless TelosObligations::text($opt{authority});
-    my ($work) = @{StateDB::query($db,"SELECT w.ref,'telos:spec:'||w.spec_id||':'||w.spec_revision AS spec
+    my ($work) = @{StateDB::query($db,"SELECT w.ref,q.record,'telos:spec:'||w.spec_id||':'||w.spec_revision AS spec
         FROM telos_work w JOIN work_requests q ON q.work_id=w.id
         WHERE w.project=$project AND w.id=$id AND w.spec_revision IS NOT NULL AND w.revision=1
             AND w.current_revision=$rev AND w.revision=$rev AND w.state='open'",1)};
     die "Expected an open delivery request at the exact Work revision\n" unless $work;
     my $sql = '';
-    for my $check (ProjectDeliveries::work_checks("$Runs::dir/servitor.sqlite3",$project,@$work{qw(spec ref)})) {
+    for my $check (ProjectDeliveries::work_checks("$Runs::dir/servitor.sqlite3",$project,@$work{qw(spec ref record)})) {
         my $name = "delivery-$check->{action}";
         my $key = qsql($name);
         my $action = qsql($check->{action});

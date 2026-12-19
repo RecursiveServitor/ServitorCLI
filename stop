@@ -165,6 +165,10 @@ sub remove_queued {
     }
     problem("Could not verify removal of at job $at for $r->{id}\n");
 }
+# A runner can die between adapter entry and settlement, reparenting
+# the whole provider tree. Registration is fenced by the stop transaction.
+my $registered = @$rows && @{Runs::query(1,
+    "SELECT 1 FROM sqlite_master WHERE type='table' AND name='provider_processes'")};
 for my $r (@$rows) {
     my $before = $errors;
     if ($r->{detail} eq 'awaiting submission receipt' && $r->{submitter_identity}
@@ -179,7 +183,16 @@ for my $r (@$rows) {
         {
             local @SIG{qw(INT TERM HUP)} = map { my $s=$_; sub { $signal=$s } } qw(INT TERM HUP);
             my $terminated = terminate_tree($r->{pid},$r->{identity});
-            finish_interrupted($r) if $terminated && $r->{state} eq 'stopping' && $r->{detail} eq 'terminating runner';
+            if ($registered && !$terminated && $before == $errors) {
+                my $id = Runs::quote_sql($r->{id});
+                my $adapters = Runs::query(1,"SELECT p.pid,p.identity FROM provider_processes p
+                    JOIN provider_attempts a USING(attempt_id) WHERE a.run_id=$id AND a.ended_at IS NULL");
+                for my $p (@$adapters) {
+                    $terminated = terminate_tree($p->{pid},$p->{identity}) || $terminated;
+                }
+            }
+            finish_interrupted($r) if $terminated && $before == $errors
+                && $r->{state} eq 'stopping' && $r->{detail} eq 'terminating runner';
         }
         die "Interrupted by $signal; repeat stop to finish cleanup\n" if $signal;
     } elsif ($r->{detail} eq 'terminating runner') {

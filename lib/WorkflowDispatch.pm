@@ -98,6 +98,12 @@ sub replace_provider {
     return unless defined $provider && $provider ne $data->{provider};
     $data->{provider} = $provider;
     delete @{$data}{qw(source_attempt executor_route executor_plan)};
+    # A provider override retires the previous alternatives and session,
+    # but the verification ceiling still applies to the new route.
+    if ($data->{delivery_check} && exists $data->{delivery_check}{attempt_timeout_seconds}) {
+        $data->{executor_route} = {profile=>'reassigned',provider=>$provider};
+        $data->{executor_plan} = [{provider=>$provider}];
+    }
 }
 
 # Retire the outgoing identities before replacing any of them. A lost
