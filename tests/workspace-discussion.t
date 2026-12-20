@@ -1,0 +1,171 @@
+#!/usr/bin/env perl
+use strict;
+use warnings;
+use utf8;
+use Cwd qw(abs_path);
+use Encode qw(encode_utf8);
+use File::Temp qw(tempdir);
+use FindBin;
+use lib "$FindBin::Bin/../lib";
+use JSON::PP;
+use Test::More;
+use WorkflowCheck ();
+
+my $cli = abs_path("$FindBin::Bin/../bin/servitor");
+my $dir = tempdir(CLEANUP=>1);
+END { chdir '/' }
+delete @ENV{grep { /^(?:SERVITOR|GIT)_/ } keys %ENV};
+local $ENV{GIT_CONFIG_GLOBAL} = '/dev/null';
+local $ENV{XDG_CONFIG_HOME} = "$dir/config";
+local $ENV{XDG_STATE_HOME} = "$dir/state";
+local $ENV{PATH} = "$dir:$ENV{PATH}";
+local $ENV{FIXTURE} = $dir;
+chdir $dir or die $!;
+sub put {
+    my ($path,$body,$executable) = @_;
+    open my $fh,'>:raw',$path or die $!;
+    print {$fh} ref $body ? encode_json($body) : encode_utf8($body);
+    close $fh or die $!;
+    chmod 0700,$path or die $! if $executable;
+}
+sub rows {
+    my ($status,$out,$err) = WorkflowCheck::command('', $cli,@_);
+    die "@_: $err" if $status;
+    return map {decode_json($_)} split /\n/,$out;
+}
+sub one { (rows(@_))[0] }
+sub reject {
+    my ($label,$why,@args) = @_;
+    my ($status,$out,$err) = WorkflowCheck::command('', $cli,@args);
+    ok($status && $err =~ $why,$label) or diag $out,$err;
+}
+sub calls {
+    open my $fh,'<',"$dir/calls" or die $!;
+    return [map {decode_json($_)} <$fh>];
+}
+put('at',"#!/bin/sh\nsh || :\necho 'job 1 at now' >&2\n",1);
+put('atq',"#!/bin/sh\nexit 0\n",1);
+put('adapter',<<'SCRIPT',1);
+#!/usr/bin/env perl
+use strict;
+use warnings;
+use Cwd qw(getcwd);
+use JSON::PP;
+my $r = do {open my $fh,'<',$ENV{SERVITOR_EXECUTOR_REQUEST} or die $!;local $/;decode_json(<$fh>)};
+my $context = $r->{workspace_project};
+my $prompt = do {local $/;<STDIN>};
+# A previous answer can quote the entire body. Count the snapshot digest,
+# which this fixture never includes in its answers.
+my $digest = $context->{snapshot}{digest};
+open my $out,'>>',"$ENV{FIXTURE}/calls" or die $!;
+print {$out} encode_json({cwd=>getcwd(),read_only=>$ENV{SERVITOR_READ_ONLY},context=>$context,
+    once=>scalar(()=$prompt=~/\Q$digest\E/g),route=>$r->{executor_route},run=>$r->{authorization_id},
+    guidance=>($prompt =~ /workspace_project\.snapshot/ ? 1 : 0),
+    message=>$r->{initial_refs}{brief},history=>$r->{history}}),"\n";
+close $out or die $!;
+exit 55 if $r->{sequence} == 2 && !-e "$ENV{FIXTURE}/repaired";
+my $answer = $r->{instance} eq 'before' && !$r->{sequence}
+    ? {outcome=>'ask',refs=>{question=>'Example?'}}
+    : {outcome=>'draft',refs=>{draft=>$context->{snapshot}{body}}};
+open my $fh,'>',$ENV{SERVITOR_RESULT_FILE} or die $!;
+print {$fh} encode_json($answer);
+SCRIPT
+my $ws = one(qw(workspace init --name lab --provider writer --subscription --executable adapter --model normal));
+my $home = $ws->{directory};
+my $cfg = "$home/.servitor";
+# Exercise an existing installation without a project_prompt.
+my $workflow = "$cfg/workflows/telos.json";
+my $policy = do {open my $fh,'<',$workflow or die $!; local $/; decode_json(<$fh>)};
+delete $policy->{policy}{states}{interpret}{project_prompt};
+put($workflow,$policy);
+my $default = {providers=>[{provider=>'writer',model=>'normal'}]};
+put("$cfg/executors.json",{version=>1,executors=>{telos=>$default,analyst=>{
+    providers=>[{provider=>'writer',model=>'special',effort=>'medium'}]}}});
+one(qw(workspace init --name other --provider writer --executable adapter));
+WorkflowCheck::git(qw(init -q -b main publisher));
+WorkflowCheck::git(qw(init -q --bare -b main Market.Specification.git));
+chdir 'publisher' or die $!;
+one(qw(telos spec track --repository ../Market.Specification.git --branch main));
+my $root = one(qw(project specification));
+my ($id,$spec) = @$root{qw(project_id spec_id)};
+my $first = "Market example €19.90\n";
+my $second = "Market example €21.35\n";
+put('body',$first);
+one(qw(telos spec publish --operation-id original --title Market --draft-id),$spec,qw(--body-file body));
+my @open = qw(project open --workspace lab ../Market.Specification.git --show);
+my $opened = one(@open,qw(--profile analyst));
+my @talk = qw(workspace telos --name lab);
+my @before = (@talk,qw(--id before));
+my @start = (@before,'--project',$id,'Explain');
+reject('unknown Project rejected',qr/Unknown Workspace Project/,@talk,qw(--project unknown explain));
+reject('no cross-Workspace access',qr/Unknown Workspace Project/,qw(workspace telos --name other --project),$id,'Explain');
+one(qw(project open --workspace other ../Market.Specification.git));
+reject('no implicit grant',qr/Workspace Run grants/,qw(workspace telos --name other --project),$id,'Explain');
+ok(!-e "$dir/calls",'invalid requests never launch');
+put('body',$second);
+one(qw(telos spec publish --operation-id updated --id),$spec,qw(--expected 1 --body-file body));
+my $tip = WorkflowCheck::git(qw(--git-dir=../Market.Specification.git rev-parse main));
+my $question = one(@start);
+is($question->{question},'Example?','Project interview asks a question');
+is($question->{project}{revision},1,'uses the opened revision even after Git advances');
+is($question->{project}{digest},$opened->{digest},'reports exact digest');
+is($question->{project}{approval},'unverified','no approval inferred');
+my $run = $question->{authorization_id};
+ok($run,'independent Workspace Run');
+my $updated = one(@open,qw(--profile telos));
+is($updated->{revision},2,'explicit reopen advances the Workspace');
+put("$cfg/executors.json",{version=>1,executors=>{telos=>$default}});
+rename '../Market.Specification.git','../offline' or die $!;
+is_deeply(one(@start),$question,'start replay after refresh and profile removal');
+reject('cannot rebind an existing conversation',qr/Submission differs|different inputs/,@before,qw(--project other Explain));
+reject('cannot detach an existing conversation',qr/Submission differs|different inputs/,@before,'Explain');
+reject('a reply cannot switch Project',qr/only when starting/,@before,'--project',$id,qw(--expected 1 Yes));
+my $failed = one(@before,qw(--expected 1 Yes));
+ok($failed->{retry},'failed follow-up exposes retry');
+put("$dir/repaired",'ok');
+my $answer = one(@before,'--retry',$failed->{retry});
+is($answer->{draft},$first,'retry used the original specification');
+is($answer->{authorization_id},$run,'retry retains Run');
+my $revision = one(@before,qw(--expected 3 Revise));
+is($revision->{draft},$first,'revision also uses original context');
+my $saved = one(@before,qw(--expected 5 --save));
+is($saved->{state},'saved','save ends discussion');
+is_deeply($saved->{project},$question->{project},'summary retained');
+my $view = one(@before,'--show');
+is_deeply($view->{project}{snapshot},$opened->{snapshot},'exact original snapshot available offline');
+is($view->{brief},'Explain','original operator message unmodified');
+my $launches = calls();
+is(scalar @$launches,4,'no calls for replay, save or inspection');
+for my $call (@$launches) {
+    is_deeply($call->{route},{provider=>'writer',model=>'special',profile=>'analyst',effort=>'medium'},
+        'pinned local route');
+    is($call->{cwd},$home,'executes in Workspace');
+    ok($call->{read_only},'read-only dispatch');
+    is_deeply($call->{context},{approval=>'unverified',profile=>'analyst',snapshot=>$opened->{snapshot}},
+        'only the portable snapshot and discussion context go to provider');
+    is($call->{once},1,'one copy of the specification in the prompt');
+    ok($call->{guidance},'existing Workspace gets discussion instructions');
+    is($call->{run},$run,'one Workspace Run');
+}
+is($launches->[2]{history}[-1]{refs}{answer},'Yes','answer history survives retry');
+my $after = one(@talk,'--project',$id,qw(--id after Explain));
+is($after->{draft},$second,'new conversation sees the newly opened revision offline');
+isnt($after->{authorization_id},$run,'new conversation has its own Run');
+is(calls()->[-1]{route}{model},'normal','new conversation gets the new profile');
+my $list = one(@talk,'--list');
+is_deeply([sort map { $_->{project}{revision} } @$list],[1,2],'list identifies both pinned revisions');
+my $index = "$cfg/projects.json";
+my $data = do {open my $fh,'<',$index or die $!; local $/; decode_json(<$fh>)};
+$data->{projects}{$id}{snapshot}{body} = 'Corrupt';
+put($index,$data);
+reject('tampered cache rejected',qr/snapshot mismatch/,@talk,'--project',$id,'Explain');
+is_deeply(one(@start),$saved,'recorded start survives corrupt mutable cache');
+rename '../offline','../Market.Specification.git' or die $!;
+is(WorkflowCheck::git(qw(--git-dir=../Market.Specification.git rev-parse main)),$tip,'no Git publication');
+is(scalar rows(qw(authorization list)),0,'no Project Run created');
+is(scalar rows(qw(telos work list)),0,'no Project Work');
+is(scalar rows(qw(telos event list)),2,'publisher has only the fixture publications');
+chdir $home or die $!;
+is(scalar rows(qw(authorization list)),2,'exactly two Workspace Runs');
+is(scalar rows(qw(telos spec list)),0,'no approval copied into Workspace');
+done_testing();

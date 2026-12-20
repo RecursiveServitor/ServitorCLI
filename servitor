@@ -733,6 +733,14 @@ sub prepare {
             $data->{initial_refs} = $instance->{refs};
             $data->{history} = $history;
         }
+        if ($stage->{pinned_executor}) {
+            # Present the immutable document once, separately from operator
+            # messages and the accumulated transition refs.
+            my %initial = %{$instance->{refs}};
+            $data->{workspace_project} = $json->decode(delete $initial{workspace_project});
+            $data->{initial_refs} = \%initial;
+            delete $data->{refs}{workspace_project};
+        }
         WorkflowResult::bind_context($data,$db,$project,$instance->{refs});
         if ($data->{reflection}) {
             my $grants = $stage->{followups} // {};
@@ -1964,7 +1972,7 @@ sub advance {
             die "Queue claim was lost before launch\n" unless claim_is_current($action);
             make_path($run_dir);
             my $request = {map { $_ => $d->{$_} } qw(instance sequence visit definition revision refs work cwd launch_id queue_id tags prerequisites outcomes contracts task)};
-            $request->{$_} = $d->{$_} for grep { exists $d->{$_} } qw(initial_refs history workflow_catalog reflection verification delivery_check read_only_deadline successor_plan executor_route executor_plan authorization_id shadow_authorization_id);
+            $request->{$_} = $d->{$_} for grep { exists $d->{$_} } qw(initial_refs history workspace_project workflow_catalog reflection verification delivery_check read_only_deadline successor_plan executor_route executor_plan authorization_id shadow_authorization_id);
             $request->{refs} = {cases=>$d->{refs}{cases}} if $d->{trial_inputs};
             my @roles;
             if (my $binding = $d->{role_binding}) {

@@ -25,7 +25,7 @@ sub plan {
     my $legacy = $instance->{definition} eq $Actualization::parent || $instance->{definition} eq $Actualization::child;
     my $binding;
     if (exists $stage->{executor_profile}) {
-        $binding = ExecutorProfiles::bind($stage->{executor_profile});
+        $binding = $stage->{pinned_executor} // ExecutorProfiles::bind($stage->{executor_profile});
         $provider = $binding->{provider};
     } elsif ($scheduled && $legacy && !$initial->{admission}) {
         if (my $key = Actualization::provider_key($instance->{state})) {

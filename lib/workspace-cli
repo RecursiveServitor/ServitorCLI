@@ -22,7 +22,7 @@ my $help = <<'HELP';
 Usage: servitor workspace init [--name NAME] [--model MODEL] [--effort EFFORT]
           [--preset codex | --provider NAME [--executable PATH] [--subscription]]
        servitor workspace show [--name NAME]
-       servitor workspace telos [--name NAME] [--id ID] [MESSAGE | --file PATH]
+       servitor workspace telos [--name NAME] [--project PROJECT_ID] [--id ID] [MESSAGE | --file PATH]
        servitor workspace telos [--name NAME] --id ID --expected SEQ (MESSAGE | --file PATH | --save)
        servitor workspace telos [--name NAME] (--list | --id ID [--show | --retry LAUNCH])
 The default Workspace is "default". Init configures Telos outside the current
@@ -31,6 +31,9 @@ only. A custom provider needs --subscription or configured metered Run defaults.
 Init and show never launch a provider.
 
 Run workspace telos in a terminal to start talking. Use --id to resume.
+Use --project with an ID from servitor project open --list to discuss the
+last opened revision. This uses a Workspace Run with the selected local
+profile. Replies and retries need only the conversation ID.
 A message starts a conversation. Supply --expected with the sequence returned
 by Telos to answer or revise. Use --file - for stdin. --save finishes a draft
 without creating a Project. --list and --show inspect without dispatching.
@@ -40,7 +43,7 @@ HELP
 my $cmd = shift // '';
 my %fields = (
     init=>[qw(preset=s provider=s executable=s subscription model=s effort=s)],
-    show=>[],telos=>[qw(id=s file=s expected=s save list show retry=s)],
+    show=>[],telos=>[qw(id=s project=s file=s expected=s save list show retry=s)],
 );
 my %o;
 die $help unless $fields{$cmd} && GetOptions(\%o,'help|h','name=s',@{$fields{$cmd}});
@@ -87,17 +90,23 @@ sub one { (rows(@_))[0] }
 
 sub start {
     my ($id,$message) = @_;
-    my $config = configuration();
-    die "No available Workspace Telos provider\n" unless $config->{selected};
-    die "Configure Workspace Run grants before starting Telos\n"
-        unless grep { exists $config->{grants}{$_->{resource}//''} } @{$config->{routes}};
-    my $registry = ProjectWorkflows::configuration();
-    my $entry = $registry->{workflows}{telos};
-    die "Missing Workspace Telos workflow\n"
-        unless ($registry->{entry_points}{brief}//'') eq 'telos' && $entry
-            && $entry->{id} eq 'workspace-telos' && !$entry->{project_specification};
-    my ($receipt) = call({id=>$id,title=>'Workspace conversation',brief=>$message},
-        qw(project brief --file -));
+    my $request = {id=>$id,title=>'Workspace conversation',brief=>$message};
+    if (defined $o{project}) {
+        # The controller resolves this only on first intake. An exact replay
+        # can recover the original visit without a live Project or profile.
+        $request->{workspace_project} = {workspace=>$name,project_id=>$o{project}};
+    } else {
+        my $config = configuration();
+        die "No available Workspace Telos provider\n" unless $config->{selected};
+        die "Configure Workspace Run grants before starting Telos\n"
+            unless grep { exists $config->{grants}{$_->{resource}//''} } @{$config->{routes}};
+        my $registry = ProjectWorkflows::configuration();
+        my $entry = $registry->{workflows}{telos};
+        die "Missing Workspace Telos workflow\n"
+            unless ($registry->{entry_points}{brief}//'') eq 'telos' && $entry
+                && $entry->{id} eq 'workspace-telos' && !$entry->{project_specification};
+    }
+    my ($receipt) = call($request,qw(project brief --file -));
     die "Missing Workspace Run\n" unless $receipt->{authorization_id};
 }
 
@@ -121,10 +130,21 @@ sub instance {
     return $i;
 }
 
+sub project_fields {
+    my ($i,$show) = @_;
+    return () unless exists $i->{refs}{workspace_project};
+    my $context = JSON::PP->new->decode($i->{refs}{workspace_project});
+    my $doc = $context->{snapshot};
+    my $project = {profile=>$context->{profile},approval=>$context->{approval},
+        map { $_=>$doc->{$_} } qw(project_id spec_id revision title digest)};
+    $project->{snapshot} = $doc if $show;
+    return (project=>$project);
+}
+
 sub snapshot {
     my ($id,$show) = @_;
     my $i = instance($id);
-    my $result = {workspace=>$name,map { $_=>$i->{$_} } qw(id sequence state authorization_id)};
+    my $result = {workspace=>$name,project_fields($i,$show),map { $_=>$i->{$_} } qw(id sequence state authorization_id)};
     my @history = ($show || $i->{terminal}) ? rows(qw(workflow transition history --id),$id) : ();
     if ($show) {
         $result->{brief} = $i->{refs}{brief};
@@ -181,11 +201,17 @@ sub interactive {
     local $| = 1;
     print "Telos / Workspace $name / conversation $id\n";
     print "Type /quit to leave. Resume with servitor workspace telos --name $name --id $id\n";
-    print "What would you like to build?\n" if $new;
+    if ($new) {
+        print defined $o{project} ? "What would you like to discuss about Project $o{project}?\n"
+            : "What would you like to build?\n";
+    }
     my $view;
     while (1) {
         unless ($new) {
             $view = drive($id);
+            if (my $p = $view->{project}) {
+                print "$p->{title} / revision $p->{revision} / $p->{profile} / approval unverified\n";
+            }
             if ($view->{blocker}) {
                 print "$view->{blocker}\n";
                 print "Retry with servitor workspace telos --name $name --id $id --retry $view->{retry}\n"
@@ -194,12 +220,13 @@ sub interactive {
             }
             print "\n",($view->{question}//$view->{draft}//$view->{state}),"\n";
             if ($view->{state} eq 'saved') {
+                if ($view->{project}) { print "Saved in Workspace $name. The Project is unchanged.\n"; last }
                 print "Brief saved. To create a Project, choose a name and a Project grant.\n";
                 print "Use servitor project init NAME --workspace $name --from $id with options from servitor project init --help.\n";
                 last;
             }
             last unless defined $view->{question} || defined $view->{draft};
-            print "Type /save to keep this brief, or describe a change.\n" if defined $view->{draft};
+            print "Type /save to keep this response, or continue the conversation.\n" if defined $view->{draft};
         }
         print "> ";
         my $line = <STDIN>;
@@ -231,6 +258,12 @@ sub telos {
         : defined $o{file} ? read_text($o{file}) : undef;
     die "Expected nonempty text\n" if defined $message && ($message !~ /\S/ || $message =~ /\0/);
     my ($id,$seq) = @o{qw(id expected)};
+    if (defined $o{project}) {
+        $o{project} = decode('UTF-8',$o{project},FB_CROAK);
+        die "Use --project only when starting a conversation\n"
+            if !length($o{project}) || defined $seq || $o{show} || $o{list} || $o{retry}
+                || (defined $id && !defined $message);
+    }
     die "Invalid conversation ID\n" if defined $id && $id !~ /\A[a-zA-Z0-9][a-zA-Z0-9_-]{0,99}\z/;
     die $help if defined $seq && ($seq !~ /\A[0-9]{1,15}\z/ || !defined $id);
     die $help if (grep { defined $o{$_} } qw(show list retry)) > 1;
@@ -242,7 +275,7 @@ sub telos {
     Workspace::enter($name);
     if ($o{list}) {
         die $help if defined $id;
-        return [map { +{id=>$_->{id},sequence=>$_->{sequence},state=>$_->{state},brief=>$_->{refs}{brief}} }
+        return [map { +{id=>$_->{id},sequence=>$_->{sequence},state=>$_->{state},brief=>$_->{refs}{brief},project_fields($_)} }
             grep { conversation($_) } rows(qw(workflow instance list))];
     }
     return snapshot($id,1) if $o{show};

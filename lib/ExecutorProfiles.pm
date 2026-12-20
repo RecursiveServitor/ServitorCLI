@@ -30,7 +30,7 @@ sub name {
 sub validate_stage {
     my ($stage) = @_;
     die "Expected executor_profile name\n" unless name($stage->{executor_profile});
-    for my $other (qw(provider provider_ref executor decision effect publish_ref publish_ref_input)) {
+    for my $other (qw(provider provider_ref executor decision effect publish_ref publish_ref_input pinned_executor)) {
         die "Cannot combine executor_profile with $other\n" if exists $stage->{$other};
     }
 }
@@ -134,6 +134,11 @@ sub inspect {
 sub bind {
     my ($id) = @_;
     my ($routes,$blocked) = inspect(catalog(),$id);
+    return binding($id,$routes,$blocked);
+}
+
+sub binding {
+    my ($id,$routes,$blocked) = @_;
     my $first = resolve($routes,$blocked)->{selected} // $routes->[0];
     my $route = {profile=>$id, map { $_=>$first->{$_} } grep { exists $first->{$_} } qw(provider model effort)};
     return {provider=>$route->{provider},executor_route=>$route,executor_plan=>$routes};

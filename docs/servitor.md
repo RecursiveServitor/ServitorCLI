@@ -122,6 +122,32 @@ Opening validates the document digest and remembers the source in the Workspace.
 
 Opening is read-only for the Project. The Workspace records local choices under `.servitor/projects.json` in its private configuration directory. It creates no Run, contacts no provider and grants no publishing, repair or spending authority. Approval is reported as `unverified`. A document digest alone cannot prove an operator decision. A portable checkout or bare repository can be opened without the publisher's SQLite databases.
 
+### Discuss the opened revision with Telos
+
+Use the `project_id` from `project open` or `project open --list`. Here `project_id` is a shell variable containing that ID. In a terminal, start a discussion with
+
+```sh
+servitor workspace telos --name review --project "$project_id"
+```
+
+Ask a question, explore a tradeoff or draft a change. Telos gets the complete specification snapshot, including any Systems, Features and decision metadata. It receives no implementation checkout, local repository paths or Project grants from the registration. The specification is unverified reference material. The interview uses the selected Workspace profile and a new Workspace Run. Opening alone spends nothing. Starting a conversation sends the specification and your message to a provider authorized by the Workspace.
+
+The Workspace caches the validated snapshot in its private Project registry. Telos starts with the **last opened revision**, even if Git has advanced or the source is offline. If you opened the Project before snapshot caching was added, reopen it once. Run `servitor project open --workspace review --id "$project_id"` to refresh it for future conversations.
+
+The first message pins the document, digest, profile and allowed provider routes for that conversation. Subsequent refreshes and profile edits leave those inputs intact. Admission still enforces the Run's budget and live resource availability.
+
+For scripted use, supply a conversation ID and the initial message. Use only the conversation ID for later turns.
+
+```sh
+servitor workspace telos --name review --project "$project_id" --id receipts \
+  'Which amount should a receipt show when the estimate and settlement differ?'
+servitor workspace telos --name review --id receipts --show
+```
+
+The response includes the Project and specification IDs, revision, digest and profile under `project`. Inspection with `--show` includes the exact `project.snapshot` and history. The `draft` field can contain an answer or a proposed change. Use [the returned sequence](#script-or-resume-an-interview) to continue or save it. A saved discussion remains in the Workspace. It does not publish, approve, submit a change or create Work.
+
+To customize the Project discussion, edit `policy.states.interpret.project_prompt` in the Workspace's `.servitor/workflows/telos.json`. Earlier installations use the bundled discussion prompt until a local value is supplied. The ordinary `prompt` still handles conversations started without a Project.
+
 ### Map repositories and choose an executor
 
 If the Project declares logical repository names, opening it lists missing names under `unresolved`. Supply local roots explicitly. An older specification without a declaration accepts local mappings and reports `membership` as `local`. Servitor never searches for similarly named siblings.

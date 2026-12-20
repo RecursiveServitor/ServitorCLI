@@ -56,6 +56,8 @@ This creates a local `Ledger/` checkout and a sibling `Ledger.Specification.git/
 
 To [open an existing Project](docs/servitor.md#open-an-existing-project-in-a-workspace) from another Workspace, run `servitor project open ./Ledger.Specification --workspace review --show`. You can also open the local bare repository after its first publication. Opening resolves the Workspace's executor and repository mappings without authorizing Work.
 
+To [discuss the opened specification](docs/servitor.md#discuss-the-opened-revision-with-telos), use the returned Project ID with `servitor workspace telos --name review --project "$project_id"`. The conversation keeps that revision and uses a separate Workspace Run. Saving keeps the response in your Workspace.
+
 ## Telos project canvas
 
 Start in a new directory or an existing project. Inside Git, Servitor uses the checkout root. Outside Git it uses the current directory. For an existing Servitor configuration, see [upgrading a project](docs/servitor.md#upgrade-an-existing-project).

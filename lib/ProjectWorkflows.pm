@@ -354,12 +354,18 @@ sub start_brief {
     my ($receipt) = @{StateDB::query($db,"SELECT * FROM workflow_brief_starts
         WHERE project=$project AND instance=$instance;",1)};
     my ($existing) = $receipt ? () : TelosInterview::rows('workflow','instance','list','--id',$id);
-    my ($registry,$selection,$artifact);
+    my ($registry,$selection,$artifact,$discussion);
     unless ($receipt || ($existing && TelosInterview::is_interview($existing))) {
         $registry = runtime_configuration();
         $selection = $registry->{entry_points}{brief};
         $artifact = $registry->{workflows}{$selection} if defined $selection;
-        if ($artifact && $artifact->{project_specification}) {
+        if (exists $brief->{workspace_project}) {
+            require Workspace;
+            my ($context,$binding) = Workspace::discussion($brief,$artifact);
+            $discussion = $binding;
+            $refs = {%$refs,workspace_project=>$context};
+            $inputs = payload({request_digest=>$digest,pinned=>$refs});
+        } elsif ($artifact && $artifact->{project_specification}) {
             if ($focused && !defined $refs->{spec_id}) {
                 my $root = ProjectSpecification::inspect();
                 composer_error(69,'Select a contract from a published Project specification.')
@@ -376,6 +382,7 @@ sub start_brief {
         if $focused && !$receipt && !($artifact && $artifact->{project_specification});
     Authorization::bind_submission('brief',$brief,$receipt // $existing);
     my $shadow = Authorization::binding_id($brief);
+    die "Workspace discussion requires a measured Run\n" if exists $brief->{workspace_project} && !$brief->{authorization_id};
     if ($receipt) {
         my $saved = JSON::PP->new->decode($receipt->{inputs});
         my $matches = exists $saved->{pinned} ? $digest eq $saved->{request_digest}
@@ -388,6 +395,7 @@ sub start_brief {
     } else {
         return unless $artifact;
         my $policy = configured_policy($artifact,$validate);
+        Workspace::pin_discussion($policy,$discussion) if $discussion;
         my $definition = $policy->{definition};
         activate($registry,$validate);
         StateDB::transaction($db,"INSERT INTO instance_policy VALUES($project,$instance," . payload($policy) . ");

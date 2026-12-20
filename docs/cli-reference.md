@@ -14,6 +14,8 @@ Use `servitor project init Ledger --from receipts --preset codex` to [create a P
 
 Use `servitor project open PATH --workspace NAME` to [open a portable Project](servitor.md#open-an-existing-project-in-a-workspace). Use `--list` to see registered Projects and `--id PROJECT_ID` to reopen one. `servitor project repositories --portable` exports the Project's logical repository names for [sharing between Workspaces](servitor.md#share-logical-repository-names).
 
+Use `servitor workspace telos --name NAME --project PROJECT_ID` to [discuss the last opened revision](servitor.md#discuss-the-opened-revision-with-telos). Resume with `--id CONVERSATION_ID`. Add `--show` to inspect the pinned specification and history without dispatch.
+
 Use `servitor init` to [initialize the project](servitor.md#initialize-and-start-a-project), `servitor start` to run the controller, and `servitor web` in a second terminal to open the localhost canvas. Inspect `servitor project deliveries` for the approved revision, verified outputs and remaining gaps.
 
 `servitor step --policy PATH` takes one controller step.

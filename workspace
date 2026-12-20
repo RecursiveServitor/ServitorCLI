@@ -10,7 +10,7 @@ my ($op,$override) = @ARGV;
 my $usage = <<'HELP';
 Usage: servitor workspace init [--name NAME] [--model MODEL] [--effort EFFORT]
        servitor workspace show [--name NAME]
-       servitor workspace telos [--name NAME] [--id ID] [MESSAGE]
+       servitor workspace telos [--name NAME] [--project PROJECT_ID] [--id ID] [MESSAGE]
        servitor workspace list
        servitor workspace {open|checkpoint|remove} [PROVIDER] < request.json
 Run workspace init --help or workspace telos --help for details.

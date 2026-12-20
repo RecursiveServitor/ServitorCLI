@@ -189,10 +189,7 @@ sub run {
     Workspace::enter($workspace);
     open my $lock,'<','.servitor' or die "Open Workspace: $!\n";
     flock($lock,LOCK_EX) or die "Lock Workspace: $!\n";
-    my $data = SpecificationRoot::present($index) ? JSON::PP->new->decode(PortableSpecification::load_file($index))
-        : {version=>1,projects=>{}};
-    die "Invalid Workspace Projects\n" unless ref($data) eq 'HASH' && encode_json($data->{version}) eq '1'
-        && ref($data->{projects}) eq 'HASH';
+    my $data = Workspace::projects();
     my $projects = $data->{projects};
     if ($o{list}) {
         return [map { my $p = $projects->{$_}; +{project_id=>$_,map { $_=>$p->{$_} } qw(title spec_id revision path profile)} }
@@ -228,7 +225,8 @@ sub run {
     my $resolution = ExecutorProfiles::resolve($routes,$blocked);
     my %summary = map { $_=>$doc->{$_} } qw(spec_id revision digest title);
     my $membership = $members ? 'declared' : 'local';
-    $projects->{$id} = {%summary,path=>$path,profile=>$profile,membership=>$membership,repositories=>$bindings};
+    $projects->{$id} = {%summary,path=>$path,profile=>$profile,membership=>$membership,repositories=>$bindings,
+        snapshot=>$doc};
     save($data);
     return {workspace=>$workspace,project_id=>$id,%summary,path=>$path,%$location,
         read_only=>JSON::PP::true,approval=>'unverified',executor=>{profile=>$profile,%$resolution},
