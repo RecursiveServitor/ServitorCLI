@@ -155,6 +155,10 @@ Direct `telos interview start`, `workflow instance start` and `schedule` accept 
 - Workflow executors can read `authorization_id` (or `shadow_authorization_id`) in `servitor executor context` and on the instance in `servitor executor trace INSTANCE`. Returning a reference with that name cannot change the binding.
 - Scheduled providers receive `SERVITOR_AUTHORIZATION_ID` for measured Runs or `SERVITOR_SHADOW_AUTHORIZATION_ID` for shadow Runs. Recursive scheduling and attempt resume look up the recorded parent or source attempt. Conflicting IDs fail before submission. An independent launch from a local tool must supply the ID explicitly. Direct calls outside the scheduler are invisible to this trace.
 
+For a measured Run, a stage with `workflow_catalog` receives the balance that admitted each attempt. The prompt, adapter request and `servitor executor context` all show that snapshot in `workflow_catalog.run`. It includes previously settled usage and excludes the new attempt's own pending debit. Other pending attempts can still make a remainder unknown. For current spending limits, use `resources.<resource>.units.<unit>.allocated`. The resource's `grant` records the original terms.
+
+A resumed launch keeps its ID and prepared inputs. The saved action and launch files retain the balance at preparation. Each attempt refreshes only the Run view in its copy of the catalog, including on fallback when usage changes within the same revision. Use `servitor resource usage --run LAUNCH_ID` to check the revision that admitted each attempt.
+
 ## When a measured Run waits
 
 Each attempt needs an active Run, the original provider project root, a mapped provider and subscription access or an allocation for the selected resource. Every allocated unit on that resource must be supported, have known settled usage and have some allocation left. A fallback or recovery provider can use another resource with its own grant. A refusal consumes no attempt or resource slot.

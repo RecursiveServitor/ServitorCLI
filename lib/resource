@@ -80,6 +80,8 @@ if ($op eq 'catalog' && !@ARGV) {
     exit;
 }
 umask 0077;
+# Read the frozen visit outside the meter lock. _begin takes provider, launch, attempt.
+my $render = $op eq '_begin' ? AdmissionWait::catalog_renderer(@ARGV[1,2]) : undef;
 my $lock = RunAccounting::usage_lock();
 my $cfg = $op eq '_finish' || $op eq 'usage' || $op eq 'reconcile'
     ? undef : ResourceConfig::config("$root/.servitor/resources.json");
@@ -208,6 +210,9 @@ if ($op eq '_begin') {
     my $insert = length($resource)
         ? "INSERT INTO resource_usage VALUES($values,unixepoch(),'pending','{}',$runner)" : '';
     $insert .= ';'.RunAccounting::admission_sql($decision->{grant},$attempt,$run) if $decision->{grant};
+    # Only the actual decision can supply the Run view. Stage both
+    # outputs before committing the reservation or allowing provider entry.
+    $render->($decision->{grant},$decision->{route}) if $render;
     if ($wait) { AdmissionWait::decide($run,$attempt,$pid,undef,$insert,$decision->{grant}) }
     else { sql($insert) }
     print $resource;

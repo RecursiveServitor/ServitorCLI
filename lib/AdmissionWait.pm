@@ -7,6 +7,7 @@ my $lib = dirname(__FILE__);
 use Cwd qw(getcwd);
 use JSON::PP;
 use Digest::SHA;
+use MIME::Base64 qw(decode_base64);
 use Runs ();
 
 # Only restore scheduler context. Provider credentials and ordinary process
@@ -38,6 +39,63 @@ sub fingerprint {
         $sha->add($name,Digest::SHA->new(256)->addfile($fh)->digest);
     }
     return $sha->hexdigest;
+}
+
+# The controller attaches one canonical, single-line JSON visit. Work from
+# the frozen input, including on an older parked launch. Neither the saved
+# prompt nor the manifest, dispatch or controller request is rewritten.
+sub catalog_renderer {
+    my ($launch,$attempt) = @_;
+    my $path = $ENV{SERVITOR_EXECUTOR_REQUEST} // return;
+    return unless $ENV{SERVITOR_AUTHORIZATION_ID} && !$ENV{SERVITOR_RECOVERY}
+        && $path =~ m{/launches/\Q$launch\E/request\.json\z};
+    my $dir = dirname($ENV{SERVITOR_CALLER_PROMPT});
+    my $profile = -f "$dir/plan";
+    $path =~ s{/request\.json\z}{/visit.json} if $profile;
+    open my $fh,'<:raw',"$dir/input" or die "Open attempt input: $!\n";
+    my $input = do { local $/; <$fh> };
+    my $header = "\n\n[File: $path]\n";
+    # The controller manifest has literal roles and instructions, then
+    # one file. A matching header in role text or failure evidence is data.
+    open my $manifest,'<:raw',"$dir/manifest" or die "Open visit manifest: $!\n";
+    my $offset = 0;
+    my $file;
+    while (<$manifest>) {
+        chomp;
+        next if $_ eq 'format 2';
+        if (/^literal (.*)$/) { $offset += length decode_base64($1); next }
+        $file = decode_base64($1) if /^file (.*)$/;
+        last;
+    }
+    die "Missing workflow visit in attempt input\n" unless defined($file) && $file eq $path
+        && substr($input,$offset,length $header) eq $header;
+    $offset += length $header;
+    my $end = index($input,"\n",$offset);
+    die "Missing workflow visit boundary\n" if $end < 0;
+    my $visit = decode_json(substr($input,$offset,$end-$offset));
+    return unless $visit->{workflow_catalog};
+    die "Workflow catalog launch mismatch\n" unless ($visit->{launch_id}//'') eq $launch;
+    my $json = JSON::PP->new->canonical->utf8;
+    return sub {
+        my ($grant,$route) = @_;
+        die "Workflow catalog Run mismatch\n" unless $grant
+            && ($visit->{authorization_id}//'') eq $grant->{authorization_id}
+            && ($visit->{workflow_catalog}{run}{authorization_id}//'') eq $grant->{authorization_id};
+        $visit->{workflow_catalog}{run} = $grant->{balance};
+        substr($input,$offset,$end-$offset) = $json->encode($visit);
+        open my $out,'>:raw',"$dir/input" or die "Open attempt input: $!\n";
+        print {$out} $input or die "Write attempt input: $!\n";
+        close $out or die "Close attempt input: $!\n";
+        # Profile prompts expose the profile name. Only the adapter's
+        # context receives the selected route, never the alternative plan.
+        if ($profile) {
+            delete $visit->{executor_profile};
+            $visit->{executor_route} = $route;
+        }
+        open my $ctx,'>:raw',"$dir/request-$attempt.json" or die "Open attempt context: $!\n";
+        print {$ctx} $json->encode($visit) or die "Write attempt context: $!\n";
+        close $ctx or die "Close attempt context: $!\n";
+    };
 }
 
 # Every transition checks ownership in the same transaction as the write.

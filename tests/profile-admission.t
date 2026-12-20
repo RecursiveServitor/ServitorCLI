@@ -61,9 +61,11 @@ my ($provider) = $ENV{SERVITOR_WORKER} =~ m{([^/]+)$};
 my $input = do { local $/; <STDIN> };
 open my $ctx,'-|',$ENV{SERVITOR_CLI},qw(executor context) or die $!;
 my $request = decode_json(<$ctx>);
+my ($visit) = map { decode_json($_) } grep { /^\{.*"workflow_catalog":/ } split /\n/,$input;
 close $ctx or die $!;
 open my $out,'>>',"$root/calls" or die $!;
 print {$out} encode_json({id=>$ENV{SERVITOR_RUN_ID},provider=>$provider,input=>sha256_hex($input),
+    prompt_run=>$visit->{workflow_catalog}{run},context_run=>$request->{workflow_catalog}{run},
     route=>decode_json($ENV{SERVITOR_EXECUTOR_ROUTE}),context=>$request->{executor_route},
     recovery=>$ENV{SERVITOR_RECOVERY},resume=>$ENV{SERVITOR_RESUME_HANDLE}}),"\n";
 close $out or die $!;
@@ -120,11 +122,12 @@ sub profiles {
 put('.servitor/workflows.json',encode_json({version=>1,entry_points=>{brief=>'trial'},
     recovery=>{executor_profile=>'reviewer'},workflows=>{trial=>'trial.json'}}));
 sub start {
-    my ($id,$profile,$read_only)=@_;
+    my ($id,$profile,$read_only,$catalog)=@_;
     put('trial.json',encode_json({version=>1,id=>'example',
         definition=>{initial=>'working',states=>[qw(working done)],terminal=>['done'],transitions=>[
             {name=>'finish',from=>'working',to=>'done',requires=>[]}]},
         policy=>{states=>{working=>{executor_profile=>$profile,outcomes=>{ok=>'finish'},
+            ($catalog ? (workflow_catalog=>JSON::PP::true) : ()),
             ($read_only ? (recovery=>{read_only=>JSON::PP::true}) : ())}}}}));
     put('brief',encode_json({id=>$id,title=>$id,brief=>$id}));
     one(qw(project brief --file brief));
@@ -217,9 +220,14 @@ is(providers()->[-1],'gamma','a fresh alternative still requires Run authority')
 grants(qw(one two three four five));
 observe('alpha','available');
 put('ambiguous-alpha','');
-start('readonly','developer',1);
-until_state('readonly','applied');
+start('readonly','developer',1,1);
+my $readonly=until_state('readonly','applied');
 is_deeply([@{providers()}[-2,-1]],[qw(alpha beta)],'read-only quota failure can switch safely');
+my @reads=grep { $_->{id} eq $readonly->{data}{launch_id} } calls();
+is_deeply([map { [$_->{prompt_run}{revision},$_->{prompt_run}{resources}{one}{attempts}] } @reads],
+    [[1,0],[1,1]],'fallback sees the prior charge even without an authorization revision change');
+is_deeply([map { $_->{context_run} } @reads],[map { $_->{prompt_run} } @reads],
+    'each fallback context matches the balance in its prompt');
 observe('alpha','available');
 unlink '.servitor/run-defaults.json' or die $!;
 observe('investigator','exhausted');

@@ -56,12 +56,16 @@ while :; do
       retry_delay=5
     fi
     export SERVITOR_EXECUTOR_ROUTE="$route" SERVITOR_WORKER="$worker"
+  fi
+  # A measured catalog already has the attempt's balance and selected route.
+  attempt_request="$SERVITOR_RUN_DIR/request-$attempt.json"
+  if [ -f "$SERVITOR_RUN_DIR/plan" ] && [ ! -f "$attempt_request" ]; then
     perl -MJSON::PP -e '
       my $request = decode_json(do { local $/; <STDIN> });
       delete $request->{executor_plan};
       $request->{executor_route} = decode_json($ENV{SERVITOR_EXECUTOR_ROUTE});
       print encode_json($request) or die $!;
-    ' < "$SERVITOR_RUN_DIR/dispatch" > "$SERVITOR_RUN_DIR/request-$attempt.json"
+    ' < "$SERVITOR_RUN_DIR/dispatch" > "$attempt_request"
   fi
   unset SERVITOR_USAGE_FILE SERVITOR_RESOURCE_ID SERVITOR_QUOTA_FILE
   if [ -n "$resource" ]; then
@@ -80,8 +84,8 @@ while :; do
   if [ -f "$SERVITOR_RUN_DIR/result-contract" ]; then contract_file="$SERVITOR_RUN_DIR/result-contract"; fi
   invoke_provider() {
     local resume_handle=
-    if [ -f "$SERVITOR_RUN_DIR/plan" ]; then
-      local SERVITOR_EXECUTOR_REQUEST="$SERVITOR_RUN_DIR/request-$attempt.json"
+    if [ -f "$attempt_request" ]; then
+      local SERVITOR_EXECUTOR_REQUEST="$attempt_request"
       export SERVITOR_EXECUTOR_REQUEST
     fi
     if [ "$source_path" = "$worker" ] ||

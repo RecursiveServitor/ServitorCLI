@@ -48,6 +48,13 @@ sub allocations {
     return $items;
 }
 
+sub apply_mode {
+    my ($row,$mode) = @_;
+    $row->{mode} = $mode;
+    $row->{spending_enabled} = $mode eq 'measured' && $row->{state} eq 'active'
+        ? JSON::PP::true : JSON::PP::false;
+}
+
 # Read grants and usage together. The attempt primary key makes settlement
 # idempotent, including reports reconciled after a Run has closed.
 sub snapshot {
@@ -180,8 +187,11 @@ sub admission {
             } @$pending;
         }
     }
+    # The admitted view precedes this attempt's own pending debit.
+    apply_mode($balance,'measured');
+    $balance->{authorization_id} = $link->{authorization_id};
     return {authorization_id=>$link->{authorization_id},revision=>$balance->{revision},
-        units=>\@units,reasons=>\@blocked};
+        units=>\@units,reasons=>\@blocked,balance=>$balance};
 }
 
 # The revision and units are part of the same commit as the pending debit.

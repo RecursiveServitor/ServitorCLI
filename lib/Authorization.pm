@@ -70,7 +70,7 @@ sub balance {
     my $key = valid_id($id);
     RunAccounting::request_error("Unknown authorization\n",44) unless exists_ledger();
     my $row = RunAccounting::balance(project(),$key);
-    apply_mode($row,mode($id));
+    RunAccounting::apply_mode($row,mode($id));
     return [{%$row,authorization_id=>$id}];
 }
 
@@ -94,20 +94,13 @@ sub select_rows {
           ON first.project=e.project AND first.authorization_id=e.authorization_id AND first.revision=1
         WHERE e.project=$project AND $where ORDER BY first.rowid,e.revision;";
 }
-sub apply_mode {
-    my ($row,$mode) = @_;
-    $row->{mode} = $mode;
-    $row->{spending_enabled} = $mode eq 'measured' && $row->{state} eq 'active'
-        ? JSON::PP::true : JSON::PP::false;
-}
-
 sub receipts {
     my ($rows) = @_;
     for my $row (@$rows) {
         $row->{source} = decode_json($row->{source});
         $row->{allocations} = decode_json($row->{allocations});
         delete $row->{allocations} unless @{$row->{allocations}};
-        apply_mode($row,delete($row->{source}{mode}) // 'shadow');
+        RunAccounting::apply_mode($row,delete($row->{source}{mode}) // 'shadow');
     }
     return $rows;
 }

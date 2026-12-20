@@ -17,7 +17,7 @@ SH
 cat > .servitor/providers/local-meter <<'SH'
 #!/bin/sh
 set -eu
-cat >/dev/null
+cat > "$FIXTURE/$SERVITOR_RUN_ID.prompt"
 cp "$SERVITOR_EXECUTOR_REQUEST" "$FIXTURE/$SERVITOR_RUN_ID.request"
 "$SERVITOR_CLI" executor context > "$FIXTURE/$SERVITOR_RUN_ID.context"
 echo "$SERVITOR_RUN_ID" >> "$FIXTURE/calls"
@@ -34,6 +34,17 @@ cat > .servitor/workflows/review.json <<'JSON'
     "recovery":{"read_only":true},"outcomes":{"ok":"finish"}}}}
 }
 JSON
+route=${1:-direct}
+case "$route" in
+    profile)
+        jq 'del(.policy.states.assess.provider) | .policy.states.assess.executor_profile="assessor"' \
+            .servitor/workflows/review.json > review
+        mv review .servitor/workflows/review.json
+        echo '{"version":1,"executors":{"assessor":{"providers":[{"provider":"local-meter"}]}}}' > .servitor/executors.json
+        ;;
+    direct) ;;
+    *) exit 2 ;;
+esac
 cat > .servitor/workflows.json <<'JSON'
 {"version":1,"entry_points":{"brief":"review"},"workflows":{"review":".servitor/workflows/review.json"}}
 JSON
@@ -45,7 +56,7 @@ cat > grant <<'JSON'
 JSON
 run=$("$cli" authorization create --file grant | jq -er .authorization_id)
 start() {
-    jq -n --arg run "$run" --arg id "$1" '{id:$id,title:$id,brief:$id,authorization_id:$run}' > brief
+    jq -n --arg run "$run" --arg id "$1" '{id:$id,title:$id,brief:($id+" · Ændring €19.90"),authorization_id:$run}' > brief
     "$cli" project brief --file brief >/dev/null
 }
 await_state() {
@@ -64,19 +75,44 @@ await_state first applied
 start second
 await_state second admission_wait
 launch=$(jq -er '.data.launch_id' action)
+jq -e '.data.workflow_catalog | select(.run.revision==1 and .run.resources.pool.units.credits.remaining==0)' action > pinned
+# Keep the controller's published inputs byte-for-byte, even when the
+# admission changes. The scheduler renders the updated visit per attempt.
+saved=("$XDG_STATE_HOME"/servitor/servitor/*/launches/"$launch"/request.json)
+if [[ $route == profile ]]; then saved+=("$(dirname "${saved[0]}")/visit.json"); fi
+sha256sum "${saved[@]}" > checksums
 test "$(wc -l <calls)" = 1
 "$cli" authorization increase --id "$run" --expected 1 --operation-id replenish \
     --resource pool --unit credits --amount 1 >/dev/null
+"$cli" authorization balance --id "$run" > expected
 await_state second applied
+jq -e --slurpfile pinned pinned '.data.workflow_catalog==$pinned[0]' action >/dev/null
 test "$(jq -er '.data.launch_id' action)" = "$launch"
+sha256sum -c --status checksums
 test "$(wc -l <calls)" = 2
 "$cli" resource usage --run "$launch" > usage
 jq -e '.entries|length==1 and .[0].authorization_revision==2' usage >/dev/null
-jq -n --slurpfile ctx "$launch.context" --slurpfile req "$launch.request" --slurpfile usage usage '
+jq -Rc --arg id "$launch" 'fromjson? | select(type=="object" and .launch_id==$id and .workflow_catalog)' \
+    "$launch.prompt" > visit
+jq -n --slurpfile prompt visit --slurpfile ctx "$launch.context" --slurpfile req "$launch.request" --slurpfile usage usage '
   {admitted:$usage[0].entries[0].authorization_revision,
+   prompt:$prompt[0].workflow_catalog.run.revision,
    request:$req[0].workflow_catalog.run.revision,
    context:$ctx[0].workflow_catalog.run.revision,
    seen_balance:$ctx[0].workflow_catalog.run.resources.pool.units.credits}
 ' > comparison
 cat comparison
-jq -e '.context == .admitted and .request == .admitted' comparison >/dev/null
+jq -ne --arg route "$route" --arg id "$launch" --slurpfile expected expected --slurpfile pinned pinned \
+    --slurpfile prompt visit --slurpfile ctx "$launch.context" --slurpfile req "$launch.request" \
+    --slurpfile original "${saved[-1]}" '
+    ($pinned[0] | .run=$expected[0]) as $catalog |
+    $expected[0].revision==2 and $expected[0].resources.pool.units.credits.remaining==1 and
+    $expected[0].resources.pool.pending==0 and
+    ([$prompt,$ctx,$req] | all(length==1 and .[0].launch_id==$id and .[0].workflow_catalog==$catalog)) and
+    $prompt[0]==($original[0] | .workflow_catalog=$catalog) and $ctx[0]==$req[0] and
+    (if $route=="profile" then
+        $prompt[0].executor_profile=="assessor" and $prompt[0].executor_route==null and
+        $prompt[0].executor_plan==null and $ctx[0].executor_route.provider=="local-meter" and
+        ($prompt[0] | del(.executor_profile))==($ctx[0] | del(.executor_route))
+     else $prompt[0]==$ctx[0] end)
+' >/dev/null
