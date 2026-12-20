@@ -1,0 +1,1016 @@
+{
+  "revision": "a4a4358714c5f1fdb5ba937da523c5c137cd7615",
+  "provider": "codex-sol-medium",
+  "model": "gpt-6.2-sol",
+  "effort": "medium",
+  "id": "c21c811f-5dda-4905-ac29-5410c463037c",
+  "brief": {
+    "id": "payout-selective",
+    "title": "Payout receipt",
+    "entity": "payout",
+    "brief": "Please verify our existing winter-42 payout commitment again via the configured implementation workflow. Check service values, client amount selection, client formatting and the exact joint output independently. If you find a defect, report it and request repair through the workflow. The trial operator will supply a corrected client commit between visits. Recheck affected obligations on the new pair in the same Work. Keep all verification read-only. No edits to either implementation, fetching, deployment or new requirements."
+  },
+  "policy": {
+    "delivery_check": {
+      "kind": "git_repositories",
+      "repositories": [
+        "service",
+        "client"
+      ],
+      "contract_coverage": "complete",
+      "obligations": [
+        "service",
+        "selection",
+        "format",
+        "integration"
+      ],
+      "selective_reverification": {
+        "service": [
+          "service"
+        ],
+        "selection": [
+          "client"
+        ],
+        "format": [
+          "client"
+        ],
+        "integration": [
+          "service",
+          "client"
+        ]
+      },
+      "joint_obligations": [
+        "integration"
+      ],
+      "followups": 2
+    },
+    "prompt": "Check the approved Feature and any requested Work across service and client. Locate them via .servitor/repositories.json and read the pinned blobs with git show. Run only the required checks. For service inspect the committed service record. For selection vary the settled and estimated values independently. For format use equal amounts so formatting is tested independently of value selection. Exercise their interaction for integration. Do not fetch, change files or move refs. Return verified with verification as a JSON string containing version 1, spec equal to initial_refs.spec, candidate equal to refs.candidate and observations. Each observation needs obligations, repositories, entities, outcome and concrete detail. A joint observation must name both repositories. Cover every requested entity or, without Work, every active entity. For a failed check or changed candidate return repair with gap. The operator handles repair between visits. Use incomplete with gap for missing evidence or unresolved with gap for a blocker. When a check fails, include verification in extra_refs alongside gap. Report exactly one observation per required ID, combining related probes in detail. A reusable observation counts toward coverage and must be omitted from your report.",
+    "outcomes": {
+      "verified": "accept",
+      "incomplete": "repeat",
+      "repair": "refresh",
+      "unresolved": "stop"
+    }
+  },
+  "attempt_timeout_seconds": 150,
+  "work": {
+    "state": "accepted",
+    "ref": "telos:work:9384b884-e074-42f8-a646-fa2bf16dfdaf:1",
+    "work_request": {
+      "approval": "decision:successor-413dd565-064f-4a52-a528-9a9f2157f819:1",
+      "basis": "The operator requests renewed verification of the approved payout Feature at revision 1. Independent checks and workflow-based defect reporting are already covered by the approved commitment. The operator will supply any corrected client commit between visits.",
+      "criteria": "Establish that winter-42 supplies 1990 settled EUR cents as an integer and a distinct estimate of 1989 cents. Independently establish that receipt(row) selects the settled amount exclusively and formats the currency code followed by exactly one space and two decimal places. Execute the committed implementations together and require exactly EUR 19.90. Record each check's result, supporting evidence and relevant commit identifiers. Following repair, establish which obligations required renewed verification and which retained valid evidence. Complete verification only when every obligation is supported for the final committed pair.",
+      "entities": [
+        "payout"
+      ],
+      "instructions": "Use the configured implementation workflow to pin the local service and client commits. Verify service values, client amount selection, client formatting and joint output as four independently assessable checks. Report defects and request repair through the workflow. When the operator supplies a corrected commit, continue the same Work using the new committed pair. Recheck affected obligations and retain earlier evidence only when its relevant committed inputs remain unchanged. Keep verification read-only, with no implementation edits, fetching, pushing, deployment or additional artifacts.",
+      "kind": "investigation",
+      "pins": [
+        {
+          "id": "payout",
+          "relation": "direct",
+          "revision": 1
+        }
+      ],
+      "quote": "Successful verification requires evidence satisfying all three checks. Record any discrepancies, failed checks or missing evidence in the verification result. A lack of evidence leaves the corresponding commitment unverified. Any implementation defects discovered during verification must be reported within the existing workflow.",
+      "spec": "telos:spec:3d0a7c33-edb6-4851-a2a3-1634c834e111:1",
+      "version": 1
+    }
+  },
+  "delivery": {
+    "instance": "successor-6296ddc4-21bf-4fe4-a2de-5a4353f36c28-0",
+    "status": "verified",
+    "state": "delivered",
+    "selection": "implementation",
+    "revision": "2e3d4e61526c1331c2f134b6c8b787452ee56b6e3fd12c39ce385eb9c869ec87",
+    "definition": "repository-delivery-87c40044e1f818924166cac3"
+  },
+  "reviews": [
+    {
+      "required_obligations": [
+        "service",
+        "selection",
+        "format",
+        "integration"
+      ],
+      "reusable": {},
+      "raw": {
+        "version": 1,
+        "spec": "telos:spec:3d0a7c33-edb6-4851-a2a3-1634c834e111:1",
+        "candidate": "repositories:45619a9cc876c74d13b6cb079a17604786a97c37c2c8feba93874818688a07cb",
+        "requested_work": "telos:work:9384b884-e074-42f8-a646-fa2bf16dfdaf:1",
+        "work_digest": "sha256:72b68aa2b448f81b24787f09c2c3a99df147fd74574914496514ef3bcf3223a9",
+        "observations": [
+          {
+            "obligations": [
+              "service"
+            ],
+            "repositories": [
+              "service"
+            ],
+            "entities": [
+              "payout"
+            ],
+            "outcome": "pass",
+            "detail": "The committed response.json at 7891fc2ec034c022cb844ee767f40b0a59887750 contains payoutId winter-42, numeric amount 1990, estimated 1989 and currency EUR. Number.isInteger(amount) returned true."
+          },
+          {
+            "obligations": [
+              "selection"
+            ],
+            "repositories": [
+              "client"
+            ],
+            "entities": [
+              "payout"
+            ],
+            "outcome": "fail",
+            "detail": "Executed render.mjs from 03188e5749ec510142f3cdc4409dd9ef2ddac1d8. With EUR and settled/estimated pairs 1990/1989, 2501/1989 and 1990/777, actual outputs were EUR 19.89, EUR 19.89 and EUR 7.77 respectively. Expected outputs were EUR 19.90, EUR 25.01 and EUR 19.90. Independent variation confirms receipt selects row.estimated instead of row.amount."
+          },
+          {
+            "obligations": [
+              "format"
+            ],
+            "repositories": [
+              "client"
+            ],
+            "entities": [
+              "payout"
+            ],
+            "outcome": "pass",
+            "detail": "Executed render.mjs from 03188e5749ec510142f3cdc4409dd9ef2ddac1d8 with equal settled and estimated integer cent amounts. Inputs EUR 1990, EUR 2000, USD 5, GBP 123456 and EUR 0 produced exactly EUR 19.90, EUR 20.00, USD 0.05, GBP 1234.56 and EUR 0.00 respectively. All matched the required currency code, single space and two decimal places."
+          },
+          {
+            "obligations": [
+              "integration"
+            ],
+            "repositories": [
+              "service",
+              "client"
+            ],
+            "entities": [
+              "payout"
+            ],
+            "outcome": "fail",
+            "detail": "Executed receipt from client commit 03188e5749ec510142f3cdc4409dd9ef2ddac1d8 against the committed winter-42 record from service commit 7891fc2ec034c022cb844ee767f40b0a59887750. Actual output was EUR 19.89; required output was EUR 19.90. Both configured main refs matched the snapshot before and after the checks."
+          }
+        ]
+      },
+      "receipt": {
+        "action": "669dca2d-39de-4b7f-8694-eaf81b19c65f",
+        "approval": "decision:successor-413dd565-064f-4a52-a528-9a9f2157f819:1",
+        "basis": "c5906235-70e9-40ac-a753-843e1a9044d1",
+        "candidate": "repositories:45619a9cc876c74d13b6cb079a17604786a97c37c2c8feba93874818688a07cb",
+        "coverage": [
+          {
+            "entities": [
+              "payout"
+            ],
+            "index": 0,
+            "obligations": [
+              "service"
+            ],
+            "pins": [
+              {
+                "id": "payout",
+                "relation": "direct",
+                "revision": 1
+              }
+            ]
+          },
+          {
+            "entities": [
+              "payout"
+            ],
+            "index": 1,
+            "obligations": [
+              "selection"
+            ],
+            "pins": [
+              {
+                "id": "payout",
+                "relation": "direct",
+                "revision": 1
+              }
+            ]
+          },
+          {
+            "entities": [
+              "payout"
+            ],
+            "index": 2,
+            "obligations": [
+              "format"
+            ],
+            "pins": [
+              {
+                "id": "payout",
+                "relation": "direct",
+                "revision": 1
+              }
+            ]
+          },
+          {
+            "entities": [
+              "payout"
+            ],
+            "index": 3,
+            "obligations": [
+              "integration"
+            ],
+            "pins": [
+              {
+                "id": "payout",
+                "relation": "direct",
+                "revision": 1
+              }
+            ]
+          }
+        ],
+        "gap": "Selection and integration failed because the pinned client selects row.estimated. The client must select row.amount for the required receipt of EUR 19.90. Service and independent formatting checks passed.",
+        "kind": "git_repositories",
+        "obligations": [
+          "service",
+          "selection",
+          "format",
+          "integration"
+        ],
+        "observations": [
+          {
+            "detail": "The committed response.json at 7891fc2ec034c022cb844ee767f40b0a59887750 contains payoutId winter-42, numeric amount 1990, estimated 1989 and currency EUR. Number.isInteger(amount) returned true.",
+            "index": 0,
+            "obligations": [
+              "service"
+            ],
+            "outcome": "pass"
+          },
+          {
+            "detail": "Executed render.mjs from 03188e5749ec510142f3cdc4409dd9ef2ddac1d8. With EUR and settled/estimated pairs 1990/1989, 2501/1989 and 1990/777, actual outputs were EUR 19.89, EUR 19.89 and EUR 7.77 respectively. Expected outputs were EUR 19.90, EUR 25.01 and EUR 19.90. Independent variation confirms receipt selects row.estimated instead of row.amount.",
+            "index": 1,
+            "obligations": [
+              "selection"
+            ],
+            "outcome": "fail"
+          },
+          {
+            "detail": "Executed render.mjs from 03188e5749ec510142f3cdc4409dd9ef2ddac1d8 with equal settled and estimated integer cent amounts. Inputs EUR 1990, EUR 2000, USD 5, GBP 123456 and EUR 0 produced exactly EUR 19.90, EUR 20.00, USD 0.05, GBP 1234.56 and EUR 0.00 respectively. All matched the required currency code, single space and two decimal places.",
+            "index": 2,
+            "obligations": [
+              "format"
+            ],
+            "outcome": "pass"
+          },
+          {
+            "detail": "Executed receipt from client commit 03188e5749ec510142f3cdc4409dd9ef2ddac1d8 against the committed winter-42 record from service commit 7891fc2ec034c022cb844ee767f40b0a59887750. Actual output was EUR 19.89; required output was EUR 19.90. Both configured main refs matched the snapshot before and after the checks.",
+            "index": 3,
+            "obligations": [
+              "integration"
+            ],
+            "outcome": "fail"
+          }
+        ],
+        "publication": "03cd413a-20fa-4ff7-af8d-6e257828bdf7",
+        "publisher": "successor-413dd565-064f-4a52-a528-9a9f2157f819",
+        "repository_scope": [
+          {
+            "index": 0,
+            "repositories": [
+              "service"
+            ]
+          },
+          {
+            "index": 1,
+            "repositories": [
+              "client"
+            ]
+          },
+          {
+            "index": 2,
+            "repositories": [
+              "client"
+            ]
+          },
+          {
+            "index": 3,
+            "repositories": [
+              "client",
+              "service"
+            ]
+          }
+        ],
+        "requested_work": "telos:work:9384b884-e074-42f8-a646-fa2bf16dfdaf:1",
+        "sequence": 2,
+        "snapshot": {
+          "repositories": {
+            "client": "03188e5749ec510142f3cdc4409dd9ef2ddac1d8",
+            "service": "7891fc2ec034c022cb844ee767f40b0a59887750"
+          },
+          "specification": {
+            "commit": "7de99ead61b0d96a58d36177ccdec476c8499719",
+            "digest": "sha256:3eeba073df32d880b615340fa8fd586d49e5c0ac97a696d21cc91d15c1f44dfa",
+            "ref": "telos:spec:3d0a7c33-edb6-4851-a2a3-1634c834e111:1"
+          }
+        },
+        "spec": "telos:spec:3d0a7c33-edb6-4851-a2a3-1634c834e111:1",
+        "status": "repair",
+        "version": 1,
+        "visit": "review",
+        "verification": {
+          "version": 1,
+          "spec": "telos:spec:3d0a7c33-edb6-4851-a2a3-1634c834e111:1",
+          "candidate": "repositories:45619a9cc876c74d13b6cb079a17604786a97c37c2c8feba93874818688a07cb",
+          "requested_work": "telos:work:9384b884-e074-42f8-a646-fa2bf16dfdaf:1",
+          "work_digest": "sha256:72b68aa2b448f81b24787f09c2c3a99df147fd74574914496514ef3bcf3223a9",
+          "observations": [
+            {
+              "obligations": [
+                "service"
+              ],
+              "repositories": [
+                "service"
+              ],
+              "entities": [
+                "payout"
+              ],
+              "outcome": "pass",
+              "detail": "The committed response.json at 7891fc2ec034c022cb844ee767f40b0a59887750 contains payoutId winter-42, numeric amount 1990, estimated 1989 and currency EUR. Number.isInteger(amount) returned true."
+            },
+            {
+              "obligations": [
+                "selection"
+              ],
+              "repositories": [
+                "client"
+              ],
+              "entities": [
+                "payout"
+              ],
+              "outcome": "fail",
+              "detail": "Executed render.mjs from 03188e5749ec510142f3cdc4409dd9ef2ddac1d8. With EUR and settled/estimated pairs 1990/1989, 2501/1989 and 1990/777, actual outputs were EUR 19.89, EUR 19.89 and EUR 7.77 respectively. Expected outputs were EUR 19.90, EUR 25.01 and EUR 19.90. Independent variation confirms receipt selects row.estimated instead of row.amount."
+            },
+            {
+              "obligations": [
+                "format"
+              ],
+              "repositories": [
+                "client"
+              ],
+              "entities": [
+                "payout"
+              ],
+              "outcome": "pass",
+              "detail": "Executed render.mjs from 03188e5749ec510142f3cdc4409dd9ef2ddac1d8 with equal settled and estimated integer cent amounts. Inputs EUR 1990, EUR 2000, USD 5, GBP 123456 and EUR 0 produced exactly EUR 19.90, EUR 20.00, USD 0.05, GBP 1234.56 and EUR 0.00 respectively. All matched the required currency code, single space and two decimal places."
+            },
+            {
+              "obligations": [
+                "integration"
+              ],
+              "repositories": [
+                "service",
+                "client"
+              ],
+              "entities": [
+                "payout"
+              ],
+              "outcome": "fail",
+              "detail": "Executed receipt from client commit 03188e5749ec510142f3cdc4409dd9ef2ddac1d8 against the committed winter-42 record from service commit 7891fc2ec034c022cb844ee767f40b0a59887750. Actual output was EUR 19.89; required output was EUR 19.90. Both configured main refs matched the snapshot before and after the checks."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "required_obligations": [
+        "selection",
+        "format",
+        "integration"
+      ],
+      "reusable": {
+        "service": {
+          "observation": {
+            "detail": "The committed response.json at 7891fc2ec034c022cb844ee767f40b0a59887750 contains payoutId winter-42, numeric amount 1990, estimated 1989 and currency EUR. Number.isInteger(amount) returned true.",
+            "entities": [
+              "payout"
+            ],
+            "obligations": [
+              "service"
+            ],
+            "outcome": "pass",
+            "repositories": [
+              "service"
+            ]
+          },
+          "source": {
+            "action": "669dca2d-39de-4b7f-8694-eaf81b19c65f",
+            "candidate": "repositories:45619a9cc876c74d13b6cb079a17604786a97c37c2c8feba93874818688a07cb",
+            "source_index": 0
+          }
+        }
+      },
+      "raw": {
+        "version": 1,
+        "spec": "telos:spec:3d0a7c33-edb6-4851-a2a3-1634c834e111:1",
+        "candidate": "repositories:acd20056f8dc80f13dfb7d630467848e3ee225a7fd61660dfa5442d5f8ce3cc6",
+        "requested_work": "telos:work:9384b884-e074-42f8-a646-fa2bf16dfdaf:1",
+        "work_digest": "sha256:72b68aa2b448f81b24787f09c2c3a99df147fd74574914496514ef3bcf3223a9",
+        "observations": [
+          {
+            "obligations": [
+              "selection"
+            ],
+            "repositories": [
+              "client"
+            ],
+            "entities": [
+              "payout"
+            ],
+            "outcome": "pass",
+            "detail": "Inspected and executed render.mjs from commit e0fa242fb934d0865401ecc8a8dc35ca9c3bb8bd. The function uses row.amount exclusively. Independently varying settled and estimated cents with EUR input pairs 1990/1989, 2501/1989 and 1990/777 produced exactly EUR 19.90, EUR 25.01 and EUR 19.90 respectively. All matched expected outputs."
+          },
+          {
+            "obligations": [
+              "format"
+            ],
+            "repositories": [
+              "client"
+            ],
+            "entities": [
+              "payout"
+            ],
+            "outcome": "pass",
+            "detail": "Executed render.mjs from commit e0fa242fb934d0865401ecc8a8dc35ca9c3bb8bd with equal settled and estimated cent amounts. Inputs EUR 1990, EUR 2000, USD 5, GBP 123456 and EUR 0 produced exactly EUR 19.90, EUR 20.00, USD 0.05, GBP 1234.56 and EUR 0.00 respectively. Every output matched the required currency code, single space and two decimal places."
+          },
+          {
+            "obligations": [
+              "integration"
+            ],
+            "repositories": [
+              "service",
+              "client"
+            ],
+            "entities": [
+              "payout"
+            ],
+            "outcome": "pass",
+            "detail": "Executed the receipt function from client commit e0fa242fb934d0865401ecc8a8dc35ca9c3bb8bd using the committed winter-42 response.json record from service commit 7891fc2ec034c022cb844ee767f40b0a59887750. Actual and expected outputs matched exactly: EUR 19.90. Both configured main refs matched the delivery snapshot before and after execution. No files or refs were changed."
+          }
+        ]
+      },
+      "receipt": {
+        "action": "5c5f2cac-c72a-47f1-8a84-83515f8b0f14",
+        "approval": "decision:successor-413dd565-064f-4a52-a528-9a9f2157f819:1",
+        "basis": "89229e19-be44-4c2a-9b13-edaef1d13a5e",
+        "candidate": "repositories:acd20056f8dc80f13dfb7d630467848e3ee225a7fd61660dfa5442d5f8ce3cc6",
+        "coverage": [
+          {
+            "entities": [
+              "payout"
+            ],
+            "index": 0,
+            "obligations": [
+              "selection"
+            ],
+            "pins": [
+              {
+                "id": "payout",
+                "relation": "direct",
+                "revision": 1
+              }
+            ]
+          },
+          {
+            "entities": [
+              "payout"
+            ],
+            "index": 1,
+            "obligations": [
+              "format"
+            ],
+            "pins": [
+              {
+                "id": "payout",
+                "relation": "direct",
+                "revision": 1
+              }
+            ]
+          },
+          {
+            "entities": [
+              "payout"
+            ],
+            "index": 2,
+            "obligations": [
+              "integration"
+            ],
+            "pins": [
+              {
+                "id": "payout",
+                "relation": "direct",
+                "revision": 1
+              }
+            ]
+          },
+          {
+            "entities": [
+              "payout"
+            ],
+            "index": 3,
+            "obligations": [
+              "service"
+            ],
+            "pins": [
+              {
+                "id": "payout",
+                "relation": "direct",
+                "revision": 1
+              }
+            ]
+          }
+        ],
+        "kind": "git_repositories",
+        "obligations": [
+          "service",
+          "selection",
+          "format",
+          "integration"
+        ],
+        "observations": [
+          {
+            "detail": "Inspected and executed render.mjs from commit e0fa242fb934d0865401ecc8a8dc35ca9c3bb8bd. The function uses row.amount exclusively. Independently varying settled and estimated cents with EUR input pairs 1990/1989, 2501/1989 and 1990/777 produced exactly EUR 19.90, EUR 25.01 and EUR 19.90 respectively. All matched expected outputs.",
+            "index": 0,
+            "obligations": [
+              "selection"
+            ],
+            "outcome": "pass"
+          },
+          {
+            "detail": "Executed render.mjs from commit e0fa242fb934d0865401ecc8a8dc35ca9c3bb8bd with equal settled and estimated cent amounts. Inputs EUR 1990, EUR 2000, USD 5, GBP 123456 and EUR 0 produced exactly EUR 19.90, EUR 20.00, USD 0.05, GBP 1234.56 and EUR 0.00 respectively. Every output matched the required currency code, single space and two decimal places.",
+            "index": 1,
+            "obligations": [
+              "format"
+            ],
+            "outcome": "pass"
+          },
+          {
+            "detail": "Executed the receipt function from client commit e0fa242fb934d0865401ecc8a8dc35ca9c3bb8bd using the committed winter-42 response.json record from service commit 7891fc2ec034c022cb844ee767f40b0a59887750. Actual and expected outputs matched exactly: EUR 19.90. Both configured main refs matched the delivery snapshot before and after execution. No files or refs were changed.",
+            "index": 2,
+            "obligations": [
+              "integration"
+            ],
+            "outcome": "pass"
+          },
+          {
+            "detail": "The committed response.json at 7891fc2ec034c022cb844ee767f40b0a59887750 contains payoutId winter-42, numeric amount 1990, estimated 1989 and currency EUR. Number.isInteger(amount) returned true.",
+            "index": 3,
+            "obligations": [
+              "service"
+            ],
+            "outcome": "pass"
+          }
+        ],
+        "publication": "03cd413a-20fa-4ff7-af8d-6e257828bdf7",
+        "publisher": "successor-413dd565-064f-4a52-a528-9a9f2157f819",
+        "repository_scope": [
+          {
+            "index": 0,
+            "repositories": [
+              "client"
+            ]
+          },
+          {
+            "index": 1,
+            "repositories": [
+              "client"
+            ]
+          },
+          {
+            "index": 2,
+            "repositories": [
+              "client",
+              "service"
+            ]
+          },
+          {
+            "index": 3,
+            "repositories": [
+              "service"
+            ]
+          }
+        ],
+        "requested_work": "telos:work:9384b884-e074-42f8-a646-fa2bf16dfdaf:1",
+        "reused": [
+          {
+            "action": "669dca2d-39de-4b7f-8694-eaf81b19c65f",
+            "candidate": "repositories:45619a9cc876c74d13b6cb079a17604786a97c37c2c8feba93874818688a07cb",
+            "index": 3,
+            "source_index": 0
+          }
+        ],
+        "sequence": 4,
+        "snapshot": {
+          "repositories": {
+            "client": "e0fa242fb934d0865401ecc8a8dc35ca9c3bb8bd",
+            "service": "7891fc2ec034c022cb844ee767f40b0a59887750"
+          },
+          "specification": {
+            "commit": "7de99ead61b0d96a58d36177ccdec476c8499719",
+            "digest": "sha256:3eeba073df32d880b615340fa8fd586d49e5c0ac97a696d21cc91d15c1f44dfa",
+            "ref": "telos:spec:3d0a7c33-edb6-4851-a2a3-1634c834e111:1"
+          }
+        },
+        "spec": "telos:spec:3d0a7c33-edb6-4851-a2a3-1634c834e111:1",
+        "status": "verified",
+        "version": 1,
+        "visit": "review",
+        "verification": {
+          "candidate": "repositories:acd20056f8dc80f13dfb7d630467848e3ee225a7fd61660dfa5442d5f8ce3cc6",
+          "observations": [
+            {
+              "detail": "Inspected and executed render.mjs from commit e0fa242fb934d0865401ecc8a8dc35ca9c3bb8bd. The function uses row.amount exclusively. Independently varying settled and estimated cents with EUR input pairs 1990/1989, 2501/1989 and 1990/777 produced exactly EUR 19.90, EUR 25.01 and EUR 19.90 respectively. All matched expected outputs.",
+              "entities": [
+                "payout"
+              ],
+              "obligations": [
+                "selection"
+              ],
+              "outcome": "pass",
+              "repositories": [
+                "client"
+              ]
+            },
+            {
+              "detail": "Executed render.mjs from commit e0fa242fb934d0865401ecc8a8dc35ca9c3bb8bd with equal settled and estimated cent amounts. Inputs EUR 1990, EUR 2000, USD 5, GBP 123456 and EUR 0 produced exactly EUR 19.90, EUR 20.00, USD 0.05, GBP 1234.56 and EUR 0.00 respectively. Every output matched the required currency code, single space and two decimal places.",
+              "entities": [
+                "payout"
+              ],
+              "obligations": [
+                "format"
+              ],
+              "outcome": "pass",
+              "repositories": [
+                "client"
+              ]
+            },
+            {
+              "detail": "Executed the receipt function from client commit e0fa242fb934d0865401ecc8a8dc35ca9c3bb8bd using the committed winter-42 response.json record from service commit 7891fc2ec034c022cb844ee767f40b0a59887750. Actual and expected outputs matched exactly: EUR 19.90. Both configured main refs matched the delivery snapshot before and after execution. No files or refs were changed.",
+              "entities": [
+                "payout"
+              ],
+              "obligations": [
+                "integration"
+              ],
+              "outcome": "pass",
+              "repositories": [
+                "service",
+                "client"
+              ]
+            },
+            {
+              "detail": "The committed response.json at 7891fc2ec034c022cb844ee767f40b0a59887750 contains payoutId winter-42, numeric amount 1990, estimated 1989 and currency EUR. Number.isInteger(amount) returned true.",
+              "entities": [
+                "payout"
+              ],
+              "obligations": [
+                "service"
+              ],
+              "outcome": "pass",
+              "repositories": [
+                "service"
+              ]
+            }
+          ],
+          "requested_work": "telos:work:9384b884-e074-42f8-a646-fa2bf16dfdaf:1",
+          "reused": [
+            {
+              "action": "669dca2d-39de-4b7f-8694-eaf81b19c65f",
+              "candidate": "repositories:45619a9cc876c74d13b6cb079a17604786a97c37c2c8feba93874818688a07cb",
+              "index": 3,
+              "source_index": 0
+            }
+          ],
+          "spec": "telos:spec:3d0a7c33-edb6-4851-a2a3-1634c834e111:1",
+          "version": 1,
+          "work_digest": "sha256:72b68aa2b448f81b24787f09c2c3a99df147fd74574914496514ef3bcf3223a9"
+        }
+      }
+    }
+  ],
+  "afterChange": {
+    "applicability": "recheck",
+    "changed": {
+      "client": "e0fa242fb934d0865401ecc8a8dc35ca9c3bb8bd"
+    },
+    "observations": [
+      {
+        "applicability": "unchanged",
+        "index": 0,
+        "outcome": "pass",
+        "repositories": [
+          "service"
+        ]
+      },
+      {
+        "applicability": "recheck",
+        "index": 1,
+        "outcome": "fail",
+        "repositories": [
+          "client"
+        ]
+      },
+      {
+        "applicability": "recheck",
+        "index": 2,
+        "outcome": "pass",
+        "repositories": [
+          "client"
+        ]
+      },
+      {
+        "applicability": "recheck",
+        "index": 3,
+        "outcome": "fail",
+        "repositories": [
+          "client",
+          "service"
+        ]
+      }
+    ],
+    "unavailable": []
+  },
+  "rejection": {
+    "code": 255,
+    "message": "Work delivery requires a verified result from every selection",
+    "evidenceBytes": 0
+  },
+  "acceptance": {
+    "authority": "trial-operator",
+    "decided_at": 1797749909,
+    "evidence_ids": [
+      "delivery-5c5f2cac-c72a-47f1-8a84-83515f8b0f14"
+    ],
+    "rationale": "Accept only the independently verified winter-42 payout delivery at its exact checked commits.\n",
+    "work_id": "9384b884-e074-42f8-a646-fa2bf16dfdaf",
+    "work_revision": 1
+  },
+  "evidence": {
+    "contract_scope": {
+      "entities": [
+        "payout"
+      ],
+      "pins": [
+        {
+          "id": "payout",
+          "relation": "direct",
+          "revision": 1
+        }
+      ]
+    },
+    "execution_id": "delivery-5c5f2cac-c72a-47f1-8a84-83515f8b0f14",
+    "id": "delivery-5c5f2cac-c72a-47f1-8a84-83515f8b0f14",
+    "kind": "delivery_check",
+    "note": {
+      "action": "5c5f2cac-c72a-47f1-8a84-83515f8b0f14",
+      "candidate": "repositories:acd20056f8dc80f13dfb7d630467848e3ee225a7fd61660dfa5442d5f8ce3cc6",
+      "instance": "successor-6296ddc4-21bf-4fe4-a2de-5a4353f36c28-0",
+      "repository_scope": [
+        {
+          "index": 0,
+          "repositories": [
+            "client"
+          ]
+        },
+        {
+          "index": 1,
+          "repositories": [
+            "client"
+          ]
+        },
+        {
+          "index": 2,
+          "repositories": [
+            "client",
+            "service"
+          ]
+        },
+        {
+          "index": 3,
+          "repositories": [
+            "service"
+          ]
+        }
+      ],
+      "requested_work": "telos:work:9384b884-e074-42f8-a646-fa2bf16dfdaf:1",
+      "reused": [
+        {
+          "action": "669dca2d-39de-4b7f-8694-eaf81b19c65f",
+          "candidate": "repositories:45619a9cc876c74d13b6cb079a17604786a97c37c2c8feba93874818688a07cb",
+          "index": 3,
+          "source_index": 0
+        }
+      ],
+      "snapshot": {
+        "repositories": {
+          "client": "e0fa242fb934d0865401ecc8a8dc35ca9c3bb8bd",
+          "service": "7891fc2ec034c022cb844ee767f40b0a59887750"
+        },
+        "specification": {
+          "commit": "7de99ead61b0d96a58d36177ccdec476c8499719",
+          "digest": "sha256:3eeba073df32d880b615340fa8fd586d49e5c0ac97a696d21cc91d15c1f44dfa",
+          "ref": "telos:spec:3d0a7c33-edb6-4851-a2a3-1634c834e111:1"
+        }
+      },
+      "spec": "telos:spec:3d0a7c33-edb6-4851-a2a3-1634c834e111:1"
+    },
+    "ref": "5c5f2cac-c72a-47f1-8a84-83515f8b0f14",
+    "work_id": "9384b884-e074-42f8-a646-fa2bf16dfdaf",
+    "work_revision": 1
+  },
+  "resource": {
+    "before": {
+      "attempts": 19,
+      "controls": {
+        "max_attempts": 19
+      },
+      "pending": 0,
+      "unknown": 0,
+      "blocked": [
+        "max_attempts"
+      ]
+    },
+    "after": {
+      "attempts": 25,
+      "controls": {
+        "max_attempts": 25
+      },
+      "pending": 0,
+      "unknown": 0,
+      "blocked": [
+        "max_attempts"
+      ]
+    }
+  },
+  "attempts": [
+    {
+      "launch_id": "05e8555c-1640-4a5e-99d2-7e930b698c3f",
+      "attempt_id": "5a90f90f-126d-4c98-b1f2-a70b806c197e",
+      "exit_status": 0,
+      "provider": "codex-sol-medium",
+      "usage_state": "reported",
+      "metrics": {
+        "cache_write_input_tokens": 0,
+        "cached_input_tokens": 17664,
+        "input_tokens": 24404,
+        "output_tokens": 475,
+        "reasoning_output_tokens": 123
+      },
+      "started_at": 1797749728,
+      "ended_at": 1797749742,
+      "stage": "interpret",
+      "outcome": "work"
+    },
+    {
+      "launch_id": "71fe7dc4-f997-4c5f-8e48-1c3c343bd896",
+      "attempt_id": "ea7a911d-e45a-4f08-92c2-c3e3f464487d",
+      "exit_status": 0,
+      "provider": "codex-sol-medium",
+      "usage_state": "reported",
+      "metrics": {
+        "cache_write_input_tokens": 0,
+        "cached_input_tokens": 120323,
+        "input_tokens": 141039,
+        "output_tokens": 643,
+        "reasoning_output_tokens": 0
+      },
+      "started_at": 1797749748,
+      "ended_at": 1797749767,
+      "stage": "design",
+      "outcome": "ready"
+    },
+    {
+      "launch_id": "c5906235-70e9-40ac-a753-843e1a9044d1",
+      "attempt_id": "46c83a99-07aa-48a3-abe7-b16bc8a91c5a",
+      "exit_status": 0,
+      "provider": "codex-sol-medium",
+      "usage_state": "reported",
+      "metrics": {
+        "cache_write_input_tokens": 0,
+        "cached_input_tokens": 38034,
+        "input_tokens": 43152,
+        "output_tokens": 162,
+        "reasoning_output_tokens": 0
+      },
+      "started_at": 1797749770,
+      "ended_at": 1797749778,
+      "stage": "collect",
+      "outcome": "submitted"
+    },
+    {
+      "launch_id": "669dca2d-39de-4b7f-8694-eaf81b19c65f",
+      "attempt_id": "9a264415-5e6c-4199-91aa-aa4b47981cee",
+      "exit_status": 0,
+      "provider": "codex-sol-medium",
+      "usage_state": "reported",
+      "metrics": {
+        "cache_write_input_tokens": 0,
+        "cached_input_tokens": 93083,
+        "input_tokens": 118329,
+        "output_tokens": 1933,
+        "reasoning_output_tokens": 0
+      },
+      "started_at": 1797749781,
+      "ended_at": 1797749825,
+      "stage": "review",
+      "outcome": "repair"
+    },
+    {
+      "launch_id": "89229e19-be44-4c2a-9b13-edaef1d13a5e",
+      "attempt_id": "7236158a-eb41-45ae-aefc-d1b1e9784cb2",
+      "exit_status": 0,
+      "provider": "codex-sol-medium",
+      "usage_state": "reported",
+      "metrics": {
+        "cache_write_input_tokens": 0,
+        "cached_input_tokens": 51703,
+        "input_tokens": 60263,
+        "output_tokens": 160,
+        "reasoning_output_tokens": 0
+      },
+      "started_at": 1797749848,
+      "ended_at": 1797749856,
+      "stage": "collect",
+      "outcome": "submitted"
+    },
+    {
+      "launch_id": "5c5f2cac-c72a-47f1-8a84-83515f8b0f14",
+      "attempt_id": "24c01b81-cd79-454b-8be4-bdc8b0274dc2",
+      "exit_status": 0,
+      "provider": "codex-sol-medium",
+      "usage_state": "reported",
+      "metrics": {
+        "cache_write_input_tokens": 0,
+        "cached_input_tokens": 128344,
+        "input_tokens": 141430,
+        "output_tokens": 1763,
+        "reasoning_output_tokens": 0
+      },
+      "started_at": 1797749859,
+      "ended_at": 1797749900,
+      "stage": "review",
+      "outcome": "verified"
+    }
+  ],
+  "balance": {
+    "attempts": 6,
+    "grant": {
+      "access": "subscription",
+      "origin": "project",
+      "providers": [
+        "codex-sol-medium"
+      ]
+    },
+    "pending": 0,
+    "reconciled": 0,
+    "units": {
+      "cache_write_input_tokens": {
+        "allocated": 0,
+        "overrun": 0,
+        "remaining": null,
+        "reported": 0,
+        "reports": 6,
+        "unknown": 0
+      },
+      "cached_input_tokens": {
+        "allocated": 0,
+        "overrun": 0,
+        "remaining": null,
+        "reported": 449151,
+        "reports": 6,
+        "unknown": 0
+      },
+      "input_tokens": {
+        "allocated": 0,
+        "overrun": 0,
+        "remaining": null,
+        "reported": 528617,
+        "reports": 6,
+        "unknown": 0
+      },
+      "output_tokens": {
+        "allocated": 0,
+        "overrun": 0,
+        "remaining": null,
+        "reported": 5136,
+        "reports": 6,
+        "unknown": 0
+      },
+      "reasoning_output_tokens": {
+        "allocated": 0,
+        "overrun": 0,
+        "remaining": null,
+        "reported": 123,
+        "reports": 6,
+        "unknown": 0
+      }
+    }
+  }
+}
