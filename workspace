@@ -7,7 +7,15 @@ use JSON::PP;
 use TaskWorkspace;
 
 my ($op,$override) = @ARGV;
-my $usage = "Usage: servitor workspace list\n       servitor workspace {open|checkpoint|remove} [PROVIDER] < request.json\n";
+my $usage = <<'HELP';
+Usage: servitor workspace init [--name NAME] [--model MODEL] [--effort EFFORT]
+       servitor workspace show [--name NAME]
+       servitor workspace telos [--name NAME] [--id ID] [MESSAGE]
+       servitor workspace list
+       servitor workspace {open|checkpoint|remove} [PROVIDER] < request.json
+Run workspace init --help or workspace telos --help for details.
+The last four operations manage task checkouts in the current Project.
+HELP
 if (defined $op && $op =~ /\A(?:-h|--help)\z/) { print $usage; exit }
 die $usage unless defined $op && @ARGV <= 2 && $op =~ /\A(?:open|checkpoint|remove)\z/;
 my $cfg = TaskWorkspace::configuration($override);

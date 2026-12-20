@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "id": "workspace-v1",
+  "files": ["workflows.json"],
+  "assets": {
+    "workflows/telos.json": "workspace-telos.json",
+    "roles/telos.md": "workspace-telos.md"
+  },
+  "profile": "telos",
+  "default_preset": "codex",
+  "presets": {
+    "codex": {
+      "provider": "codex",
+      "requires": ["codex"],
+      "files": ["resources.json", "run-defaults.json"]
+    }
+  }
+}

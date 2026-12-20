@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "id": "workspace-telos",
+  "definition": {
+    "initial": "interpret",
+    "states": ["interpret", "clarify", "review", "saved"],
+    "terminal": ["saved"],
+    "terminal_outcomes": {"saved": "succeeded"},
+    "transitions": [
+      {"from": "interpret", "name": "ask", "to": "clarify", "requires": ["question"]},
+      {"from": "clarify", "name": "answer", "to": "interpret", "requires": ["answer"]},
+      {"from": "interpret", "name": "draft", "to": "review", "requires": ["draft"]},
+      {"from": "review", "name": "revise", "to": "interpret", "requires": ["changes"]},
+      {"from": "review", "name": "save", "to": "saved", "requires": []}
+    ]
+  },
+  "policy": {
+    "role_bindings": {"common": [".servitor/roles/telos.md"]},
+    "states": {
+      "interpret": {
+        "executor_profile": "telos",
+        "include_history": true,
+        "recovery": {"read_only": true},
+        "prompt": "Discuss the operator's idea before a Project exists. Return ask with question or draft with the complete proposed brief in draft.",
+        "outcomes": {"ask": "ask", "draft": "draft"}
+      },
+      "clarify": {
+        "decision": {
+          "prompt_ref": "question", "subject_digest_ref": "question",
+          "choices": [{"id": "answer", "label": "Answer", "edge": "answer", "text": "required", "text_ref": "answer"}]
+        }
+      },
+      "review": {
+        "decision": {
+          "prompt": "Keep this brief or describe what to change.",
+          "preview_ref": "draft", "subject_digest_ref": "draft",
+          "choices": [
+            {"id": "revise", "label": "Revise", "edge": "revise", "text": "required", "text_ref": "changes"},
+            {"id": "save", "label": "Save brief", "edge": "save"}
+          ]
+        }
+      }
+    }
+  }
+}

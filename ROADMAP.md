@@ -1,8 +1,14 @@
 # ServitorCLI roadmap
 
-18 December 2026 · [Operator intent](docs/telos.md) · [Default workflows](docs/telos-workflow.md) · [Operator guide](docs/servitor.md)
+20 December 2026 · [Operator intent](docs/telos.md) · [Default workflows](docs/telos-workflow.md) · [Operator guide](docs/servitor.md)
 
-## Next up — one specification per Project
+## Workspace and Project setup
+
+- [x] [Initialize a Workspace and interview with Telos](docs/servitor.md#talk-to-telos-before-creating-a-project) before choosing a Project. A [live Sol interview](docs/reviews/live-workspace-telos-2026-12-20.md) resumed in another checkout and saved a brief under the original Run. [Scripted tests](tests/workspace-telos.t) cover isolation, revision, replay and retry.
+- [ ] Next acceptance case — use `servitor project init` to create a Project from a chosen saved brief. Repeating the operation should recover the same Project and brief without duplicating them. Keep Project spending authority separate from the interview Run and require the normal specification approval.
+- [ ] Open an existing portable Project from a second Workspace. Resolve its repository membership and local executor choices without publishing machine-specific configuration.
+
+## One specification per Project
 
 Telos maintains the [living Project specification](docs/project-specification.md). The operator's domain of interest determines which commitments require operator approval and which technical decisions Telos can make.
 

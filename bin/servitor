@@ -29,7 +29,7 @@ Usage: servitor COMMAND [arguments...]
   telos                  Manage specifications, interviews, work and evidence
   project                Inspect project workflows and propose changes
   workflow               Define state machines and record transitions
-  workspace              List or manage task workspaces
+  workspace              Initialize a Workspace, talk to Telos or manage task checkouts
 
 Run servitor COMMAND --help for details.
 HELP
@@ -62,7 +62,10 @@ HELP
       *) exec "$root/servitor" "$@" ;;
     esac ;;
   workspace)
-    case ${2:-} in list) exec "$root/servitor" "$@" ;; esac
+    case ${2:-} in
+      init|show|telos) shift; exec perl "$root/lib/workspace-cli" "$@" ;;
+      list) exec "$root/servitor" "$@" ;;
+    esac
     shift; exec "$root/workspace" "$@" ;;
   step|status|pause|resume|drain|action|event|decision|effect|actualization|project) exec "$root/servitor" "$@" ;;
   schedule|job|monitor|stop|queue|telos|workflow)

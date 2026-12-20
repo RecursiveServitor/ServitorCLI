@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "entry_points": {"brief": "telos"},
+  "workflows": {"telos": ".servitor/workflows/telos.json"},
+  "examples": {}
+}

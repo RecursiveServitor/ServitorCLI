@@ -31,6 +31,19 @@ servitor --help
 
 Add the `export` line to your shell configuration to keep it across sessions. Update with `git -C "$HOME/ServitorCLI" pull --ff-only`.
 
+## Talk to Telos before creating a Project
+
+With an authenticated Codex CLI on your PATH, run these commands from any directory.
+
+```sh
+servitor workspace init
+servitor workspace telos
+```
+
+Describe your idea. Telos can ask questions and revise a Markdown brief. Type `/quit` to leave or `/save` to finish a draft. [Resume a conversation or change providers](docs/servitor.md#talk-to-telos-before-creating-a-project).
+
+Initialization makes no model calls. Conversations use the Workspace's Codex subscription grant. Saving leaves your current directory untouched and creates no Project, specification or Work. Project setup is a separate step.
+
 ## Telos project canvas
 
 Start in a new directory or an existing project. Inside Git, Servitor uses the checkout root. Outside Git it uses the current directory. For an existing Servitor configuration, see [upgrading a project](docs/servitor.md#upgrade-an-existing-project).

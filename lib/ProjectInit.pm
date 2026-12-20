@@ -126,7 +126,14 @@ sub plan {
         die "Missing $source. Supply --provider $provider --executable PATH to restore it.\n" unless -f $source;
         $plan{$adapter} = {source=>$source,executable=>1};
     }
-    $plan{'executors.json'} = {data=>{version=>1,executors=>{$profile=>{providers=>[{provider=>$provider}]}}}};
+    my $route = {provider=>$provider};
+    for my $field (qw(model effort)) {
+        next unless defined $options->{$field};
+        die "Conflicting $field. Edit $dir/executors.json to change the route.\n"
+            if $old && (object(path($dir,'executors.json'))->{executors}{$profile}{providers}[0]{$field}//'') ne $options->{$field};
+        $route->{$field} = $options->{$field};
+    }
+    $plan{'executors.json'} = {data=>{version=>1,executors=>{$profile=>{providers=>[$route]}}}};
     my $receipt = {version=>1,bundle=>$id,provider=>$provider,files=>[sort keys %plan]};
     $receipt->{preset} = $preset if defined $preset;
     $receipt->{subscription} = JSON::PP::true if $subscription;

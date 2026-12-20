@@ -1,0 +1,289 @@
+#!/usr/bin/env perl
+use strict;
+use warnings;
+use FindBin;
+use lib $FindBin::Bin;
+use Cwd qw(abs_path);
+use Encode qw(decode encode_utf8 FB_CROAK);
+use File::Path qw(make_path);
+use Getopt::Long qw(GetOptions :config no_auto_abbrev no_ignore_case);
+use JSON::PP;
+use Time::HiRes qw(sleep);
+use ExecutorProfiles ();
+use ProjectInit ();
+use ProjectWorkflows ();
+use ResourceConfig ();
+use RunGrants ();
+use Runs ();
+use WorkflowCheck ();
+
+my $root = abs_path("$FindBin::Bin/..");
+my $json = JSON::PP->new->canonical->utf8;
+my $help = <<'HELP';
+Usage: servitor workspace init [--name NAME] [--model MODEL] [--effort EFFORT]
+          [--preset codex | --provider NAME [--executable PATH] [--subscription]]
+       servitor workspace show [--name NAME]
+       servitor workspace telos [--name NAME] [--id ID] [MESSAGE | --file PATH]
+       servitor workspace telos [--name NAME] --id ID --expected SEQ (MESSAGE | --file PATH | --save)
+       servitor workspace telos [--name NAME] (--list | --id ID [--show | --retry LAUNCH])
+The default Workspace is "default". Init configures Telos outside the current
+directory. The Codex preset grants subscription access for Workspace interviews
+only. A custom provider needs --subscription or configured metered Run defaults.
+Init and show never launch a provider.
+
+Run workspace telos in a terminal to start talking. Use --id to resume.
+A message starts a conversation. Supply --expected with the sequence returned
+by Telos to answer or revise. Use --file - for stdin. --save finishes a draft
+without creating a Project. --list and --show inspect without dispatching.
+Other than the terminal conversation, output is JSON.
+HELP
+my $cmd = shift // '';
+my %fields = (
+    init=>[qw(preset=s provider=s executable=s subscription model=s effort=s)],
+    show=>[],telos=>[qw(id=s file=s expected=s save list show retry=s)],
+);
+my %o;
+die $help unless $fields{$cmd} && GetOptions(\%o,'help|h','name=s',@{$fields{$cmd}});
+if ($o{help}) { print $help; exit }
+my $name = delete($o{name}) // 'default';
+die "Invalid Workspace name\n" unless ExecutorProfiles::name($name);
+die "Workspace commands require an operator context\n"
+    if $ENV{SERVITOR_EXECUTOR_REQUEST} || $ENV{SERVITOR_RUN_ID};
+umask 0077;
+
+sub enter {
+    my $base = $ENV{XDG_CONFIG_HOME} || "$ENV{HOME}/.config";
+    die "Expected absolute configuration directory\n" unless $base =~ m{\A/};
+    my $dir = "$base/servitor/workspaces/$name";
+    if ($cmd eq 'init') {
+        make_path($dir,{mode=>0700});
+    }
+    die "Run servitor workspace init --name $name first\n" unless -d $dir;
+    die "Expected a private Workspace directory\n" if -l $dir || !-o $dir || ((stat $dir)[2] & 0077);
+    chdir $dir or die "Enter Workspace: $!\n";
+    die "The Workspace configuration directory must be outside Git checkouts\n"
+        if Runs::project() ne abs_path('.') || -e '.git';
+    die "Unexpected Workspace configuration link\n" if -l '.servitor';
+    delete @ENV{qw(SERVITOR_PROVIDER_PROJECT SERVITOR_PROVIDER_WORKSPACE SERVITOR_CONTROL_PROJECT SERVITOR_EXECUTOR_SCOPE)};
+    if ($cmd ne 'init') {
+        my $file = ProjectInit::path('.servitor','init.json');
+        die "Run servitor workspace init --name $name first\n"
+            unless -f $file && (ResourceConfig::read_object($file)->{bundle}//'') eq 'workspace-v1';
+    }
+}
+
+sub configuration {
+    my $catalog = ExecutorProfiles::catalog();
+    my ($routes,$blocked) = ExecutorProfiles::inspect($catalog,'telos');
+    my $selected = ExecutorProfiles::resolve($routes,$blocked)->{selected};
+    my $defaults = RunGrants::resolve(Runs::project(),{});
+    my $grants = $defaults ? $defaults->{grants} : {};
+    $_->{origin} = 'workspace' for values %$grants;
+    return {workspace=>$name,directory=>Runs::project(),profile=>'telos',routes=>$routes,
+        selected=>$selected,grants=>$grants};
+}
+
+sub initialize {
+    die $help if @ARGV || (defined $o{preset} && defined $o{provider})
+        || ((defined $o{executable} || $o{subscription}) && !defined $o{provider});
+    if (defined $o{executable}) {
+        $o{executable} = abs_path($o{executable}) // die "Cannot resolve provider executable\n";
+    }
+    for my $field (qw(model effort)) {
+        $o{$field} = decode('UTF-8',$o{$field},FB_CROAK) if defined $o{$field};
+    }
+    enter();
+    my $receipt = ProjectInit::install($root,"$root/bundles/workspace-v1",\%o);
+    delete $receipt->{project};
+    return {%$receipt,%{configuration()},next=>"servitor workspace telos --name $name"};
+}
+
+sub call {
+    my ($body,@args) = @_;
+    my ($status,$output,$err) = WorkflowCheck::command(defined $body ? $json->encode($body) : '',
+        "$root/bin/servitor",@args);
+    die $err || "Servitor command failed: @args\n" if $status;
+    return map { decode_json($_) } split /\n/,$output;
+}
+sub rows { call(undef,@_) }
+sub one { (rows(@_))[0] }
+
+sub start {
+    my ($id,$message) = @_;
+    my $config = configuration();
+    die "No available Workspace Telos provider\n" unless $config->{selected};
+    die "Configure Workspace Run grants before starting Telos\n"
+        unless grep { exists $config->{grants}{$_->{resource}//''} } @{$config->{routes}};
+    my $registry = ProjectWorkflows::configuration();
+    my $entry = $registry->{workflows}{telos};
+    die "Missing Workspace Telos workflow\n"
+        unless ($registry->{entry_points}{brief}//'') eq 'telos' && $entry
+            && $entry->{id} eq 'workspace-telos' && !$entry->{project_specification};
+    my ($receipt) = call({id=>$id,title=>'Workspace conversation',brief=>$message},
+        qw(project brief --file -));
+    die "Missing Workspace Run\n" unless $receipt->{authorization_id};
+}
+
+sub respond {
+    my ($id,$seq,$message,$save) = @_;
+    instance($id);
+    my ($q) = grep { $_->{visit} == $seq } rows(qw(workflow decision list --id),$id);
+    die "No question or draft at sequence $seq\n" unless $q;
+    my $choice = $save ? 'save' : exists $q->{request}{preview} ? 'revise' : 'answer';
+    call({operation_id=>"workspace-$id-$seq",expected=>0+$seq,choice=>$choice,
+        subject=>$q->{request}{subject},defined $message ? (text=>$message) : ()},
+        qw(workflow decision respond --id),$q->{id},qw(--file -));
+}
+
+sub conversation { ($_[0]{definition}//'') =~ /\Aworkspace-telos-[0-9a-f]{24}\z/ }
+
+sub instance {
+    my ($id) = @_;
+    my $i = one(qw(workflow instance show --id),$id) or die "Unknown Workspace conversation '$id'\n";
+    die "Not a Workspace conversation\n" unless conversation($i);
+    return $i;
+}
+
+sub snapshot {
+    my ($id,$show) = @_;
+    my $i = instance($id);
+    my $result = {workspace=>$name,map { $_=>$i->{$_} } qw(id sequence state authorization_id)};
+    my @history = ($show || $i->{terminal}) ? rows(qw(workflow transition history --id),$id) : ();
+    if ($show) {
+        $result->{brief} = $i->{refs}{brief};
+        $result->{history} = [map { +{name=>$_->{name},refs=>$_->{refs}} } @history];
+    }
+    if ($i->{terminal}) {
+        my ($draft) = reverse grep { $_->{name} eq 'draft' } @history;
+        $result->{draft} = $draft->{refs}{draft};
+    } elsif (my $q = one(qw(workflow decision list --id),$id,'--open')) {
+        my $request = $q->{request};
+        if (exists $request->{preview}) { $result->{draft} = $request->{preview} }
+        else { $result->{question} = $request->{prompt} }
+    } else {
+        my ($a) = grep { $_->{sequence} == $i->{sequence} } rows(qw(action list --instance),$id);
+        if ($a) {
+            $result->{action_state} = $a->{state};
+            $result->{action} = $a->{id};
+            $result->{launch} = $a->{data}{launch_id} if $a->{data}{launch_id};
+            $result->{blocker} = $a->{blocker} if defined $a->{blocker};
+            $result->{retry} = $a->{data}{launch_id} if $a->{state} eq 'failed';
+        }
+    }
+    return $result;
+}
+
+# Each CLI call can resume a previous controller step. Stop at an operator
+# decision or resource wait, never answer a question on the operator's behalf.
+sub drive {
+    my ($id) = @_;
+    while (1) {
+        my $view = snapshot($id);
+        return $view if exists $view->{question} || exists $view->{draft} || $view->{retry};
+        return $view if $view->{blocker} && $view->{action_state} !~ /\A(?:admission_wait|preparation_blocked)\z/;
+        my $step = one('step');
+        die "$step->{blocker}\n" if $step->{blocker};
+        if (my $status = $step->{status}) {
+            return snapshot($id) if $status ne 'waiting' || $view->{blocker};
+            sleep .5;
+        }
+    }
+}
+
+sub read_text {
+    my ($path) = @_;
+    my $fh = \*STDIN;
+    open $fh,'<:raw',$path or die "$path: $!\n" if $path ne '-';
+    my $bytes = do { local $/; <$fh> // '' };
+    return decode('UTF-8',$bytes,FB_CROAK);
+}
+
+sub interactive {
+    my ($id,$new) = @_;
+    binmode STDOUT,':encoding(UTF-8)';
+    local $| = 1;
+    print "Telos / Workspace $name / conversation $id\n";
+    print "Type /quit to leave. Resume with servitor workspace telos --name $name --id $id\n";
+    print "What would you like to build?\n" if $new;
+    my $view;
+    while (1) {
+        unless ($new) {
+            $view = drive($id);
+            if ($view->{blocker}) {
+                print "$view->{blocker}\n";
+                print "Retry with servitor workspace telos --name $name --id $id --retry $view->{retry}\n"
+                    if $view->{retry};
+                last;
+            }
+            print "\n",($view->{question}//$view->{draft}//$view->{state}),"\n";
+            if ($view->{state} eq 'saved') { print "Brief saved.\n"; last }
+            last unless defined $view->{question} || defined $view->{draft};
+            print "Type /save to keep this brief, or describe a change.\n" if defined $view->{draft};
+        }
+        print "> ";
+        my $line = <STDIN>;
+        last unless defined $line;
+        chomp $line;
+        $line = decode('UTF-8',$line,FB_CROAK);
+        last if $line eq '/quit';
+        next unless $line =~ /\S/;
+        if ($new) {
+            next if $line eq '/save';
+            start($id,$line);
+            $new = 0;
+        }
+        else {
+            if ($line eq '/save' && !defined $view->{draft}) {
+                print "Answer the question before saving a brief.\n";
+                next;
+            }
+            my $save = $line eq '/save';
+            respond($id,$view->{sequence},$save ? undef : $line,$save);
+        }
+    }
+    return;
+}
+
+sub telos {
+    die $help if @ARGV > 1 || (@ARGV && defined $o{file});
+    my $message = @ARGV ? decode('UTF-8',$ARGV[0],FB_CROAK)
+        : defined $o{file} ? read_text($o{file}) : undef;
+    die "Expected nonempty text\n" if defined $message && ($message !~ /\S/ || $message =~ /\0/);
+    my ($id,$seq) = @o{qw(id expected)};
+    die "Invalid conversation ID\n" if defined $id && $id !~ /\A[a-zA-Z0-9][a-zA-Z0-9_-]{0,99}\z/;
+    die $help if defined $seq && ($seq !~ /\A[0-9]{1,15}\z/ || !defined $id);
+    die $help if (grep { defined $o{$_} } qw(show list retry)) > 1;
+    die $help if defined $o{retry} && !$o{retry};
+    die $help if ($o{show} || $o{list} || $o{retry}) && (defined $message || defined $seq || $o{save});
+    die $help if ($o{show} || $o{retry}) && !defined $id;
+    die $help if $o{save} && (defined $message || !defined $seq);
+    die $help if defined $seq && !$o{save} && !defined $message;
+    enter();
+    if ($o{list}) {
+        die $help if defined $id;
+        return [map { +{id=>$_->{id},sequence=>$_->{sequence},state=>$_->{state},brief=>$_->{refs}{brief}} }
+            grep { conversation($_) } rows(qw(workflow instance list))];
+    }
+    return snapshot($id,1) if $o{show};
+    if ($o{retry}) {
+        my $view = snapshot($id);
+        die "Retry no longer matches a failed launch\n" unless ($view->{retry}//'') eq $o{retry};
+        one(qw(action retry --id),$view->{action},'--expected',$view->{sequence},
+            '--attempt',$o{retry},'--operation-id',Runs::uuid());
+    }
+    my $new = !defined $id;
+    $id //= Runs::uuid();
+    if (defined $seq) { respond($id,$seq,$message,$o{save}) }
+    elsif (defined $message) { start($id,$message) }
+    elsif (-t STDIN && -t STDOUT && !$o{retry}) { return interactive($id,$new) }
+    elsif ($new) { die $help }
+    return drive($id);
+}
+
+my $result = eval {
+    if ($cmd eq 'init') { initialize() }
+    elsif ($cmd eq 'show') { die $help if @ARGV; enter(); configuration() }
+    else { telos() }
+};
+if (my $error = $@) { print STDERR "servitor workspace: $error"; exit 1 }
+print $json->encode($result),"\n" if defined $result;

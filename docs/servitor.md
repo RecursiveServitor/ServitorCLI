@@ -10,6 +10,53 @@ publication while existing outcomes can still be recorded and applied.
 
 Use `servitor run` without `--policy` for the bundled Telos workflows. The controller resumes eligible visits and reconciles unfinished actions from durable state. An open Telos Work record needs a workflow or dispatcher to execute it. For the bundled delivery loop, see [actualization setup and recovery](actualization.md).
 
+## Talk to Telos before creating a Project
+
+A Workspace gives Telos a provider and a place to keep conversations before you choose a repository. Start with Git, Perl, SQLite, a running `atd` and an authenticated `codex` on PATH. The terminal interview drives the controller itself.
+
+```sh
+servitor workspace init --model gpt-6.2-sol --effort medium
+servitor workspace show
+servitor workspace telos
+```
+
+Omit the model and effort to use the provider's defaults. Initialization validates the bundled workflow, installs a `telos` executor profile and configures subscription access for Workspace interviews. Neither initialization nor inspection contacts a model. Each new conversation gets its own Run. Project grants and provider settings are independent.
+
+Describe the idea in the terminal. Answer questions or request changes to the draft. Type `/quit` to leave and resume later with `servitor workspace telos --id ID`. Use `/save` to finish the conversation and keep the latest brief. The draft stays in Workspace history. Saving creates no repository, Project, published specification or Work. Automatic transfer to a Project is still pending.
+
+### Choose a Workspace and provider
+
+The default name is `default`. Supply `--name NAME` on each command for a different Workspace. The directory is `$XDG_CONFIG_HOME/servitor/workspaces/NAME` or `~/.config/servitor/workspaces/NAME`. Keep it private and outside Git checkouts. Servitor scopes the normal controller and Run databases under the XDG state directory by this path. Keep the same configuration and state locations when resuming.
+
+```sh
+servitor workspace init --name lab --provider writer --executable ./my-adapter --subscription
+servitor workspace show --name lab
+servitor workspace telos --name lab
+```
+
+The installer copies the executable. Use a trusted [provider adapter](../README.md#executable-interface) that respects read-only requests. For metered execution, omit `--subscription` and [configure resource mappings and Run limits](authorizations.md#set-project-run-defaults) in the Workspace's `.servitor/` directory before starting. The caller's checkout cannot supply a missing grant. Edit `.servitor/executors.json` there to change routes. Repeating initialization preserves installed edits. Inspect the selected route and grants with `workspace show`.
+
+### Script or resume an interview
+
+```sh
+servitor workspace telos --id receipts 'Help me design payout receipts. Ask which amount to show.'
+servitor workspace telos --list
+servitor workspace telos --id receipts --show
+```
+
+A message starts a conversation. Omit `--id` to generate an ID. Use `--file PATH` for a longer message or `--file -` for stdin. Both inspection commands return JSON without advancing the controller. The detailed view includes the original idea and ordered history.
+
+If the question is at sequence 1 and the resulting draft is at sequence 3, answer and save as follows. Always use the actual sequence returned by Telos.
+
+```sh
+servitor workspace telos --id receipts --expected 1 'Display only the settled amount in EUR.'
+servitor workspace telos --id receipts --expected 3 --save
+```
+
+To revise, supply feedback in place of `--save`. Replaying an identical reply at the same sequence is safe. A conflicting reply fails. After interruption, run `workspace telos --id ID` to continue. Controller steps can also advance previously authorized pending conversations in the same Workspace. If a failed launch reports a `retry` value, use `workspace telos --id ID --retry LAUNCH` with that exact value. The retry keeps the original Run. [Read-only deadlines](#recover-a-stalled-read-only-stage) are optional.
+
+The older `workspace list`, `open`, `checkpoint` and `remove` commands still manage [task checkouts](#task-workspaces) inside a Project.
+
 ## Initialize and start a project
 
 Run `servitor init` from the directory you want to use. Inside Git, Servitor selects the checkout root. Outside Git, it uses the current directory and leaves it outside version control.

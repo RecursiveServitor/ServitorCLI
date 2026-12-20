@@ -8,6 +8,8 @@ For the usual two-terminal setup, start with the [project canvas and controller]
 
 ## Servitor
 
+Use `servitor workspace init` followed by `servitor workspace telos` to [discuss an idea before creating a Project](servitor.md#talk-to-telos-before-creating-a-project). `servitor workspace show` displays the configured profile and grants.
+
 Use `servitor init` to [initialize the project](servitor.md#initialize-and-start-a-project), `servitor start` to run the controller, and `servitor web` in a second terminal to open the localhost canvas. Inspect `servitor project deliveries` for the approved revision, verified outputs and remaining gaps.
 
 `servitor step --policy PATH` takes one controller step.
