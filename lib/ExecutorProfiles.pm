@@ -152,6 +152,38 @@ sub check_timeout {
     return $seconds;
 }
 
+# Delivery checks own their own incomplete/follow-up transitions. Other
+# read-only visits can retry the same pinned action after a proven timeout.
+sub read_only_stage {
+    my ($stage) = @_;
+    return ref($stage) eq 'HASH' && $stage->{executor_profile}
+        && ref($stage->{recovery}) eq 'HASH' && $stage->{recovery}{read_only}
+        && !$stage->{recovery}{verify} && !$stage->{delivery_check}
+        && !grep { exists $stage->{$_} } qw(executor effect decision publish_ref publish_ref_input job);
+}
+
+sub read_only_deadline {
+    my ($stage,$work) = @_;
+    my $rule = $stage->{recovery} // {};
+    my $explicit = exists $rule->{attempt_timeout_seconds} || exists $rule->{timeout_retries};
+    unless (read_only_stage($stage) && !$work) {
+        die "Timeout recovery requires a read-only executor profile without a workspace, delivery check or recovery verifier\n"
+            if $explicit;
+        return;
+    }
+    my $seconds = $stage->{project_attempt_timeout_seconds};
+    if (exists $rule->{attempt_timeout_seconds}) {
+        my $local = check_timeout($rule->{attempt_timeout_seconds});
+        $seconds = $local if !defined($seconds) || $local < $seconds;
+    }
+    die "timeout_retries requires an attempt deadline\n" if $explicit && !defined $seconds;
+    return unless defined $seconds;
+    my $retries = exists $rule->{timeout_retries} ? $rule->{timeout_retries} : 0;
+    die "Expected a nonnegative integer timeout_retries\n"
+        unless $json->encode($retries) =~ /\A(?:0|[1-9][0-9]{0,8})\z/;
+    return {attempt_timeout_seconds=>check_timeout($seconds),timeout_retries=>$retries};
+}
+
 # Only allowlisted scheduling settings cross this boundary. The deadline
 # belongs to launch replay and admission, independent of session identity.
 sub request_route {
@@ -160,9 +192,10 @@ sub request_route {
     my $request = decode_json(do { local $/; <$fh> });
     die "Workflow launch mismatch\n" unless ($request->{launch_id}//'') eq $launch;
     die "Missing executor route\n" if exists $request->{executor_plan} && !exists $request->{executor_route};
-    die "Timed verification requires a dispatch plan\n"
-        if $request->{delivery_check} && exists $request->{delivery_check}{attempt_timeout_seconds}
-            && !exists $request->{executor_plan};
+    die "Conflicting attempt deadlines\n" if $request->{delivery_check} && $request->{read_only_deadline};
+    my $check = $request->{delivery_check} // $request->{read_only_deadline};
+    die "Timed execution requires a dispatch plan\n"
+        if $check && exists $check->{attempt_timeout_seconds} && !exists $request->{executor_plan};
     return '' unless exists $request->{executor_route};
     my $route = $request->{executor_route};
     fields('executor route',$route,qw(profile provider model effort));
@@ -187,9 +220,8 @@ sub request_route {
     }
     die "Selected route outside executor plan\n" unless $matched;
     my $policy = {profile=>$name,routes=>$plan,require_mapping=>0+$wait};
-    my $check = $request->{delivery_check};
     if ($check && exists $check->{attempt_timeout_seconds}) {
-        die "Only a read-only check can have a deadline\n"
+        die "Only a read-only attempt can have a deadline\n"
             unless ($ENV{SERVITOR_READ_ONLY}//'') eq '1' && !$request->{task} && !$ENV{SERVITOR_RECOVERY};
         $policy->{attempt_timeout_seconds} = check_timeout($check->{attempt_timeout_seconds});
     }

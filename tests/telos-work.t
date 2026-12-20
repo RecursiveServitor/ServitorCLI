@@ -6,6 +6,7 @@ use FindBin;
 use lib "$FindBin::Bin/../lib";
 use JSON::PP;
 use Test::More;
+use ServitorRunner ();
 use TelosWork ();
 use WorkflowCheck ();
 use TelosAuthority ();
@@ -86,6 +87,10 @@ my $visit = $ctx->{visit};
 my $initial = $ctx->{initial_refs};
 my $result;
 if ($visit eq 'design') {
+    if ($initial->{requested_work} && unlink "$ENV{FIXTURE}/stall-setup") {
+        sleep 15;
+        die "Setup deadline did not interrupt the attempt";
+    }
     my $reason = 'Produce the requested statement.';
     if ($initial->{reconciliation}) {
         my $impact = JSON::PP->new->decode($initial->{reconciliation});
@@ -177,6 +182,11 @@ sub budget {
     put($path,$registry);
 }
 budget(2);
+my $setup_path = registry()->{workflows}{setup};
+my $designer_artifact = ServitorRunner::read_record($setup_path);
+my $recovery = $designer_artifact->{policy}{states}{design}{recovery};
+@$recovery{qw(attempt_timeout_seconds timeout_retries)} = (2,1);
+put($setup_path,$designer_artifact);
 sub brief {
     my ($id,$brief,$result) = @_;
     put('brief',{id=>$id,title=>'Invoices',brief=>$brief});
@@ -254,7 +264,18 @@ my @delegate = qw(--authority policy:review);
 my ($premature) = WorkflowCheck::command('',$cli,@accept,@delegate);
 ok($premature,'earlier verification without the Work binding cannot authorize acceptance');
 my $setup = until_event('successor_started')->{detail};
+put('stall-setup','once');
+my $setup_action = until_event('timeout_retry')->{action};
+my $retrying = one(qw(action show),$setup_action);
+is($retrying->{instance},$setup,'corrective Setup retries the same visit');
+is($retrying->{data}{initial_refs}{requested_work},$receipt->{release},'Setup preserves the original Work');
+is($retrying->{data}{initial_refs}{approval},$decision,'Setup preserves approval');
 until_event('selection_activated');
+my $resumed = one(qw(action show),$setup_action)->{data};
+is($resumed->{authorization_id},$next,'replacement kept the original Run');
+is_deeply($resumed->{workflow_catalog},$retrying->{data}{workflow_catalog},'pinned catalog reaches the replacement');
+is($resumed->{result}{outcome},'change','fresh designer submitted the revision');
+is(one(qw(run sessions),$resumed->{run_id})->{session_mode},'fresh','Setup restarts fresh');
 my $revised = one(qw(workflow catalog))->{workflows}{implementation}{artifact};
 is($revised->{id},'corrected-statement','Setup revised the delivery workflow');
 ok(!exists $revised->{policy}{states}{review}{delivery_check}{attempt_timeout_seconds},

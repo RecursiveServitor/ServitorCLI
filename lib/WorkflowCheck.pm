@@ -186,6 +186,9 @@ sub validate_stages {
                 require WorkflowJob;
                 WorkflowJob::validate_edges($artifact,$policy,$visit);
             }
+            if (my $deadline = ExecutorProfiles::read_only_deadline($stage)) {
+                @{$entry}{qw(attempt_timeout_seconds timeout_retries)} = @$deadline{qw(attempt_timeout_seconds timeout_retries)};
+            }
             if ($stage->{delivery_check}) {
                 require DeliveryEvidence;
                 require WorkflowStatus;

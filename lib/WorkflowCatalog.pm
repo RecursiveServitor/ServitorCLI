@@ -84,10 +84,10 @@ sub pin_stage {
     }
 }
 
-sub has_delivery_check {
-    my ($artifact) = @_;
-    return 1 if grep { ref($_) eq 'HASH' && $_->{delivery_check} } values %{$artifact->{policy}{states}};
-    return scalar grep { has_delivery_check($_) } values %{$artifact->{children} // {}};
+sub has_stage {
+    my ($artifact,$matches) = @_;
+    return 1 if grep { ref($_) eq 'HASH' && $matches->($_) } values %{$artifact->{policy}{states}};
+    return scalar grep { has_stage($_,$matches) } values %{$artifact->{children} // {}};
 }
 
 sub selected {
@@ -107,7 +107,9 @@ sub selected {
         $checks{$check} = ProjectWorkflows::checks($registry,$name)->{$check};
     }
     push @revision,\%checks if keys %checks;
-    push @revision,$registry->{verification} if $registry->{verification} && has_delivery_check($artifact);
+    push @revision,$registry->{verification} if $registry->{verification} && has_stage($artifact,sub { $_[0]{delivery_check} });
+    push @revision,{read_only=>$registry->{read_only}}
+        if $registry->{read_only} && has_stage($artifact,\&ExecutorProfiles::read_only_stage);
     return {source=>$source,artifact=>$artifact,revision=>digest(\@revision)};
 }
 
@@ -117,6 +119,7 @@ sub catalog {
     die "Invalid workflow examples\n" unless ref($examples) eq 'HASH';
     my $catalog = {version=>1,workflows=>{},examples=>{},installation=>{}};
     $catalog->{verification} = $registry->{verification} if $registry->{verification};
+    $catalog->{read_only} = $registry->{read_only} if $registry->{read_only};
     for my $name (sort keys %{$registry->{workflows}}) {
         $catalog->{workflows}{$name} = selected($registry,$name);
     }
@@ -254,7 +257,7 @@ sub permitted {
         die "Invalid stage prompt\n" if exists $s->{prompt} && !TelosObligations::text($s->{prompt});
         die "Expected boolean include_history\n" if exists $s->{include_history} && !JSON::PP::is_bool($s->{include_history});
         if (exists $s->{recovery}) {
-            fields('recovery',$s->{recovery},'read_only');
+            fields('recovery',$s->{recovery},qw(read_only attempt_timeout_seconds timeout_retries));
             die "Recovery must be read-only\n" unless $s->{recovery}{read_only};
         }
     }

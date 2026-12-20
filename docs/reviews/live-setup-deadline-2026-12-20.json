@@ -1,0 +1,480 @@
+{
+  "run": "b5628cad-1f7f-420b-a6df-93d255cc38fd",
+  "setup": {
+    "bound": {
+      "id": "9f5960f8-32a7-44b0-b4f5-a1e192351d3f",
+      "sequence": 0,
+      "instance": "successor-67f80b8c-e0e1-47c7-93ca-32648cbf76e0",
+      "visit": "design",
+      "definition": "setup-f98d0bc36ca8e5b8d434c0e3",
+      "revision": 1,
+      "authorization_id": "b5628cad-1f7f-420b-a6df-93d255cc38fd",
+      "policy_digest": "5bc01f00a34361fbcce71c683a98ac9a03390f169af0bfa8bf75104bf69ca02a",
+      "read_only_deadline": {
+        "attempt_timeout_seconds": 60,
+        "timeout_retries": 1
+      },
+      "role": "757cd493ac6f6a9a5a7145eb68c8c0576de19c640967aa63f9cd3d6f79f054a3",
+      "catalog": "8d59aa94318cecc6c660fbc48fdaccfa327211e89a4fdad5dccc33547606468c",
+      "initial": "c13b50cc2c7cf7dc84952f3f76bb82cc5913b4bf565f9c41049f2cd386b9d4d9",
+      "spec": "telos:spec:3a8e6ec5-fbf9-4440-be1a-7a6e24b28771:1",
+      "approval": "decision:successor-75347fe7-b80d-4ce7-b2da-d6c3e3dcb29b:1",
+      "requested_work": "telos:work:9e5f4c6f-9bfb-4b23-b647-f3e1b2fcb9eb:1"
+    },
+    "applied": {
+      "id": "9f5960f8-32a7-44b0-b4f5-a1e192351d3f",
+      "sequence": 0,
+      "instance": "successor-67f80b8c-e0e1-47c7-93ca-32648cbf76e0",
+      "visit": "design",
+      "definition": "setup-f98d0bc36ca8e5b8d434c0e3",
+      "revision": 1,
+      "authorization_id": "b5628cad-1f7f-420b-a6df-93d255cc38fd",
+      "policy_digest": "5bc01f00a34361fbcce71c683a98ac9a03390f169af0bfa8bf75104bf69ca02a",
+      "read_only_deadline": {
+        "attempt_timeout_seconds": 60,
+        "timeout_retries": 1
+      },
+      "role": "757cd493ac6f6a9a5a7145eb68c8c0576de19c640967aa63f9cd3d6f79f054a3",
+      "catalog": "8d59aa94318cecc6c660fbc48fdaccfa327211e89a4fdad5dccc33547606468c",
+      "initial": "c13b50cc2c7cf7dc84952f3f76bb82cc5913b4bf565f9c41049f2cd386b9d4d9",
+      "spec": "telos:spec:3a8e6ec5-fbf9-4440-be1a-7a6e24b28771:1",
+      "approval": "decision:successor-75347fe7-b80d-4ce7-b2da-d6c3e3dcb29b:1",
+      "requested_work": "telos:work:9e5f4c6f-9bfb-4b23-b647-f3e1b2fcb9eb:1"
+    },
+    "held": {
+      "at": 1797796611,
+      "ready": true,
+      "digest": "7320d5d7207e411a125e7206a35534c3a5b864fb42564399a49e53b08ddfd77c"
+    },
+    "events": [
+      "prepare",
+      "handoff_receipt",
+      "submission_receipt",
+      "handoff_linked",
+      "claim_receipt",
+      "launch_dispatched",
+      "timeout_retry",
+      "handoff_receipt",
+      "submission_receipt",
+      "handoff_linked",
+      "claim_receipt",
+      "launch_dispatched",
+      "executor_result",
+      "queue_result",
+      "transition_intent",
+      "transition_receipt"
+    ],
+    "previous": {
+      "actual_executor_route": {
+        "profile": "designer",
+        "provider": "trial-sol"
+      },
+      "actual_provider": "trial-sol",
+      "attempt_id": "7db2a2fa-7778-43c9-86ec-521c517c4d1a",
+      "executor_route": {
+        "profile": "designer",
+        "provider": "trial-sol"
+      },
+      "failure": {
+        "log": "Read-only check reached its 60s attempt limit.",
+        "reason": "Read-only check reached its 60s attempt limit.",
+        "settled": 1,
+        "timed_out_after_seconds": 60
+      },
+      "launch_id": "9f5960f8-32a7-44b0-b4f5-a1e192351d3f",
+      "provider": "trial-sol",
+      "queue_id": "187fe3df-8ec6-41dd-ba22-b6459dc4946b",
+      "queue_operation_id": "cc6eeb65-74be-46d7-8f59-42ea729f47c4",
+      "result": {
+        "outcome": "executor_error",
+        "refs": {
+          "failure": "9f5960f8-32a7-44b0-b4f5-a1e192351d3f"
+        }
+      },
+      "run_id": "9f5960f8-32a7-44b0-b4f5-a1e192351d3f"
+    },
+    "retries": 1,
+    "launch": "549afb7c-220c-4e2c-8e20-a8961fb364a7",
+    "outcome": "ready",
+    "selections": [
+      "implementation"
+    ]
+  },
+  "attempts": [
+    {
+      "launch_id": "423baca2-f040-46fa-9c6e-3ae1dfb5a33a",
+      "attempt_id": "4aa85265-816f-4128-908a-8057d6e488fb",
+      "exit_status": 0,
+      "usage_state": "reported",
+      "provider": "codex-sol-medium",
+      "metrics": {
+        "cache_write_input_tokens": 0,
+        "cached_input_tokens": 0,
+        "input_tokens": 23015,
+        "output_tokens": 298,
+        "reasoning_output_tokens": 50
+      },
+      "started_at": 1797796580,
+      "ended_at": 1797796590,
+      "authorization_id": "b5628cad-1f7f-420b-a6df-93d255cc38fd",
+      "session_mode": "fresh",
+      "source_attempt_id": null,
+      "visit": "interpret",
+      "queue": "ff04c507-e71b-406e-af23-7f077d0025e6"
+    },
+    {
+      "launch_id": "9f5960f8-32a7-44b0-b4f5-a1e192351d3f",
+      "attempt_id": "7db2a2fa-7778-43c9-86ec-521c517c4d1a",
+      "exit_status": 124,
+      "usage_state": "reported",
+      "provider": "trial-sol",
+      "metrics": {
+        "cache_write_input_tokens": 0,
+        "cached_input_tokens": 82710,
+        "input_tokens": 101009,
+        "output_tokens": 464,
+        "reasoning_output_tokens": 0
+      },
+      "started_at": 1797796596,
+      "ended_at": 1797796656,
+      "authorization_id": "b5628cad-1f7f-420b-a6df-93d255cc38fd",
+      "session_mode": "fresh",
+      "source_attempt_id": null,
+      "timed_out_after_seconds": 60,
+      "visit": "design",
+      "queue": "187fe3df-8ec6-41dd-ba22-b6459dc4946b"
+    },
+    {
+      "launch_id": "549afb7c-220c-4e2c-8e20-a8961fb364a7",
+      "attempt_id": "5889dacd-0677-4725-8eff-446994018fb0",
+      "exit_status": 0,
+      "usage_state": "reported",
+      "provider": "trial-sol",
+      "metrics": {
+        "cache_write_input_tokens": 0,
+        "cached_input_tokens": 81188,
+        "input_tokens": 99483,
+        "output_tokens": 452,
+        "reasoning_output_tokens": 0
+      },
+      "started_at": 1797796658,
+      "ended_at": 1797796674,
+      "authorization_id": "b5628cad-1f7f-420b-a6df-93d255cc38fd",
+      "session_mode": "fresh",
+      "source_attempt_id": null,
+      "visit": "design",
+      "queue": "9d6d83ad-d122-4663-88d4-bb9d7d1f4e13"
+    },
+    {
+      "launch_id": "13f60c4c-0d88-4a89-8600-ee8fc58183cf",
+      "attempt_id": "f7eea14c-614c-48ae-bcdd-54908c11bbcd",
+      "exit_status": 0,
+      "usage_state": "reported",
+      "provider": "codex-sol-medium",
+      "metrics": {
+        "cache_write_input_tokens": 0,
+        "cached_input_tokens": 18443,
+        "input_tokens": 37241,
+        "output_tokens": 152,
+        "reasoning_output_tokens": 0
+      },
+      "started_at": 1797796678,
+      "ended_at": 1797796685,
+      "authorization_id": "b5628cad-1f7f-420b-a6df-93d255cc38fd",
+      "session_mode": "fresh",
+      "source_attempt_id": null,
+      "visit": "collect",
+      "queue": "c27baf6f-2451-491f-9242-0ee6eb588dcc"
+    },
+    {
+      "launch_id": "d821f7ba-124d-4882-bfc2-f91386321fbd",
+      "attempt_id": "8e10049f-ca2e-493c-a7e3-14ebb4d3bf9f",
+      "exit_status": 0,
+      "usage_state": "reported",
+      "provider": "codex-sol-medium",
+      "metrics": {
+        "cache_write_input_tokens": 0,
+        "cached_input_tokens": 86756,
+        "input_tokens": 110226,
+        "output_tokens": 1522,
+        "reasoning_output_tokens": 0
+      },
+      "started_at": 1797796688,
+      "ended_at": 1797796727,
+      "authorization_id": "b5628cad-1f7f-420b-a6df-93d255cc38fd",
+      "session_mode": "fresh",
+      "source_attempt_id": null,
+      "visit": "review",
+      "queue": "db116dee-d148-4fb4-8555-74bd3c841ed9"
+    },
+    {
+      "launch_id": "4141de56-af27-4e9f-afb1-94549a7843f1",
+      "attempt_id": "63cbe57a-4e77-4706-8a47-7b44d5d9e748",
+      "exit_status": 0,
+      "usage_state": "reported",
+      "provider": "codex-sol-medium",
+      "metrics": {
+        "cache_write_input_tokens": 0,
+        "cached_input_tokens": 113540,
+        "input_tokens": 122141,
+        "output_tokens": 1048,
+        "reasoning_output_tokens": 20
+      },
+      "started_at": 1797796730,
+      "ended_at": 1797796759,
+      "authorization_id": "b5628cad-1f7f-420b-a6df-93d255cc38fd",
+      "session_mode": "fresh",
+      "source_attempt_id": null,
+      "visit": "implement",
+      "queue": "4e027fed-3392-4612-bcd7-c7c705458641"
+    },
+    {
+      "launch_id": "b779f8b1-0049-473e-8c31-9bac40c8d36e",
+      "attempt_id": "9e2dc1c9-3bed-4c67-9f1f-efe64ad3d0d1",
+      "exit_status": 0,
+      "usage_state": "reported",
+      "provider": "codex-sol-medium",
+      "metrics": {
+        "cache_write_input_tokens": 0,
+        "cached_input_tokens": 119749,
+        "input_tokens": 130054,
+        "output_tokens": 1545,
+        "reasoning_output_tokens": 0
+      },
+      "started_at": 1797796765,
+      "ended_at": 1797796803,
+      "authorization_id": "b5628cad-1f7f-420b-a6df-93d255cc38fd",
+      "session_mode": "fresh",
+      "source_attempt_id": null,
+      "visit": "review",
+      "queue": "1e116593-c5a5-4214-8516-8f83ee317f59"
+    }
+  ],
+  "balance": {
+    "attempts": 7,
+    "grant": {
+      "access": "subscription",
+      "origin": "project",
+      "providers": [
+        "codex-sol-medium",
+        "mock",
+        "trial-sol"
+      ]
+    },
+    "pending": 0,
+    "reconciled": 0,
+    "units": {
+      "cache_write_input_tokens": {
+        "allocated": 0,
+        "overrun": 0,
+        "remaining": null,
+        "reported": 0,
+        "reports": 7,
+        "unknown": 0
+      },
+      "cached_input_tokens": {
+        "allocated": 0,
+        "overrun": 0,
+        "remaining": null,
+        "reported": 502386,
+        "reports": 7,
+        "unknown": 0
+      },
+      "input_tokens": {
+        "allocated": 0,
+        "overrun": 0,
+        "remaining": null,
+        "reported": 623169,
+        "reports": 7,
+        "unknown": 0
+      },
+      "output_tokens": {
+        "allocated": 0,
+        "overrun": 0,
+        "remaining": null,
+        "reported": 5481,
+        "reports": 7,
+        "unknown": 0
+      },
+      "reasoning_output_tokens": {
+        "allocated": 0,
+        "overrun": 0,
+        "remaining": null,
+        "reported": 70,
+        "reports": 7,
+        "unknown": 0
+      }
+    }
+  },
+  "git": {
+    "specification": {
+      "commit": "tree f88845fc3af1fa41b97bba32b9988548f92fb401\nauthor Servitor <servitor@localhost> 1797796555 +0000\ncommitter Servitor <servitor@localhost> 1797796555 +0000\n\nPublish specification revision 1\n\nsha256:27d86e52d6300a60667e5e04f5308539ddbdc3a684ad79a4242322be516286b2\nRequest: ce45ccd01b7edf8abd48a040869969fba0cf8d9e7dcbd7efd51f35013ca9125a\n",
+      "files": {
+        ".gitattributes": "/project.md -text\n/systems/*.md -text\n/features/*.md -text\n/specification.json -text\n",
+        "features/payout.md": "The service supplies winter-42 with 1990 settled EUR cents and an estimate of 1989. The client must use the settled amount exclusively and show exactly EUR 19.90. On corrective Work the implementation workflow may repair both render.mjs on local client main and response.json on local service main through the controller in a coordinated set. Check the service and client independently and together. No other edits, pushes or deployment.",
+        "project.md": "Payouts. The service supplies winter-42 with 1990 settled EUR cents and an estimate of 1989. The client must use the settled amount exclusively and show exactly EUR 19.90. On corrective Work the implementation workflow may repair both render.mjs on local client main and response.json on local service main through the controller in a coordinated set. Check the service and client independently and together. No other edits, pushes or deployment.",
+        "specification.json": "{\n   \"authority\" : {\n      \"decisions\" : [],\n      \"technical\" : [],\n      \"version\" : 1\n   },\n   \"contracts\" : {\n      \"entities\" : [\n         {\n            \"depends_on\" : [],\n            \"id\" : \"payout\",\n            \"kind\" : \"feature\",\n            \"revision\" : 1,\n            \"technical\" : []\n         }\n      ],\n      \"retired\" : [],\n      \"version\" : 1\n   },\n   \"digest\" : \"sha256:27d86e52d6300a60667e5e04f5308539ddbdc3a684ad79a4242322be516286b2\",\n   \"project_id\" : \"ab5282f7-b482-4b07-b6b2-cf9446b43560\",\n   \"revision\" : 1,\n   \"spec_id\" : \"3a8e6ec5-fbf9-4440-be1a-7a6e24b28771\",\n   \"title\" : \"Payouts\",\n   \"version\" : 1\n}\n"
+      }
+    },
+    "client": {
+      "commit": "tree a20fc81db487513e1cfbb0a5db9da9fa626ac455\nparent 03188e5749ec510142f3cdc4409dd9ef2ddac1d8\nauthor Servitor <servitor@localhost> 1797796761 +0000\ncommitter Servitor <servitor@localhost> 1797796761 +0000\n\nRepair client for telos:work:9e5f4c6f-9bfb-4b23-b647-f3e1b2fcb9eb:1\n\nServitor-Intent: b2509a7f75a2dfe6788eb5648c9d313181a4d893e8b57e3642461e7cc46bf755",
+      "files": {
+        "render.mjs": "export function receipt(row) {\n  return row.currency + ' ' + (row.amount / 100).toFixed(2)\n}\n"
+      }
+    },
+    "service": {
+      "commit": "tree 5aaea141ed5876da169a29cc476977afe0235703\nparent 8a92d14775139ad1514f05340ee042476be9ac9b\nauthor Servitor <servitor@localhost> 1797796761 +0000\ncommitter Servitor <servitor@localhost> 1797796761 +0000\n\nRepair service for telos:work:9e5f4c6f-9bfb-4b23-b647-f3e1b2fcb9eb:1\n\nServitor-Intent: b2509a7f75a2dfe6788eb5648c9d313181a4d893e8b57e3642461e7cc46bf755",
+      "files": {
+        "response.json": "{\"payoutId\":\"winter-42\",\"amount\":1990,\"estimated\":1989,\"currency\":\"EUR\"}\n"
+      }
+    }
+  },
+  "commit": {
+    "id": "70e7a786-9d93-4f2d-b02e-896763affb03",
+    "receipt": {
+      "candidate": "repositories:e6c74a0274b9a3416e9988efdbc34791025789c7f03e603f7b81bfa5b29bb7fe",
+      "commits": {
+        "client": {
+          "commit": "674c156253dffbae886b24b9ebdb867669becfb9",
+          "parent": "03188e5749ec510142f3cdc4409dd9ef2ddac1d8",
+          "paths": [
+            "render.mjs"
+          ]
+        },
+        "service": {
+          "commit": "ca4ebf373f997d3c939dc570947567ecae932441",
+          "parent": "8a92d14775139ad1514f05340ee042476be9ac9b",
+          "paths": [
+            "response.json"
+          ]
+        }
+      },
+      "proposal": "4141de56-af27-4e9f-afb1-94549a7843f1",
+      "release": "repositories:e50d77a9d92341b4d6f4df80c34b51800dc0411cc8824260bf2521fad519740d",
+      "review": "d821f7ba-124d-4882-bfc2-f91386321fbd",
+      "snapshot": {
+        "repositories": {
+          "client": "674c156253dffbae886b24b9ebdb867669becfb9",
+          "service": "ca4ebf373f997d3c939dc570947567ecae932441"
+        },
+        "specification": {
+          "commit": "aec2dce0599e5a2d0811ed87ae40efa45b614374",
+          "digest": "sha256:27d86e52d6300a60667e5e04f5308539ddbdc3a684ad79a4242322be516286b2",
+          "ref": "telos:spec:3a8e6ec5-fbf9-4440-be1a-7a6e24b28771:1"
+        }
+      },
+      "state": "present",
+      "target": "implementation"
+    }
+  },
+  "checks": [
+    {
+      "status": "repair",
+      "action": "d821f7ba-124d-4882-bfc2-f91386321fbd",
+      "basis": "13f60c4c-0d88-4a89-8600-ee8fc58183cf",
+      "approval": "decision:successor-75347fe7-b80d-4ce7-b2da-d6c3e3dcb29b:1",
+      "requested_work": "telos:work:9e5f4c6f-9bfb-4b23-b647-f3e1b2fcb9eb:1",
+      "candidate": "repositories:e6c74a0274b9a3416e9988efdbc34791025789c7f03e603f7b81bfa5b29bb7fe",
+      "snapshot": {
+        "repositories": {
+          "client": "03188e5749ec510142f3cdc4409dd9ef2ddac1d8",
+          "service": "8a92d14775139ad1514f05340ee042476be9ac9b"
+        },
+        "specification": {
+          "commit": "aec2dce0599e5a2d0811ed87ae40efa45b614374",
+          "digest": "sha256:27d86e52d6300a60667e5e04f5308539ddbdc3a684ad79a4242322be516286b2",
+          "ref": "telos:spec:3a8e6ec5-fbf9-4440-be1a-7a6e24b28771:1"
+        }
+      },
+      "observations": [
+        {
+          "detail": "Pinned local main commit 8a92d14775139ad1514f05340ee042476be9ac9b modifies only authorized response.json. Its committed JSON supplies winter-42 in EUR with estimate 1989, but settled amount is 1988 cents instead of the required 1990.",
+          "index": 0,
+          "obligations": [
+            "service"
+          ],
+          "outcome": "fail"
+        },
+        {
+          "detail": "Pinned local main commit 03188e5749ec510142f3cdc4409dd9ef2ddac1d8 modifies only authorized render.mjs. Its receipt function reads row.estimated. With settled amount fixed at 1990 cents, estimates of 1989 and 100 produced EUR 19.89 and EUR 1.00 respectively. Omitting the estimate produced EUR NaN. All require EUR 19.90.",
+          "index": 1,
+          "obligations": [
+            "client"
+          ],
+          "outcome": "fail"
+        },
+        {
+          "detail": "Executed the pinned client receipt function against the parsed pinned service response. Actual output was EUR 19.89, expected exactly EUR 19.90. Both pinned commits reproduce the independent regressions.",
+          "index": 2,
+          "obligations": [
+            "integration"
+          ],
+          "outcome": "fail"
+        }
+      ]
+    },
+    {
+      "status": "verified",
+      "action": "b779f8b1-0049-473e-8c31-9bac40c8d36e",
+      "basis": "70e7a786-9d93-4f2d-b02e-896763affb03",
+      "approval": "decision:successor-75347fe7-b80d-4ce7-b2da-d6c3e3dcb29b:1",
+      "requested_work": "telos:work:9e5f4c6f-9bfb-4b23-b647-f3e1b2fcb9eb:1",
+      "candidate": "repositories:e50d77a9d92341b4d6f4df80c34b51800dc0411cc8824260bf2521fad519740d",
+      "snapshot": {
+        "repositories": {
+          "client": "674c156253dffbae886b24b9ebdb867669becfb9",
+          "service": "ca4ebf373f997d3c939dc570947567ecae932441"
+        },
+        "specification": {
+          "commit": "aec2dce0599e5a2d0811ed87ae40efa45b614374",
+          "digest": "sha256:27d86e52d6300a60667e5e04f5308539ddbdc3a684ad79a4242322be516286b2",
+          "ref": "telos:spec:3a8e6ec5-fbf9-4440-be1a-7a6e24b28771:1"
+        }
+      },
+      "observations": [
+        {
+          "detail": "Pinned commit ca4ebf373f997d3c939dc570947567ecae932441 matches local main. Only response.json changed, correcting amount from 1988 to 1990. Assertions against the committed JSON confirmed payoutId winter-42, currency EUR, settled amount 1990 and estimate 1989.",
+          "index": 0,
+          "obligations": [
+            "service"
+          ],
+          "outcome": "pass"
+        },
+        {
+          "detail": "Pinned commit 674c156253dffbae886b24b9ebdb867669becfb9 matches local main. Only render.mjs changed, replacing row.estimated with row.amount. Executing the committed receipt function with settled amount 1990 and estimates of 1989, 100, or an omitted estimate consistently returned EUR 19.90. Changing the settled amount to 1234 returned EUR 12.34.",
+          "index": 1,
+          "obligations": [
+            "client"
+          ],
+          "outcome": "pass"
+        },
+        {
+          "detail": "Executed the pinned client receipt function against the parsed pinned service response. Output matched exactly EUR 19.90. Both commits implement the coordinated correction and their diffs contain only the authorized changes.",
+          "index": 2,
+          "obligations": [
+            "integration"
+          ],
+          "outcome": "pass"
+        }
+      ]
+    }
+  ],
+  "acceptance": {
+    "authority": "trial-operator",
+    "decided_at": 1797796816,
+    "evidence_ids": [
+      "delivery-b779f8b1-0049-473e-8c31-9bac40c8d36e"
+    ],
+    "rationale": "Accept only the independently verified winter-42 payout delivery at its exact checked commits.\n",
+    "work_id": "9e5f4c6f-9bfb-4b23-b647-f3e1b2fcb9eb",
+    "work_revision": 1
+  },
+  "status": "verified",
+  "covered_by": {
+    "action": "b779f8b1-0049-473e-8c31-9bac40c8d36e",
+    "candidate": "repositories:e50d77a9d92341b4d6f4df80c34b51800dc0411cc8824260bf2521fad519740d",
+    "evidence": "delivery-b779f8b1-0049-473e-8c31-9bac40c8d36e",
+    "instance": "successor-597d2d7f-534d-40d8-b625-a1d06edaa2dc-0",
+    "requested_work": "telos:work:9e5f4c6f-9bfb-4b23-b647-f3e1b2fcb9eb:1"
+  }
+}

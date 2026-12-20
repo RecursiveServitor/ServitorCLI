@@ -121,16 +121,16 @@ while :; do
       printf 'Usage pending for attempt %s\n' "$attempt" >&2
     fi
   fi
-  record attempt_exit "$attempt" "$status"
-  previous_attempt=$attempt
   if [ -n "$check_seconds" ] && [ "$status" -eq 124 ] && [ -f "$SERVITOR_RUN_DIR/deadline-$attempt.json" ]; then
     # Ignore partial output, including a result written before the deadline.
-    # Only the workflow's incomplete edge can authorize another visit.
+    # The controller needs a supervisor receipt. Exit 124 alone is ambiguous.
     reason="Read-only check reached its ${check_seconds}s attempt limit."
     SERVITOR_ATTEMPT_ID="$attempt" "${SERVITOR_RECORDER%/*}/emit-progress" "$reason" || :
-    record failed "$reason"
+    record deadline "$attempt" "$check_seconds" "$reason"
     exit 124
   fi
+  record attempt_exit "$attempt" "$status"
+  previous_attempt=$attempt
   if [ "$status" -eq 0 ]; then
     if [ -n "$result_file" ]; then
       if ! perl -I"${SERVITOR_RECORDER%/*}" -MExecutionResult -e 'ExecutionResult::read_result($ARGV[0])' "$result_file"; then

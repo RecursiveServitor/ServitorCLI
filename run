@@ -213,11 +213,14 @@ my $mode = $tables{provider_resume_modes}
     ? "coalesce((SELECT mode FROM provider_resume_modes WHERE attempt_id=a.attempt_id),'fresh')" : "'fresh'";
 my $route = $tables{attempt_executor_routes}
     ? ',(SELECT route FROM attempt_executor_routes WHERE attempt_id=a.attempt_id) AS route' : '';
+my $deadline = $tables{attempt_deadlines}
+    ? ',(SELECT seconds FROM attempt_deadlines WHERE attempt_id=a.attempt_id) AS timed_out_after_seconds' : '';
 my $quota = $tables{quota_reports}
     ? ',(SELECT report FROM quota_reports WHERE attempt=a.attempt_id) AS quota' : '';
 for my $row (@{read_runs("SELECT run_id,attempt_id,provider,started_at,session_handle,captured_at,
-    ended_at,exit_status,$source AS source_attempt_id,$mode AS session_mode$quota$route
+    ended_at,exit_status,$source AS source_attempt_id,$mode AS session_mode$quota$route$deadline
     FROM provider_attempts a WHERE run_id=$id ORDER BY rowid")}) {
+    delete $row->{timed_out_after_seconds} unless defined $row->{timed_out_after_seconds};
     my $actual = delete $row->{route};
     $row->{executor_route} = decode_json($actual) if defined $actual;
     if (defined $row->{quota}) { $row->{quota} = decode_json($row->{quota}) }

@@ -63,17 +63,17 @@ sub checks {
 
 sub bindings {
     my ($registry,$selection) = @_;
-    return (checks($registry,$selection),$registry->{verification});
+    return (checks($registry,$selection),$registry->{verification},$registry->{read_only});
 }
 
 sub artifact {
-    my ($source,$root,$checks,$verification) = @_;
+    my ($source,$root,$checks,$verification,$read_only) = @_;
     $root //= Runs::project();
-    return normalize_artifact(read_artifact($source,$root),$root,$source,$checks,$verification);
+    return normalize_artifact(read_artifact($source,$root),$root,$source,$checks,$verification,$read_only);
 }
 
 sub normalize_artifact {
-    my ($artifact,$root,$name,$checks,$verification) = @_;
+    my ($artifact,$root,$name,$checks,$verification,$read_only) = @_;
     die "Invalid workflow artifact for '$name'\n" unless ref($artifact) eq 'HASH'
         && ($artifact->{version}//0) eq '1' && TelosObligations::token($artifact->{id})
         && ref($artifact->{definition}) eq 'HASH' && ref($artifact->{policy}) eq 'HASH'
@@ -125,6 +125,8 @@ sub normalize_artifact {
         delete $stage->{project_attempt_timeout_seconds};
         if ($verification && $stage->{delivery_check}) {
             $stage->{project_attempt_timeout_seconds} = $verification->{attempt_timeout_seconds};
+        } elsif ($read_only && ExecutorProfiles::read_only_stage($stage)) {
+            $stage->{project_attempt_timeout_seconds} = $read_only->{attempt_timeout_seconds};
         }
         if (exists $stage->{check}) {
             ExecutorProfiles::fields('named check stage',$stage,qw(check outcomes));
@@ -147,7 +149,7 @@ sub normalize_artifact {
     }
     for my $child (sort keys %{$artifact->{children} // {}}) {
         die "Invalid child selection '$child'\n" unless TelosObligations::token($child);
-        normalize_artifact($artifact->{children}{$child},$root,"$name/$child",undef,$verification);
+        normalize_artifact($artifact->{children}{$child},$root,"$name/$child",undef,$verification,$read_only);
     }
     my %subscription;
     for my $sub (@{$artifact->{subscriptions} // []}) {
@@ -232,9 +234,10 @@ sub registry {
         && ($registry->{version}//0) eq '1' && (!exists $registry->{workflows} || ref($registry->{workflows}) eq 'HASH')
         && (!exists $registry->{entry_points} || ref($registry->{entry_points}) eq 'HASH');
     $registry->{workflows} //= {};
-    if (exists $registry->{verification}) {
-        my $rule = $registry->{verification};
-        ExecutorProfiles::fields('project verification',$rule,'attempt_timeout_seconds');
+    for my $key (qw(verification read_only)) {
+        next unless exists $registry->{$key};
+        my $rule = $registry->{$key};
+        ExecutorProfiles::fields("project $key",$rule,'attempt_timeout_seconds');
         ExecutorProfiles::check_timeout($rule->{attempt_timeout_seconds});
     }
     if (exists $registry->{recovery}) {

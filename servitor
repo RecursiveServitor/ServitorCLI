@@ -373,11 +373,12 @@ sub policy {
         }
         if (ref($stage) eq 'HASH' && exists $stage->{recovery}) {
             my $r = $stage->{recovery};
-            my %fields = map { $_=>1 } qw(read_only instructions verify decision resume reflect);
+            my %fields = map { $_=>1 } qw(read_only instructions verify decision resume reflect attempt_timeout_seconds timeout_retries);
             die "Invalid stage recovery policy\n" unless ref($r) eq 'HASH'
                 && !grep { !$fields{$_} } keys %$r;
             die "Invalid recovery observation policy\n"
                 if grep { exists $r->{$_} && !JSON::PP::is_bool($r->{$_}) } qw(read_only resume reflect);
+            ExecutorProfiles::read_only_deadline($stage);
             die "Reflection recovery requires a read-only scheduled provider\n" if $r->{reflect}
                 && (!$r->{read_only} || !($stage->{provider} || exists $stage->{executor_profile}) || $stage->{executor} || $stage->{effect} || $stage->{publish_ref});
             die "Invalid recovery instructions\n" if exists $r->{instructions} && !TelosObligations::text($r->{instructions});
@@ -717,6 +718,9 @@ sub prepare {
     $data->{prompt} = $stage->{prompt} if defined($stage->{prompt}) && ($scheduled || $data->{role_binding});
     if ($scheduled) {
         $data->{scheduled} = 1;
+        if (my $deadline = ExecutorProfiles::read_only_deadline($stage,$work)) {
+            $data->{read_only_deadline} = $deadline;
+        }
         if ($stage->{workflow_catalog}) {
             require WorkflowCatalog;
             $data->{workflow_catalog} = WorkflowCatalog::context($config,$instance);
@@ -1037,7 +1041,7 @@ sub transfer_dispatch {
 }
 
 sub recovery_failure {
-    my ($action,$reason,$settled,$result,$log,$run_state) = @_;
+    my ($action,$reason,$settled,$result,$log,$run_state,$attempt) = @_;
     my $d = $action->{data};
     my $missing = WorkflowRecovery::missing_verification($d,$settled,$reason,$run_state);
     $result = $missing // $result // {outcome=>'executor_error',refs=>{failure=>$d->{launch_id}}};
@@ -1046,6 +1050,16 @@ sub recovery_failure {
     ServitorRunner::publish("$directory/launches/$d->{launch_id}",'result.json',$result)
         if -d "$directory/launches/$d->{launch_id}";
     return record($action,'result_recorded','verification_missing',$reason) if $missing;
+    if ($settled && $attempt && (my $seconds = WorkflowRecovery::timed_out($d,$run_state,$attempt))) {
+        $d->{failure}{timed_out_after_seconds} = $seconds;
+        my $limit = $d->{read_only_deadline}{timeout_retries};
+        if (($d->{timeout_retries_used}//0) < $limit) {
+            ++$d->{timeout_retries_used};
+            restart_attempt($action,uuid());
+            return record($action,'prepared','timeout_retry',$reason);
+        }
+        return record($action,'failed','timeout_exhausted',"$reason Automatic retries exhausted ($limit).");
+    }
     return record($action,'failed','attempt_failed',$reason) if $settled && $d->{recovery_policy}{read_only} && !$d->{task};
     return record($action,'recovery_checkpoint','recovery_checkpoint_requested',$reason)
         if $settled && $d->{task} && (task_row($d->{task})->{owner} // '') eq $action->{id};
@@ -1948,7 +1962,7 @@ sub advance {
             die "Queue claim was lost before launch\n" unless claim_is_current($action);
             make_path($run_dir);
             my $request = {map { $_ => $d->{$_} } qw(instance sequence visit definition revision refs work cwd launch_id queue_id tags prerequisites outcomes contracts task)};
-            $request->{$_} = $d->{$_} for grep { exists $d->{$_} } qw(initial_refs history workflow_catalog reflection verification delivery_check successor_plan executor_route executor_plan authorization_id shadow_authorization_id);
+            $request->{$_} = $d->{$_} for grep { exists $d->{$_} } qw(initial_refs history workflow_catalog reflection verification delivery_check read_only_deadline successor_plan executor_route executor_plan authorization_id shadow_authorization_id);
             $request->{refs} = {cases=>$d->{refs}{cases}} if $d->{trial_inputs};
             my @roles;
             if (my $binding = $d->{role_binding}) {
@@ -2029,7 +2043,7 @@ sub advance {
                 $reason = $diagnostics =~ /^\[Rejected structured result\]/m
                     ? 'Provider returned an invalid structured result.' : 'Provider execution failed.';
             }
-            return recovery_failure($action,$reason,1,undef,$run->{detail},$run->{state});
+            return recovery_failure($action,$reason,1,undef,$run->{detail},$run->{state},$attempts->[-1]);
         } elsif ($run->{runner_lost}) {
             return recovery_failure($action,"Scheduled runner ended without a receipt",0);
         } else {

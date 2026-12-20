@@ -371,6 +371,27 @@ is(review_budget(one(qw(workflow check writing --file candidate))),5,'stricter w
 $rule->{attempt_timeout_seconds} = '40';
 like(install({%$update,operation_id=>'invalid-time',expected=>catalog()->{workflows}{writing}{revision}},0)->{error},
     qr/attempt_timeout_seconds/,'Project limit cannot hide invalid workflow input');
+my $reader = decode_json(encode_json($example));
+$reader->{policy}{states}{review}{recovery} = {read_only=>JSON::PP::true,timeout_retries=>1,
+    attempt_timeout_seconds=>80};
+my $read_request = {selection=>'writing',operation_id=>'read-only',artifact=>$reader,
+    expected=>catalog()->{workflows}{writing}{revision}};
+my $installed = install($read_request,1);
+is(review_budget(one(qw(workflow check writing))),80,'read-only policy separate from verification limit');
+put('parent.json',{%$example,children=>{guide=>$reader}});
+my $before_limit = catalog()->{workflows}{parent}{revision};
+change(sub { $_[0]{read_only} = {attempt_timeout_seconds=>12} });
+my $with_limit = catalog();
+isnt($with_limit->{workflows}{parent}{revision},$before_limit,'nested read-only workflow revision tracks ceiling');
+is_deeply($with_limit->{workflows}{writing}{artifact},$reader,'portable artifact unchanged');
+my ($design) = grep { $_->{workflow} eq 'parent/guide' && $_->{stage} eq 'review' }
+    @{one(qw(workflow check parent))->{stages}};
+is_deeply([@$design{qw(attempt_timeout_seconds timeout_retries)}],[12,1],'child inherits ceiling with own retries');
+like(install({%$read_request,operation_id=>'stale-read',expected=>$installed->{revision}},0)->{error},
+    qr/conflict/,'changed Project ceiling invalidates stale replacement');
+change(sub { $_[0]{read_only}{timeout_retries} = 4 });
+ok(system($cli,qw(workflow catalog)) != 0,'Project cannot grant retries');
+change(sub { delete $_[0]{read_only} });
 for my $bad (undef,{},[],{attempt_timeout_seconds=>0},{attempt_timeout_seconds=>'2'},
         {attempt_timeout_seconds=>3,followups=>5}) {
     change(sub { $_[0]{verification} = $bad });

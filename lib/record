@@ -190,6 +190,19 @@ case $action in
       UPDATE runs SET state='rejected',detail=$(quote "$1"),updated=unixepoch() WHERE id=$id AND state='submitting';"
     ;;
   *)
+    if [[ $action == deadline ]]; then
+      # Commit the attempt exit, timeout evidence and failed run together.
+      [[ $2 =~ ^[1-9][0-9]{0,8}$ ]] || exit 2
+      attempt=$(quote "$1")
+      job_sql="UPDATE provider_attempts SET ended_at=unixepoch(),exit_status=124
+        WHERE run_id=$id AND attempt_id=$attempt AND ended_at IS NULL;
+        CREATE TEMP TABLE deadline_guard(ok INTEGER CHECK(ok=1));
+        INSERT INTO deadline_guard VALUES(changes());
+        CREATE TABLE IF NOT EXISTS attempt_deadlines(attempt_id TEXT PRIMARY KEY,seconds INTEGER NOT NULL);
+        INSERT INTO attempt_deadlines VALUES($attempt,$2);"
+      action=failed
+      set -- "$3"
+    fi
     if [[ $action == finished && -n ${5:-} ]]; then
       # Read JSON on SQLite's side to avoid shell argument limits.
       job_sql="INSERT INTO run_results(run_id,attempt_id,body) SELECT $id,attempt_id,

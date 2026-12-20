@@ -99,8 +99,9 @@ sub replace_provider {
     $data->{provider} = $provider;
     delete @{$data}{qw(source_attempt executor_route executor_plan)};
     # A provider override retires the previous alternatives and session,
-    # but the verification ceiling still applies to the new route.
-    if ($data->{delivery_check} && exists $data->{delivery_check}{attempt_timeout_seconds}) {
+    # but the attempt ceiling still applies to the new route.
+    my $deadline = $data->{delivery_check} // $data->{read_only_deadline};
+    if ($deadline && exists $deadline->{attempt_timeout_seconds}) {
         $data->{executor_route} = {profile=>'reassigned',provider=>$provider};
         $data->{executor_plan} = [{provider=>$provider}];
     }
@@ -139,6 +140,7 @@ sub restart {
     push @{$d->{investigations}}, delete $d->{recovery} if $d->{recovery};
     $d->{required_workspace_revision} = $d->{failure}{checkpoint};
     delete @{$d}{qw(queue_id queue_operation_id submission_key workspace_gate control_project)};
+    delete $d->{source_attempt} if $d->{failure}{timed_out_after_seconds};
     replace_launch($d,$new,$provider);
     $d->{execution_id} = $new if $d->{work};
 }

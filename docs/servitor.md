@@ -1054,6 +1054,28 @@ A scheduled read-only verifier can declare a `delivery_check` on its policy stag
 
 The optional [contract coverage policy](telos-workflow.md#link-findings-to-contracts) adds `entities` to each verification observation for a decomposed Spec. Use `"contract_coverage": "complete"` for a whole assignment or `"contract_coverage": "observations"` for one contribution. A workflow without this option retains the original format.
 
+#### Recover a stalled read-only stage
+
+For Setup and other read-only stages that use an executor profile, set a deadline in the stage's `recovery` object. For example, edit `policy.states.design.recovery` in the Project's Setup workflow and keep any other recovery settings.
+
+```json
+{
+  "read_only": true,
+  "attempt_timeout_seconds": 120,
+  "timeout_retries": 1
+}
+```
+
+This allows one fresh launch if an attempt times out. The limit measures elapsed execution time per provider attempt, including time after writing a result and before returning. Admission waits and operator decisions are outside the timer. The provider must keep its work within the local process group. Detached processes and remote jobs can outlive it.
+
+For a shared ceiling, add `"read_only": {"attempt_timeout_seconds": 300}` to the top level of `.servitor/workflows.json`. The shorter deadline wins. The Project ceiling alone grants zero automatic retries. Workflows set `timeout_retries` to a nonnegative integer and must have an explicit or inherited deadline when setting it. Both numbers accept up to nine digits. Existing workflows with neither deadline remain untimed. Run `servitor workflow check setup` to inspect the effective settings. The catalog exposes the ceiling as `workflow_catalog.read_only`. Changing it affects new selections, including child workflows, and leaves pinned visits alone.
+
+The ceiling excludes writable stages, tasks with a workspace, local commands, effects, and stages with a recovery verifier. An explicit deadline on an ineligible stage is an error. Delivery checks retain their [verification budget](#set-a-verification-budget) and workflow transitions.
+
+Servitor stops the adapter process group and discards premature output. A supervisor timeout appears as `timed_out_after_seconds` in `servitor run sessions LAUNCH`. A provider exiting with code 124 alone, an operator stop, or a lost runner cannot trigger this retry. On `timeout_retry`, the action keeps its inputs, role instructions, catalog and Run. The replacement gets a fresh launch ID, queue claim and provider session. Every attempt requires resource admission. Reported usage stays charged and missing usage stays unknown.
+
+Inspect `servitor action show ACTION` for `data.previous_attempts` and `data.timeout_retries_used`. When the allowance runs out, `timeout_exhausted` leaves the action failed. An explicit Retry permits another launch without replenishing the automatic allowance.
+
 #### Set a verification budget
 
 To give each eligible read-only delivery check up to fifteen minutes per provider attempt, add `"verification": {"attempt_timeout_seconds": 900}` at the top level of the existing `.servitor/workflows.json`.
