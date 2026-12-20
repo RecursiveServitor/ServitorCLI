@@ -88,7 +88,17 @@ sub export_root {
     return {map { $_=>$checked->{$_} } qw(project_id spec_id revision digest)};
 }
 
+# Only inspection can display an unsealed edit. All other readers require
+# the manifest to match the reconstructed publication.
 sub read_root {
+    my ($root) = @_;
+    my $doc = read_candidate($root);
+    my $declared = delete $doc->{declared_digest};
+    die "Specification digest mismatch\n" unless defined($declared) && $declared eq $doc->{digest};
+    return $doc;
+}
+
+sub read_candidate {
     my ($root) = @_;
     $root =~ s{(?<=.)/+\z}{};
     die "Expected specification directory\n" if -l $root || !-d $root;
@@ -129,9 +139,7 @@ sub read_root {
     die "Inconsistent contract metadata\n" unless TelosContracts::serialize($checked) eq $text;
     $doc->{body} = load_file("$root/project.md") . TelosContracts::appendix($graph)
         . TelosAuthority::appendix($authority);
-    die "Specification digest mismatch\n" unless defined($digest)
-        && $digest eq 'sha256:'.TelosObligations::digest($doc);
-    return {%$doc,digest=>$digest};
+    return {%$doc,declared_digest=>$digest,digest=>'sha256:'.TelosObligations::digest($doc)};
 }
 
 1;

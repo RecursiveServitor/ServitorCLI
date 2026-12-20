@@ -8,6 +8,7 @@ use ProjectScope;
 use ProjectSpecification ();
 use PortableSpecification ();
 use SpecificationRoot ();
+use SpecificationReview ();
 use StateDB;
 use TelosObligations ();
 use TelosInterview ();
@@ -34,6 +35,7 @@ Usage: servitor telos COMMAND [options]
   spec show --id SPEC [--revision REV]
   spec export --root PATH [--revision REV]  Export the bound Project specification.
   spec read [--root PATH] [--expect-digest SHA256]  Check a portable snapshot offline.
+  spec inspect [--root PATH]  Rebuild the content index and check local approval.
   spec contracts --id SPEC [--revision REV] [--entity ID]
   delivery list [--spec-id SPEC]
   work create --spec-id SPEC --spec-revision REV --instructions-file PATH --criteria-file PATH [--id WORK] [--tag TAG ...] [--entity ID ...]
@@ -63,6 +65,7 @@ my %options = (
     'spec revise-technical' => [qw(id=s expected=s operation-id=s source-instance=s source-visit=s candidate=s)],
     'spec list' => [],
     'spec export' => [qw(root=s revision=s)],
+    'spec inspect' => [qw(root=s)],
     'spec read' => [qw(root=s expect-digest=s)],
     'spec show' => [qw(id=s revision=s)],
     'spec contracts' => [qw(id=s revision=s entity=s)],
@@ -153,16 +156,18 @@ sub parse_ref {
 umask 0077;
 my $json = JSON::PP->new->utf8->canonical;
 # Portable reads must also work outside a Project with no state directory.
-if ($command eq 'spec read') {
+if ($command eq 'spec read' || $command eq 'spec inspect') {
+    my $inspect = $command eq 'spec inspect';
+    my $reader = $inspect ? \&PortableSpecification::read_candidate : \&PortableSpecification::read_root;
     my $snapshot;
-    if (defined $opt{root}) { $snapshot = PortableSpecification::read_root(required('root')) }
+    if (defined $opt{root}) { $snapshot = $reader->(required('root')) }
     else {
-        my $found = SpecificationRoot::discover() or die "No portable specification in this checkout\n";
+        my $found = SpecificationRoot::discover($reader) or die "No portable specification in this checkout\n";
         $snapshot = $found->{document};
     }
     die "Snapshot differs from expected digest\n"
         if exists $opt{'expect-digest'} && required('expect-digest') ne $snapshot->{digest};
-    print $json->encode($snapshot), "\n";
+    print $json->encode($inspect ? SpecificationReview::inspect($snapshot) : $snapshot), "\n";
     exit;
 }
 my $project = qsql(ProjectScope::key());

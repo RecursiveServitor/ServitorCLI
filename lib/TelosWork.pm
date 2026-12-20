@@ -7,6 +7,7 @@ use TelosContracts ();
 use TelosObligations ();
 use StateDB ();
 use ProjectScope ();
+use SpecificationReview ();
 
 my $json = JSON::PP->new->canonical;
 sub quote { TelosObligations::quote($_[0]) }
@@ -48,23 +49,11 @@ sub publication {
     my ($id,$rev) = @_;
     die "Work requires an approved Project revision. Use the Spec route for new commitments.\n"
         unless TelosObligations::token($id) && defined $rev && $rev =~ /\A[1-9][0-9]{0,17}\z/;
-    my $project = TelosObligations::project();
-    my $spec = quote($id);
-    my ($row) = @{TelosObligations::read_rows("SELECT s.title,r.body AS spec_body,p.approval,
-        p.instance AS publisher,coalesce(p.operation_id,'publication:'||p.sequence) AS publication,
-        a.record AS authority,c.record AS contracts
-        FROM publications p JOIN specs s ON s.id=p.spec_id
-        JOIN project_specifications b ON b.scope=p.project AND b.spec_id=p.spec_id
-        JOIN spec_revisions r ON r.spec_id=p.spec_id AND r.revision=p.revision
-        LEFT JOIN spec_authority a ON a.spec_id=p.spec_id AND a.revision=p.revision
-        LEFT JOIN spec_contracts c ON c.spec_id=p.spec_id AND c.revision=p.revision
-        WHERE p.project=$project AND p.spec_id=$spec AND p.revision=$rev
-            AND p.approval IS NOT NULL AND p.instance IS NOT NULL AND p.admission IS NULL")};
-    die "No reviewed Project publication for Work. Use the Spec route.\n" unless $row;
-    $row->{spec} = "telos:spec:$id:$rev";
-    $row->{authority} //= TelosAuthority::serialize(TelosAuthority::empty());
-    $row->{contracts} //= TelosContracts::serialize(TelosContracts::empty());
-    return $row;
+    TelosObligations::initialize();
+    my $rows = SpecificationReview::history($id,$rev);
+    die "No reviewed Project publication for Work. Use the Spec route.\n"
+        unless SpecificationReview::verify($rows,$rev);
+    return SpecificationReview::work_basis($rows->[-1]);
 }
 
 sub derive {
@@ -140,11 +129,16 @@ sub record {
     my $raw = $intent->{inputs}{request};
     my $request = $json->decode($raw);
     my ($spec,$rev) = ($request->{spec}//'') =~ /\Atelos:spec:([^:]+):([0-9]+)\z/;
+    # Re-observing an immutable receipt needs no new grant of authority.
+    die "Work differs from the pinned proposal\n" unless $intent->{candidate} eq 'sha256:'.TelosObligations::digest($request)
+        && $json->encode($request) eq $raw;
+    my $receipt = persist($intent,0,$id,$spec,$rev,$request);
+    return $receipt unless $receipt->{state} eq 'absent';
     my $source = publication($spec,$rev);
     my $checked = derive($source,{map { $_=>$request->{$_} } qw(kind quote basis instructions criteria entities)});
-    die "Work differs from the pinned proposal\n" unless $json->encode($checked) eq $raw
-        && $intent->{candidate} eq 'sha256:' . TelosObligations::digest($checked);
-    return persist($intent,$apply,$id,$spec,$rev,$checked);
+    die "Work differs from the pinned proposal\n" unless $json->encode($checked) eq $raw;
+    return $receipt unless $apply;
+    return persist($intent,1,$id,$spec,$rev,$checked);
 }
 
 # Both approved and exploratory Work use the same atomic insertion and

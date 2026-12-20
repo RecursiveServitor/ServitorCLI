@@ -227,7 +227,19 @@ sub adapter {
     die $err if $status;
     return decode_json($out);
 }
+my $workflow_db = "$ENV{XDG_STATE_HOME}/servitor/workflow.sqlite3";
+my $rename_decision = sub {
+    my ($from,$to) = @_;
+    system('sqlite3',$workflow_db,"UPDATE operator_decisions SET id='$to' WHERE id='$from'") == 0 or die;
+};
+$rename_decision->($decision,'missing');
+eval { adapter('apply',$effect) };
+like($@,qr/No reviewed Project publication/,'a dangling approval cannot authorize new Work');
+$rename_decision->('missing',$decision);
 my $receipt = adapter('apply',$effect);
+$rename_decision->($decision,'missing');
+is_deeply(adapter('apply',$effect),$receipt,'lost acknowledgement recovers existing Work without a new grant');
+$rename_decision->('missing',$decision);
 is_deeply(adapter('apply',$effect),$receipt,'replay after losing acknowledgement creates no duplicate');
 my $other = $json->decode($effect->{inputs}{request});
 $other->{criteria} = 'Different criteria';

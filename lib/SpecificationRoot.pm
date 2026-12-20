@@ -50,7 +50,7 @@ sub reference {
 }
 
 sub snapshot {
-    my ($root,$link) = @_;
+    my ($root,$link,$reader) = @_;
     $root =~ s{(?<=.)/+\z}{};
     die "Missing specification root $root. Use 'servitor project specification --link PATH' after moving it.\n"
         unless -f "$root/specification.json";
@@ -64,13 +64,14 @@ sub snapshot {
         die "Conflicting specification roots in $parent\n"
             if candidate($parent) || present("$parent/.servitor/specification.json");
     }
-    my $doc = PortableSpecification::read_root($root);
+    my $doc = ($reader // \&PortableSpecification::read_root)->($root);
     die "Specification link conflicts with the Project or specification ID at $root\n"
         if $link && ($link->{project_id} ne $doc->{project_id} || $link->{spec_id} ne $doc->{spec_id});
     return $doc;
 }
 
 sub discover {
+    my ($reader) = @_;
     my $base = Runs::project();
     my $file = "$base/.servitor/specification.json";
     my @roots = grep { candidate($_) } ($base,"$base/specification");
@@ -81,7 +82,7 @@ sub discover {
     die "Symlinked .servitor directory cannot supply a specification link\n" if $linked && -l "$base/.servitor";
     my $ref = $linked ? reference($file) : undef;
     my $root = $linked ? "$base/".encode_utf8($ref->{root}) : $roots[0];
-    my $doc = snapshot($root,$ref);
+    my $doc = snapshot($root,$ref,$reader);
     return {document=>$doc,root=>path_text(abs_path($root) // die "Cannot resolve $root\n"),
         layout=>$linked ? 'linked' : $root eq $base ? 'dedicated' : 'embedded'};
 }

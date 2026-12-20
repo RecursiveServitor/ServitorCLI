@@ -35,7 +35,8 @@ See the [implementation plan](docs/plans/project-specification.md) for the first
 
 - [x] [Export and read a published revision](docs/cli-reference.md#export-and-read-one-specification-revision) in a dedicated `<Project>.Specification` repository or an embedded `specification/` directory.
 - [x] [Resolve one Project identity](docs/cli-reference.md#find-or-link-a-specification) across dedicated, embedded and linked checkouts. [Tests](tests/specification-root.t) cover moves, conflicting roots and read-only clones.
-- [ ] [Preserve decision authority](docs/plans/project-specification.md#portable-specifications) across external edits and merges, then migrate publication and verify Work across independently versioned repositories.
+- [x] [Check decision authority](docs/cli-reference.md#inspect-an-edited-specification) across external edits, merges and delegated technical amendments. Rebuild the content index from Git alone.
+- [ ] [Recover publication](docs/plans/project-specification.md#portable-specifications) across Git and SQLite, then migrate history and verify Work across independently versioned repositories.
 
 ## What works today
 

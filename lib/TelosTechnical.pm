@@ -8,7 +8,6 @@ use TelosAuthority ();
 use TelosContracts ();
 use TelosInterview ();
 use TelosObligations ();
-use TelosWork ();
 
 my $json = JSON::PP->new->canonical;
 
@@ -53,6 +52,7 @@ sub change {
 # The approval is a fact of the Project's publication, never an executor ref.
 sub proposal {
     my ($initial,$topic) = @_;
+    require TelosWork;
     my $base = TelosWork::publication(@$initial{qw(spec_id base_revision)});
     return change($base,$initial,$topic);
 }

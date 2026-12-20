@@ -167,10 +167,86 @@ is_deeply($head->{authority},$authority,'new technical value under original deci
         my $source = one(qw(telos spec show --id),$spec,'--revision',$rev);
         is_deeply([@$read{qw(body authority contracts)}],[@$source{qw(body authority contracts)}],
             "portable revision $rev preserves the original review and its technical choices");
+        my $inspection = one(qw(telos spec inspect --root),$root);
+        is_deeply($inspection->{snapshot},$read,"inspection preserves revision $rev");
+        is_deeply($inspection->{review},{status=>$rev==1 ? 'approved' : 'delegated',approval=>$approval,
+            reviewed_revision=>1,reviewed_digest=>($rev==1 ? $read : $snapshots[0])->{digest}},
+            "revision $rev resolves the same original approval and decision scope");
         push @snapshots,$read;
     }
     is($snapshots[0]{body},$snapshots[1]{body},'both snapshots keep identical reviewed bytes');
     isnt($snapshots[0]{digest},$snapshots[1]{digest},'technical publications have distinct identities');
+    # The publishing checkout supplies authority even when reading an
+    # explicit root. A clean clone has only the reconstructible index.
+    my $repo = "$dir/implementation";
+    my $root = "$repo/specification";
+    my @inspect = (qw(telos spec inspect --root),$root);
+    local $ENV{GIT_CONFIG_GLOBAL} = '/dev/null';
+    WorkflowCheck::git('init','-q','-b','main',$repo);
+    my $git = sub { WorkflowCheck::git('-C',$repo,'-c','user.name=Test','-c','user.email=test@example.invalid',@_) };
+    one(qw(telos spec export --root),$root,'--revision',2);
+    $git->('add','specification');
+    $git->(qw(commit -qm specification));
+    my $published = one(@inspect);
+    is($published->{review}{status},'delegated','moving the snapshot preserves local review');
+    $git->(qw(branch external));
+    put("$repo/code",'implementation change');
+    $git->(qw(add code));
+    $git->(qw(commit -qm implementation));
+    is_deeply(one(@inspect),$published,'an unrelated implementation commit changes no authority');
+    $git->('clone','-q','--no-local','.','../clone');
+    {
+        chdir "$dir/clone" or die $!;
+        my $copy = one(qw(telos spec inspect));
+        is($copy->{review}{status},'unverified','same SQLite directory cannot confer a different checkout approval');
+        local $ENV{XDG_STATE_HOME} = "$dir/empty-state";
+        is_deeply(one(qw(telos spec inspect)),$copy,'offline clone gives the same inspection');
+        is_deeply($copy->{index},$published->{index},'rebuild the entire index from Git alone');
+        is_deeply($copy->{index}{entities}[0]{required_by},[{id=>'room',revision=>1}],'reverse edge rebuilt');
+        is($copy->{index}{entities}[0]{technical}[0]{value},'March 8, 2027','technical choice rebuilt');
+        ok(!-e $ENV{XDG_STATE_HOME},'inspection creates no state');
+        chdir $dir or die $!;
+    }
+    $git->(qw(switch -q external));
+    put("$root/features/marker.md",'Red chalk.');
+    my $edit = one(@inspect);
+    is($edit->{review}{status},'modified','edited text has no authority');
+    like($edit->{snapshot}{body},qr/Red chalk/,'edited prose remains readable');
+    my ($rejected) = WorkflowCheck::command('',$cli,qw(telos spec read --root),$root);
+    ok($rejected,'strict read still refuses a stale digest');
+    $git->(qw(commit -qam external));
+    $git->(qw(switch -q main));
+    $git->(qw(merge -q --no-ff --no-edit external));
+    is_deeply(one(@inspect),$edit,'merging the edit does not bless it');
+    $git->(qw(restore --source=HEAD^ -- specification));
+    my $path = "$root/specification.json";
+    open my $manifest,'<:raw',$path or die $!;
+    my $bytes = do { local $/; <$manifest> };
+    close $manifest;
+    for my $case (
+        ['dependency',sub { $_[0]{contracts}{entities}[1]{depends_on} = ['date'] }],
+        ['technical choice',sub { $_[0]{authority}{technical}[0]{value} = 'March 08' }]
+    ) {
+        my $doc = decode_json($bytes);
+        $case->[1]->($doc);
+        put($path,$doc);
+        $doc->{digest} = one(@inspect)->{snapshot}{digest};
+        put($path,$doc);
+        is(one(qw(telos spec read --root),$root)->{body},$published->{snapshot}{body},
+            "edited $case->[0] preserves the operator preview and passes the file check");
+        is_deeply(one(@inspect)->{review},{status=>'modified'},"recomputed digest cannot approve an edited $case->[0]");
+    }
+    put($path,$bytes);
+    my $workflow = "$ENV{XDG_STATE_HOME}/servitor/workflow.sqlite3";
+    for my $field (['operator_decisions','id',$approval],['instance_refs','name','contracts'],
+                   ['transition_refs','name','topic']) {
+        my ($table,$key,$value) = @$field;
+        system('sqlite3',$workflow,"UPDATE $table SET $key='hidden' WHERE $key='$value'") == 0 or die;
+        is_deeply(one(@inspect),{%$published,review=>{status=>'unverified'}},
+            "missing $table leaves the delegated publication readable without authority");
+        system('sqlite3',$workflow,"UPDATE $table SET $key='$value' WHERE $key='hidden'") == 0 or die;
+    }
+    is_deeply(one(@inspect),$published,'restoring the records recovers the original review');
 }
 my ($original,$current) = rows(qw(project deliveries));
 is_deeply($original,$before,'original delivery unchanged');
@@ -291,4 +367,7 @@ my ($status,undef,$err) = WorkflowCheck::command('',$cli,qw(telos spec revise-te
     '--candidate',$old->{candidate});
 ok($status && $err =~ /spec_revision_conflict/,'transaction rejects stale technical publication independently');
 is(scalar rows(qw(telos event list)),3,'no duplicate or stale publication');
+one(qw(telos spec export --root export-3));
+is(one(qw(telos spec inspect --root export-3))->{review}{reviewed_revision},1,
+    'successive delegated changes retain the original review');
 done_testing;

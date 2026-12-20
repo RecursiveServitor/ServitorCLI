@@ -175,6 +175,23 @@ The reader reconstructs the published `body`, including the generated review sec
 
 SQLite still owns publication. Reading a snapshot creates no Project binding, approval, Work or spending authority. It does not import history or apply local edits.
 
+### Inspect an edited specification
+
+Run `servitor telos spec inspect` in the checkout, or pass `--root PATH` to compare a copy with the current Project's local records. The command reads the working tree, including uncommitted changes. It returns the reconstructed `snapshot`, its computed digest, the manifest's `declared_digest` and an `index` of contracts, resolved technical choices and dependencies in both directions. A fresh clone can rebuild this index without a database.
+
+Check `review.status` before relying on the result.
+
+| Status | Meaning |
+| --- | --- |
+| `approved` | The content matches a local publication, its resolved decision and the structured inputs pinned for review. |
+| `delegated` | Each revision since approval changed one explicitly delegated technical choice within its owning System. |
+| `modified` | The content disagrees with the manifest digest or the local publication at that revision. |
+| `unverified` | The current checkout lacks a matching publication or a verifiable approval history. |
+
+For `approved` and `delegated`, `review` includes the original decision ID in `approval`, plus `reviewed_revision` and `reviewed_digest`. The latter identifies the whole publication at review time. An unrelated implementation commit leaves these values unchanged.
+
+Inspection allows a stale digest so you can read an edit before review. Invalid structure, broken dependencies and conflicting links still fail. Use `spec read` for strict digest verification. A Git merge or a recomputed manifest digest cannot carry an approval to changed content. Inspection never publishes, authorizes a Run or writes a local index.
+
 ### Find or link a specification
 
 Run `servitor project specification` from anywhere in a Git checkout, or from the root of a plain directory. Servitor recognizes a dedicated snapshot at the checkout root and an embedded snapshot in `specification/`. It never chooses a sibling by repository name.

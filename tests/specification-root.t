@@ -64,6 +64,8 @@ my $bound = publish();
 my $id = $bound->{spec_id};
 my $receipt = one(qw(telos spec export --root),$spec);
 my $expected = read_spec('--root',$spec);
+is_deeply(one(qw(telos spec inspect --root),$spec)->{review},{status=>'unverified'},
+    'direct publication does not create operator approval');
 sub same_project {
     my ($layout,$path) = @_;
     my $current = root();
@@ -73,6 +75,9 @@ sub same_project {
     is_deeply($current->{snapshot},{layout=>$layout,root=>$path,revision=>1,digest=>$receipt->{digest}},
         "$layout identifies the exact root and publication");
     is_deeply(read_spec('--expect-digest',$receipt->{digest}),$expected,'offline read uses the same snapshot');
+    my $inspection = one(qw(telos spec inspect));
+    is_deeply($inspection->{snapshot},$expected,"$layout inspection resolves the same content");
+    is_deeply($inspection->{review},{status=>'unverified'},"$layout inspection carries no approval");
 }
 
 # The publisher can be ahead of the checked-in copy.
@@ -96,6 +101,8 @@ $changed->{digest} = 'sha256:'.TelosObligations::digest(\%edited);
 put('specification/project.md',$edited{body});
 put('specification/specification.json',$changed);
 is(read_spec()->{body},'Edited','standalone verification checks the supplied snapshot');
+is_deeply(one(qw(telos spec inspect))->{review},{status=>'modified'},
+    'inspection compares even a recomputed digest against the local publication');
 reject(qr/differs from the local publication/,@inspect);
 reject(qr/differs from the local publication/,qw(telos spec publish --id),$id,qw(--expected 2 --body-file next));
 put('specification/project.md',$expected->{body});
@@ -154,6 +161,7 @@ root('--link',$renamed);
 same_project('linked',$renamed);
 my $good = get($link);
 put($link,{%{decode_json($good)},spec_id=>$other->{spec_id}});
+reject(qr/conflicts with the Project/,qw(telos spec inspect));
 reject(qr/conflicts with the Project/,@inspect);
 put($link,{%{decode_json($good)},root=>$renamed});
 reject(qr/must be relative/,@inspect);

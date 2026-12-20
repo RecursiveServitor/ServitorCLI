@@ -57,7 +57,10 @@ sub publish {
 my ($status) = WorkflowCheck::command('',$cli,qw(project reconcile));
 ok($status,'inspection does not adopt an unbound Project');
 publish();
-my $pub = TelosWork::publication('accounts',1);
+eval { TelosWork::publication('accounts',1) };
+like($@,qr/No reviewed Project publication/,'a historical publication ID alone cannot authorize new Work');
+# Rebuild existing requests from the archived rows without creating a new approval.
+my $pub = SpecificationReview::work_basis(SpecificationReview::history('accounts',1)->[0]);
 for my $id (qw(report theme whole manual edited quote)) {
     my $entities = $id eq 'whole' ? [] : [$id eq 'report' ? 'report' : 'theme'];
     my $request = TelosWork::derive($pub,{kind=>'investigation',instructions=>'Inspect',criteria=>'Check',

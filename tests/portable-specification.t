@@ -149,7 +149,6 @@ unlink "$latest/features/extra.md" or die $!;
 for my $case (
     [sub { $_[0]{contracts}{entities}[0]{id}='../outside' },qr/Invalid contract/],
     [sub { $_[0]{contracts}{entities}[1]{depends_on}=['print'] },qr/Unknown dependency/],
-    [sub { $_[0]{authority}{technical}[0]{basis}='Other' },qr/digest mismatch/],
     [sub { $_[0]{version}=2 },qr/version 1/],
     [sub { $_[0]{approval}='granted' },qr/Invalid specification metadata/]
 ) {
@@ -157,7 +156,13 @@ for my $case (
     $case->[0]->($doc);
     put("$latest/specification.json",encode_json($doc));
     reject($case->[1],@read,$latest);
+    reject($case->[1],qw(inspect --root),$latest);
 }
+my $proposal = decode_json($manifest);
+$proposal->{authority}{technical}[0]{basis} = 'Other';
+put("$latest/specification.json",encode_json($proposal));
+reject(qr/digest mismatch/,@read,$latest);
+is(one(qw(telos spec inspect --root),$latest)->{review}{status},'modified','edited technical basis is inspectable');
 put("$latest/specification.json",$manifest);
 unlink "$latest/features/report.md" or die $!;
 reject(qr/Missing or duplicate/,@read,$latest);
