@@ -31,6 +31,11 @@ Telos maintains the [living Project specification](docs/project-specification.md
 
 See the [implementation plan](docs/plans/project-specification.md) for the first acceptance case, decomposition into Systems and Features, and how changes affect Work.
 
+## Portable specifications and multi-repository Projects
+
+- [ ] Support [one specification root](docs/project-specification.md#where-the-specification-lives) in either a dedicated `<Project>.Specification` repository or an embedded `specification/` directory.
+- [ ] [Round-trip existing specifications](docs/plans/project-specification.md#portable-specifications) before migrating publication. Preserve approval history and verify Work across independently versioned repositories.
+
 ## What works today
 
 | Capability | Evidence |

@@ -4,6 +4,27 @@
 
 **A Project has one enduring specification.** Telos maintains it from the first exploratory brief through delivery and subsequent changes. A brief can change the specification, request Work against it, or do both. The operator can start with an idea and an incomplete draft.
 
+## Where the specification lives
+
+20 December 2026 · Approved naming convention · [Migration plan](plans/project-specification.md#portable-specifications)
+
+Each Project has one specification root. Use the same layout in either location.
+
+| Layout | Specification root | Example Project document |
+| --- | --- | --- |
+| Dedicated repository | Root of `<Project>.Specification` | `Favn.Specification/project.md` |
+| Embedded | `specification/` in a Project repository | `Favn/specification/project.md` |
+
+Use **Specification** in repository names and **specification** for the embedded directory. “Spec” remains convenient shorthand in conversation. Existing CLI commands and references such as `telos:spec:<id>:<revision>` keep their spelling.
+
+The goal is for a fresh clone to explain what the Project should do and why. Keep the narrative in readable Markdown. A decomposed specification can add documents under `systems/` and `features/`, with structured metadata for stable identities, dependencies and decision authority. A small Project can start with one document.
+
+A Project can span several repositories. A manifest at the specification root can describe their responsibilities, so someone starting with only the specification can discover the rest of the Project. Repository names, paths and remotes can change while Project and contract identities remain stable. A Feature can span several repositories and a single repository can implement several Systems.
+
+Git tracks specification content and its history. Servitor records which exact content the operator approved, which technical changes were delegated and which Work ran against it. Editing or merging a file proposes a change. Telos checks it against existing authority before using it for new Work. In-flight Work retains its original basis. Evidence identifies the specification snapshot and the implementation revisions independently.
+
+**Current status.** ServitorCLI still stores published specifications in SQLite. The layouts above describe the intended storage model.
+
 ## Decide what belongs to the operator
 
 Telos first establishes the domain the operator cares about. It uses the brief, prior decisions and project context to identify which outcomes and decisions the operator wants to control. Expertise alone tells us little about that boundary. The same programmer may delegate an entire application stack and care deeply about the compilation target of a language.
@@ -66,4 +87,4 @@ When a contract changes, follow its dependencies to affected Work, tests and evi
 
 ## Design lineage
 
-The original Servitor notes describe [Project, System and Feature contracts](https://github.com/RecursiveServitor/Servitor/blob/bd87f9a6c4cea0cfccaad7dbdbc066cc25ba07b1/datum/notes/self-executing-specifications.md) and [semi-structured specifications](https://github.com/RecursiveServitor/Servitor/blob/bd87f9a6c4cea0cfccaad7dbdbc066cc25ba07b1/datum/notes/semi-structured-specifications.md). This decision sets the direction for ServitorCLI. Storage format, migration mechanics and the presentation of changes remain implementation questions.
+The original Servitor notes describe [Project, System and Feature contracts](https://github.com/RecursiveServitor/Servitor/blob/bd87f9a6c4cea0cfccaad7dbdbc066cc25ba07b1/datum/notes/self-executing-specifications.md) and [semi-structured specifications](https://github.com/RecursiveServitor/Servitor/blob/bd87f9a6c4cea0cfccaad7dbdbc066cc25ba07b1/datum/notes/semi-structured-specifications.md). This decision sets the direction for ServitorCLI. The exact metadata format, migration mechanics and the presentation of changes remain implementation questions.

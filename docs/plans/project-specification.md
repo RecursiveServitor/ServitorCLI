@@ -25,7 +25,20 @@ The [original design](https://github.com/RecursiveServitor/Servitor/blob/bd87f9a
 
 For this increment, [Telos schema 12](../../lib/telos-v12.sql) is authoritative for the local binding and publication history. First intake resolves the binding in a write transaction. The [adapter](../../effect-providers/telos-publish-spec) checks for an existing receipt before checking for drift. Publication checks the draft identity or expected revision inside the write transaction. A lost acknowledgement can be recovered by operation ID even after the head changes. Earlier briefs retain their inputs.
 
-The canvas and delivery reports can be regenerated from the state databases. To recover the Project after storage loss, restore a consistent backup of the Servitor state directory, including workflow decisions, submission receipts and artifacts. A source checkout alone cannot reconstruct the binding or approvals. Project IDs are independent of paths, but discovery still uses the local scope. Relocation, sharing a Project across multiple repositories and a portable Git history remain open. See [adoption instructions](../telos-workflow.md#one-specification-per-project).
+The canvas and delivery reports can be regenerated from the state databases. To recover the Project after storage loss, restore a consistent backup of the Servitor state directory, including workflow decisions, submission receipts and artifacts. A source checkout alone cannot reconstruct the binding or approvals. Project IDs are independent of paths, but discovery still uses the local scope. The [portable specification plan](#portable-specifications) covers relocation, multi-repository Projects and Git history. See [adoption instructions](../telos-workflow.md#one-specification-per-project).
+
+## Portable specifications
+
+20 December 2026 · Planned · [Repository naming and layout](../project-specification.md#where-the-specification-lives)
+
+The first milestone is a reversible export and read-back test. Keep live publication in SQLite until the Git publication and recovery cases pass. The following steps describe the proposed implementation.
+
+- [ ] **Round-trip both layouts.** Export one undecomposed Project and one with Systems, Features, delegated choices and retired contracts. Read each from a clean clone of both layouts without a Servitor database. Compare IDs, exact text, authority, dependency edges and revision references. Moving the root between layouts must preserve the same logical snapshot.
+- [ ] **Resolve one root.** Open a Project from its specification and from a linked implementation checkout. Resolve the same Project after moving a checkout or renaming a repository. Surface conflicting roots explicitly. Keep plain-directory Projects working during adoption.
+- [ ] **Preserve authority.** Bind approval to the reviewed content and its decision scope. Exercise an external edit, a merge, an unrelated implementation commit and a delegated technical amendment. Rebuild the content index from Git alone. Missing approval records must leave content readable without granting execution authority.
+- [ ] **Recover publication.** Pin the expected base, proposed snapshot and operation ID. Exercise a concurrent edit and interrupt publication on either side of the Git update. Recover the exact receipt or surface a conflict. Replaying a publication must create neither a duplicate revision nor a second delivery admission.
+- [ ] **Migrate existing history.** Verify every historical revision against its existing Telos reference before switching the Project binding. Preserve approval receipts, evidence, drafts and running visits. Rehearse interrupted migration and rollback on a copy. Keep a single authoritative writer for each Project throughout the transition.
+- [ ] **Exercise cross-repository Work.** Use a dedicated specification repository and two implementation repositories for one Feature. Pin the specification and both implementation commits in verification evidence. Advance one repository and check which evidence still applies. Repository membership alone grants no permission to provision, write or push.
 
 ## Authority checkpoint
 
