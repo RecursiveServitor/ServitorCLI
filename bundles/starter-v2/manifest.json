@@ -10,6 +10,7 @@
     "workflows/setup.json": "setup.json",
     "workflows/improvement.json": "improvement.json",
     "roles/telos-interpreter.md": "telos-interpreter-v2.md",
+    "skills/fold.md": "skills/fold.md",
     "roles/spec-writer.md": "spec-writer-v1.md",
     "roles/workflow-designer.md": "workflow-designer-v1.md",
     "examples/document-delivery.json": "document-delivery.json",

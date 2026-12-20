@@ -33,7 +33,8 @@ Add optional `role_bindings` to project policy. For example, a task might have a
 
 1. Match each rule against the tag set named by its `scope`. Every tag in `all` must be present. Tag matching is exact and case-sensitive.
 2. Select the first matching activity rule in policy order. If none matches, select the first matching task rule. A compound rule is more specific only if policy puts it first.
-3. Build the bundle from `common` followed by the selected rule's `files`, preserving file order. If no rule matches, use `common` alone. When the bundle is empty, the normal stage prompt and request still suffice.
+3. Build the role prefix from `common` followed by the selected rule's `files`, preserving file order.
+4. Evaluate every `skills` selector against its own scope using the same tag matching rules. Append matching files in policy order, skipping paths already included. The skill marker participates in the bundle digest. The final role remains the primary role.
 
 Activity precedence lets review reuse the task context while receiving reviewer instructions, without loading the task's default worker instructions. Unrelated tags stay available to the activity and queue. Common instructions are included once per bundle. Provider names and tag values never become file paths. Validate the rule shape and require nonempty tag selectors and file lists.
 
@@ -52,9 +53,10 @@ For role-bound scheduled activities, render the Servitor-supplied prompt in this
 
 1. Common role instructions, in policy order.
 2. Selected role instructions, in rule order.
-3. Stage prompt, followed by the structured request, work-specific evidence, and scheduler footer.
+3. Skills matching activity or task tags, in policy order.
+4. Stage prompt, followed by the structured request, work-specific evidence, and scheduler footer.
 
-Label roles with their stable project-relative paths. Keep run, action and attempt IDs, tag dumps, timestamps, bundle digests, and absolute snapshot paths out of the role prefix. The same bundle should produce byte-identical role text across tasks, retries, and reassignments. Two different role bundles with the same common instructions should share that common prefix. Keep the existing renderer for direct scheduler calls and workflows without role bindings.
+Label roles and skills with their stable project-relative paths. Keep run, action and attempt IDs, tag dumps, timestamps, bundle digests, and absolute snapshot paths out of the role prefix. The same bundle should produce byte-identical role text across tasks, retries, and reassignments. Two different role bundles with the same common instructions should share that common prefix. Keep the existing renderer for direct scheduler calls and workflows without role bindings.
 
 Verify the prefix at the scheduler-to-provider boundary. Provider-added messages, schemas, and cache behavior can affect cache reuse independently of the prompt text Servitor supplies.
 

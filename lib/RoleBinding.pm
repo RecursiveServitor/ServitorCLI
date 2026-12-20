@@ -21,12 +21,18 @@ sub role_path {
         && $_[0] !~ m{(?:\A|/)\.{1,2}(?:/|\z)|[\x00\r\n]};
 }
 
+sub selectors {
+    my ($config) = @_;
+    return (@{$config->{rules} // []}, @{$config->{skills} // []});
+}
+
 sub validate {
     my ($config) = @_;
     die "Invalid role bindings\n" unless ref($config) eq 'HASH'
-        && strings($config->{common} // []) && ref($config->{rules} // []) eq 'ARRAY';
+        && strings($config->{common} // []) && ref($config->{rules} // []) eq 'ARRAY'
+        && ref($config->{skills} // []) eq 'ARRAY';
     die "Invalid common role path\n" if grep { !role_path($_) } @{$config->{common} // []};
-    for my $rule (@{$config->{rules} // []}) {
+    for my $rule (selectors($config)) {
         die "Invalid role binding rule\n" unless ref($rule) eq 'HASH'
             && !ref($rule->{scope}) && ($rule->{scope} // '') =~ /\A(?:activity|task)\z/
             && strings($rule->{all}) && @{$rule->{all}}
@@ -37,7 +43,14 @@ sub validate {
 
 sub digest {
     my ($files) = @_;
-    return sha256_hex($json->encode([map { [$_->{path}, $_->{sha256}] } @$files]));
+    return sha256_hex($json->encode([map {
+        [$_->{path}, $_->{sha256}, ($_->{skill} ? 'skill' : ())]
+    } @$files]));
+}
+
+sub matches {
+    my ($rule,$tags) = @_;
+    return !grep { !$tags->{$rule->{scope}}{$_} } @{$rule->{all}};
 }
 
 sub pin {
@@ -52,11 +65,23 @@ sub pin {
     for my $scope (qw(activity task)) {
         ($selected) = grep {
             my $rule = $rules->[$_];
-            $rule->{scope} eq $scope && !grep { !$tags{$scope}{$_} } @{$rule->{all}}
+            $rule->{scope} eq $scope && matches($rule,\%tags)
         } 0 .. $#$rules;
         last if defined $selected;
     }
     my @paths = (@{$config->{common} // []}, defined($selected) ? @{$rules->[$selected]{files}} : ());
+    # Skills compose independently of the single selected role. Include
+    # each skill path once, in policy order, even if both scopes match.
+    my %seen = map { $_=>1 } @paths;
+    my %skills;
+    for my $skill (@{$config->{skills} // []}) {
+        next unless matches($skill,\%tags);
+        for my $path (@{$skill->{files}}) {
+            next if $seen{$path}++;
+            $skills{$path} = 1;
+            push @paths,$path;
+        }
+    }
     my @files;
     my $root_prefix = $root eq '/' ? '/' : "$root/";
     for my $path (@paths) {
@@ -74,7 +99,8 @@ sub pin {
             last if !$count;
             $bytes .= $chunk;
         }
-        push @files, {path => $path, sha256 => sha256_hex($bytes), base64 => encode_base64($bytes, '')};
+        push @files, {path => $path, sha256 => sha256_hex($bytes), base64 => encode_base64($bytes, ''),
+            ($skills{$path} ? (skill=>JSON::PP::true) : ())};
     }
     return {
         task => $work->{ref}, instance => $data->{instance}, sequence => $data->{sequence},
@@ -100,17 +126,21 @@ sub verified_files {
 sub render {
     my ($binding, $output) = @_;
     my $files = verified_files($binding);
+    my $primary = '';
     for my $file (@$files) {
-        print {$output} '[Role: ', encode_utf8($file->{path}), "]\n",
+        $primary = $file->{path} unless $file->{skill};
+        print {$output} ($file->{skill} ? '[Skill: ' : '[Role: '), encode_utf8($file->{path}), "]\n",
             decode_base64($file->{base64}), "\n\n" or die "Write role prefix: $!\n";
     }
-    return @$files ? $files->[-1]{path} : '';
+    return $primary;
 }
 
 sub receipt {
     my ($binding) = @_;
     my $files = ref($binding->{files}) eq 'ARRAY' ? $binding->{files} : [];
-    return {%$binding, files => [map { {path => $_->{path}, sha256 => $_->{sha256}} } grep { ref($_) eq 'HASH' } @$files]};
+    return {%$binding, files => [map {
+        +{path => $_->{path}, sha256 => $_->{sha256}, ($_->{skill} ? (skill=>JSON::PP::true) : ())}
+    } grep { ref($_) eq 'HASH' } @$files]};
 }
 
 1;

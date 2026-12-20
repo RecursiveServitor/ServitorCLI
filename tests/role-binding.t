@@ -8,6 +8,7 @@ use FindBin;
 use lib "$FindBin::Bin/../lib";
 use JSON::PP;
 use StateDB;
+use RoleBinding ();
 use Test::More;
 use Time::HiRes qw(sleep time);
 
@@ -75,6 +76,41 @@ my $reviewer = "Review instructions\n";
 put('roles/common.md',$common);
 put('roles/worker.md',$worker);
 put('roles/review.md',$reviewer);
+
+subtest 'skills augment the selected role' => sub {
+    my $config = {
+        common=>['roles/common.md'],
+        rules=>[{scope=>'activity',all=>['review'],files=>['roles/review.md']}],
+        skills=>[
+            {scope=>'task',all=>['backend'],files=>['query.md']},
+            {scope=>'activity',all=>['review','fold'],files=>['fold.md','query.md']},
+            {scope=>'activity',all=>['other'],files=>['missing.md']},
+        ],
+    };
+    my $visit = {tags=>[qw(fold review)],work=>{tags=>['backend']}};
+    RoleBinding::validate($config);
+    put('query.md','Query');
+    eval { RoleBinding::pin($config,$tmp,$visit) };
+    like($@,qr/Cannot pin .*fold\.md/,'missing selected skill blocks preparation');
+    put('fold.md','Present');
+    my $pin = RoleBinding::pin($config,$tmp,$visit);
+    my $receipt = RoleBinding::receipt($pin);
+    is_deeply([map { $_->{path} } @{$receipt->{files}}],
+        [qw(roles/common.md roles/review.md query.md fold.md)],'both scopes compose in policy order without duplicates');
+    is_deeply([map { $_->{skill} ? 1 : 0 } @{$receipt->{files}}],[0,0,1,1],'receipt distinguishes roles and skills');
+    my $text;
+    open my $out,'>',\$text or die $!;
+    is(RoleBinding::render($pin,$out),'roles/review.md','the selected role still names the executor');
+    close $out;
+    like($text,qr/\[Skill: query\.md\]\nQuery.*\[Skill: fold\.md\]\nPresent/s,'skills render after the role');
+    my $partial = RoleBinding::pin($config,$tmp,{tags=>['fold']});
+    is(scalar @{$partial->{files}},1,'a compound skill selector requires all tags');
+    delete $pin->{files}[-1]{skill};
+    eval { RoleBinding::verified_files($pin) };
+    like($@,qr/corrupt/,'the bundle digest protects the skill marker');
+    eval { RoleBinding::validate({skills=>[{scope=>'activity',all=>['fold'],files=>['../outside']}]}) };
+    like($@,qr/Invalid role binding rule/,'skill paths stay inside the project');
+};
 put('at', <<'AT');
 #!/bin/sh
 if [ "${ROLE_TEST_ASYNC:-}" = 1 ]; then

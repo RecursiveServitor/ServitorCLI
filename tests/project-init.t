@@ -58,6 +58,7 @@ is($created->{project},$blank,'initialize current plain directory');
 is($created->{installed}[-1],'workflows.json','registry included');
 ok(!-e '.git' && !-e "$dir/state",'no Git or persistent controller state');
 is($created->{bundle},'starter-v2','new starter');
+is(read_file('.servitor/skills/fold.md'),read_file("$root/workflows/skills/fold.md"),'install the optional Fold skill');
 is($created->{preset},'codex','default subscription preset');
 is_deeply(run_cli(qw(resource defaults))->{grants}{subscription}{providers},['codex'],'subscription limited to default route');
 my $catalog = run_cli(qw(workflow catalog));

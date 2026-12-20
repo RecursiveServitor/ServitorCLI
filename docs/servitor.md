@@ -14,7 +14,7 @@ Use `servitor run` without `--policy` for the bundled Telos workflows. The contr
 
 Run `servitor init` from the directory you want to use. Inside Git, Servitor selects the checkout root. Outside Git, it uses the current directory and leaves it outside version control.
 
-The [starter bundle](../bundles/starter-v2/manifest.json) installs six [editable workflows](telos-workflow.md), three role files and three optional examples. The [project registry](../bundles/starter-v2/files/workflows.json) selects Telos for new briefs and composer submissions. Before approval, [Explore](telos-workflow.md#explore-a-provisional-draft) can return research or request feedback on a prototype. Setup receives approved publications and [requests covered by existing commitments](telos-workflow.md#work-against-an-approved-commitment). Improvement observes stalled deliveries. The controller activates subscriptions during reconciliation, before it dispatches the first Spec workflow. Examples stay dormant until an executor selects or adapts them.
+The [starter bundle](../bundles/starter-v2/manifest.json) installs six [editable workflows](telos-workflow.md), three role files, the optional [Fold skill](telos-workflow.md#show-files-in-fold) and three optional examples. The [project registry](../bundles/starter-v2/files/workflows.json) selects Telos for new briefs and composer submissions. Before approval, [Explore](telos-workflow.md#explore-a-provisional-draft) can return research or request feedback on a prototype. Setup receives approved publications and [requests covered by existing commitments](telos-workflow.md#work-against-an-approved-commitment). Improvement observes stalled deliveries. The controller activates subscriptions during reconciliation, before it dispatches the first Spec workflow. Examples stay dormant until an executor selects or adapts them.
 
 Choose one form of initialization for a new project.
 
@@ -204,18 +204,28 @@ For example:
     "rules": [
       {"scope": "activity", "all": ["reviewer"], "files": ["roles/reviewer.md"]},
       {"scope": "task", "all": ["backend"], "files": ["roles/worker.md"]}
+    ],
+    "skills": [
+      {"scope": "activity", "all": ["fold"], "files": [".servitor/skills/fold.md"]}
     ]
   }
 }
 ```
 
 The first matching activity rule wins. If none matches, the first matching
-task rule applies. A rule requires all its tags. Servitor prepends common
-files and pins the exact bytes during preparation. A missing selected file
-blocks before launch. The scheduled prompt starts with the pinned role text
-and stable project-relative labels. Stage instructions, the work request,
+task rule applies. A rule requires all its tags.
+
+Every matching `skills` entry contributes instructions in declaration order.
+Servitor appends them after the common files and selected role, skipping paths
+already included. The last role still names the executor. A skill grants no
+additional permissions.
+
+Servitor pins the exact bytes during preparation. A missing selected file
+blocks before launch. The scheduled prompt starts with the pinned roles
+and skills under project-relative labels. Stage instructions, the work request
 and run-specific metadata follow. Local executors receive ordered entries
-in `roles` with `path`, `sha256` and `base64` fields.
+in `roles` with `path`, `sha256` and `base64` fields. Skill entries also carry
+`"skill": true`.
 
 Use `servitor action show ACTION_ID` to inspect `data.role_binding` and its
 digest. Resume preserves the pin. A later visit resolves its own roles, and

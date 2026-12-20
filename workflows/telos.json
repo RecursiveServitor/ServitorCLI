@@ -50,7 +50,12 @@
         {"ref": "deliverables", "label": "Deliverables"}
       ]
     },
-    "role_bindings": {"common": [".servitor/roles/telos-interpreter.md"]},
+    "role_bindings": {
+      "common": [".servitor/roles/telos-interpreter.md"],
+      "skills": [
+        {"scope": "activity", "all": ["fold"], "files": [".servitor/skills/fold.md"]}
+      ]
+    },
     "states": {
       "interpret": {
         "executor_profile": "default",

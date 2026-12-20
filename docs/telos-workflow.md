@@ -20,6 +20,14 @@ Run `servitor project specification` to inspect the binding without changing it.
 
 Adoption is permanent for this binding. It preserves independent histories and never combines their contents. An attachment cannot choose a different root. Linked worktrees share the binding in the same Servitor state directory. A separate clone can identify the same Project through a portable snapshot or link. It keeps a separate runtime scope.
 
+## Show files in Fold
+
+The starter installs the [Fold skill](../workflows/skills/fold.md) with its tag disabled. To enable it, add `"fold"` to `policy.states.interpret.tags` in `.servitor/workflows/telos.json`. If the stage has no tags, add `"tags": ["fold"]` alongside `"executor_profile": "default"`. Run `servitor workflow check telos` and start a new interview.
+
+The [activity tag](servitor.md#roles-from-tags) adds instructions for presenting a working file beside the matching Fold conversation. It leaves the Interpreter role in place. The executor needs access to Fold's local automation socket. Without a matching session, Telos continues the interview normally.
+
+For an existing Project, copy the skill, merge the `policy.role_bindings.skills` entry from [Telos](../workflows/telos.json) and remove any “Showing the operator a file” section from the installed Interpreter role. Existing workflow instances retain their pinned policy.
+
 ## Focus a brief
 
 Attach a Spec revision on the canvas and choose a System or Feature under **Brief focus**. Leave **Whole specification** selected for a general request. A workflow offers the selector when its composer trigger binds `spec.focus` and the attachment contains contracts.
@@ -245,6 +253,7 @@ Fresh projects already have these files. For an [existing project](servitor.md#u
 | --- | --- |
 | [Telos](../workflows/telos.json) | `.servitor/workflows/telos.json` |
 | [Interpreter role](../workflows/telos-interpreter-v2.md) | `.servitor/roles/telos-interpreter.md` |
+| [Fold skill](../workflows/skills/fold.md) | `.servitor/skills/fold.md` |
 | [Explore](../workflows/explore.json) | `.servitor/workflows/explore.json` |
 | [Spec](../workflows/spec.json) | `.servitor/workflows/spec.json` |
 | [Work](../workflows/work.json) | `.servitor/workflows/work.json` |

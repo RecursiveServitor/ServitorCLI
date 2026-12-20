@@ -13,6 +13,7 @@ use ExecutorProfiles ();
 use ProjectWorkflows ();
 use ProviderAdapter ();
 use ResourceConfig ();
+use RoleBinding ();
 use RunGrants ();
 use Runs ();
 use WorkflowCheck ();
@@ -174,7 +175,8 @@ sub validate {
         WorkflowCatalog::catalog() if exists $registry->{examples};
         for my $workflow (values %{$registry->{workflows}}) {
             my $roles = $workflow->{policy}{role_bindings} or next;
-            for my $role (@{$roles->{common} // []},map { @{$_->{files}} } @{$roles->{rules} // []}) {
+            RoleBinding::validate($roles);
+            for my $role (@{$roles->{common} // []},map { @{$_->{files}} } RoleBinding::selectors($roles)) {
                 die "Missing role file $role\n" unless -f $role && -r _;
             }
         }
