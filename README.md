@@ -44,6 +44,16 @@ Describe your idea. Telos can ask questions and revise a Markdown brief. Type `/
 
 Initialization makes no model calls. Conversations use the Workspace's Codex subscription grant. Saving leaves your current directory untouched and creates no Project, specification or Work. Project setup is a separate step.
 
+To [create a Project from the saved brief](docs/servitor.md#create-a-project-from-a-saved-brief), choose a name and a Project grant. For example, if the conversation ID is `receipts` and you want to authorize Codex subscription use for the Project, run
+
+```sh
+servitor project init Ledger --from receipts --preset codex
+cd Ledger
+servitor start
+```
+
+This creates a local `Ledger/` checkout and a sibling `Ledger.Specification.git/` repository. The specification branch stays empty until approval. Open `servitor web` in a second terminal in `Ledger/` to review the proposal.
+
 ## Telos project canvas
 
 Start in a new directory or an existing project. Inside Git, Servitor uses the checkout root. Outside Git it uses the current directory. For an existing Servitor configuration, see [upgrading a project](docs/servitor.md#upgrade-an-existing-project).

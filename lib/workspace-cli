@@ -35,6 +35,7 @@ Run workspace telos in a terminal to start talking. Use --id to resume.
 A message starts a conversation. Supply --expected with the sequence returned
 by Telos to answer or revise. Use --file - for stdin. --save finishes a draft
 without creating a Project. --list and --show inspect without dispatching.
+To use a saved brief, see servitor project init --help.
 Other than the terminal conversation, output is JSON.
 HELP
 my $cmd = shift // '';
@@ -216,7 +217,11 @@ sub interactive {
                 last;
             }
             print "\n",($view->{question}//$view->{draft}//$view->{state}),"\n";
-            if ($view->{state} eq 'saved') { print "Brief saved.\n"; last }
+            if ($view->{state} eq 'saved') {
+                print "Brief saved. To create a Project, choose a name and a Project grant.\n";
+                print "Use servitor project init NAME --workspace $name --from $id with options from servitor project init --help.\n";
+                last;
+            }
             last unless defined $view->{question} || defined $view->{draft};
             print "Type /save to keep this brief, or describe a change.\n" if defined $view->{draft};
         }

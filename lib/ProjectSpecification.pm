@@ -105,6 +105,19 @@ sub publication_guard {
     die $error;
 }
 
+# Creation records both identities in the new checkout before it becomes
+# visible. Replay can only finish that reservation, never adopt old history.
+sub reserve_draft {
+    my ($project_id,$spec_id) = @_;
+    my $scope = TelosObligations::project();
+    my ($project,$spec) = map { Runs::quote_sql($_) } ($project_id,$spec_id);
+    TelosObligations::transact("INSERT INTO project_specifications
+        SELECT $scope,$project,$spec WHERE NOT EXISTS (SELECT 1 FROM specs WHERE project=$scope)
+        ON CONFLICT(scope) DO NOTHING;"
+        . StateDB::guard('project_creation_conflict',"EXISTS (SELECT 1 FROM project_specifications
+            WHERE scope=$scope AND project_id=$project AND spec_id=$spec)"));
+}
+
 # First intake and legacy adoption use the same serialized decision. An
 # attachment alone never designates the root of an ambiguous history.
 sub resolve {

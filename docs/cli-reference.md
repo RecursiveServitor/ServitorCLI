@@ -10,6 +10,8 @@ For the usual two-terminal setup, start with the [project canvas and controller]
 
 Use `servitor workspace init` followed by `servitor workspace telos` to [discuss an idea before creating a Project](servitor.md#talk-to-telos-before-creating-a-project). `servitor workspace show` displays the configured profile and grants.
 
+Use `servitor project init Ledger --from receipts --preset codex` to [create a Project from a saved brief](servitor.md#create-a-project-from-a-saved-brief) with its own Codex subscription grant and a dedicated local specification repository. See `servitor project init --help` for custom and metered providers.
+
 Use `servitor init` to [initialize the project](servitor.md#initialize-and-start-a-project), `servitor start` to run the controller, and `servitor web` in a second terminal to open the localhost canvas. Inspect `servitor project deliveries` for the approved revision, verified outputs and remaining gaps.
 
 `servitor step --policy PATH` takes one controller step.

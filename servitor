@@ -59,6 +59,7 @@ Usage: servitor COMMAND [options]
   pause | resume
   drain
   status
+  project init NAME --from CONVERSATION [--workspace NAME] --preset codex
   project specification [--adopt SPEC_ID | --link PATH]
   project repositories --spec REF [--repository NAME ...]
   project reconcile [--revision N]

@@ -1,0 +1,215 @@
+#!/usr/bin/env perl
+use strict;
+use warnings;
+use FindBin;
+use lib $FindBin::Bin;
+use Cwd qw(abs_path getcwd);
+use Digest::SHA qw(sha256_hex);
+use Fcntl qw(LOCK_EX);
+use File::Temp qw(tempdir);
+use Getopt::Long qw(GetOptions :config no_auto_abbrev no_ignore_case);
+use JSON::PP;
+use ProjectInit ();
+use ProjectSpecification ();
+use ResourceConfig ();
+use RunGrants ();
+use Runs ();
+use SpecificationGit ();
+use SpecificationRoot ();
+use WorkflowCheck ();
+
+my $root = abs_path("$FindBin::Bin/..");
+my $json = JSON::PP->new->canonical->utf8;
+my $help = <<'HELP';
+Usage: servitor project init NAME --from ID [--workspace NAME]
+          (--preset codex | --provider NAME [--executable PATH]
+            (--subscription | --resources PATH --run-defaults PATH))
+
+Create NAME/ and NAME.Specification.git/ in the current directory from a
+saved Workspace brief. The default Workspace is "default". Choose Project
+grants explicitly. The Codex preset authorizes subscription use for new Runs.
+The brief gets its own Project Run. No providers run and nothing is approved.
+Repeat the same command after interruption. Existing projects are never adopted.
+HELP
+my %o;
+die $help unless GetOptions(\%o,qw(help|h from=s workspace=s preset=s provider=s executable=s
+    subscription resources=s run-defaults=s));
+if ($o{help}) { print $help; exit }
+my $name = shift;
+die $help unless defined $name && !@ARGV && defined $o{from};
+die "Invalid Project name\n" unless $name =~ /\A[A-Za-z0-9][A-Za-z0-9_.-]{0,99}\z/;
+my $from = delete $o{from};
+my $workspace = delete($o{workspace}) // 'default';
+my $preset = defined $o{preset};
+my $files = defined $o{resources} || defined $o{'run-defaults'};
+if ($preset) {
+    die $help unless $o{preset} eq 'codex' && keys(%o) == 1;
+} else {
+    die $help unless defined $o{provider} && ($files xor $o{subscription});
+    die $help if $files && !(defined $o{resources} && defined $o{'run-defaults'});
+}
+die "Project creation requires an operator context\n" if $ENV{SERVITOR_EXECUTOR_REQUEST} || $ENV{SERVITOR_RUN_ID};
+die "Use an absolute state directory\n" unless $Runs::dir =~ m{\A/};
+delete @ENV{qw(SERVITOR_PROVIDER_PROJECT SERVITOR_PROVIDER_WORKSPACE SERVITOR_CONTROL_PROJECT SERVITOR_EXECUTOR_SCOPE)};
+# An invocation from a Git hook must not resolve the caller's repository
+# when obtaining the new checkout's controller and publication scopes.
+delete @ENV{qw(GIT_DIR GIT_COMMON_DIR GIT_WORK_TREE GIT_OBJECT_DIRECTORY
+    GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_NAMESPACE GIT_INDEX_FILE GIT_PREFIX)};
+umask 0077;
+
+sub call {
+    my ($input,@args) = @_;
+    my ($status,$out,$err) = WorkflowCheck::command(defined $input ? $json->encode($input) : '',
+        "$root/bin/servitor",@args);
+    die $err || "Servitor command failed: @args\n" if $status;
+    return decode_json($out);
+}
+
+sub digest {
+    my ($file) = @_;
+    die "Expected regular file $file\n" unless -f $file && !-l $file;
+    open my $fh,'<:raw',$file or die "$file: $!\n";
+    return Digest::SHA->new(256)->addfile($fh)->hexdigest;
+}
+
+sub record {
+    my ($path,$data) = @_;
+    my $tmp = File::Temp->new(DIR=>'.git');
+    print {$tmp} $json->encode($data) or die "$path: $!\n";
+    close $tmp or die "$path: $!\n";
+    link $tmp->filename,$path or die "Record $path: $!\n";
+}
+
+sub directory {
+    my ($path) = @_;
+    die "Expected a local directory at $path\n" unless -d $path && !-l $path;
+}
+
+sub settings {
+    my @paths = qw(executors.json resources.json run-defaults.json workflows.json workflows/telos.json);
+    my $adapter = 'providers/' . ($o{provider} // 'codex');
+    push @paths,$adapter if defined $o{executable} || -e ProjectInit::path('.servitor',$adapter);
+    return {map { $_=>digest(ProjectInit::path('.servitor',$_)) } @paths};
+}
+
+my $parent = getcwd();
+my $project = "$parent/$name";
+my $repo = "$project.Specification.git";
+my $intent = '.git/servitor-creation.json';
+my $done = '.git/servitor-created.json';
+my $pending = '.git/servitor-specification';
+my $marker = 'servitor-owner.json';
+
+# Build both repositories and validate the starter in private. Publish the
+# checkout first, carrying the bare repository until the second rename.
+sub stage {
+    my ($request,$policy) = @_;
+    my $tmp = tempdir('.servitor-create-XXXXXXXX',DIR=>$parent,CLEANUP=>1);
+    chdir $tmp or die "$tmp: $!\n";
+    SpecificationGit::git({},'',qw(init -q --template= -b main .));
+    SpecificationGit::git({},'',qw(init -q --template= --bare -b main),$pending);
+    # Keep workstation-specific configuration out of ordinary git add.
+    # Workflows and instructions remain available to version with the Project.
+    mkdir '.git/info' or die $!;
+    open my $exclude,'>','.git/info/exclude' or die $!;
+    print {$exclude} "/.servitor/$_\n" for qw(providers/ resources.json run-defaults.json executors.json init.json);
+    close $exclude or die $!;
+    if ($files) {
+        mkdir '.servitor' or die $!;
+        ProjectInit::materialize(".servitor/$_.json",{data=>$policy->{$_}}) for qw(resources run-defaults);
+    }
+    my $install = ProjectInit::install($root,undef,\%o);
+    my $config = ResourceConfig::config('.servitor/resources.json');
+    my $resource = $config->{providers}{$install->{provider}};
+    my $defaults = RunGrants::resolve($tmp,{});
+    die "Missing Project grant for $install->{provider}\n"
+        unless defined $resource && $defaults && $defaults->{grants}{$resource};
+    my $plan = {request=>$request,project_id=>Runs::uuid(),spec_id=>Runs::uuid(),
+        brief_id=>Runs::uuid(),settings=>settings(),warnings=>$install->{warnings}};
+    die "Provider changed during installation\n" if defined $o{executable}
+        && $request->{options}{executable} ne $plan->{settings}{"providers/$o{provider}"};
+    record($intent,$plan);
+    record("$pending/$marker",{project_id=>$plan->{project_id}});
+    chdir $parent or die $!;
+    die "Destination already exists\n" if SpecificationRoot::present($project) || SpecificationRoot::present($repo);
+    rename $tmp,$project or die "Create $project: $!\n";
+}
+
+sub create {
+    my $source = call(undef,qw(workspace telos --name),$workspace,'--id',$from,'--show');
+    die "Save the Workspace brief before creating a Project\n"
+        unless $source->{state} eq 'saved' && $source->{draft} =~ /\S/ && $source->{authorization_id};
+    my %policy;
+    if ($files) {
+        for my $field (qw(resources run-defaults)) {
+            $policy{$field} = ResourceConfig::read_object(delete $o{$field});
+        }
+    }
+    my %options = %o;
+    if (defined $o{executable}) {
+        $o{executable} = abs_path($o{executable}) // die "Cannot resolve provider executable\n";
+        $options{executable} = digest($o{executable});
+    }
+    my $request = {version=>1,name=>$name,workspace=>$workspace,conversation=>$from,
+        workspace_run=>$source->{authorization_id},sequence=>$source->{sequence},
+        digest=>sha256_hex($json->encode($source->{draft})),options=>\%options,
+        policy=>sha256_hex($json->encode(\%policy))};
+    open my $lock,'<',$parent or die "Open $parent: $!\n";
+    flock($lock,LOCK_EX) or die "Lock $parent: $!\n";
+    unless (SpecificationRoot::present($project)) {
+        die "Specification destination already exists\n" if SpecificationRoot::present($repo);
+        stage($request,\%policy);
+    }
+    directory($project);
+    chdir $project or die "$project: $!\n";
+    directory('.git');
+    die "Existing checkout has no Project creation receipt\n" unless -f $intent && !-l $intent;
+    my $plan = ResourceConfig::read_object($intent);
+    die "Project creation request conflicts with $intent\n"
+        unless $json->encode($plan->{request}) eq $json->encode($request);
+    if (SpecificationRoot::present($pending)) {
+        directory($pending);
+        die "Specification destination already exists\n" if SpecificationRoot::present($repo);
+        rename $pending,$repo or die "Create $repo: $!\n";
+    }
+    directory($repo);
+    die "Specification repository belongs to another Project\n"
+        unless !-l "$repo/$marker" && ResourceConfig::read_object("$repo/$marker")->{project_id} eq $plan->{project_id};
+    my $path = SpecificationRoot::path_text($repo);
+    my $complete = SpecificationRoot::present($done);
+    unless ($complete) {
+        directory('.servitor');
+        die "Project settings changed during creation\n" unless $json->encode(settings()) eq $json->encode($plan->{settings});
+        ProjectSpecification::reserve_draft(@$plan{qw(project_id spec_id)});
+    }
+    my $binding = ProjectSpecification::inspect();
+    die "Project identity changed\n" unless ($binding->{project_id}//'') eq $plan->{project_id}
+        && $binding->{spec_id} eq $plan->{spec_id};
+    my $tracking = $complete ? call(undef,qw(telos spec tracking))
+        : call(undef,qw(telos spec track --repository),$repo,qw(--branch main));
+    die "Project specification destination changed\n" unless ($tracking->{repository}//'') eq $path
+        && $tracking->{branch} eq 'refs/heads/main' && $tracking->{prefix} eq '';
+
+    # Existing brief intake atomically pins the inputs and restores its own
+    # measured Run on replay, including a crash just before the final receipt.
+    if (!$complete) {
+        my $start = call({id=>$plan->{brief_id},title=>$name,brief=>$source->{draft}},qw(project brief --file -));
+        die "Expected an independent Project Run\n" unless $start->{authorization_id}
+            && $start->{authorization_id} ne $source->{authorization_id};
+        record($done,{authorization_id=>$start->{authorization_id}});
+    }
+    my $run = ResourceConfig::read_object($done)->{authorization_id};
+    my $instance = call(undef,qw(workflow instance show --id),$plan->{brief_id});
+    die "Project brief does not match the saved draft\n" unless ($instance->{authorization_id}//'') eq $run
+        && ($instance->{refs}{project_id}//'') eq $binding->{project_id}
+        && ($instance->{refs}{draft_id}//'') eq $binding->{spec_id}
+        && $instance->{refs}{brief} eq $source->{draft};
+    return {project=>SpecificationRoot::path_text($project),project_id=>$binding->{project_id},
+        specification=>{repository=>$path,branch=>'main',spec_id=>$binding->{spec_id},state=>$binding->{state}},
+        workspace=>$workspace,conversation=>$from,brief_id=>$plan->{brief_id},authorization_id=>$run,
+        warnings=>$plan->{warnings},next=>"cd $name && servitor start"};
+}
+
+my $result = eval { create() };
+if (my $error = $@) { print STDERR "servitor project init: $error"; exit 1 }
+print $json->encode($result),"\n";

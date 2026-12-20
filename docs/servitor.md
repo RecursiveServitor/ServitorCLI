@@ -22,7 +22,7 @@ servitor workspace telos
 
 Omit the model and effort to use the provider's defaults. Initialization validates the bundled workflow, installs a `telos` executor profile and configures subscription access for Workspace interviews. Neither initialization nor inspection contacts a model. Each new conversation gets its own Run. Project grants and provider settings are independent.
 
-Describe the idea in the terminal. Answer questions or request changes to the draft. Type `/quit` to leave and resume later with `servitor workspace telos --id ID`. Use `/save` to finish the conversation and keep the latest brief. The draft stays in Workspace history. Saving creates no repository, Project, published specification or Work. Automatic transfer to a Project is still pending.
+Describe the idea in the terminal. Answer questions or request changes to the draft. Type `/quit` to leave and resume later with `servitor workspace telos --id ID`. Use `/save` to finish the conversation and keep the latest brief. The draft stays in Workspace history. Saving creates no repository, Project, published specification or Work. Use [Project initialization](#create-a-project-from-a-saved-brief) when you are ready to carry a saved brief forward.
 
 ### Choose a Workspace and provider
 
@@ -56,6 +56,52 @@ servitor workspace telos --id receipts --expected 3 --save
 To revise, supply feedback in place of `--save`. Replaying an identical reply at the same sequence is safe. A conflicting reply fails. After interruption, run `workspace telos --id ID` to continue. Controller steps can also advance previously authorized pending conversations in the same Workspace. If a failed launch reports a `retry` value, use `workspace telos --id ID --retry LAUNCH` with that exact value. The retry keeps the original Run. [Read-only deadlines](#recover-a-stalled-read-only-stage) are optional.
 
 The older `workspace list`, `open`, `checkpoint` and `remove` commands still manage [task checkouts](#task-workspaces) inside a Project.
+
+## Create a Project from a saved brief
+
+From the directory where you want the new Project, choose a saved conversation with `servitor workspace telos --list`. This example uses `receipts` from the default Workspace.
+
+```sh
+servitor workspace telos --id receipts --show
+servitor project init Ledger --from receipts --preset codex
+cd Ledger
+servitor project specification
+servitor telos spec tracking
+servitor start
+```
+
+The Codex preset authorizes subscription use for new Project Runs. Choose it explicitly even if the Workspace already uses Codex. Project initialization makes no model calls. The controller starts the normal Telos and Spec workflows when you run `servitor start`. Run `servitor web` from a second terminal in `Ledger/` to review the proposal.
+
+| Created locally | Purpose |
+| --- | --- |
+| `Ledger/` | New Git checkout on `main` with the editable starter. Its local Git exclusions keep provider executables, executor routes, grant files and installation receipt out of an ordinary `git add`. |
+| `Ledger.Specification.git/` | Dedicated bare Git repository. The first approval publishes revision one on `main`. [Clone the published branch](cli-reference.md#publish-specifications-to-git) to read it in an editor. |
+| Project interview | The exact Markdown saved in the Workspace becomes the first brief. Its Run and the reserved Project and specification IDs are recorded in the JSON reply. |
+
+The Workspace retains the interview and its usage history. Only the saved Markdown enters the Project interview. Saving a brief grants no approval. Neither repository has a remote or an initial commit. Use [plain initialization](#initialize-and-start-a-project) to install workflows in an existing checkout.
+
+### Choose Project resources
+
+Use `--workspace lab` to select the source Workspace. Supply a Project provider independently. For a subscription-backed adapter, run
+
+```sh
+servitor project init Ledger --workspace lab --from receipts \
+  --provider writer --executable ./my-adapter --subscription
+```
+
+For metered execution, supply [resource mappings and Run grants](authorizations.md#set-project-run-defaults) for the Project. The selected provider must map to a granted resource.
+
+```sh
+servitor project init Ledger --workspace lab --from receipts \
+  --provider writer --executable ./my-adapter \
+  --resources ./resources.json --run-defaults ./run-defaults.json
+```
+
+### Recover Project creation
+
+Repeat the same command from the same parent directory with the original input files and XDG settings. The initializer checks the Workspace Run and draft, completes any outstanding repository move, and reuses the reserved identities and first Run. A completed retry checks the existing binding and brief. It leaves edited workflows, grants and Git history alone. A changed request, an unrelated destination or a removed publication target on a completed Project results in an error.
+
+The [creation tests](../tests/project-create.t) cover two interrupted database writes, concurrent retries and publication after approval. The [payout trial](reviews/workspace-project-2026-12-20.md) used the saved brief from a live Sol conversation.
 
 ## Initialize and start a project
 

@@ -27,7 +27,7 @@ Usage: servitor COMMAND [arguments...]
   run list | show | sessions | progress  Find launches and inspect results, sessions or progress
   queue                  Submit, find and claim work
   telos                  Manage specifications, interviews, work and evidence
-  project                Inspect project workflows and propose changes
+  project                Create a Project, inspect workflows and propose changes
   workflow               Define state machines and record transitions
   workspace              Initialize a Workspace, talk to Telos or manage task checkouts
 
@@ -67,7 +67,10 @@ HELP
       list) exec "$root/servitor" "$@" ;;
     esac
     shift; exec "$root/workspace" "$@" ;;
-  step|status|pause|resume|drain|action|event|decision|effect|actualization|project) exec "$root/servitor" "$@" ;;
+  project)
+    if [ "${2:-}" = init ]; then shift 2; exec perl "$root/lib/project-create" "$@"; fi
+    exec "$root/servitor" "$@" ;;
+  step|status|pause|resume|drain|action|event|decision|effect|actualization) exec "$root/servitor" "$@" ;;
   schedule|job|monitor|stop|queue|telos|workflow)
     command=$1
     shift
