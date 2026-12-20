@@ -197,6 +197,8 @@ sub bind {
     bind_job($data,$states,$lookup) if $states;
     # The receipt, candidate and diagnostic are controller outputs. Never
     # require the verifier to manufacture them to satisfy an outgoing edge.
+    $data->{prompt} = ($data->{prompt}//'') .
+        ' If checks ran and you return repair, incomplete or unresolved, include both gap and the same verification JSON with pass, fail or inconclusive observations. Supply verification as an extra_refs entry with key verification and the JSON string as value when only gap is required. If no checks ran, return just the gap.';
     my %contracts = (verified=>['verification'],repair=>['gap'],incomplete=>['gap'],unresolved=>['gap']);
     $data->{contracts} = {map { $stage->{outcomes}{$_}=>$contracts{$_} } keys %contracts};
     $data->{result_contract} = \%contracts;
@@ -225,6 +227,53 @@ sub coverage {
     return \@links;
 }
 
+# Only validated reports get observation links. Keep routing independent of the
+# optional report on a non-success outcome, including a verifier's stop decision.
+sub report_evidence {
+    my ($initial,$candidate,$refs,$rule) = @_;
+    my $raw = $refs->{verification};
+    my $report = eval { $json->decode($raw // '') };
+    return ('incomplete','Verification must identify this Spec revision and submitted output.')
+        unless ref($report) eq 'HASH' && ($report->{spec}//'') eq $initial->{spec}
+            && (!exists $refs->{candidate} || $refs->{candidate} eq $candidate)
+            && ($report->{candidate}//'') eq $candidate;
+    return ('incomplete','Verification must identify this Work revision and work_digest.')
+        if defined $initial->{requested_work} && !matches_work($report,@$initial{qw(requested_work work_request)});
+
+    my $ids = $rule->{obligations};
+    my $parsed = ObligationEvidence::parse($raw,{map { $_=>1 } @$ids});
+    my $check = ObligationEvidence::check_parsed($parsed,$ids);
+    my ($status,$reason) = ('verified',undef);
+    if ($check->{failed}) {
+        ($status,$reason) = ('repair','Failed checks include '.join(', ',@{$check->{failed}}));
+    } elsif ($check->{reason}) {
+        ($status,$reason) = ('incomplete','Missing or inconclusive evidence. Supply a passing observation for each of '.join(', ',@$ids).'.');
+    }
+    # The parser retains explicit failures even if another observation is
+    # malformed. Those failures still prevent success, but confer no credit.
+    return ($status,$reason) unless keys %{$parsed->{observations} // {}};
+    my %links;
+    eval {
+        if ($rule->{contract_coverage}) {
+            my $scope = coverage($initial,$rule->{contract_coverage},$report);
+            $links{coverage} = $scope if $scope;
+        }
+        if ($rule->{snapshot}) {
+            $links{repository_scope} = RepositoryEvidence::scopes($rule->{snapshot},
+                $report->{observations},$rule->{joint_obligations});
+        }
+    };
+    if (my $error = $@) {
+        chomp $error;
+        return $reason ? ($status,$reason) : ('incomplete',$error);
+    }
+    my @observations;
+    for my $item (@{$report->{observations}}) {
+        push @observations,{index=>scalar @observations,map { $_=>$item->{$_} } qw(outcome detail obligations)};
+    }
+    return ($status,$reason,{%links,observations=>\@observations});
+}
+
 sub assess {
     my ($data) = @_;
     my $rule = $data->{delivery_check};
@@ -236,7 +285,7 @@ sub assess {
     my $raw = $result->{refs}{verification};
     my $gap = $result->{refs}{gap};
     my $job_gap = $data->{job_gap};
-    my ($coverage,$repository_scope);
+    my $links;
     my $snapshot = $rule->{snapshot};
     my $repository_gap = $data->{repository_gap};
     if ($rule->{kind} eq 'git_repositories' && !$repository_gap) {
@@ -251,41 +300,19 @@ sub assess {
         $job_gap = 'The checked commit is no longer retained by a local branch or tag.'
             unless GitWorkspace::retained($candidate);
     }
-    if ($outcome ne 'unresolved' && $job_gap) {
-        ($outcome,$gap) = ('repair',$job_gap);
-    } elsif ($outcome ne 'unresolved' && $repository_gap) {
-        ($outcome,$gap) = ('repair',$repository_gap);
-    } elsif ($outcome ne 'unresolved' && $rule->{kind} ne 'git_repositories' && !available($rule->{kind},$candidate)) {
-        ($outcome,$gap) = ('repair','The submitted output is missing or its identity cannot be verified.');
-    } elsif ($outcome eq 'verified') {
-        my $report = eval { $json->decode($raw // '') };
-        if (ref($report) ne 'HASH' || ($report->{spec}//'') ne $initial->{spec}
-            || (exists $result->{refs}{candidate} && $result->{refs}{candidate} ne $candidate)
-            || ($report->{candidate}//'') ne $candidate) {
-            ($outcome,$gap) = ('incomplete','Verification must identify this Spec revision and submitted output.');
-        } elsif (defined $initial->{requested_work}
-            && !matches_work($report,@$initial{qw(requested_work work_request)})) {
-            ($outcome,$gap) = ('incomplete','Verification must identify this Work revision and work_digest.');
-        } else {
-            my $ids = $rule->{obligations};
-            my $check = ObligationEvidence::publication_check($raw,{map { $_=>1 } @$ids},$ids);
-            if ($check->{reason}) {
-                $outcome = $check->{failed} ? 'repair' : 'incomplete';
-                $gap = $check->{failed}
-                    ? 'Failed checks include '.join(', ',@{$check->{failed}})
-                    : 'Missing or inconclusive evidence. Supply a passing observation for each of '.join(', ',@$ids).'.';
-            } else {
-                $gap = undef;
-                eval {
-                    $coverage = coverage($initial,$rule->{contract_coverage},$report) if $rule->{contract_coverage};
-                    $repository_scope = RepositoryEvidence::scopes($snapshot,$report->{observations},$rule->{joint_obligations})
-                        if $snapshot;
-                };
-                if (my $error = $@) {
-                    chomp $error;
-                    ($outcome,$gap) = ('incomplete',$error);
-                }
-            }
+    my $input_gap = $job_gap // $repository_gap;
+    if (!$input_gap && $rule->{kind} ne 'git_repositories' && ($outcome ne 'unresolved' || defined $raw)
+        && !available($rule->{kind},$candidate)) {
+        $input_gap = 'The submitted output is missing or its identity cannot be verified.';
+    }
+    if ($input_gap) {
+        ($outcome,$gap) = ('repair',$input_gap) unless $outcome eq 'unresolved';
+    } elsif ($outcome eq 'verified' || defined $raw) {
+        my ($status,$reason,$evidence) = report_evidence($initial,$candidate,$result->{refs},$rule);
+        if ($outcome eq 'verified') {
+            ($outcome,$gap,$links) = ($status,$reason,$evidence);
+        } elsif ($evidence && grep { $_->{outcome} ne 'pass' } @{$evidence->{observations}}) {
+            $links = $evidence;
         }
     }
     $gap = 'Verification left an unspecified gap.' unless $outcome eq 'verified' || TelosObligations::text($gap);
@@ -299,9 +326,8 @@ sub assess {
         (map { $_=>$initial->{$_} } qw(spec approval publication publisher)),
         (defined $initial->{requested_work} ? (requested_work=>$initial->{requested_work}) : ()),
         candidate=>$candidate,basis=>$origin->{operation_id},status=>$outcome,
-        ($coverage ? (coverage=>$coverage) : ()),
+        %{$links // {}},
         ($snapshot ? (snapshot=>$snapshot) : ()),
-        ($repository_scope ? (repository_scope=>$repository_scope) : ()),
         ($data->{job_basis} ? (job_basis=>$data->{job_basis}) : ()),
         (defined $raw ? (verification=>$raw) : ()),
         (defined $gap ? (gap=>$gap) : ()),

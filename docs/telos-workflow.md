@@ -221,7 +221,7 @@ The [document](../workflows/document-delivery.json) and [software](../workflows/
 
 With a decomposed Spec, every observation needs an `entities` array. Use `[]` for a Project-wide finding. In `complete` mode all active IDs need a direct observation on initial or amended delivery. For Work under an existing commitment, the required IDs are the request's direct entities. A dependency link records what a finding relies on. It cannot by itself prove that the reviewer checked the dependency. Projects with complementary selections can use `"contract_coverage": "observations"` and assign coverage across their workflow prompts. This mode validates each link and leaves completeness to project policy. Omitting the setting preserves the existing obligation-only checks.
 
-The controller validates IDs against the workflow's immutable publication, derives revision pins and records `coverage` on a successful check. Each index points to the original verification observation, starting at zero. Inspect `servitor project deliveries` for the checks. During [reconciliation](#reconcile-a-changed-specification), a change to ledger rounding flags the report while the theme finding remains available for reuse. A single affected finding keeps the combined result under review. Approval, Work acceptance and delivery verification retain their separate histories.
+The controller validates IDs against the workflow's immutable publication, derives revision pins and records `coverage` for validated observations, including [mixed results](servitor.md#preserve-findings-when-a-check-fails). Each index points to the original verification observation, starting at zero. Inspect `servitor project deliveries` for the checks. During [reconciliation](#reconcile-a-changed-specification), a change to ledger rounding flags the report while the theme finding remains available for reuse. A single affected finding keeps the combined result under review. Approval, Work acceptance and delivery verification retain their separate histories.
 
 ## Verify Work across repositories
 
@@ -257,6 +257,8 @@ In a `git_repositories` check, each observation can name the `repositories` it u
 ```
 
 If only the client advances, `repository_review` marks the client and joint findings `recheck`. A separate service-only observation stays `unchanged`. The original receipt keeps all three commits. The combined delivery becomes incomplete and cannot support `telos work accept --verified-delivery` for the changed pair. After a Specification revision, `servitor project reconcile` also checks each finding's contract dependencies.
+
+A failed joint check can still establish a fact about the service. Return each observation separately with a concrete outcome and detail. For example, a service check can pass for 1,990 settled cents while the client and joint checks fail because the client reads the 1,989-cent estimate. The service observation can stay `unchanged` while the combined result, failed observations and inconclusive observations require a recheck. Improvement receives the findings with the failed receipt. Acceptance still requires a verified delivery.
 
 ## Reconcile a changed specification
 

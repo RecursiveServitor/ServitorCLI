@@ -127,6 +127,52 @@ is(assess($good)->{edge},'close','successful check still accepted at the limit')
     eval { WorkflowResult::validate_stage($data) };
     like($@,qr/Invalid contract coverage/,'invalid workflow policy rejected');
 }
+{
+    require StructuredResult;
+    local $data->{initial_refs}{contracts} = encode_json({entities=>[
+        {id=>'report',revision=>2,depends_on=>[]},{id=>'ledger',revision=>1,depends_on=>[]}]});
+    local $data->{delivery_check}{contract_coverage} = 'complete';
+    local $data->{initial_refs}{work_request} = encode_json({entities=>['report','ledger']});
+    local $data->{initial_refs}{requested_work} = 'telos:work:first:1';
+    my $ok = {%$pass,entities=>['ledger'],pins=>[{revision=>12}]};
+    my $bad = {%$pass,entities=>['report'],outcome=>'fail',detail=>'Totals disagree.'};
+    my $mixed = {%$good,requested_work=>$data->{initial_refs}{requested_work},
+        work_digest=>DeliveryEvidence::work_digest($data->{initial_refs}{work_request}),
+        observations=>[$ok,$bad]};
+    my $explicit = sub {
+        my ($outcome,$report) = @_;
+        my $extra = defined $report ? [{key=>'verification',value=>encode_json($report)}] : [];
+        my $wire = {result=>{$outcome=>{refs=>{gap=>'Totals need checking.'},extra_refs=>$extra}}};
+        my $result = StructuredResult::decode_result({$outcome=>['gap']},$wire);
+        return WorkflowResult::interpret({}, {%$data,history=>[$prior],result=>$result});
+    };
+    for my $choice (qw(unresolved repair incomplete)) {
+        my $answer = $explicit->($choice,$mixed);
+        my $receipt = $answer->{delivery_receipt};
+        is($receipt->{status},$choice,"preserve the verifier's $choice route");
+        is($receipt->{gap},'Totals need checking.','keep the original diagnostic');
+        is($receipt->{coverage}[0]{pins}[0]{revision},1,'derive the passing scope from the bound publication');
+        is($receipt->{observations}[1]{detail},'Totals disagree.','keep independent failure detail');
+        ok(!exists $answer->{result}{refs}{verification},'failed report cannot supply a success reference');
+    }
+    my $stopped = assess($mixed);
+    is($stopped->{edge},'end','failure overrides a claimed pass when retries are exhausted');
+    is_deeply([map { $_->{outcome} } @{$stopped->{delivery_receipt}{observations}}],[qw(pass fail)],
+        'exhaustion preserves the final findings');
+    my $unknown = $explicit->('incomplete',{%$mixed,observations=>[$ok,{%$bad,outcome=>'inconclusive'}]});
+    is($unknown->{delivery_receipt}{observations}[1]{outcome},'inconclusive','inconclusive stays distinct');
+    for my $invalid (undef,{%$mixed,spec=>'other'},{%$mixed,candidate=>'other'},
+        {%$mixed,requested_work=>'telos:work:first:2'},{%$mixed,work_digest=>'old'},
+        {%$mixed,observations=>[$ok,{%$bad,detail=>' '}]},
+        {%$mixed,observations=>[$ok,{%$bad,entities=>['invented']}]},
+        {%$mixed,observations=>[$ok,{%$bad,outcome=>'pass'}]}) {
+        my $receipt = $explicit->('unresolved',$invalid)->{delivery_receipt};
+        is($receipt->{status},'unresolved','invalid or absent optional evidence cannot reopen the workflow');
+        ok(!exists($receipt->{observations}) && !exists($receipt->{coverage}),'no credit from unbound or contradictory evidence');
+    }
+    is(assess({%$mixed,observations=>[$bad,{%$ok,detail=>' '}] })->{edge},'end',
+        'malformed evidence cannot conceal an explicit failure');
+}
 my $safe = {delivery_check=>$data->{delivery_check},recovery_policy=>{read_only=>1},attempt_id=>'one'};
 my $lost = {%$safe,scheduled=>1,run_id=>'original'};
 ok(WorkflowRecovery::can_retest($lost,sub { $_[0]{run_id} eq 'original' }),

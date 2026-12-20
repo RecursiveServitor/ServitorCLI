@@ -139,10 +139,17 @@ sub review {
     my %affected = map { $_=>1 } (@missing,keys %changed);
     my @observations;
     for my $link (@{$check->{repository_scope} // []}) {
-        my $stale = !$valid || grep { $affected{$_} } @{$link->{repositories}};
-        push @observations,{%$link,applicability=>$stale ? 'recheck' : 'unchanged'};
+        my $finding = ($check->{observations} // [])->[$link->{index}];
+        # Only successful legacy reports supplied scopes without outcomes.
+        my $outcome = $finding ? $finding->{outcome}
+            : ($check->{status}//'') eq 'verified' ? 'pass' : 'inconclusive';
+        my $stale = !$valid || $outcome ne 'pass' || grep { $affected{$_} } @{$link->{repositories}};
+        push @observations,{%$link,outcome=>$outcome,applicability=>$stale ? 'recheck' : 'unchanged'};
     }
-    return {applicability=>($valid && !keys %affected ? 'unchanged' : 'recheck'),
+    # During assessment only the snapshot is supplied. After assessment a
+    # failed delivery still needs review even when no branch has moved.
+    my $verified = !exists $check->{status} || $check->{status} eq 'verified';
+    return {applicability=>($verified && $valid && !keys %affected ? 'unchanged' : 'recheck'),
         (!$valid ? (specification=>'unavailable') : ()),
         changed=>\%changed,unavailable=>\@missing,observations=>\@observations};
 }

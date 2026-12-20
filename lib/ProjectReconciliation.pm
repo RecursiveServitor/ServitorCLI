@@ -167,14 +167,13 @@ sub deliveries {
             my $ref = $item->{requested_work};
             my $basis = $work->{$ref//''};
             my $technical = $instances{$item->{instance}}{refs}{technical};
-            my ($reason,$review);
-            if ($last && $last->{kind} eq 'git_repositories' && $last->{status} eq 'verified') {
-                require RepositoryEvidence;
-                $review = RepositoryEvidence::review($last);
-            }
+            my $review = ProjectDeliveries::repository_review($last);
+            my $partial = $last && $last->{observations} && $last->{status} ne 'verified'
+                && ProjectDeliveries::same_work($instances{$item->{instance}},$instances{$item->{source}});
+            my $reason;
             if (defined $ref && (!$basis || $basis->{spec} ne $spec)) { $reason = 'unscoped' }
             elsif ($basis && grep { $_ ne 'contracts' } @{$basis->{reasons}}) { $reason = 'work' }
-            elsif ($item->{status} ne 'verified' || ($last->{requested_work}//'') ne ($ref//'')) { $reason = 'unverified' }
+            elsif ((!$partial && $item->{status} ne 'verified') || ($last->{requested_work}//'') ne ($ref//'')) { $reason = 'unverified' }
             elsif (!$review && !DeliveryEvidence::available($last->{kind},$last->{candidate})) { $reason = 'unavailable' }
             elsif (($technical//'') ne $json->encode($sources->{$spec}{technical})) { $reason = 'technical_override' }
             elsif ($target && $sources->{$spec}{project} ne $target->{project}) { $reason = 'project' }
@@ -182,13 +181,17 @@ sub deliveries {
             for my $link (@{$last ? ($last->{coverage}//[]) : []}) {
                 my @changes = changed_pins($link,$target);
                 my $gap = $reason // (!@{$link->{entities}} ? 'unscoped' : @changes ? 'contracts' : undef);
+                my $finding = ($last->{observations} // [])->[$link->{index}];
+                $gap //= 'unverified' if $partial && (!$finding || $finding->{outcome} ne 'pass');
                 $gap //= 'repositories' if $review &&
                     ($review->{observations}[$link->{index}]{applicability}//'') ne 'unchanged';
                 push @coverage,{%$link,changed_pins=>\@changes,
+                    ($finding ? (outcome=>$finding->{outcome}) : ()),
                     ($gap ? (applicability=>'recheck',reason=>$gap) : (applicability=>'unchanged'))};
             }
             # A changed contract can leave an independent observation intact.
             # The full Work still needs review even if no link mentions it.
+            $reason //= 'unverified' if $partial;
             $reason //= 'work' if $basis && $basis->{applicability} ne 'unchanged';
             $reason //= 'repositories' if $review && $review->{applicability} eq 'recheck';
             $reason //= 'unscoped' unless $basis || @coverage;

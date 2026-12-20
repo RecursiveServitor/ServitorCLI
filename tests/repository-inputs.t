@@ -115,7 +115,31 @@ is(assess([{}])->{edge},'repeat','a required joint claim must be explicit');
     is_deeply(assess([{}])->{delivery_receipt}{repository_scope},[{index=>0,repositories=>[qw(one two)]}],
         'otherwise an unscoped observation depends on every member');
 }
+{
+    my %legacy = %{$ok->{delivery_receipt}};
+    delete $legacy{observations};
+    is(RepositoryEvidence::review(\%legacy)->{observations}[0]{applicability},'unchanged',
+        'verified receipts with legacy scopes still apply');
+    $legacy{status} = 'unresolved';
+    is(RepositoryEvidence::review(\%legacy)->{observations}[0]{applicability},'recheck',
+        'a missing outcome never implies a pass on a failed delivery');
+}
+my $mixed = [{repositories=>['one']},{repositories=>[qw(one two)],outcome=>'fail'}];
+my $failed = assess($mixed);
+is($failed->{edge},'return','a failed joint check overrides a claimed pass');
+my $check = $failed->{delivery_receipt};
+is($check->{observations}[1]{outcome},'fail','failed joint outcome stays visible');
+my $review = RepositoryEvidence::review($check);
+is($review->{applicability},'recheck','an unchanged pair cannot promote a failed result');
+is_deeply([map { $_->{applicability} } @{$review->{observations}}],[qw(unchanged recheck)],
+    'only passing findings remain applicable');
+for my $malformed (['one','two','three'],['one','one'],undef) {
+    my $answer = assess([@$mixed,{repositories=>$malformed}]);
+    is($answer->{edge},'return','bad scope cannot hide the failure');
+    ok(!exists $answer->{delivery_receipt}{observations},'bad scope confers no reusable finding');
+}
 git(qw(-C two),@commit,'later');
+ok(!exists assess($mixed)->{delivery_receipt}{observations},'a stale review supplies no new credit');
 is(assess($joint)->{edge},'return','movement during a review requires a fresh candidate');
 is_deeply($ok->{delivery_receipt}{snapshot},$pins->{snapshot},'later changes leave prepared inputs intact');
 done_testing;

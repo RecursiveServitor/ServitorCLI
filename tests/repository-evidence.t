@@ -72,6 +72,11 @@ my $initial = $ctx->{initial_refs};
 my $result;
 if ($ctx->{visit} eq 'design') {
     $result = {outcome=>'ready',refs=>{plan=>encode_json({selections=>['implementation'],rationale=>'Check both ends.'})}};
+} elsif ($ctx->{visit} eq 'assess') {
+    my $prior = decode_json($initial->{evidence});
+    die "Missing mixed evidence" unless $prior->{checks}[-1]{observations}[0]{outcome} eq 'pass'
+        && $prior->{checks}[-1]{observations}[1]{outcome} eq 'fail';
+    $result = {outcome=>'rest',refs=>{rationale=>'Field mismatch requires an implementation change.'}};
 } elsif ($ctx->{visit} eq 'collect') {
     my $pins = decode_json(call($cli,qw(project repositories --spec),$initial->{spec}));
     # A stale producer gets one ordinary repair without consuming a verifier.
@@ -82,15 +87,22 @@ if ($ctx->{visit} eq 'design') {
     my $row = decode_json(call('git','-C','../service','show',"$pins->{service}:response.json"));
     my $field = call('git','-C','../client','show',"$pins->{client}:field");
     chomp $field;
-    die "Contract mismatch" unless $row->{amount} == 1990 && $field eq 'amount' && $row->{$field} == 1990;
+    die "Incorrect service" unless $row->{amount} == 1990;
+    my $failed = $field ne 'amount' || ($row->{$field}//0) != 1990;
     my @observations = map { +{obligations=>['integration'],entities=>['payout'],outcome=>'pass',
         repositories=>$_->[0], detail=>$_->[1]} }
         [['service'],'Response contains 1990 cents.'],[['client'],'Field mapping is amount.'],
         [[qw(service client)],'Client mapping reads 1990 cents from the response.'];
+    if ($failed) {
+        $observations[1]{outcome} = $observations[2]{outcome} = 'fail';
+        $observations[1]{detail} = "The client reads $field.";
+        $observations[2]{detail} = 'The selected field does not return 1990 cents.';
+    }
     my $report = {version=>1,spec=>$initial->{spec},candidate=>$ctx->{refs}{candidate},
         ($initial->{requested_work} ? (requested_work=>$initial->{requested_work},work_digest=>$ctx->{delivery_check}{work_digest}) : ()),
         observations=>\@observations};
-    $result = {outcome=>'verified',refs=>{verification=>encode_json($report)}};
+    $result = {outcome=>$failed ? 'unresolved' : 'verified',
+        refs=>{verification=>encode_json($report),($failed ? (gap=>'Incorrect client field.') : ())}};
 } else {
     open my $in,'<',"$ENV{FIXTURE}/result" or die $!;
     $result = decode_json(<$in>);
@@ -182,6 +194,21 @@ is_deeply($after->{repository_review}{changed},{client=>$changed},'report names 
 is_deeply([map { $_->{applicability} } @{$after->{repository_review}{observations}}],
     [qw(unchanged recheck recheck)],'only the independent service observation survives');
 reject(qr/verified result/,@accept);
+# Ask a new verifier about the broken pair under the same approval.
+brief('investigate',{outcome=>'work',refs=>{request=>$json->encode({%$request,kind=>'investigation'})}});
+advance('idle');
+my ($negative) = grep { $_->{ref} ne $work->{ref} } rows(qw(telos work list));
+my ($failed) = grep { ($_->{requested_work}//'') eq $negative->{ref} } @{one(qw(project deliveries))->{workflows}};
+my $mixed = $failed->{checks}[-1];
+is($mixed->{status},'unresolved','failed review stops as requested');
+is($mixed->{gap},'Incorrect client field.','stop explanation survives');
+is($mixed->{snapshot}{repositories}{client},$changed,'the failing candidate is pinned');
+is_deeply([map { $_->{outcome} } @{$mixed->{observations}}],[qw(pass fail fail)],'separate validated findings');
+is_deeply([map { $_->{applicability} } @{$failed->{repository_review}{observations}}],
+    [qw(unchanged recheck recheck)],'only passing evidence can be reused even before moving refs');
+my @deny = @accept;
+$deny[4] = $negative->{id};
+reject(qr/verified result/,@deny);
 rename '../client','../moved' or die $!;
 my ($missing) = grep { $_->{requested_work} } @{one(qw(project deliveries))->{workflows}};
 is_deeply($missing->{repository_review}{unavailable},['client'],'missing checkout fails closed');
@@ -200,6 +227,10 @@ rename '../moved','../client' or die $!;
 git(qw(-C ../client checkout -q --detach));
 git(qw(-C ../client branch -f main),$heads{client});
 is(one(@accept)->{work_revision},1,'exact verified pair can be accepted again');
+reject(qr/verified result/,@deny);
+my ($restored) = grep { ($_->{requested_work}//'') eq $negative->{ref} } @{one(qw(project deliveries))->{workflows}};
+is_deeply($restored->{checks}[-1],$mixed,'restoring the client leaves failed evidence intact');
+is_deeply($restored->{repository_review}{changed},{client=>$heads{client}},'changed client is rechecked against failed pins');
 my $evidence = one(qw(telos evidence list --work-id),$work->{id});
 is_deeply($json->decode($evidence->{note})->{snapshot},$pins->{snapshot},'acceptance evidence preserves all pins');
 is(git(qw(-C ../service rev-parse main)),$heads{service},'service branch never moved');
@@ -218,10 +249,15 @@ one(qw(workflow decision respond --id),$second,qw(--file approval));
 advance('subscription_started');
 is_deeply(one(@capture),$pins,'advancing the specification preserves historical lookup');
 my $current = one(qw(project reconcile));
-my ($prior) = grep { $_->{work} } @{$current->{deliveries}};
+my ($prior) = grep { ($_->{work}//'') eq $work->{ref} } @{$current->{deliveries}};
+my ($partial) = grep { ($_->{work}//'') eq $negative->{ref} } @{$current->{deliveries}};
+is($partial->{reason},'unverified','new revision cannot upgrade the failed delivery');
+is_deeply([map { $_->{applicability} } @{$partial->{coverage}}],
+    [qw(unchanged recheck recheck)],'independent service finding survives reconciliation');
+is_deeply([map { $_->{outcome} } @{$partial->{coverage}}],[qw(pass fail fail)],'reconciliation retains the outcomes');
 is($prior->{applicability},'unchanged','same repositories and unaffected Feature can inform the new delivery');
 git(qw(-C ../client branch -f main),$changed);
-my ($drift) = grep { $_->{work} } @{one(qw(project reconcile))->{deliveries}};
+my ($drift) = grep { ($_->{work}//'') eq $work->{ref} } @{one(qw(project reconcile))->{deliveries}};
 is($drift->{reason},'repositories','reconciliation distinguishes repository drift');
 is_deeply([map { $_->{applicability} } @{$drift->{coverage}}],
     [qw(unchanged recheck recheck)],'per-observation repository scope survives reconciliation');

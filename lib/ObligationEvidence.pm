@@ -93,7 +93,11 @@ sub regression_objection {
 
 sub publication_check {
     my ($raw,$assigned,$disputed) = @_;
-    my $parsed = parse($raw,$assigned);
+    return check_parsed(parse($raw,$assigned),$disputed);
+}
+
+sub check_parsed {
+    my ($parsed,$disputed) = @_;
     my $failed = $parsed->{failed} // [];
     return {reason=>'Combined verification reported failure for '.join(', ',@$failed),failed=>$failed}
         if @$failed;

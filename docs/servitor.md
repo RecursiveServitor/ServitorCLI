@@ -1071,6 +1071,14 @@ For a corrective delivery, check the instructions and criteria in `initial_refs.
 
 Each assigned ID needs an explicit passing observation. A failure requests repair. Missing, stale, malformed or inconclusive evidence requests another check. For a direct `incomplete`, `repair` or `unresolved` response, supply a concrete `refs.gap`. A settled read-only attempt that omitted its result can follow the same bounded path. Uncertain execution still needs recovery. The controller supplies `candidate` and a JSON `delivery` receipt for every check, plus `verification` on success or `gap` otherwise. Route unresolved work to a non-success terminal state.
 
+#### Preserve findings when a check fails
+
+When checks ran, include the same version 1 `refs.verification` JSON string alongside `refs.gap` on `repair`, `incomplete` or `unresolved`. In a structured provider response whose required references contain only `gap`, send the JSON string as the value of an `extra_refs` entry with key `verification`. A gap alone still works when no observations are available.
+
+Describe each observation with its own `pass`, `fail` or `inconclusive` outcome. Identify the same candidate, publication and requested Work as on success. Include the configured contract and repository scopes, including explicit joint checks. Missing or invalid scope, a stale input or a malformed sibling prevents the report from supplying reusable observations. A failed result containing only passing observations cannot grant credit.
+
+Inspect `checks[].observations` in `servitor project deliveries`. Match its zero-based index to `coverage` and `repository_scope` on the same receipt. An explicit stop stays stopped. A failed observation in a claimed success still triggers bounded repair. Only a successful check supplies a `verification` transition reference. The receipt carries the original report for diagnosis.
+
 Servitor checks identity, availability and evidence coverage. The project verifier judges the content and the adequacy of the actual checks. A local artifact or commit cannot establish that an external deployment happened.
 
 ## Present a workflow on the canvas

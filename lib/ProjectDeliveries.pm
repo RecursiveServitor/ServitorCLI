@@ -11,6 +11,19 @@ use TelosAuthority ();
 use TelosWork ();
 use TelosContracts ();
 
+sub same_work {
+    my ($child,$source) = @_;
+    return !grep { ($child->{refs}{$_}//'') ne ($source->{refs}{$_}//'') } qw(requested_work work_request);
+}
+
+sub repository_review {
+    my ($check) = @_;
+    return unless $check && $check->{kind} eq 'git_repositories'
+        && ($check->{status} eq 'verified' || ($check->{observations} && $check->{repository_scope}));
+    require RepositoryEvidence;
+    return RepositoryEvidence::review($check);
+}
+
 # Project the committed handoff, never the current catalog. A workflow may
 # finish successfully for its own purposes without delivering anything.
 sub member {
@@ -18,9 +31,9 @@ sub member {
     my $item = {%$target,instance=>$child->{id},state=>$child->{state},checks=>$checks,
         Authorization::fields($child),status=>'incomplete'};
     my $last = $checks->[-1];
-    if (!$historical && $last && $last->{status} eq 'verified' && $last->{kind} eq 'git_repositories') {
-        require RepositoryEvidence;
-        $item->{repository_review} = RepositoryEvidence::review($last);
+    unless ($historical) {
+        my $review = repository_review($last);
+        $item->{repository_review} = $review if $review;
     }
     if (!$last) {
         $item->{gap} = 'No delivery evidence recorded.';
@@ -149,7 +162,7 @@ sub reports {
             if (defined $source->{refs}{requested_work}) {
                 $item->{requested_work} = $source->{refs}{requested_work};
                 $assigned{$item->{requested_work}} = 1;
-                if (grep { ($child->{refs}{$_}//'') ne ($source->{refs}{$_}//'') } qw(requested_work work_request)) {
+                unless (same_work($child,$source)) {
                     $item->{status} = 'incomplete';
                     $item->{gap} = 'Selected workflow lost its Work binding.';
                     delete $item->{deliverable};
