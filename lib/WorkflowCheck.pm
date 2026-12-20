@@ -23,6 +23,8 @@ sub prepare {
     my $project = Runs::project();
     my $artifact = ProjectWorkflows::artifact($source,$project,
         ProjectWorkflows::bindings($registry // ProjectWorkflows::registry(),$selection));
+    my $workflows = $registry ? $registry->{workflows} : {};
+    ProjectWorkflows::validate_instructions({%$workflows,$selection=>$artifact});
     return prepare_artifact($root,$source,$selection,$validate,$artifact,$scratch);
 }
 

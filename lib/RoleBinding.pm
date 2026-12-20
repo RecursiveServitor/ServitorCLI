@@ -21,24 +21,46 @@ sub role_path {
         && $_[0] !~ m{(?:\A|/)\.{1,2}(?:/|\z)|[\x00\r\n]};
 }
 
-sub selectors {
-    my ($config) = @_;
-    return (@{$config->{rules} // []}, @{$config->{skills} // []});
+# Match the scheduler's case-sensitive name for --role, including dotfiles.
+sub name {
+    my ($path) = @_;
+    $path =~ s{.*/}{};
+    $path =~ s/(?<=.)\.[^.]*\z//;
+    return $path;
 }
 
 sub validate {
-    my ($config) = @_;
+    my ($config,$names) = @_;
+    $names //= {};
     die "Invalid role bindings\n" unless ref($config) eq 'HASH'
         && strings($config->{common} // []) && ref($config->{rules} // []) eq 'ARRAY'
         && ref($config->{skills} // []) eq 'ARRAY';
     die "Invalid common role path\n" if grep { !role_path($_) } @{$config->{common} // []};
-    for my $rule (selectors($config)) {
-        die "Invalid role binding rule\n" unless ref($rule) eq 'HASH'
-            && !ref($rule->{scope}) && ($rule->{scope} // '') =~ /\A(?:activity|task)\z/
-            && strings($rule->{all}) && @{$rule->{all}}
-            && strings($rule->{files}) && @{$rule->{files}}
-            && !grep { !role_path($_) } @{$rule->{files}};
+
+    # Compile both lists into one sequence. Only prompt order depends on kind.
+    my @selectors = ({kind=>'role', files=>$config->{common} // []});
+    for my $key (qw(rules skills)) {
+        my $list = $config->{$key} // [];
+        for my $index (0 .. $#$list) {
+            my $rule = $list->[$index];
+            die "Invalid role binding rule\n" unless ref($rule) eq 'HASH'
+                && !ref($rule->{scope}) && ($rule->{scope} // '') =~ /\A(?:activity|task)\z/
+                && strings($rule->{all}) && @{$rule->{all}}
+                && strings($rule->{files}) && @{$rule->{files}}
+                && !grep { !role_path($_) } @{$rule->{files}};
+            push @selectors, {%$rule, kind=>($key eq 'rules' ? 'role' : 'skill'), index=>$index};
+        }
     }
+    for my $selector (@selectors) {
+        my $kind = $selector->{kind};
+        for my $path (@{$selector->{files}}) {
+            my $name = name($path);
+            my $prior = $names->{$name} //= {kind=>$kind,path=>$path};
+            die "Conflicting instruction name '$name': $prior->{kind} '$prior->{path}' and $kind '$path'\n"
+                unless $prior->{kind} eq $kind && $prior->{path} eq $path;
+        }
+    }
+    return \@selectors;
 }
 
 sub digest {
@@ -60,25 +82,15 @@ sub pin {
         activity => {map { $_ => 1 } @{$data->{tags}}},
         task => {map { $_ => 1 } @{$work->{tags} // []}},
     );
-    my $rules = $config->{rules} // [];
-    my $selected;
-    for my $scope (qw(activity task)) {
-        ($selected) = grep {
-            my $rule = $rules->[$_];
-            $rule->{scope} eq $scope && matches($rule,\%tags)
-        } 0 .. $#$rules;
-        last if defined $selected;
-    }
-    my @paths = (@{$config->{common} // []}, defined($selected) ? @{$rules->[$selected]{files}} : ());
-    # Skills compose independently of the single selected role. Include
-    # each skill path once, in policy order, even if both scopes match.
-    my %seen = map { $_=>1 } @paths;
-    my %skills;
-    for my $skill (@{$config->{skills} // []}) {
-        next unless matches($skill,\%tags);
-        for my $path (@{$skill->{files}}) {
-            next if $seen{$path}++;
-            $skills{$path} = 1;
+    my (@selected,@paths,%kind);
+    for my $selector (@{validate($config)}) {
+        if (defined $selector->{scope}) {
+            next unless matches($selector,\%tags);
+            push @selected, {map { $_=>$selector->{$_} } qw(kind index scope)};
+        }
+        for my $path (@{$selector->{files}}) {
+            next if exists $kind{$path};
+            $kind{$path} = $selector->{kind};
             push @paths,$path;
         }
     }
@@ -100,12 +112,12 @@ sub pin {
             $bytes .= $chunk;
         }
         push @files, {path => $path, sha256 => sha256_hex($bytes), base64 => encode_base64($bytes, ''),
-            ($skills{$path} ? (skill=>JSON::PP::true) : ())};
+            ($kind{$path} eq 'skill' ? (skill=>JSON::PP::true) : ())};
     }
     return {
         task => $work->{ref}, instance => $data->{instance}, sequence => $data->{sequence},
         task_tags => [sort keys %{$tags{task}}], activity_tags => [sort keys %{$tags{activity}}],
-        rule => defined($selected) ? {index => $selected, scope => $rules->[$selected]{scope}} : undef,
+        matches => \@selected,
         policy_digest => $data->{policy_digest}, digest => digest(\@files), files => \@files,
     };
 }

@@ -10,8 +10,8 @@ A role supplies instructions. Workflow defines the legal transitions, policy sel
 
 | Source | Owner | Meaning |
 | --- | --- | --- |
-| Task tags | Pinned Telos Work revision | Default role for activities on this Work |
-| Activity tags | Pinned policy for the Workflow visit or durable dispatch record | Role for this particular activity, such as implementation or review |
+| Task tags | Pinned Telos Work revision | Instructions shared across activities on this Work |
+| Activity tags | Pinned policy for the Workflow visit or durable dispatch record | Instructions for this particular activity, such as implementation or review |
 | Provider | Dispatch policy or authorized reassignment | Adapter or executable that runs the activity |
 
 Task tags are part of the task revision. Creating Work can supply a tag set. Revising Work can replace or clear the set, and omitting tags inherits the previous set. Work from before this feature has an empty set. A tag change takes effect on activities bound to the new revision. For controller-managed activities, the existing stage `tags` array supplies activity tags. Activities without a Work reference have only activity tags. Queue records can continue to carry their existing tags for filtering. Reading or modifying a queue projection does not retag the owning task or activity.
@@ -23,36 +23,36 @@ Add optional `role_bindings` to project policy. For example, a task might have a
   "role_bindings": {
     "common": ["roles/common.md"],
     "rules": [
+      {"scope": "task", "all": ["service", "backend"], "files": ["roles/backend.md"]},
       {"scope": "activity", "all": ["reviewer"], "files": ["roles/reviewer.md"]},
-      {"scope": "activity", "all": ["integrator"], "files": ["roles/integrator.md"]},
-      {"scope": "task", "all": ["service", "backend"], "files": ["roles/worker.md"]}
+      {"scope": "activity", "all": ["integrator"], "files": ["roles/integrator.md"]}
     ]
   }
 }
 ```
 
 1. Match each rule against the tag set named by its `scope`. Every tag in `all` must be present. Tag matching is exact and case-sensitive.
-2. Select the first matching activity rule in policy order. If none matches, select the first matching task rule. A compound rule is more specific only if policy puts it first.
-3. Build the role prefix from `common` followed by the selected rule's `files`, preserving file order.
-4. Evaluate every `skills` selector against its own scope using the same tag matching rules. Append matching files in policy order, skipping paths already included. The skill marker participates in the bundle digest. The final role remains the primary role.
+2. Validate every declared file name across the Project, including child workflows and selectors with no matching tags. The case-sensitive filename without its last extension names one file and kind. Multiple selectors can reuse that declaration.
+3. Include `common` first. Append the files of every matching role rule, then every matching skill rule. Preserve declaration order within each group and file order within each rule. Include each path once at its first match.
+4. Record all matching selectors in `matches` with their kind, scope and zero-based index in the corresponding list. The skill marker participates in the bundle digest.
 
-Activity precedence lets review reuse the task context while receiving reviewer instructions, without loading the task's default worker instructions. Unrelated tags stay available to the activity and queue. Common instructions are included once per bundle. Provider names and tag values never become file paths. Validate the rule shape and require nonempty tag selectors and file lists.
+A review activity in this example receives the shared backend instructions and the reviewer instructions. Use activity tags for instructions specific to a stage. Provider names and tag values never become file paths.
 
 ## Pin and deliver the bundle
 
 1. **Resolve on preparation.** Use the exact Work revision and activity tags associated with the dispatch. Use the policy snapshot already pinned to the Workflow instance. Read the selected files relative to the project checkout used by the controller, before switching to a task workspace. Paths must resolve to regular, readable files inside that checkout. A missing, unreadable, or invalid selected file produces an inspectable preparation blocker before launch. The operator can correct the file and retry preparation while there is no pinned bundle.
-2. **Persist before launch.** Record the task revision, activity or visit identity, both tag sets, selected rule, policy digest, and the ordered files with their project-relative paths and content digests. Retain the exact selected bytes alongside the manifest in durable activity storage. Derive a bundle digest from the ordered paths and digests, including an explicit representation for an empty bundle. Commit the binding with preparation. If the controller crashes, recover the committed bundle or prepare again if no binding was committed. A committed bundle whose bytes are missing or fail verification blocks dispatch. Source files can no longer substitute for those bytes.
+2. **Persist before launch.** Record the task revision, activity or visit identity, both tag sets, matching selectors, policy digest, and the ordered files with their project-relative paths and content digests. Retain the exact selected bytes alongside the manifest in durable activity storage. Derive a bundle digest from the ordered paths and digests, including an explicit representation for an empty bundle. Commit the binding with preparation. If the controller crashes, recover the committed bundle or prepare again if no binding was committed. A committed bundle whose bytes are missing or fail verification blocks dispatch. Source files can no longer substitute for those bytes.
 3. **Deliver through the existing execution path.** For scheduled providers, pass the immutable bundle through the scheduler’s pinned-role input. Preserve the final role as the scheduler's primary role. For local executors, expose the same ordered roles in the structured request, including their contents. Preserve the stage prompt and current structured Work, visit, and outcome contract in both paths. Adapters only materialize the supplied bundle. They never select a role from a provider name or reconstruct it from session history.
-4. **Expose the receipt.** Activity inspection shows both tag sets, the selected rule or common-only result, the relative paths and digests, and the bundle digest. Execution receipts link to that digest so an agent can verify which instructions were sent. The task revision owns its tags and the activity owns the resolved bundle. Queue claims, provider attempts, session handles, and checkout paths belong to execution.
+4. **Expose the receipt.** Activity inspection shows both tag sets, all matching selectors or a common-only result, the relative paths and digests, and the bundle digest. Execution receipts link to that digest so an agent can verify which instructions were sent. The task revision owns its tags and the activity owns the resolved bundle. Queue claims, provider attempts, session handles, and checkout paths belong to execution.
 
 ## Stable prompt assembly
 
-Treat tags as sets. Rule precedence comes from policy order and role composition comes from the ordered file lists. Preserve the selected files' bytes and use deterministic section delimiters.
+Treat tags as sets. Use policy order within each group and preserve each file list in order. Preserve the selected files' bytes and use deterministic section delimiters.
 
 For role-bound scheduled activities, render the Servitor-supplied prompt in this order.
 
 1. Common role instructions, in policy order.
-2. Selected role instructions, in rule order.
+2. All matching role instructions, in rule order.
 3. Skills matching activity or task tags, in policy order.
 4. Stage prompt, followed by the structured request, work-specific evidence, and scheduler footer.
 
@@ -78,8 +78,8 @@ Start with controller-managed scheduled and local executors, reusing the existin
 
 ## Acceptance cases
 
-1. A tagged task with an untagged activity receives common plus worker instructions. On the same task, a `reviewer` activity receives common plus reviewer instructions. Verify the selected rule, file order, and bundle digest in both receipts.
-2. Tag order and duplicate tag inputs do not change selection. When two rules at the same scope match, policy order decides. An unmatched activity can fall back to task tags. An activity with neither match receives common instructions only.
+1. A backend task receives common and backend instructions. Its review activity adds reviewer instructions. Verify all matches, file order and the bundle digest in both receipts.
+2. Reordering tags or repeating a file reference leaves the prompt unchanged. Multiple rules in either scope can match. Adding a skill preserves the complete role prefix. A conflicting instruction name blocks validation even when the selector is inactive.
 3. Interrupt after the bundle is persisted and before launch. Edit or delete the original role files, restart, and resume. The captured bytes and digest are identical. Repeat with a same-provider resumed session and with a fresh session.
 4. Reassign an unfinished activity to a different executor or provider. The new attempt receives the same instructions and prior durable evidence, while the stale claim cannot settle the reassigned activity.
 5. Advance worker Work to a review visit. The reviewer gets its own bundle and a fresh session when that digest differs from the prior one. The worker's bundle and receipts remain inspectable.

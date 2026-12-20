@@ -13,7 +13,6 @@ use ExecutorProfiles ();
 use ProjectWorkflows ();
 use ProviderAdapter ();
 use ResourceConfig ();
-use RoleBinding ();
 use RunGrants ();
 use Runs ();
 use WorkflowCheck ();
@@ -168,17 +167,15 @@ sub validate {
     my $cwd = getcwd();
     chdir $view or die "Enter validation project: $!\n";
     my $ok = eval {
-        my $registry = ProjectWorkflows::configuration();
+        my %instructions;
+        my $registry = ProjectWorkflows::configuration(\%instructions);
         ProjectWorkflows::composer_configuration($registry);
         ProjectWorkflows::delivery_selection($registry);
         ProjectWorkflows::exclusive_routes($registry);
         WorkflowCatalog::catalog() if exists $registry->{examples};
-        for my $workflow (values %{$registry->{workflows}}) {
-            my $roles = $workflow->{policy}{role_bindings} or next;
-            RoleBinding::validate($roles);
-            for my $role (@{$roles->{common} // []},map { @{$_->{files}} } RoleBinding::selectors($roles)) {
-                die "Missing role file $role\n" unless -f $role && -r _;
-            }
+        for my $entry (values %instructions) {
+            my $path = $entry->{path};
+            die "Missing $entry->{kind} file $path\n" unless -f $path && -r _;
         }
         my $catalog = ExecutorProfiles::catalog();
         RunGrants::resolve($view,{});

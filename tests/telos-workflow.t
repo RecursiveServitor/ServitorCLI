@@ -272,6 +272,10 @@ my $writer_context = context($writer,0);
 my $plain = context($start,0);
 is_deeply([map { $_->{path} } @{$plain->{role_binding}{files}}],[$role],'default Telos pins the Interpreter alone');
 unlike($plain->{prompt},qr/foldeditor|\.servitor\/skills\/fold/i,'default interview carries no Fold guidance');
+my $prefix = "[Role: $role]\n$instructions\n\n";
+is(index($plain->{prompt},$prefix),0,'plain Telos starts with the exact Interpreter prefix');
+is(index($initial->{prompt},"${prefix}[Skill: $skill]\n"),0,
+    'Fold begins immediately after the byte-identical Interpreter prefix at the provider');
 my $run = $plain->{authorization_id};
 is($writer_context->{authorization_id},$run,'Spec writer inherits the interview Run');
 is($writer_context->{read_only},1,'writer receives read-only request');

@@ -77,7 +77,24 @@ put('roles/common.md',$common);
 put('roles/worker.md',$worker);
 put('roles/review.md',$reviewer);
 
-subtest 'skills augment the selected role' => sub {
+subtest 'one instruction namespace' => sub {
+    my $selector = sub { +{scope=>'task',all=>['never'],files=>[@_]} };
+    for my $config (
+        {common=>['roles/fold.md'],skills=>[$selector->('skills/fold.txt')]},
+        {rules=>[$selector->('roles/fold.md')],skills=>[$selector->('roles/fold.md')]},
+        {common=>['roles/fold.md'],rules=>[$selector->('other/fold.md')]},
+        {skills=>[$selector->('a/fold','b/fold.md')]},
+    ) {
+        eval { RoleBinding::pin($config,$tmp,{tags=>[]}) };
+        like($@,qr/Conflicting instruction name 'fold'.*fold.*fold/,'reject ambiguous names before matching tags');
+    }
+    is(RoleBinding::name('roles/service.api.md'),'service.api','strip only the final extension');
+    is(RoleBinding::name('roles/.hidden'),'.hidden','keep an extensionless dotfile');
+    RoleBinding::validate({common=>['Fold.md'],skills=>[$selector->('fold.md')]});
+    pass('instruction names are case-sensitive');
+};
+
+subtest 'roles and skills compose in cache order' => sub {
     my $config = {
         common=>['roles/common.md'],
         rules=>[{scope=>'activity',all=>['review'],files=>['roles/review.md']}],
@@ -103,6 +120,19 @@ subtest 'skills augment the selected role' => sub {
     is(RoleBinding::render($pin,$out),'roles/review.md','the selected role still names the executor');
     close $out;
     like($text,qr/\[Skill: query\.md\]\nQuery.*\[Skill: fold\.md\]\nPresent/s,'skills render after the role');
+    my $base = RoleBinding::pin($config,$tmp,{tags=>['review']});
+    my $prefix;
+    open my $roles,'>',\$prefix or die $!;
+    RoleBinding::render($base,$roles);
+    close $roles;
+    is($prefix,"[Role: roles/common.md]\n$common\n\n[Role: roles/review.md]\n$reviewer\n\n",
+        'the role prefix preserves exact bytes');
+    is(index($text,$prefix),0,'adding both skills preserves the entire role prefix');
+    is_deeply($receipt->{matches},[
+        {kind=>'role',index=>0,scope=>'activity'},
+        {kind=>'skill',index=>0,scope=>'task'},
+        {kind=>'skill',index=>1,scope=>'activity'},
+    ],'the receipt records all matching selectors');
     my $partial = RoleBinding::pin($config,$tmp,{tags=>['fold']});
     is(scalar @{$partial->{files}},1,'a compound skill selector requires all tags');
     delete $pin->{files}[-1]{skill};
@@ -183,9 +213,10 @@ put('policy.json',encode_json({
     role_bindings=>{
         common=>['roles/common.md'],
         rules=>[
-            {scope=>'activity',all=>['reviewer'],files=>['roles/review.md']},
             {scope=>'task',all=>['backend'],files=>['roles/worker.md']},
-            {scope=>'task',all=>['backend'],files=>['roles/unused.md']},
+            {scope=>'activity',all=>['reviewer'],files=>['roles/review.md']},
+            {scope=>'task',all=>['backend'],files=>['roles/worker.md','roles/common.md']},
+            {scope=>'task',all=>['unused'],files=>['roles/unused.md']},
         ],
     },
     states=>{
@@ -209,7 +240,8 @@ is_deeply(work('--tag',"\xc3\xa6")->{tags},["\x{e6}"],'UTF-8 task tags round-tri
 start_work('reassigned',$work);
 my $id = state('reassigned',0,'prepared');
 my $binding = one(qw(action show),$id)->{data}{role_binding};
-is_deeply($binding->{rule},{scope=>'task',index=>1},'first matching task rule applies');
+is_deeply($binding->{matches},[map { +{kind=>'role',scope=>'task',index=>$_} } 0,2],
+    'all matching task rules apply with duplicate files included once');
 ok(!exists $binding->{files}[0]{base64},'inspection exposes provenance without the instruction body');
 
 # Each step starts a new controller process. Remove the source after persistence
@@ -243,9 +275,13 @@ is(prefix('independent',0,'codex'),$expected,'different task has a byte-identica
 start_work('reworked',work(qw(--tag backend)));
 state('reworked',0,'applied');
 my $review = state('reworked',1,'applied');
-is(one(qw(action show),$review)->{data}{role_binding}{rule}{scope},'activity','review activity overrides task default');
-is(prefix('reworked',1,'codex'),"[Role: roles/common.md]\n$common\n\n[Role: roles/review.md]\n$reviewer\n\n",
-    'review has the same common prefix followed by its own role');
+is_deeply(one(qw(action show),$review)->{data}{role_binding}{matches},[
+    {kind=>'role',scope=>'task',index=>0},
+    {kind=>'role',scope=>'activity',index=>1},
+    {kind=>'role',scope=>'task',index=>2},
+],'task and activity instructions compose in policy order');
+is(prefix('reworked',1,'codex'),"${expected}[Role: roles/review.md]\n$reviewer\n\n",
+    'review adds its instructions after the shared task prefix');
 is(get("$tmp/reworked-1-codex.mode"),'fresh','review starts a separate provider session');
 
 my $return = state('reworked',2,'prepared');

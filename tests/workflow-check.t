@@ -69,6 +69,22 @@ is_deeply($report->{stages},[{workflow=>'example',stage=>'audit',validation=>'va
 ok(!-e $ENV{XDG_STATE_HOME},'static checking creates no project state');
 
 {
+    local $artifact->{policy}{role_bindings} = {common=>['roles/audit.md']};
+    my $child = decode_json(encode_json($artifact));
+    $child->{id} = 'nested';
+    local $artifact->{children} = {nested=>$child};
+    put('example.json',encode_json($artifact));
+    ($status,$report) = check('example');
+    is($status,0,'a child can reuse the same instruction');
+    $child->{policy}{role_bindings} = {skills=>[
+        {scope=>'activity',all=>['optional'],files=>['skills/audit.md']},
+    ]};
+    put('example.json',encode_json($artifact));
+    ($status,$report) = check('example');
+    like($report->{error},qr/Conflicting instruction name 'audit'/,'children share the parent namespace');
+}
+
+{
     my $field = {ref=>'receipt',label=>'Evidence'};
     local $artifact->{policy}{presentation} = {label=>'Audit',fields=>[$field,$field]};
     put('example.json',encode_json($artifact));

@@ -73,6 +73,18 @@ is_deeply(run_cli('init')->{installed},[],'plain reinitialization is a no-op');
 is(run_cli(qw(project composer))->{default}{selection},'telos','editable starter available in composer');
 my $workflow='.servitor/workflows/telos.json';
 my $artifact = decode_json(read_file($workflow));
+my $fold = $artifact->{policy}{role_bindings}{skills}[0];
+my $original = $fold->{files};
+$fold->{files} = ['.servitor/skills/spec-writer.md'];
+put($workflow,encode_json($artifact));
+my $conflict = qr/Conflicting instruction name 'spec-writer'.*roles\/spec-writer\.md.*skills\/spec-writer\.md/;
+for my $slot (qw(telos spec)) {
+    my ($status,$out) = WorkflowCheck::command('', $cli,'workflow','check',$slot);
+    is($status >> 8,1,"$slot rejects a name shared across workflow policies");
+    like(decode_json($out)->{error},$conflict,'diagnostic identifies both conflicting paths');
+}
+reject($conflict,'init');
+$fold->{files} = $original;
 $artifact->{triggers}[0]{label}='Edited trigger';
 put($workflow,encode_json($artifact));
 my $before = read_file($workflow);

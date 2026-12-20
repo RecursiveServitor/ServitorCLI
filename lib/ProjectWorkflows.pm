@@ -12,6 +12,7 @@ use TelosContracts ();
 use ExecutorProfiles ();
 use Authorization ();
 use Runs ();
+use RoleBinding ();
 use ServitorRunner ();
 use StateDB ();
 use SubscriptionSources ();
@@ -178,7 +179,29 @@ sub normalize_artifact {
     return $artifact;
 }
 
+sub collect_instructions {
+    my ($artifact,$names) = @_;
+    my $policy = $artifact->{policy};
+    RoleBinding::validate($policy->{role_bindings},$names)
+        if ref($policy) eq 'HASH' && exists $policy->{role_bindings};
+    for my $child (sort keys %{$artifact->{children} // {}}) {
+        collect_instructions($artifact->{children}{$child},$names);
+    }
+}
+
+# Check the entire Project namespace without resolving unrelated executors.
+# Use the caller's snapshot for any workflow it has already loaded.
+sub validate_instructions {
+    my ($workflows,$names) = @_;
+    $names //= {};
+    for my $name (sort keys %$workflows) {
+        my $source = $workflows->{$name};
+        collect_instructions(ref($source) ? $source : read_artifact($source),$names);
+    }
+}
+
 sub configuration {
+    my ($names) = @_;
     my $root = Runs::project();
     my $registry = registry();
     $registry->{entry_points} //= {};
@@ -187,6 +210,7 @@ sub configuration {
         die "Invalid selection '$name'\n" unless TelosObligations::token($name) && TelosObligations::text($source);
         $registry->{workflows}{$name} = artifact($source,$root,bindings($registry,$name));
     }
+    validate_instructions($registry->{workflows},$names);
     if (exists $registry->{entry_points}{brief}) {
         my $name = $registry->{entry_points}{brief};
         die "Unknown brief workflow selection\n" unless TelosObligations::token($name) && exists $registry->{workflows}{$name};
@@ -266,6 +290,7 @@ sub successor_artifact {
     my $source = $registry->{workflows}{$selection};
     die "Unknown workflow selection '$selection'\n" unless TelosObligations::text($source);
     my $artifact = artifact($source,Runs::project(),bindings($registry,$selection));
+    validate_instructions({%{$registry->{workflows}},$selection=>$artifact});
     # Resolve only a destination-declared question. The changed initial state
     # becomes part of the definition digest before any successor can start.
     if (exists $handoff->{decision_entry}) {

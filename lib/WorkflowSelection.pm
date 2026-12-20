@@ -52,6 +52,7 @@ sub check {
         }
         my $artifact = ProjectWorkflows::normalize_artifact($entry->{artifact},Runs::project(),$name,
             ProjectWorkflows::bindings($registry,$name));
+        ProjectWorkflows::validate_instructions({%{$registry->{workflows}},$name=>$artifact});
         my %checked_definitions;
         my ($checked) = WorkflowCheck::prepare_artifact($root,$entry->{source},$name,$validate,
             $artifact,undef,\%checked_definitions);

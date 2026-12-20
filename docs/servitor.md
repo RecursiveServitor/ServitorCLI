@@ -202,8 +202,8 @@ For example:
   "role_bindings": {
     "common": ["roles/common.md"],
     "rules": [
-      {"scope": "activity", "all": ["reviewer"], "files": ["roles/reviewer.md"]},
-      {"scope": "task", "all": ["backend"], "files": ["roles/worker.md"]}
+      {"scope": "task", "all": ["backend"], "files": ["roles/backend.md"]},
+      {"scope": "activity", "all": ["reviewer"], "files": ["roles/reviewer.md"]}
     ],
     "skills": [
       {"scope": "activity", "all": ["fold"], "files": [".servitor/skills/fold.md"]}
@@ -212,13 +212,24 @@ For example:
 }
 ```
 
-The first matching activity rule wins. If none matches, the first matching
-task rule applies. A rule requires all its tags.
+Roles and skills share one namespace across the Project's configured workflows
+and their children. The name is the case-sensitive filename with its final
+extension removed. For example, `roles/fold.md` and `skills/fold.txt` both
+declare `fold` and conflict even if their tags never match together. Multiple
+selectors can reference the same path with the same kind. Tags are conditions,
+so a single tag can select several differently named instructions.
 
-Every matching `skills` entry contributes instructions in declaration order.
-Servitor appends them after the common files and selected role, skipping paths
-already included. The last role still names the executor. A skill grants no
-additional permissions.
+Every matching selector contributes its files. Each requires all its tags in
+the given scope. Servitor includes each file once, in this order.
+
+1. Common instructions.
+2. All matching roles from `rules`, in declaration order.
+3. All matching skills from `skills`, in declaration order.
+
+Keeping roles first gives the model the same prompt prefix when only skills
+change. Neither kind grants permissions. Task instructions apply to every
+activity on that Work. For example, use an activity tag for implementation
+instructions that should stay out of review.
 
 Servitor pins the exact bytes during preparation. A missing selected file
 blocks before launch. The scheduled prompt starts with the pinned roles
@@ -227,9 +238,10 @@ and run-specific metadata follow. Local executors receive ordered entries
 in `roles` with `path`, `sha256` and `base64` fields. Skill entries also carry
 `"skill": true`.
 
-Use `servitor action show ACTION_ID` to inspect `data.role_binding` and its
-digest. Resume preserves the pin. A later visit resolves its own roles, and
-provider session reuse requires a matching role bundle and provider.
+Use `servitor action show ACTION_ID` to inspect `data.role_binding.matches`,
+the ordered files and their bundle digest. Resume preserves the pin. A later
+visit resolves its own instructions. Provider session reuse requires a matching
+bundle and provider.
 
 ### Reassign a pinned activity
 

@@ -334,7 +334,10 @@ sub policy {
         }
     }
     if (exists $config->{role_bindings}) {
-        RoleBinding::validate($config->{role_bindings});
+        my %names;
+        ProjectWorkflows::validate_instructions(ProjectWorkflows::registry()->{workflows},\%names)
+            unless $selected;
+        RoleBinding::validate($config->{role_bindings},\%names);
         $config->{role_root} = abs_path(Runs::project());
     }
     for my $stage (values %{$config->{states}}) {
