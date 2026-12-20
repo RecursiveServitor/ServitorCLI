@@ -1000,6 +1000,19 @@ A report starts as `incomplete`. It becomes `verified` when every selected workf
 
 To see which earlier results still have the same contract scope, run `servitor project reconcile` or select a target with `--revision N`. The [reconciliation report](telos-workflow.md#reconcile-a-changed-specification) includes in-flight Work and late evidence. Historical verification stays attached to the original revision.
 
+### When an accepted correction covers an earlier delivery
+
+A Project can report `verified` even though the original repository delivery still shows `incomplete`. In the [payout repair](reviews/live-payout-repair-2026-12-20.md#project-status-after-acceptance), a new commit restored the correct client behavior. The original delivery still refers to the previous client commit. Its `covered_by` link identifies the correction's Work, workflow instance, verifier action, candidate and acceptance evidence. The newer workflow holds the current deliverable.
+
+Servitor checks this link each time you inspect deliveries. The following conditions apply.
+
+- The original selection succeeded with a final verified repository check. Only a change to available implementation commits made that check stale. The approved Specification commit is unchanged.
+- A later verification for the same selection, publication and technical choices covers the current set of named commits. The workflow implementation may have changed.
+- One accepted correction covers every original obligation. Each passing observation must match the explicit repository names, contract IDs, revisions and dependency relationships of the observation it covers. Order may change. Repeated observations still require matching counts.
+- The acceptance cites that exact verifier action and matches the Work request and recorded delivery evidence. Use `telos work accept --verified-delivery` to record these references.
+
+Moving a branch again can reopen the gap. A correction cannot cover another Work request, a previously failed delivery or a different selection. Investigations, incomplete checks, missing inputs and legacy reports without explicit scope receive no credit. Inspection leaves all stored receipts, historical reconciliation and controller scheduling unchanged.
+
 ### Observe one stalled delivery
 
 The [Improvement example](telos-workflow.md#reconsider-a-stalled-delivery) subscribes to `project.quiescent` with `"scope": "stalled_delivery"`. A scoped offer inherits the Run of the selected execution and its selecting workflow, and rechecks the approved publication. The initial delivery also inherits the publisher's Run. Corrective Work carries its own Run. Workflow names and state names are project choices.

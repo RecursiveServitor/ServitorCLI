@@ -255,7 +255,7 @@ servitor project repositories --spec "$spec" --repository service --repository c
 
 Use a published `telos:spec:ID:REVISION` in the Project tracking its Git history. Select names from [the local repository configuration](telos-workflow.md#verify-work-across-repositories) or omit `--repository` to include all members. The command reads local branch tips without fetching or including working tree edits.
 
-The returned `snapshot` contains the Specification reference, digest and publication commit alongside the named implementation commits. Its `candidate` identifies that exact set regardless of argument order or checkout location. Submit this value as the incoming `candidate` for a `git_repositories` delivery check. Use `servitor project deliveries --spec "$spec"` to compare the receipt with current inputs. The workflow's `repository_review` lists changed tips, unavailable names and applicability by observation index.
+The returned `snapshot` contains the Specification reference, digest and publication commit alongside the named implementation commits. Its `candidate` identifies that exact set regardless of argument order or checkout location. Submit this value as the incoming `candidate` for a `git_repositories` delivery check. Use `servitor project deliveries --spec "$spec"` to compare the receipt with current inputs. The workflow's `repository_review` lists changed tips, unavailable names and applicability by observation index. A stale initial delivery can also include [`covered_by`](servitor.md#when-an-accepted-correction-covers-an-earlier-delivery), which points to the accepted correction supplying current evidence.
 
 ### Inspect an edited specification
 

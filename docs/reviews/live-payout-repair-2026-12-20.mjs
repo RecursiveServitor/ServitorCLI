@@ -81,6 +81,32 @@ assert.equal(baseline.status, 'incomplete')
 assert.equal(correction.candidate, last.candidate)
 assert.equal(correction.status, 'verified')
 assert.equal(run.aggregate.status, 'incomplete')
+
+// Re-read the same two deliveries with accepted-correction reconciliation.
+const [prior, current] = run.reconciled.workflows
+assert.equal(run.reconciled.status, 'verified')
+assert.equal(prior.status, 'incomplete')
+assert.equal(prior.gap_code, 'repository_inputs')
+assert.equal(prior.candidate, baseline.candidate)
+assert.equal(prior.selection, delivery.selection)
+assert.equal(current.selection, delivery.selection)
+assert.equal(current.instance, delivery.instance)
+assert.equal(current.status, 'verified')
+assert.equal(current.action, last.action)
+assert.equal(current.candidate, last.candidate)
+assert.deepEqual(current.repository_scope, last.repository_scope)
+assert.deepEqual(prior.covered_by, { instance: current.instance, requested_work: work.ref,
+  action: last.action, candidate: last.candidate, evidence: evidence.id })
+function obligations(item) {
+  return item.coverage.flatMap(({ index, obligations, entities, pins }, i) => {
+    assert.equal(index, i)
+    assert.equal(item.repository_scope[i].index, index)
+    return obligations.map(id => canonical({ id, entities, pins, repositories: item.repository_scope[i].repositories }))
+  }).sort()
+}
+assert.deepEqual(current.coverage.map(link => link.obligations), last.verification.observations.map(o => o.obligations))
+assert.deepEqual(obligations(prior), obligations(current))
+
 assert.equal(work.state, 'accepted')
 assert.equal(work.ref, ['telos', 'work', acceptance.work_id, acceptance.work_revision].join(':'))
 assert.deepEqual(acceptance.evidence_ids, [evidence.id])
@@ -102,4 +128,4 @@ for (const [unit, totals] of Object.entries(balance.units)) {
   assert.equal(totals.reports, attempts.length)
   assert.equal(totals.reported, attempts.reduce((sum, a) => sum + a.metrics[unit], 0))
 }
-console.log('Controller commit matches the proposed edit. Fresh verifier confirmed EUR 19.90 on the corrected pair.')
+console.log('Fresh verifier confirmed EUR 19.90. The accepted correction covers the stale baseline.')

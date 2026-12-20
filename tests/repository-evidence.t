@@ -330,13 +330,28 @@ is(adapter('apply',$effect)->{release},$commit,'replay returns original commit')
 is(git(qw(-C ../client rev-parse main)),$commit,'no second commit');
 advance('idle');
 my $correction = $bad->{data}{initial_refs}{requested_work};
-my ($fixed) = grep { ($_->{requested_work}//'') eq $correction } @{one(qw(project deliveries))->{workflows}};
+my $awaiting = one(qw(project deliveries));
+my ($fixed) = grep { ($_->{requested_work}//'') eq $correction } @{$awaiting->{workflows}};
+my ($original) = grep { !$_->{requested_work} } @{$awaiting->{workflows}};
+ok(!$original->{covered_by},'verification alone cannot cover the old delivery');
 is($fixed->{status},'verified','automatic repair reverified');
 is($fixed->{checks}[-1]{snapshot}{repositories}{client},$commit,'verified the new commit');
 is($fixed->{checks}[-1]{reused}[0]{action},$bad->{id},'service provenance survives implementation visit');
 my @approve = @accept;
 $approve[4] = (split /:/,$correction)[2];
 is(one(@approve)->{work_revision},1,'explicit acceptance of automatic repair');
+my $result = one(qw(project deliveries --spec),$ref);
+my ($baseline) = grep { !$_->{requested_work} } @{$result->{workflows}};
+is_deeply($baseline->{covered_by},{requested_work=>$correction,instance=>$fixed->{instance},
+    action=>$fixed->{checks}[-1]{action},candidate=>$fixed->{checks}[-1]{candidate},
+    evidence=>'delivery-'.$fixed->{checks}[-1]{action}},'accepted correction covers the original selection');
+is_deeply($baseline->{checks},$original->{checks},'baseline receipt remains unchanged');
+is($baseline->{status},'incomplete','old pair remains stale');
+is($result->{status},'incomplete','unrelated failed investigation remains outstanding');
+ok(!grep({ $_->{requested_work} && $_->{covered_by} } @{$result->{workflows}}),'never substitute one Work for another');
+git(qw(-C ../client branch -f main),$changed);
+my ($moved_again) = grep { !$_->{requested_work} } @{one(qw(project deliveries))->{workflows}};
+ok(!$moved_again->{covered_by},'moving the client again reopens the gap');
 git(qw(-C ../client branch -f main),$heads{client});
 is(adapter('observe',$effect)->{release},$commit,'receipt remains available after later movement');
 put('verify.json',$workflow);

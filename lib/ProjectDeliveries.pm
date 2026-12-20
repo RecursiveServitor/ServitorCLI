@@ -4,6 +4,7 @@ use warnings;
 use JSON::PP;
 use Authorization ();
 use DeliveryEvidence ();
+use ProjectCorrections ();
 use StateDB ();
 use TelosInterview ();
 use TelosObligations ();
@@ -48,6 +49,7 @@ sub member {
         && grep { $_ eq $last->{action} } @{$publication->{basis}})) {
         $item->{gap} = 'The final transition has no matching delivery verification.';
     } elsif ($item->{repository_review} && $item->{repository_review}{applicability} eq 'recheck') {
+        $item->{gap_code} = 'repository_inputs';
         $item->{gap} = 'The verified repository inputs changed or are unavailable.';
     } elsif (!$historical && !$item->{repository_review} && !DeliveryEvidence::available($last->{kind},$last->{candidate})) {
         $item->{gap} = 'The verified output is no longer available.';
@@ -75,9 +77,7 @@ sub work_checks {
         my $verification = eval { JSON::PP->new->decode($last->{verification}//'') };
         die "Verification does not cover this Work revision and request\n"
             unless DeliveryEvidence::matches_work($verification,$ref,$request);
-        push @checks,{instance=>$item->{instance},
-            map { $_=>$last->{$_} } grep { exists $last->{$_} }
-                qw(action candidate spec requested_work snapshot repository_scope reused)};
+        push @checks,ProjectCorrections::note($item);
     }
     return @checks;
 }
@@ -176,6 +176,7 @@ sub reports {
             }
         }
     }
+    my $corrections;
     for my $report (@reports) {
         my @waiting = grep { !$assigned{$_} } @{$pending{$report->{spec}} // []};
         $report->{pending_work} = \@waiting if @waiting;
@@ -192,9 +193,12 @@ sub reports {
             }
             $item = {%$next,previous=>$item};
         }
+        ProjectCorrections::reconcile($report,\%instances,sub {
+            $corrections //= ProjectCorrections::sources($db,$project)
+        }) unless defined $index;
         if (@waiting) {
             $report->{gap} = 'A Work request is awaiting workflow selection.';
-        } elsif (grep { $_->{status} ne 'verified' } @{$report->{workflows}}) {
+        } elsif (grep { $_->{status} ne 'verified' && !$_->{covered_by} } @{$report->{workflows}}) {
             $report->{gap} = 'One or more selected workflows lack a verified deliverable.';
         } else {
             delete $report->{gap};

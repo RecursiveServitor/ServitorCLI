@@ -41,7 +41,7 @@ See the [implementation plan](docs/plans/project-specification.md) for the first
 - [x] [Verify Work across independently versioned repositories](docs/plans/project-specification.md#portable-specifications). The [live Sol trial](docs/reviews/live-payout-2026-12-20.md) detected a one-cent regression. A [second investigation](docs/reviews/live-payout-2026-12-20.md#replay-with-structured-findings) retained independent findings from a failed delivery.
 - [x] [Recheck only affected repository obligations](docs/telos-workflow.md#recheck-only-affected-obligations) on repair or repeat. The [live Sol repair](docs/reviews/live-payout-selective-2026-12-20.md) retained the service pass in accepted evidence and refreshed all three client-dependent checks.
 - [x] [Repair an authorized implementation file](docs/telos-workflow.md#repair-a-failed-repository-check) and independently reverify it in the same Work. The [live Sol trial](docs/reviews/live-payout-repair-2026-12-20.md) corrected a client without changing the service.
-- [ ] Reconcile [an accepted correction with a stale baseline](docs/reviews/live-payout-repair-2026-12-20.md#project-status-after-acceptance). Preserve both receipts and require coverage of the original obligations before giving the Project credit.
+- [x] Reconcile [an accepted correction with a stale baseline](docs/reviews/live-payout-repair-2026-12-20.md#project-status-after-acceptance). Preserve both receipts and require coverage of the original obligations before giving the Project credit.
 
 ## What works today
 

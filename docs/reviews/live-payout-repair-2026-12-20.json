@@ -674,5 +674,174 @@
         "changed": {}
       }
     ]
+  },
+  "reconciled": {
+    "status": "verified",
+    "workflows": [
+      {
+        "instance": "successor-c613d40c-b050-4b35-b5db-8c8486f3dc05-0",
+        "selection": "implementation",
+        "status": "incomplete",
+        "action": "96e2200d-7a04-4463-a6b0-970407aa1119",
+        "candidate": "repositories:fdb463adaea444e6c40163ce53fca24b165ffa7b966d88b080129b0fa52dcba4",
+        "coverage": [
+          {
+            "entities": [
+              "payout"
+            ],
+            "index": 0,
+            "obligations": [
+              "service"
+            ],
+            "pins": [
+              {
+                "id": "payout",
+                "relation": "direct",
+                "revision": 1
+              }
+            ]
+          },
+          {
+            "entities": [
+              "payout"
+            ],
+            "index": 1,
+            "obligations": [
+              "client"
+            ],
+            "pins": [
+              {
+                "id": "payout",
+                "relation": "direct",
+                "revision": 1
+              }
+            ]
+          },
+          {
+            "entities": [
+              "payout"
+            ],
+            "index": 2,
+            "obligations": [
+              "integration"
+            ],
+            "pins": [
+              {
+                "id": "payout",
+                "relation": "direct",
+                "revision": 1
+              }
+            ]
+          }
+        ],
+        "repository_scope": [
+          {
+            "index": 0,
+            "repositories": [
+              "service"
+            ]
+          },
+          {
+            "index": 1,
+            "repositories": [
+              "client"
+            ]
+          },
+          {
+            "index": 2,
+            "repositories": [
+              "client",
+              "service"
+            ]
+          }
+        ],
+        "gap_code": "repository_inputs",
+        "covered_by": {
+          "action": "d5601a3c-748a-465e-9ca1-8332e45b0f49",
+          "candidate": "repositories:ec1f66d4d09f68d6949cc93101c86c07fbc68ea18b70424cef275b7b1a07e6ac",
+          "evidence": "delivery-d5601a3c-748a-465e-9ca1-8332e45b0f49",
+          "instance": "successor-e457855b-c862-4d2b-be55-15939a288e5e-0",
+          "requested_work": "telos:work:526301da-c1e2-406d-88d8-c3dfeb283a21:1"
+        }
+      },
+      {
+        "instance": "successor-e457855b-c862-4d2b-be55-15939a288e5e-0",
+        "selection": "implementation",
+        "status": "verified",
+        "action": "d5601a3c-748a-465e-9ca1-8332e45b0f49",
+        "candidate": "repositories:ec1f66d4d09f68d6949cc93101c86c07fbc68ea18b70424cef275b7b1a07e6ac",
+        "coverage": [
+          {
+            "entities": [
+              "payout"
+            ],
+            "index": 0,
+            "obligations": [
+              "client"
+            ],
+            "pins": [
+              {
+                "id": "payout",
+                "relation": "direct",
+                "revision": 1
+              }
+            ]
+          },
+          {
+            "entities": [
+              "payout"
+            ],
+            "index": 1,
+            "obligations": [
+              "integration"
+            ],
+            "pins": [
+              {
+                "id": "payout",
+                "relation": "direct",
+                "revision": 1
+              }
+            ]
+          },
+          {
+            "entities": [
+              "payout"
+            ],
+            "index": 2,
+            "obligations": [
+              "service"
+            ],
+            "pins": [
+              {
+                "id": "payout",
+                "relation": "direct",
+                "revision": 1
+              }
+            ]
+          }
+        ],
+        "repository_scope": [
+          {
+            "index": 0,
+            "repositories": [
+              "client"
+            ]
+          },
+          {
+            "index": 1,
+            "repositories": [
+              "client",
+              "service"
+            ]
+          },
+          {
+            "index": 2,
+            "repositories": [
+              "service"
+            ]
+          }
+        ]
+      }
+    ]
   }
 }

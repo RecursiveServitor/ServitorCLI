@@ -25,7 +25,9 @@ The second verifier varied the estimate while holding the settled amount fixed a
 
 ## Project status after acceptance
 
-The correction is verified and accepted. The Project still reports `incomplete`. Its initial delivery points at the original good client commit. The repair restored the same tree with a different parent, so the baseline correctly reports a changed input. The aggregate still counts both deliveries. A future reconciliation rule needs to check which earlier obligations a newer delivery covers while preserving both histories.
+The first report (`aggregate` in the saved JSON) showed `incomplete` after acceptance. The repair restored the original good tree with a different parent, so the initial delivery correctly reported a changed input.
+
+After adding [correction reconciliation](../servitor.md#when-an-accepted-correction-covers-an-earlier-delivery), we read the same paused Project again without dispatching a provider. The new report (`reconciled`) shows `verified`. The original delivery retains its stale candidate and links to the accepted Work through `covered_by`. All three obligations matched, including the service observation that moved from index 0 to index 2. Both workflows retained their original checks.
 
 ## Limits and replay
 
