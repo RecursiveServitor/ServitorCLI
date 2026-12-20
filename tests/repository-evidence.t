@@ -47,6 +47,11 @@ sub advance {
         my $step = one('step');
         my $got = $step->{event}//$step->{status}//'';
         return $step if $got eq $event;
+        if ($event eq 'repair' && $got eq 'transition_receipt') {
+            my $action = one(qw(action show),$step->{action});
+            return $action if ($action->{data}{delivery_receipt}{status}//'') eq 'repair'
+                && $action->{data}{delivery_receipt}{observations};
+        }
         die encode_json($step) if $got =~ /blocked|failed|recovery|idle/;
     }
     die "Never reached $event\n";
@@ -83,25 +88,35 @@ if ($ctx->{visit} eq 'design') {
     my $old = $initial->{requested_work} && !grep { $_->{source} eq 'collect' } @{$ctx->{history}};
     $result = {outcome=>'submitted',refs=>{candidate=>$old ? 'repositories:stale' : $pins->{candidate}}};
 } elsif ($ctx->{visit} eq 'review') {
-    my $pins = $ctx->{delivery_check}{snapshot}{repositories};
-    my $row = decode_json(call('git','-C','../service','show',"$pins->{service}:response.json"));
-    my $field = call('git','-C','../client','show',"$pins->{client}:field");
-    chomp $field;
-    die "Incorrect service" unless $row->{amount} == 1990;
-    my $failed = $field ne 'amount' || ($row->{$field}//0) != 1990;
-    my @observations = map { +{obligations=>['integration'],entities=>['payout'],outcome=>'pass',
-        repositories=>$_->[0], detail=>$_->[1]} }
-        [['service'],'Response contains 1990 cents.'],[['client'],'Field mapping is amount.'],
-        [[qw(service client)],'Client mapping reads 1990 cents from the response.'];
-    if ($failed) {
-        $observations[1]{outcome} = $observations[2]{outcome} = 'fail';
-        $observations[1]{detail} = "The client reads $field.";
-        $observations[2]{detail} = 'The selected field does not return 1990 cents.';
+    my $rule = $ctx->{delivery_check};
+    my $pins = $rule->{snapshot}{repositories};
+    my @observations;
+    my $failed;
+    for my $id (@{$rule->{required_obligations}}) {
+        my ($pass,$detail);
+        if ($id eq 'service') {
+            my $row = decode_json(call('git','-C','../service','show',"$pins->{service}:response.json"));
+            $pass = $row->{amount} == 1990;
+            $detail = "Response contains $row->{amount} cents.";
+        } elsif ($id eq 'client') {
+            chomp(my $field = call('git','-C','../client','show',"$pins->{client}:field"));
+            $pass = $field eq 'amount';
+            $detail = "The client reads $field.";
+        } elsif ($id eq 'integration') {
+            my $row = decode_json(call('git','-C','../service','show',"$pins->{service}:response.json"));
+            chomp(my $field = call('git','-C','../client','show',"$pins->{client}:field"));
+            $pass = ($row->{$field}//0) == 1990;
+            $detail = $pass ? 'The client reads 1990 cents.' : 'The selected field does not return 1990 cents.';
+        } else { die "Unexpected obligation $id" }
+        $failed = 1 unless $pass;
+        push @observations,{obligations=>[$id],entities=>['payout'],outcome=>$pass ? 'pass' : 'fail',
+            repositories=>$rule->{selective_reverification}{$id},detail=>$detail};
     }
     my $report = {version=>1,spec=>$initial->{spec},candidate=>$ctx->{refs}{candidate},
         ($initial->{requested_work} ? (requested_work=>$initial->{requested_work},work_digest=>$ctx->{delivery_check}{work_digest}) : ()),
         observations=>\@observations};
-    $result = {outcome=>$failed ? 'unresolved' : 'verified',
+    my $repair = $initial->{requested_work} && decode_json($initial->{work_request})->{kind} eq 'correction';
+    $result = {outcome=>$failed ? ($repair ? 'repair' : 'unresolved') : 'verified',
         refs=>{verification=>encode_json($report),($failed ? (gap=>'Incorrect client field.') : ())}};
 } else {
     open my $in,'<',"$ENV{FIXTURE}/result" or die $!;
@@ -224,8 +239,35 @@ like($retry->{repository_gap},qr/unavailable/,'missing input preempts verifier d
 is(DeliveryEvidence::assess($retry)->{edge},'refresh','missing input follows the configured repair route');
 ok(!-e '../client','registration never provisions a checkout');
 rename '../moved','../client' or die $!;
+# A different Work starts fresh. This time the workflow routes through
+# repair, giving the operator a chance to replace only the faulty client.
+brief('recheck',{outcome=>'work',refs=>{request=>$json->encode({%$request,basis=>'Recheck corrected pair.'})}});
+my $first = advance('repair');
+is_deeply($first->{data}{delivery_check}{required_obligations},[qw(service client integration)],
+    'no reuse across requests, even for the same publication and pair');
 git(qw(-C ../client checkout -q --detach));
 git(qw(-C ../client branch -f main),$heads{client});
+advance('idle');
+my $again = $first->{data}{initial_refs}{requested_work};
+my ($rechecked) = grep { ($_->{requested_work}//'') eq $again } @{one(qw(project deliveries))->{workflows}};
+my $final = $rechecked->{checks}[-1];
+is($rechecked->{status},'verified','selective review verifies the repaired pair');
+my $fresh = one(qw(action show),$final->{action})->{data};
+is_deeply($fresh->{delivery_check}{required_obligations},[qw(client integration)],
+    'only changed and failed checks dispatched');
+my $submitted = $json->decode($fresh->{provider_result}{refs}{verification});
+is_deeply([map { $_->{obligations}[0] } @{$submitted->{observations}}],[qw(client integration)],
+    'executor supplies only fresh findings');
+is_deeply($final->{reused},[{index=>2,action=>$first->{id},source_index=>0,
+    candidate=>$first->{data}{delivery_receipt}{candidate}}],'source action and observation pinned');
+is($final->{candidate},$pins->{candidate},'final receipt binds the current candidate');
+is_deeply([map { $_->{obligations}[0] } @{$json->decode($final->{verification})->{observations}}],
+    [qw(client integration service)],'effective report includes fresh and reused evidence');
+my @accept_recheck = @accept;
+$accept_recheck[4] = (split /:/,$again)[2];
+is(one(@accept_recheck)->{work_revision},1,'complete combined evidence can support explicit acceptance');
+my $accepted = one(qw(telos evidence list --work-id),$accept_recheck[4]);
+is_deeply($json->decode($accepted->{note})->{reused},$final->{reused},'acceptance preserves provenance');
 is(one(@accept)->{work_revision},1,'exact verified pair can be accepted again');
 reject(qr/verified result/,@deny);
 my ($restored) = grep { ($_->{requested_work}//'') eq $negative->{ref} } @{one(qw(project deliveries))->{workflows}};
@@ -251,6 +293,9 @@ is_deeply(one(@capture),$pins,'advancing the specification preserves historical 
 my $current = one(qw(project reconcile));
 my ($prior) = grep { ($_->{work}//'') eq $work->{ref} } @{$current->{deliveries}};
 my ($partial) = grep { ($_->{work}//'') eq $negative->{ref} } @{$current->{deliveries}};
+my ($carried) = grep { ($_->{work}//'') eq $again } @{$current->{deliveries}};
+is_deeply($carried->{reused},$final->{reused},'reconciliation retains the original evidence links');
+is($carried->{applicability},'unchanged','combined check remains applicable to the unchanged Feature');
 is($partial->{reason},'unverified','new revision cannot upgrade the failed delivery');
 is_deeply([map { $_->{applicability} } @{$partial->{coverage}}],
     [qw(unchanged recheck recheck)],'independent service finding survives reconciliation');

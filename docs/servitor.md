@@ -1077,7 +1077,9 @@ When checks ran, include the same version 1 `refs.verification` JSON string alon
 
 Describe each observation with its own `pass`, `fail` or `inconclusive` outcome. Identify the same candidate, publication and requested Work as on success. Include the configured contract and repository scopes, including explicit joint checks. Missing or invalid scope, a stale input or a malformed sibling prevents the report from supplying reusable observations. A failed result containing only passing observations cannot grant credit.
 
-Inspect `checks[].observations` in `servitor project deliveries`. Match its zero-based index to `coverage` and `repository_scope` on the same receipt. An explicit stop stays stopped. A failed observation in a claimed success still triggers bounded repair. Only a successful check supplies a `verification` transition reference. The receipt carries the original report for diagnosis.
+For [selective reverification](telos-workflow.md#recheck-only-affected-obligations), supply only the required observations. The controller binds reusable passes and records their original action and observation index.
+
+Inspect `checks[].observations` in `servitor project deliveries`. Match its zero-based index to `coverage` and `repository_scope` on the same receipt. An explicit stop stays stopped. A failed observation in a claimed success still triggers bounded repair. Only a successful check supplies a `verification` transition reference. The action retains the provider report for diagnosis.
 
 Servitor checks identity, availability and evidence coverage. The project verifier judges the content and the adequacy of the actual checks. A local artifact or commit cannot establish that an external deployment happened.
 

@@ -39,6 +39,7 @@ See the [implementation plan](docs/plans/project-specification.md) for the first
 - [x] [Publish to a local Git branch](docs/cli-reference.md#publish-specifications-to-git) and [recover interrupted updates](tests/specification-publication.t) across Git and SQLite.
 - [x] [Migrate existing specification history](docs/cli-reference.md#migrate-existing-specification-history) with verified Telos references, resumable activation and rollback.
 - [x] [Verify Work across independently versioned repositories](docs/plans/project-specification.md#portable-specifications). The [live Sol trial](docs/reviews/live-payout-2026-12-20.md) detected a one-cent regression. A [second investigation](docs/reviews/live-payout-2026-12-20.md#replay-with-structured-findings) retained independent findings from a failed delivery.
+- [x] [Recheck only affected repository obligations](docs/telos-workflow.md#recheck-only-affected-obligations) on repair or repeat. Keep original observation references in the acceptance evidence.
 
 ## What works today
 

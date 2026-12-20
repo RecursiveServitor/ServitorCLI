@@ -19,7 +19,7 @@ my $json = JSON::PP->new->canonical;
 sub validate {
     my ($stage) = @_;
     my $rule = $stage->{delivery_check};
-    ExecutorProfiles::fields('delivery check',$rule,qw(kind obligations followups attempt_timeout_seconds contract_coverage repositories joint_obligations));
+    ExecutorProfiles::fields('delivery check',$rule,qw(kind obligations followups attempt_timeout_seconds contract_coverage repositories joint_obligations selective_reverification));
     die "Invalid contract coverage policy\n" if exists $rule->{contract_coverage}
         && ($rule->{contract_coverage}//'') !~ /\A(?:observations|complete)\z/;
     if (exists $rule->{attempt_timeout_seconds}) {
@@ -38,7 +38,11 @@ sub validate {
         my $required = exists $rule->{joint_obligations} ? $rule->{joint_obligations} : [];
         die "Expected distinct joint obligations from this check\n" unless ref($required) eq 'ARRAY'
             && !grep { !TelosObligations::token($_) || !$seen{$_} || $joint{$_}++ } @$required;
-    } elsif (exists $rule->{repositories} || exists $rule->{joint_obligations}) {
+        if (exists $rule->{selective_reverification}) {
+            require SelectiveVerification;
+            SelectiveVerification::validate($rule);
+        }
+    } elsif (exists $rule->{repositories} || exists $rule->{joint_obligations} || exists $rule->{selective_reverification}) {
         die "Named repositories require a git_repositories check\n";
     }
     die "Expected a nonnegative delivery followup count\n"
@@ -189,7 +193,13 @@ sub bind {
         } elsif ($capture->{candidate} eq $source->{refs}{candidate}) {
             $data->{delivery_check} = {%$rule,snapshot=>$capture->{snapshot}};
             $data->{prompt} = ($data->{prompt}//'') .
-                ' Verify the exact commits in delivery_check.snapshot. For each observation list the repository names it depends on in repositories. An omitted list covers every selected repository.';
+                ' Verify the exact commits in delivery_check.snapshot. For each observation list the repository names it depends on in repositories.';
+            if ($rule->{selective_reverification}) {
+                require SelectiveVerification;
+                SelectiveVerification::bind($data,$lookup);
+            } else {
+                $data->{prompt} .= ' An omitted list covers every selected repository.';
+            }
         } else {
             $data->{repository_gap} = 'The submitted candidate differs from the selected repository commits.';
         }
@@ -241,7 +251,19 @@ sub report_evidence {
         if defined $initial->{requested_work} && !matches_work($report,@$initial{qw(requested_work work_request)});
 
     my $ids = $rule->{obligations};
-    my $parsed = ObligationEvidence::parse($raw,{map { $_=>1 } @$ids});
+    my $assigned = {map { $_=>1 } @$ids};
+    if ($rule->{selective_reverification}) {
+        require SelectiveVerification;
+        my $combined = eval { SelectiveVerification::combine($rule,$report) };
+        if (my $error = $@) {
+            chomp $error;
+            my $failed = ObligationEvidence::parse($raw,$assigned)->{failed};
+            return ($failed && @$failed ? 'repair' : 'incomplete',$error);
+        }
+        $report = $combined;
+        $raw = $json->encode($report) if $report->{reused};
+    }
+    my $parsed = ObligationEvidence::parse($raw,$assigned);
     my $check = ObligationEvidence::check_parsed($parsed,$ids);
     my ($status,$reason) = ('verified',undef);
     if ($check->{failed}) {
@@ -271,7 +293,8 @@ sub report_evidence {
     for my $item (@{$report->{observations}}) {
         push @observations,{index=>scalar @observations,map { $_=>$item->{$_} } qw(outcome detail obligations)};
     }
-    return ($status,$reason,{%links,observations=>\@observations});
+    $links{reused} = $report->{reused} if $rule->{selective_reverification} && $report->{reused};
+    return ($status,$reason,{%links,observations=>\@observations},$raw);
 }
 
 sub assess {
@@ -308,12 +331,13 @@ sub assess {
     if ($input_gap) {
         ($outcome,$gap) = ('repair',$input_gap) unless $outcome eq 'unresolved';
     } elsif ($outcome eq 'verified' || defined $raw) {
-        my ($status,$reason,$evidence) = report_evidence($initial,$candidate,$result->{refs},$rule);
+        my ($status,$reason,$evidence,$combined) = report_evidence($initial,$candidate,$result->{refs},$rule);
         if ($outcome eq 'verified') {
             ($outcome,$gap,$links) = ($status,$reason,$evidence);
         } elsif ($evidence && grep { $_->{outcome} ne 'pass' } @{$evidence->{observations}}) {
             $links = $evidence;
         }
+        $raw = $combined if $links;
     }
     $gap = 'Verification left an unspecified gap.' unless $outcome eq 'verified' || TelosObligations::text($gap);
     # Count follow-ups, not successful passes through an earlier check

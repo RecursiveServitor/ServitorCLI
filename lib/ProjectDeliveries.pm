@@ -77,7 +77,7 @@ sub work_checks {
             unless DeliveryEvidence::matches_work($verification,$ref,$request);
         push @checks,{instance=>$item->{instance},
             map { $_=>$last->{$_} } grep { exists $last->{$_} }
-                qw(action candidate spec requested_work snapshot repository_scope)};
+                qw(action candidate spec requested_work snapshot repository_scope reused)};
     }
     return @checks;
 }

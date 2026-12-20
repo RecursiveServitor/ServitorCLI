@@ -244,7 +244,7 @@ A payout Feature can depend on the response from a service and the field a clien
 
 The collection visit submits the [candidate](cli-reference.md#pin-repository-commits) for this selection. The controller checks that identity before dispatch and gives the verifier the exact commits in `delivery_check.snapshot`. Read committed blobs with `git show COMMIT:PATH`. A stale submission takes the repair route without launching a verifier. A branch change during review also requires a fresh candidate. The workflow's follow-up limit applies to both.
 
-In a `git_repositories` check, each observation can name the `repositories` it used. Omitting the list makes that finding depend on every selected repository. Together the observations must cover every member. For each obligation in `joint_obligations`, at least one passing observation must explicitly name all members. For example, the joint finding in the payout check could read
+In a `git_repositories` check, each observation names the `repositories` it used. Selective reviews require explicit lists. Other reviews treat an omitted list as a dependency on every selected repository. Together the observations must cover every member. For each obligation in `joint_obligations`, at least one passing observation must explicitly name all members. For example, the joint finding in the payout check could read
 
 ```json
 {
@@ -259,6 +259,43 @@ In a `git_repositories` check, each observation can name the `repositories` it u
 If only the client advances, `repository_review` marks the client and joint findings `recheck`. A separate service-only observation stays `unchanged`. The original receipt keeps all three commits. The combined delivery becomes incomplete and cannot support `telos work accept --verified-delivery` for the changed pair. After a Specification revision, `servitor project reconcile` also checks each finding's contract dependencies.
 
 A failed joint check can still establish a fact about the service. Return each observation separately with a concrete outcome and detail. For example, a service check can pass for 1,990 settled cents while the client and joint checks fail because the client reads the 1,989-cent estimate. The service observation can stay `unchanged` while the combined result, failed observations and inconclusive observations require a recheck. Improvement receives the findings with the failed receipt. Acceptance still requires a verified delivery.
+
+## Recheck only affected obligations
+
+The [repository example](../workflows/repository-delivery.json) opts in through `delivery_check.selective_reverification`. Each obligation names the repositories it depends on. To check two properties of one client independently, split its obligation in the review policy and describe both checks in the prompt. For the payout example the policy could use these settings.
+
+```json
+{
+  "kind": "git_repositories",
+  "repositories": ["service", "client"],
+  "contract_coverage": "complete",
+  "obligations": ["service", "selection", "format", "integration"],
+  "joint_obligations": ["integration"],
+  "selective_reverification": {
+    "service": ["service"],
+    "selection": ["client"],
+    "format": ["client"],
+    "integration": ["service", "client"]
+  },
+  "followups": 2
+}
+```
+
+The first review runs every obligation. Suppose the service and formatting pass while amount selection and integration fail. The next review depends on what changed.
+
+| Inputs at the next review | Reused | Required |
+| --- | --- | --- |
+| Same commits | Service, formatting | Selection, integration |
+| New client commit | Service | Selection, formatting, integration |
+| Both commits changed | None | All four |
+
+The controller considers only the latest applied review of the same state in the same workflow instance. The review must have returned `repair` or `incomplete` with validated observations. The original inputs, including the approval, Specification commit and Work request, must match. So must the policy and role binding. An unavailable or invalid prior report requires a full review. Starting a new Work request or a different workflow starts fresh. A terminal `unresolved` result stays closed.
+
+The executor receives `delivery_check.required_obligations` and `delivery_check.reusable`. Run each required check and return exactly one observation for it with one obligation ID and its declared repository list. The report still identifies the current candidate, Spec and any requested Work. The controller adds eligible passes, then checks the combined report for obligation, contract and joint coverage. Changed inputs during review invalidate the attempt. Existing follow-up limits apply.
+
+Inspect `servitor project deliveries` for `checks[].reused`. Each entry links the combined observation's `index` to its original `action`, `source_index` and `candidate`, even after several repeats. The accepted Work evidence and subsequent Specification reconciliation keep those links. Use `servitor action show` to distinguish the verifier's own `provider_result` from the combined receipt.
+
+Omit `selective_reverification` to keep full reviews and permit multiple observations for one obligation.
 
 ## Reconcile a changed specification
 

@@ -32,11 +32,16 @@
           "kind": "git_repositories",
           "repositories": ["service", "client"],
           "contract_coverage": "complete",
-          "obligations": ["integration"],
+          "obligations": ["service", "client", "integration"],
+          "selective_reverification": {
+            "service": ["service"],
+            "client": ["client"],
+            "integration": ["service", "client"]
+          },
           "joint_obligations": ["integration"],
           "followups": 2
         },
-        "prompt": "Check the approved Feature and any requested Work across service and client. Locate them via .servitor/repositories.json and read the pinned blobs with git show. Check their interaction together. Separate independent checks. Do not fetch, change files or move refs. Return verified with verification as a JSON string containing version 1, spec equal to initial_refs.spec, candidate equal to refs.candidate and observations. Each observation needs obligations, repositories, entities, outcome and concrete detail. A joint observation must name both repositories. Cover every requested entity or, without Work, every active entity. Use repair with gap for a changed candidate, incomplete with gap for missing evidence or unresolved with gap for a blocked or defective delivery. When a check fails, include verification in extra_refs alongside gap. Report each independent outcome and the joint outcome separately, including passing checks.",
+        "prompt": "Check the approved Feature and any requested Work across service and client. Locate them via .servitor/repositories.json and read the pinned blobs with git show. Run only the required checks. Verify the service and client separately for their respective IDs. Exercise their interaction for integration. Do not fetch, change files or move refs. Return verified with verification as a JSON string containing version 1, spec equal to initial_refs.spec, candidate equal to refs.candidate and observations. Each observation needs obligations, repositories, entities, outcome and concrete detail. A joint observation must name both repositories. Cover every requested entity or, without Work, every active entity. Use repair with gap for a changed candidate, incomplete with gap for missing evidence or unresolved with gap for a blocked or defective delivery. When a check fails, include verification in extra_refs alongside gap. Report exactly one observation per required ID, combining related probes in detail. A reusable observation counts toward coverage and must be omitted from your report.",
         "outcomes": {"verified": "accept", "incomplete": "repeat", "repair": "refresh", "unresolved": "stop"}
       }
     }

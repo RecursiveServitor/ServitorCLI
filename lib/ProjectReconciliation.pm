@@ -199,6 +199,7 @@ sub deliveries {
             push @items,{spec=>$spec,instance=>$item->{instance},historical_status=>$item->{status},
                 (@coverage ? (coverage=>\@coverage) : ()),
                 ($review ? (repository_review=>$review,snapshot=>$last->{snapshot}) : ()),
+                ($last && $last->{reused} ? (reused=>$last->{reused}) : ()),
                 (defined $ref ? (work=>$ref) : ()),
                 ($last ? (action=>$last->{action},candidate=>$last->{candidate},obligations=>$last->{obligations}) : ()),
                 ($reason ? (applicability=>'recheck',reason=>$reason) : (applicability=>'unchanged'))};
