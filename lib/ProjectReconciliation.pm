@@ -167,27 +167,35 @@ sub deliveries {
             my $ref = $item->{requested_work};
             my $basis = $work->{$ref//''};
             my $technical = $instances{$item->{instance}}{refs}{technical};
-            my $reason;
+            my ($reason,$review);
+            if ($last && $last->{kind} eq 'git_repositories' && $last->{status} eq 'verified') {
+                require RepositoryEvidence;
+                $review = RepositoryEvidence::review($last);
+            }
             if (defined $ref && (!$basis || $basis->{spec} ne $spec)) { $reason = 'unscoped' }
             elsif ($basis && grep { $_ ne 'contracts' } @{$basis->{reasons}}) { $reason = 'work' }
             elsif ($item->{status} ne 'verified' || ($last->{requested_work}//'') ne ($ref//'')) { $reason = 'unverified' }
-            elsif (!DeliveryEvidence::available($last->{kind},$last->{candidate})) { $reason = 'unavailable' }
+            elsif (!$review && !DeliveryEvidence::available($last->{kind},$last->{candidate})) { $reason = 'unavailable' }
             elsif (($technical//'') ne $json->encode($sources->{$spec}{technical})) { $reason = 'technical_override' }
             elsif ($target && $sources->{$spec}{project} ne $target->{project}) { $reason = 'project' }
             my @coverage;
             for my $link (@{$last ? ($last->{coverage}//[]) : []}) {
                 my @changes = changed_pins($link,$target);
                 my $gap = $reason // (!@{$link->{entities}} ? 'unscoped' : @changes ? 'contracts' : undef);
+                $gap //= 'repositories' if $review &&
+                    ($review->{observations}[$link->{index}]{applicability}//'') ne 'unchanged';
                 push @coverage,{%$link,changed_pins=>\@changes,
                     ($gap ? (applicability=>'recheck',reason=>$gap) : (applicability=>'unchanged'))};
             }
             # A changed contract can leave an independent observation intact.
             # The full Work still needs review even if no link mentions it.
             $reason //= 'work' if $basis && $basis->{applicability} ne 'unchanged';
+            $reason //= 'repositories' if $review && $review->{applicability} eq 'recheck';
             $reason //= 'unscoped' unless $basis || @coverage;
             $reason //= 'coverage' if grep { $_->{applicability} eq 'recheck' } @coverage;
             push @items,{spec=>$spec,instance=>$item->{instance},historical_status=>$item->{status},
                 (@coverage ? (coverage=>\@coverage) : ()),
+                ($review ? (repository_review=>$review,snapshot=>$last->{snapshot}) : ()),
                 (defined $ref ? (work=>$ref) : ()),
                 ($last ? (action=>$last->{action},candidate=>$last->{candidate},obligations=>$last->{obligations}) : ()),
                 ($reason ? (applicability=>'recheck',reason=>$reason) : (applicability=>'unchanged'))};

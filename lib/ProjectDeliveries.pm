@@ -18,6 +18,10 @@ sub member {
     my $item = {%$target,instance=>$child->{id},state=>$child->{state},checks=>$checks,
         Authorization::fields($child),status=>'incomplete'};
     my $last = $checks->[-1];
+    if (!$historical && $last && $last->{status} eq 'verified' && $last->{kind} eq 'git_repositories') {
+        require RepositoryEvidence;
+        $item->{repository_review} = RepositoryEvidence::review($last);
+    }
     if (!$last) {
         $item->{gap} = 'No delivery evidence recorded.';
     } elsif ($last->{status} ne 'verified') {
@@ -30,7 +34,9 @@ sub member {
         && $publication->{verification} eq $last->{verification}
         && grep { $_ eq $last->{action} } @{$publication->{basis}})) {
         $item->{gap} = 'The final transition has no matching delivery verification.';
-    } elsif (!$historical && !DeliveryEvidence::available($last->{kind},$last->{candidate})) {
+    } elsif ($item->{repository_review} && $item->{repository_review}{applicability} eq 'recheck') {
+        $item->{gap} = 'The verified repository inputs changed or are unavailable.';
+    } elsif (!$historical && !$item->{repository_review} && !DeliveryEvidence::available($last->{kind},$last->{candidate})) {
         $item->{gap} = 'The verified output is no longer available.';
     } else {
         $item->{status} = 'verified';
@@ -56,7 +62,9 @@ sub work_checks {
         my $verification = eval { JSON::PP->new->decode($last->{verification}//'') };
         die "Verification does not cover this Work revision and request\n"
             unless DeliveryEvidence::matches_work($verification,$ref,$request);
-        push @checks,{instance=>$item->{instance},map { $_=>$last->{$_} } qw(action candidate spec requested_work)};
+        push @checks,{instance=>$item->{instance},
+            map { $_=>$last->{$_} } grep { exists $last->{$_} }
+                qw(action candidate spec requested_work snapshot repository_scope)};
     }
     return @checks;
 }

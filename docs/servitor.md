@@ -1053,7 +1053,7 @@ Choose a Project ceiling only if all affected adapters keep their work within th
 
 #### Supply verification evidence
 
-Use `artifact` for project-scoped SHA-256 refs or `git_commit` for full Git commit IDs. Every incoming transition must supply `candidate`. The initial `spec`, `spec_body`, `publication`, `approval` and `publisher` must match one immutable publication. The verifier receives these as `initial_refs`. For `verified`, return `refs.verification` as a JSON string containing an object of this form, substituting the actual references and observations.
+Use `artifact` for project-scoped SHA-256 refs, `git_commit` for a full Git commit ID or [`git_repositories`](telos-workflow.md#verify-work-across-repositories) for a Specification publication and named implementation commits. Every incoming transition must supply `candidate`. The initial `spec`, `spec_body`, `publication`, `approval` and `publisher` must match one immutable publication. The verifier receives these as `initial_refs`. For `verified`, return `refs.verification` as a JSON string containing an object of this form, substituting the actual references and observations.
 
 ```json
 {

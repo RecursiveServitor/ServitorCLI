@@ -1,0 +1,232 @@
+#!/usr/bin/env perl
+use strict;
+use warnings;
+use File::Temp qw(tempdir);
+use FindBin;
+use lib "$FindBin::Bin/../lib";
+use JSON::PP;
+use Test::More;
+
+my $root = "$FindBin::Bin/..";
+my $cli = "$root/bin/servitor";
+my $dir = tempdir(CLEANUP=>1);
+END { chdir '/' }
+delete @ENV{grep { /^(?:SERVITOR|GIT)_/ } keys %ENV};
+local $ENV{XDG_STATE_HOME} = "$dir/state";
+local $ENV{PATH} = "$dir:$ENV{PATH}";
+local $ENV{FIXTURE} = $dir;
+my $json = JSON::PP->new->canonical;
+chdir $dir or die $!;
+require WorkflowCheck;
+sub put {
+    my ($path,$body,$executable) = @_;
+    open my $fh,'>:raw',$path or die "$path: $!";
+    print {$fh} ref $body ? encode_json($body) : $body;
+    close $fh or die $!;
+    chmod 0700,$path or die $! if $executable;
+}
+sub read_json {
+    open my $fh,'<:raw',$_[0] or die $!;
+    local $/;
+    return decode_json(<$fh>);
+}
+sub rows {
+    my ($status,$out,$err) = WorkflowCheck::command('',$cli,@_);
+    die "@_: $err" if $status;
+    return map { decode_json($_) } split /\n/,$out;
+}
+sub one { (rows(@_))[0] }
+sub reject {
+    my ($why,@args) = @_;
+    my ($status,$out,$err) = WorkflowCheck::command('',$cli,@args);
+    ok($status && $err =~ $why,"@args rejected") or diag $out,$err;
+}
+sub advance {
+    my ($event) = @_;
+    for (1..130) {
+        my $step = one('step');
+        my $got = $step->{event}//$step->{status}//'';
+        return $step if $got eq $event;
+        die encode_json($step) if $got =~ /blocked|failed|recovery|idle/;
+    }
+    die "Never reached $event\n";
+}
+sub git { my $out = WorkflowCheck::git(@_); chomp $out; return $out }
+put('at',"#!/bin/sh\nsh || :\necho 'job 1 at now' >&2\n",1);
+put('atq',"#!/bin/sh\nprintf '1 now\\n'\n",1);
+put('fixture',<<'SCRIPT',1);
+#!/usr/bin/env perl
+use strict;
+use warnings;
+use JSON::PP;
+sub call {
+    open my $cmd,'-|',@_ or die $!;
+    local $/;
+    my $out = <$cmd>;
+    close $cmd or die "@_ failed";
+    return $out;
+}
+my $cli = $ENV{SERVITOR_CLI};
+my $ctx = decode_json(call($cli,qw(executor context)));
+my $initial = $ctx->{initial_refs};
+my $result;
+if ($ctx->{visit} eq 'design') {
+    $result = {outcome=>'ready',refs=>{plan=>encode_json({selections=>['implementation'],rationale=>'Check both ends.'})}};
+} elsif ($ctx->{visit} eq 'collect') {
+    my $pins = decode_json(call($cli,qw(project repositories --spec),$initial->{spec}));
+    # A stale producer gets one ordinary repair without consuming a verifier.
+    my $old = $initial->{requested_work} && !grep { $_->{source} eq 'collect' } @{$ctx->{history}};
+    $result = {outcome=>'submitted',refs=>{candidate=>$old ? 'repositories:stale' : $pins->{candidate}}};
+} elsif ($ctx->{visit} eq 'review') {
+    my $pins = $ctx->{delivery_check}{snapshot}{repositories};
+    my $row = decode_json(call('git','-C','../service','show',"$pins->{service}:response.json"));
+    my $field = call('git','-C','../client','show',"$pins->{client}:field");
+    chomp $field;
+    die "Contract mismatch" unless $row->{amount} == 1990 && $field eq 'amount' && $row->{$field} == 1990;
+    my @observations = map { +{obligations=>['integration'],entities=>['payout'],outcome=>'pass',
+        repositories=>$_->[0], detail=>$_->[1]} }
+        [['service'],'Response contains 1990 cents.'],[['client'],'Field mapping is amount.'],
+        [[qw(service client)],'Client mapping reads 1990 cents from the response.'];
+    my $report = {version=>1,spec=>$initial->{spec},candidate=>$ctx->{refs}{candidate},
+        ($initial->{requested_work} ? (requested_work=>$initial->{requested_work},work_digest=>$ctx->{delivery_check}{work_digest}) : ()),
+        observations=>\@observations};
+    $result = {outcome=>'verified',refs=>{verification=>encode_json($report)}};
+} else {
+    open my $in,'<',"$ENV{FIXTURE}/result" or die $!;
+    $result = decode_json(<$in>);
+}
+open my $out,'>',$ENV{SERVITOR_RESULT_FILE} or die $!;
+print {$out} encode_json($result);
+SCRIPT
+my %heads;
+for my $name (qw(client service)) {
+    git(qw(init -q -b main),$name);
+    if ($name eq 'client') { put('client/field',"amount\n") }
+    else { put('service/response.json',{amount=>1990}) }
+    git('-C',$name,qw(add .));
+    git('-C',$name,qw(-c user.name=Tester -c user.email=test@example.invalid commit -qm Initial));
+    $heads{$name} = git('-C',$name,qw(rev-parse HEAD));
+}
+git(qw(init -q --bare -b main Payout.Specification));
+mkdir 'project' or die $!;
+chdir 'project' or die $!;
+one(qw(init --provider mock --executable),"$dir/fixture",'--subscription');
+my $catalog = read_json('.servitor/workflows.json');
+$catalog->{workflows}{implementation} = 'verify.json';
+put('verify.json',read_json("$root/workflows/repository-delivery.json"));
+put('.servitor/workflows.json',$catalog);
+my $registry = {version=>1,repositories=>{map { $_=>{path=>"../$_",branch=>'main'} } keys %heads}};
+put('.servitor/repositories.json',$registry);
+ok(one(qw(workflow check implementation))->{ok},'workflow validates the registered names');
+one(qw(telos spec track --repository ../Payout.Specification --branch main));
+my $quote = 'Show every payout in cents.';
+my $graph = {version=>1,retired=>[],entities=>[
+    {id=>'payout',operator=>$quote,kind=>'feature',depends_on=>[],technical=>[]}]};
+my $authority = {version=>1,decisions=>[],technical=>[]};
+my $ready = {outcome=>'ready',refs=>{authority=>$json->encode($authority),contracts=>$json->encode($graph),
+    intent=>'Display payouts',basis=>'Operator feedback',deliverables=>'A payout statement'}};
+sub brief {
+    my ($id,$result) = @_;
+    put('brief',{id=>$id,title=>'Payouts',brief=>'Show the correct amount.'});
+    put("$dir/result",$result);
+    one(qw(project brief --file brief));
+}
+brief('start',$ready);
+advance('successor_started');
+put("$dir/result",{outcome=>'propose',refs=>{draft=>'Payouts.'}});
+my $decision = advance('decision_requested')->{decision};
+my $review = one(qw(workflow decision show --id),$decision);
+put('approval',{expected=>$review->{visit},subject=>$review->{request}{subject},operation_id=>'sign',choice=>'approve'});
+one(qw(workflow decision respond --id),$decision,qw(--file approval));
+advance('idle');
+my $before = one(qw(project deliveries));
+is($before->{status},'verified','initial delivery across both repositories');
+my $ref = $before->{spec};
+my @capture = (qw(project repositories --spec),$ref);
+my $pins = one(@capture);
+is_deeply($pins->{snapshot}{repositories},\%heads,'both exact independent tips');
+is($pins->{snapshot}{specification}{commit},git(qw(-C ../Payout.Specification rev-parse main)),'exact publication commit');
+is($pins->{snapshot}{specification}{ref},$ref,'exact Telos reference');
+is_deeply(one(@capture,qw(--repository service --repository client)),$pins,'order independent');
+my $request = {kind=>'correction',quote=>$quote,basis=>'Reported field mismatch.',
+    instructions=>'Check the service and its client.',criteria=>'Display 1990 cents.',entities=>['payout']};
+brief('repair',{outcome=>'work',refs=>{request=>$json->encode($request)}});
+advance('idle');
+my $work = one(qw(telos work list));
+my $report = one(qw(project deliveries --spec),$ref);
+my ($item) = grep { $_->{requested_work} } @{$report->{workflows}};
+is($item->{requested_work},$work->{ref},'the corrective Work owns its verification');
+is($item->{status},'verified','real joint check succeeded');
+my $check = $item->{checks}[-1];
+my $stale = $item->{checks}[0];
+is($stale->{status},'repair','reject an old candidate before launching a verifier');
+my $skipped = one(qw(action show),$stale->{action})->{data};
+ok(!$skipped->{run_id} && !$skipped->{provider_result} && !$skipped->{queue_id},'no invented verification attempt');
+is($skipped->{decision}{authority},'policy:'.$skipped->{policy_digest},'stale candidate decision belongs to policy');
+is_deeply($check->{snapshot},$pins->{snapshot},'receipt pins both implementations and specification');
+is($check->{candidate},$pins->{candidate},'single candidate binds the complete input');
+is($check->{approval},$decision,'keeps the original approval');
+is($check->{coverage}[2]{pins}[0]{id},'payout','joint observation pins the Feature');
+is($check->{coverage}[2]{pins}[0]{revision},1,'Feature revision retained');
+put('reason','Service and client checked.');
+my @accept = (qw(telos work accept --id),$work->{id},qw(--expected 1 --verified-delivery --authority fixture --rationale-file reason));
+put('../client/field',"other\n");
+is_deeply(one(@capture),$pins,'uncommitted edits are not input');
+git(qw(-C ../client -c user.name=Tester -c user.email=test@example.invalid commit -qam Changed));
+my $changed = git(qw(-C ../client rev-parse HEAD));
+isnt(one(@capture)->{candidate},$pins->{candidate},'only client advances');
+my ($after) = grep { $_->{requested_work} } @{one(qw(project deliveries))->{workflows}};
+is($after->{status},'incomplete','joint pass cannot certify a moved client');
+is_deeply($after->{checks}[-1],$check,'original receipt is immutable');
+is_deeply($after->{repository_review}{changed},{client=>$changed},'report names the changed input');
+is_deeply([map { $_->{applicability} } @{$after->{repository_review}{observations}}],
+    [qw(unchanged recheck recheck)],'only the independent service observation survives');
+reject(qr/verified result/,@accept);
+rename '../client','../moved' or die $!;
+my ($missing) = grep { $_->{requested_work} } @{one(qw(project deliveries))->{workflows}};
+is_deeply($missing->{repository_review}{unavailable},['client'],'missing checkout fails closed');
+reject(qr/verified result/,@accept);
+# Rebind the original submission with a missing repository between visits.
+require DeliveryEvidence;
+my $workflow = read_json('verify.json');
+my $stage = $workflow->{policy}{states}{review};
+my $retry = {initial_refs=>$skipped->{initial_refs},visit=>'review',outcomes=>$stage->{outcomes},
+    history=>[{source=>'collect',operation_id=>'resubmit',refs=>{candidate=>$pins->{candidate}}}]};
+DeliveryEvidence::bind($retry,$stage,$workflow->{definition}{transitions});
+like($retry->{repository_gap},qr/unavailable/,'missing input preempts verifier dispatch');
+is(DeliveryEvidence::assess($retry)->{edge},'refresh','missing input follows the configured repair route');
+ok(!-e '../client','registration never provisions a checkout');
+rename '../moved','../client' or die $!;
+git(qw(-C ../client checkout -q --detach));
+git(qw(-C ../client branch -f main),$heads{client});
+is(one(@accept)->{work_revision},1,'exact verified pair can be accepted again');
+my $evidence = one(qw(telos evidence list --work-id),$work->{id});
+is_deeply($json->decode($evidence->{note})->{snapshot},$pins->{snapshot},'acceptance evidence preserves all pins');
+is(git(qw(-C ../service rev-parse main)),$heads{service},'service branch never moved');
+
+# Add an unrelated Feature. Reconciliation against revision 2 must still
+# use revision 1's Git identity, with repository drift evaluated per finding.
+push @{$graph->{entities}},{id=>'header',operator=>'Add a heading.',kind=>'feature',depends_on=>[],technical=>[]};
+$ready->{refs}{contracts} = $json->encode($graph);
+brief('heading',$ready);
+advance('successor_started');
+put("$dir/result",{outcome=>'propose',refs=>{draft=>'Payouts.'}});
+my $second = advance('decision_requested')->{decision};
+my $next = one(qw(workflow decision show --id),$second);
+put('approval',{expected=>$next->{visit},subject=>$next->{request}{subject},operation_id=>'sign-more',choice=>'approve'});
+one(qw(workflow decision respond --id),$second,qw(--file approval));
+advance('subscription_started');
+is_deeply(one(@capture),$pins,'advancing the specification preserves historical lookup');
+my $current = one(qw(project reconcile));
+my ($prior) = grep { $_->{work} } @{$current->{deliveries}};
+is($prior->{applicability},'unchanged','same repositories and unaffected Feature can inform the new delivery');
+git(qw(-C ../client branch -f main),$changed);
+my ($drift) = grep { $_->{work} } @{one(qw(project reconcile))->{deliveries}};
+is($drift->{reason},'repositories','reconciliation distinguishes repository drift');
+is_deeply([map { $_->{applicability} } @{$drift->{coverage}}],
+    [qw(unchanged recheck recheck)],'per-observation repository scope survives reconciliation');
+is($drift->{historical_status},'verified','original result survives later branch changes');
+is_deeply(one(qw(telos evidence list --work-id),$work->{id}),$evidence,'accepted evidence stays immutable');
+isnt(one(qw(project repositories --spec),$current->{spec})->{snapshot}{specification}{commit},
+    $pins->{snapshot}{specification}{commit},'new specification commit resolves separately');
+done_testing;

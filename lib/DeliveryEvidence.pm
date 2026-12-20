@@ -19,7 +19,7 @@ my $json = JSON::PP->new->canonical;
 sub validate {
     my ($stage) = @_;
     my $rule = $stage->{delivery_check};
-    ExecutorProfiles::fields('delivery check',$rule,qw(kind obligations followups attempt_timeout_seconds contract_coverage));
+    ExecutorProfiles::fields('delivery check',$rule,qw(kind obligations followups attempt_timeout_seconds contract_coverage repositories joint_obligations));
     die "Invalid contract coverage policy\n" if exists $rule->{contract_coverage}
         && ($rule->{contract_coverage}//'') !~ /\A(?:observations|complete)\z/;
     if (exists $rule->{attempt_timeout_seconds}) {
@@ -28,9 +28,19 @@ sub validate {
     }
     my $ids = $rule->{obligations};
     my %seen;
-    die "Invalid delivery check\n" unless ($rule->{kind}//'') =~ /\A(?:artifact|git_commit)\z/
+    die "Invalid delivery check\n" unless ($rule->{kind}//'') =~ /\A(?:artifact|git_commit|git_repositories)\z/
         && ref($ids) eq 'ARRAY' && @$ids
         && !grep { !TelosObligations::token($_) || $seen{$_}++ } @$ids;
+    if ($rule->{kind} eq 'git_repositories') {
+        require RepositoryEvidence;
+        RepositoryEvidence::names($rule->{repositories},RepositoryEvidence::registry());
+        my %joint;
+        my $required = exists $rule->{joint_obligations} ? $rule->{joint_obligations} : [];
+        die "Expected distinct joint obligations from this check\n" unless ref($required) eq 'ARRAY'
+            && !grep { !TelosObligations::token($_) || !$seen{$_} || $joint{$_}++ } @$required;
+    } elsif (exists $rule->{repositories} || exists $rule->{joint_obligations}) {
+        die "Named repositories require a git_repositories check\n";
+    }
     die "Expected a nonnegative delivery followup count\n"
         unless ($rule->{followups}//'') =~ /\A(?:0|[1-9][0-9]*)\z/;
     die "Delivery verification requires a read-only executor with history\n"
@@ -170,6 +180,20 @@ sub bind {
         $data->{prompt} = ($data->{prompt}//'') .
             ' Check this Work against its instructions and criteria. In the verification JSON include requested_work from initial_refs.requested_work and work_digest from delivery_check.work_digest.';
     }
+    my $rule = $data->{delivery_check};
+    if ($rule->{kind} eq 'git_repositories') {
+        require RepositoryEvidence;
+        my $capture = eval { RepositoryEvidence::capture($data->{initial_refs}{spec},$rule->{repositories}) };
+        if (!$capture) {
+            $data->{repository_gap} = 'The submitted repository inputs are unavailable. Check project repositories before resubmitting.';
+        } elsif ($capture->{candidate} eq $source->{refs}{candidate}) {
+            $data->{delivery_check} = {%$rule,snapshot=>$capture->{snapshot}};
+            $data->{prompt} = ($data->{prompt}//'') .
+                ' Verify the exact commits in delivery_check.snapshot. For each observation list the repository names it depends on in repositories. An omitted list covers every selected repository.';
+        } else {
+            $data->{repository_gap} = 'The submitted candidate differs from the selected repository commits.';
+        }
+    }
     bind_job($data,$states,$lookup) if $states;
     # The receipt, candidate and diagnostic are controller outputs. Never
     # require the verifier to manufacture them to satisfy an outgoing edge.
@@ -207,12 +231,21 @@ sub assess {
     my $initial = $data->{initial_refs};
     my $origin = $data->{history}[-1];
     my $candidate = $origin->{refs}{candidate};
-    my $result = $data->{result};
+    my $result = $data->{repository_gap} ? {outcome=>'repair',refs=>{}} : $data->{result};
     my $outcome = $result->{outcome};
     my $raw = $result->{refs}{verification};
     my $gap = $result->{refs}{gap};
     my $job_gap = $data->{job_gap};
-    my $coverage;
+    my ($coverage,$repository_scope);
+    my $snapshot = $rule->{snapshot};
+    my $repository_gap = $data->{repository_gap};
+    if ($rule->{kind} eq 'git_repositories' && !$repository_gap) {
+        require RepositoryEvidence;
+        my $current = $snapshot && RepositoryEvidence::review({spec=>$initial->{spec},
+            candidate=>$candidate,snapshot=>$snapshot});
+        $repository_gap = 'The submitted repository commits changed or became unavailable during verification.'
+            unless $current && $current->{applicability} eq 'unchanged';
+    }
     if ($data->{job_basis} && !$job_gap) {
         require GitWorkspace;
         $job_gap = 'The checked commit is no longer retained by a local branch or tag.'
@@ -220,7 +253,9 @@ sub assess {
     }
     if ($outcome ne 'unresolved' && $job_gap) {
         ($outcome,$gap) = ('repair',$job_gap);
-    } elsif ($outcome ne 'unresolved' && !available($rule->{kind},$candidate)) {
+    } elsif ($outcome ne 'unresolved' && $repository_gap) {
+        ($outcome,$gap) = ('repair',$repository_gap);
+    } elsif ($outcome ne 'unresolved' && $rule->{kind} ne 'git_repositories' && !available($rule->{kind},$candidate)) {
         ($outcome,$gap) = ('repair','The submitted output is missing or its identity cannot be verified.');
     } elsif ($outcome eq 'verified') {
         my $report = eval { $json->decode($raw // '') };
@@ -241,12 +276,14 @@ sub assess {
                     : 'Missing or inconclusive evidence. Supply a passing observation for each of '.join(', ',@$ids).'.';
             } else {
                 $gap = undef;
-                if (my $policy = $rule->{contract_coverage}) {
-                    $coverage = eval { coverage($initial,$policy,$report) };
-                    if (my $error = $@) {
-                        chomp $error;
-                        ($outcome,$gap) = ('incomplete',$error);
-                    }
+                eval {
+                    $coverage = coverage($initial,$rule->{contract_coverage},$report) if $rule->{contract_coverage};
+                    $repository_scope = RepositoryEvidence::scopes($snapshot,$report->{observations},$rule->{joint_obligations})
+                        if $snapshot;
+                };
+                if (my $error = $@) {
+                    chomp $error;
+                    ($outcome,$gap) = ('incomplete',$error);
                 }
             }
         }
@@ -263,6 +300,8 @@ sub assess {
         (defined $initial->{requested_work} ? (requested_work=>$initial->{requested_work}) : ()),
         candidate=>$candidate,basis=>$origin->{operation_id},status=>$outcome,
         ($coverage ? (coverage=>$coverage) : ()),
+        ($snapshot ? (snapshot=>$snapshot) : ()),
+        ($repository_scope ? (repository_scope=>$repository_scope) : ()),
         ($data->{job_basis} ? (job_basis=>$data->{job_basis}) : ()),
         (defined $raw ? (verification=>$raw) : ()),
         (defined $gap ? (gap=>$gap) : ()),
@@ -270,7 +309,7 @@ sub assess {
     my $refs = {candidate=>$candidate,delivery=>$json->encode($receipt),
         ($outcome eq 'verified' ? (verification=>$raw) : (gap=>$gap))};
     return {edge=>$data->{outcomes}{$outcome},delivery_receipt=>$receipt,
-        provider_result=>$result,result=>{outcome=>$outcome,refs=>$refs}};
+        ($data->{repository_gap} ? () : (provider_result=>$result)),result=>{outcome=>$outcome,refs=>$refs}};
 }
 
 1;

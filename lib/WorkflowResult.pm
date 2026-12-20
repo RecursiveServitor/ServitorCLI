@@ -158,7 +158,7 @@ sub evidence {
     my $w = $d->{work};
     my $authority = $d->{actual_provider} // $d->{executor} // $d->{provider};
     $authority = ($d->{effect_receipt} // {})->{authority} // $d->{effect}{adapter} if $d->{effect};
-    $authority = 'policy:' . $d->{policy_digest} if $d->{publication};
+    $authority = 'policy:' . $d->{policy_digest} if $d->{publication} || $d->{repository_gap};
     $authority = 'recovery-verifier:' . $d->{recovered_by}{verifier} if $d->{recovered_by};
     return {subject=>$subject,work=>$w ? $w->{ref} : undef,
         spec=>$w ? {id=>$w->{spec_id},revision=>$w->{spec_revision}} : $d->{delivery_spec},

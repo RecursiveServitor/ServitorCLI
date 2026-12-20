@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "id": "repository-delivery",
+  "definition": {
+    "initial": "collect",
+    "states": ["collect", "review", "delivered", "unresolved"],
+    "terminal": ["delivered", "unresolved"],
+    "terminal_outcomes": {"delivered": "succeeded", "unresolved": "blocked"},
+    "transitions": [
+      {"from": "collect", "name": "submit", "to": "review", "requires": ["candidate"]},
+      {"from": "review", "name": "accept", "to": "delivered", "requires": ["candidate", "delivery", "verification"]},
+      {"from": "review", "name": "repeat", "to": "review", "requires": ["candidate", "delivery", "gap"]},
+      {"from": "review", "name": "refresh", "to": "collect", "requires": ["candidate", "delivery", "gap"]},
+      {"from": "review", "name": "stop", "to": "unresolved", "requires": ["candidate", "delivery", "gap"]}
+    ]
+  },
+  "policy": {
+    "presentation": {"label": "Cross-repository verification"},
+    "states": {
+      "collect": {
+        "executor_profile": "default",
+        "include_history": true,
+        "recovery": {"read_only": true},
+        "prompt": "Run servitor project repositories --spec REF --repository service --repository client with initial_refs.spec as REF. Return the resulting candidate in submitted. Read only the configured local repositories. Do not fetch, change files or move refs.",
+        "outcomes": {"submitted": "submit"}
+      },
+      "review": {
+        "executor_profile": "default",
+        "include_history": true,
+        "recovery": {"read_only": true},
+        "delivery_check": {
+          "kind": "git_repositories",
+          "repositories": ["service", "client"],
+          "contract_coverage": "complete",
+          "obligations": ["integration"],
+          "joint_obligations": ["integration"],
+          "followups": 2
+        },
+        "prompt": "Check the approved Feature and any requested Work across service and client. Locate them via .servitor/repositories.json and read the pinned blobs with git show. Check their interaction together. Separate independent checks. Do not fetch, change files or move refs. Return verified with verification as a JSON string containing version 1, spec equal to initial_refs.spec, candidate equal to refs.candidate and observations. Each observation needs obligations, repositories, entities, outcome and concrete detail. A joint observation must name both repositories. Cover every requested entity or, without Work, every active entity. Use repair with gap for a changed candidate, incomplete with gap for missing evidence or unresolved with gap for a blocked or defective delivery.",
+        "outcomes": {"verified": "accept", "incomplete": "repeat", "repair": "refresh", "unresolved": "stop"}
+      }
+    }
+  }
+}

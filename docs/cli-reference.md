@@ -247,6 +247,16 @@ Run `servitor telos spec tracking`. A `migrating` result includes the operation 
 
 If the branch moved independently, inspect the competing history. Rollback preserves it. If interruption occurred before Servitor recorded a plan, rerun the original command with the destination. After successful activation, use `servitor telos spec untrack` to stop future Git writes. A retained branch can be tracked again while its managed files match the current publication.
 
+### Pin repository commits
+
+```sh
+servitor project repositories --spec "$spec" --repository service --repository client
+```
+
+Use a published `telos:spec:ID:REVISION` in the Project tracking its Git history. Select names from [the local repository configuration](telos-workflow.md#verify-work-across-repositories) or omit `--repository` to include all members. The command reads local branch tips without fetching or including working tree edits.
+
+The returned `snapshot` contains the Specification reference, digest and publication commit alongside the named implementation commits. Its `candidate` identifies that exact set regardless of argument order or checkout location. Submit this value as the incoming `candidate` for a `git_repositories` delivery check. Use `servitor project deliveries --spec "$spec"` to compare the receipt with current inputs. The workflow's `repository_review` lists changed tips, unavailable names and applicability by observation index.
+
 ### Inspect an edited specification
 
 Run `servitor telos spec inspect` in the checkout, or pass `--root PATH` to compare a copy with the current Project's local records. The command reads the working tree, including uncommitted changes. It returns the reconstructed `snapshot`, its computed digest, the manifest's `declared_digest` and an `index` of contracts, resolved technical choices and dependencies in both directions. A fresh clone can rebuild this index without a database.

@@ -60,6 +60,7 @@ Usage: servitor COMMAND [options]
   drain
   status
   project specification [--adopt SPEC_ID | --link PATH]
+  project repositories --spec REF [--repository NAME ...]
   project reconcile [--revision N]
   project brief --file PATH
   project composer [--file PATH]
@@ -107,6 +108,7 @@ my %options = (
     'action archive' => [qw(instance=s expected=s)],
     'actualization retry' => [qw(instance=s)],
     'project specification' => [qw(adopt=s link=s json)],
+    'project repositories' => [qw(spec=s repository=s@ json)],
     'project reconcile' => [qw(revision=s json)],
     'project brief' => [qw(file=s)],
     'project composer' => [qw(file=s json)],
@@ -1718,6 +1720,12 @@ sub advance {
 
     if ($state eq 'prepared') {
         return if $d->{previous_attempts} && !delivery_available($instance);
+        if ($d->{repository_gap}) {
+            # No verifier can certify an already stale submission. Let the
+            # pinned check's ordinary repair limit govern resubmission.
+            return if paused();
+            return record($action,'delivered','repository_candidate_changed',$d->{repository_gap});
+        }
         if ($d->{publication} || $d->{effect}) {
             return if paused();
             reserve_publication($action);
@@ -2405,6 +2413,9 @@ if ($command eq 'workflow catalog') {
         next if defined($delivery_spec_prefix) && index($report->{spec},$delivery_spec_prefix) != 0;
         line($report);
     }
+} elsif ($command eq 'project repositories') {
+    require RepositoryEvidence;
+    line(RepositoryEvidence::capture($opt{spec},$opt{repository}));
 } elsif ($command eq 'project reconcile') {
     require ProjectReconciliation;
     my $root = ProjectSpecification::inspect();

@@ -223,6 +223,41 @@ With a decomposed Spec, every observation needs an `entities` array. Use `[]` fo
 
 The controller validates IDs against the workflow's immutable publication, derives revision pins and records `coverage` on a successful check. Each index points to the original verification observation, starting at zero. Inspect `servitor project deliveries` for the checks. During [reconciliation](#reconcile-a-changed-specification), a change to ledger rounding flags the report while the theme finding remains available for reuse. A single affected finding keeps the combined result under review. Approval, Work acceptance and delivery verification retain their separate histories.
 
+## Verify Work across repositories
+
+A payout Feature can depend on the response from a service and the field a client reads. The [example workflow](../workflows/repository-delivery.json) checks both implementations together against one approved revision. It assumes the commits already exist locally. Registering a repository grants no permission to provision, edit or push it.
+
+1. In the publishing Project, [track a Specification branch](cli-reference.md#publish-specifications-to-git) before first approval or [migrate existing revisions](cli-reference.md#migrate-existing-specification-history). The example uses a sibling `Payout.Specification` repository.
+2. In the same Project, create `.servitor/repositories.json` with the local roots and branches below. Each name selects a distinct Git repository. Paths are relative to the Project root.
+3. Copy the example to `.servitor/workflows/repository-delivery.json`. Set `workflows.implementation` in `.servitor/workflows.json` to `".servitor/workflows/repository-delivery.json"` and run `servitor workflow check implementation`. If you change the names, update both the collection prompt and the review policy.
+4. Submit a brief for the Feature or request Work against its approved commitment. Use `servitor project deliveries --spec "$spec"` to inspect the result for that revision.
+
+```json
+{
+  "version": 1,
+  "repositories": {
+    "service": {"path": "../service", "branch": "main"},
+    "client": {"path": "../client", "branch": "main"}
+  }
+}
+```
+
+The collection visit submits the [candidate](cli-reference.md#pin-repository-commits) for this selection. The controller checks that identity before dispatch and gives the verifier the exact commits in `delivery_check.snapshot`. Read committed blobs with `git show COMMIT:PATH`. A stale submission takes the repair route without launching a verifier. A branch change during review also requires a fresh candidate. The workflow's follow-up limit applies to both.
+
+In a `git_repositories` check, each observation can name the `repositories` it used. Omitting the list makes that finding depend on every selected repository. Together the observations must cover every member. For each obligation in `joint_obligations`, at least one passing observation must explicitly name all members. For example, the joint finding in the payout check could read
+
+```json
+{
+  "obligations": ["integration"],
+  "entities": ["payout"],
+  "repositories": ["service", "client"],
+  "outcome": "pass",
+  "detail": "The client's amount field reads 1990 cents from the service response."
+}
+```
+
+If only the client advances, `repository_review` marks the client and joint findings `recheck`. A separate service-only observation stays `unchanged`. The original receipt keeps all three commits. The combined delivery becomes incomplete and cannot support `telos work accept --verified-delivery` for the changed pair. After a Specification revision, `servitor project reconcile` also checks each finding's contract dependencies.
+
 ## Reconcile a changed specification
 
 Run `servitor project reconcile` to compare the latest published revision with earlier Work. Use `--revision 3` to choose a target. The command reads the bound Project and leaves approvals, visits, Work and evidence intact. It reports the evidence available now, even when a review finished after the target was published.
