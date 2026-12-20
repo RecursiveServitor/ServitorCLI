@@ -440,6 +440,12 @@ sub policy {
             }
             $effect->{adapter} = abs_path($adapter) // die "Missing effect adapter\n";
             die "Effect adapter must be executable\n" unless -f $effect->{adapter} && -x _;
+            if ($effect->{adapter} eq "$FindBin::Bin/effect-providers/repository-repair") {
+                require RepositoryEvidence;
+                my $member = RepositoryEvidence::registry()->{$effect->{target}};
+                die "Repository repair requires a Project repair grant and edit input\n"
+                    unless $member && $member->{repair_paths} && ($effect->{inputs}{edit}//'') eq 'edit';
+            }
             my ($ok,$hash) = capture('sha256sum','--',$effect->{adapter});
             my ($digest) = $hash =~ /^([a-f0-9]{64})/;
             die "Cannot pin effect adapter\n" unless $ok && defined $digest;
@@ -742,6 +748,12 @@ sub prepare {
         my $decisions = exists $stage->{effect}{approved_input}
             ? component('workflow','decision','list','--id',$instance->{id}) : undef;
         $data->{effect} = WorkflowPublication::effect($stage->{effect},$data,$instance->{refs},$history,$decisions);
+        if ($data->{effect}{adapter} eq "$FindBin::Bin/effect-providers/repository-repair") {
+            require RepositoryRepair;
+            RepositoryRepair::bind($data,$instance->{refs},$history,sub {
+                return actions('instance='.sql_text($instance->{id}).' AND id='.sql_text($_[0]))->[0];
+            });
+        }
         $data->{effect_requirements} = publication_requirements($data,'published');
     }
     if (defined $stage->{publish_ref}) {

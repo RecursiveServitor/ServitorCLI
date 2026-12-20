@@ -260,6 +260,34 @@ If only the client advances, `repository_review` marks the client and joint find
 
 A failed joint check can still establish a fact about the service. Return each observation separately with a concrete outcome and detail. For example, a service check can pass for 1,990 settled cents while the client and joint checks fail because the client reads the 1,989-cent estimate. The service observation can stay `unchanged` while the combined result, failed observations and inconclusive observations require a recheck. Improvement receives the findings with the failed receipt. Acceptance still requires a verified delivery.
 
+## Repair a failed repository check
+
+The [repair workflow](../workflows/repository-repair.json) can correct the client on a **correction** Work request. The controller applies a single edit and the workflow collects the resulting commits for [selective reverification](#recheck-only-affected-obligations). Work acceptance remains a separate operator decision.
+
+Use this only where the approved commitment permits implementation changes. The controller checks the publication identity, open Work revision and correction kind. The Project operator is responsible for matching the configured permissions to the meaning of the commitment. An investigation or a joint failure alone cannot authorize a repair.
+
+1. Follow the [repository setup](#verify-work-across-repositories) above. Give the controller a local client branch that is not checked out in any worktree. A bare repository works.
+2. Allow specific existing files in the client entry of `.servitor/repositories.json`. For example, use the following registry for a payout client.
+
+   ```json
+   {
+     "version": 1,
+     "repositories": {
+       "service": {"path": "../service", "branch": "main"},
+       "client": {"path": "../client.git", "branch": "main", "repair_paths": ["render.mjs"]}
+     }
+   }
+   ```
+
+3. Copy the repair workflow into the Project, point `workflows.implementation` at that file and run `servitor workflow check implementation`. Keep the effect target in the operator-installed policy. Generated workflows cannot install effects.
+4. Submit a correction brief, then inspect `servitor project deliveries` and the commit action with `servitor action show ID`. The effect receipt records the parent, new commit in `release`, changed path and source actions.
+
+The implementation executor reads pinned Git blobs and proposes a JSON string named `edit` with `path`, `before` and `after`. The controller requires a validated failed observation scoped only to the target, followed by the applied proposal in the same workflow and Run. It checks the grant pinned at review, the current publication and every input commit before applying. The edit replaces one unique, nonempty literal in a regular UTF-8 file up to 1 MiB. Paths use ASCII letters, numbers, underscores, dots, hyphens and directory separators. No globs, traversal, symlinks, new files or mode changes are supported.
+
+The effect builds a commit using a private index. One local Git transaction advances the target from its expected parent and creates a receipt under `refs/servitor/repairs/`. Retain these refs for recovery. After a lost acknowledgement the controller can observe the original operation even if the branch subsequently moved. Other repositories are independently versioned and can change after the preflight check. The next collection and review check the actual resulting pair. Only the target ref and receipt share a transaction.
+
+The example proposes at most one file change per repair visit. It never pushes. The ordinary verification workflow and registries without repair grants retain their read-only behavior.
+
 ## Recheck only affected obligations
 
 The [repository example](../workflows/repository-delivery.json) opts in through `delivery_check.selective_reverification`. Each obligation names the repositories it depends on. To check two properties of one client independently, split its obligation in the review policy and describe both checks in the prompt. For the payout example the policy could use these settings.

@@ -1,0 +1,64 @@
+{
+  "version": 1,
+  "id": "repository-repair",
+  "definition": {
+    "initial": "collect",
+    "states": ["collect", "review", "implement", "commit", "delivered", "unresolved"],
+    "terminal": ["delivered", "unresolved"],
+    "terminal_outcomes": {"delivered": "succeeded", "unresolved": "blocked"},
+    "transitions": [
+      {"from": "collect", "name": "submit", "to": "review", "requires": ["candidate"]},
+      {"from": "review", "name": "accept", "to": "delivered", "requires": ["candidate", "delivery", "verification"]},
+      {"from": "review", "name": "repeat", "to": "review", "requires": ["candidate", "delivery", "gap"]},
+      {"from": "review", "name": "diagnose", "to": "implement", "requires": ["candidate", "delivery", "gap"]},
+      {"from": "implement", "name": "propose", "to": "commit", "requires": ["candidate", "edit"]},
+      {"from": "implement", "name": "refresh", "to": "collect", "requires": ["gap"]},
+      {"from": "implement", "name": "decline", "to": "unresolved", "requires": ["gap"]},
+      {"from": "commit", "name": "recollect", "to": "collect", "requires": ["release"]},
+      {"from": "review", "name": "stop", "to": "unresolved", "requires": ["candidate", "delivery", "gap"]}
+    ]
+  },
+  "policy": {
+    "presentation": {"label": "Client repair and cross-repository verification"},
+    "states": {
+      "collect": {
+        "executor_profile": "default",
+        "include_history": true,
+        "recovery": {"read_only": true},
+        "prompt": "Run servitor project repositories --spec REF --repository service --repository client with initial_refs.spec as REF. Return the resulting candidate in submitted. Read only the configured local repositories. Do not fetch, change files or move refs.",
+        "outcomes": {"submitted": "submit"}
+      },
+      "implement": {
+        "executor_profile": "default",
+        "include_history": true,
+        "recovery": {"read_only": true},
+        "prompt": "Propose a minimal implementation correction for the failed client observation in the incoming delivery receipt. For stale inputs without observations return refresh with gap. Only for correction Work with a failed client-only check, inspect the pinned client using git show and the allowed repair_paths in .servitor/repositories.json. Return proposed with the unchanged candidate from the incoming review and edit as a JSON string containing path, before and after. Replace one unique literal substring of an existing allowed UTF-8 file. Do not edit files, move refs, fetch or deploy. The controller applies the change. If a safe correction is unavailable return unresolved with gap.",
+        "outcomes": {"proposed": "propose", "refresh": "refresh", "unresolved": "decline"}
+      },
+      "commit": {
+        "effect": {"adapter": "builtin:repository-repair", "target": "client", "inputs": {"edit": "edit"}},
+        "outcomes": {"published": "recollect"}
+      },
+      "review": {
+        "executor_profile": "default",
+        "include_history": true,
+        "recovery": {"read_only": true},
+        "delivery_check": {
+          "kind": "git_repositories",
+          "repositories": ["service", "client"],
+          "contract_coverage": "complete",
+          "obligations": ["service", "client", "integration"],
+          "selective_reverification": {
+            "service": ["service"],
+            "client": ["client"],
+            "integration": ["service", "client"]
+          },
+          "joint_obligations": ["integration"],
+          "followups": 2
+        },
+        "prompt": "Check the approved Feature and any requested Work across service and client. Locate them via .servitor/repositories.json and read the pinned blobs with git show. Run only the required checks. Verify the service and client separately for their respective IDs. Exercise their interaction for integration. Do not fetch, change files or move refs. Return verified with verification as a JSON string containing version 1, spec equal to initial_refs.spec, candidate equal to refs.candidate and observations. Each observation needs obligations, repositories, entities, outcome and concrete detail. A joint observation must name both repositories. Cover every requested entity or, without Work, every active entity. Use repair with gap for a changed candidate or a failed independent client check on correction Work. Use incomplete with gap for missing evidence or unresolved with gap for all other blockers and defects. When a check fails, include verification in extra_refs alongside gap. Report exactly one observation per required ID, combining related probes in detail. A reusable observation counts toward coverage and must be omitted from your report.",
+        "outcomes": {"verified": "accept", "incomplete": "repeat", "repair": "diagnose", "unresolved": "stop"}
+      }
+    }
+  }
+}

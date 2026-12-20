@@ -87,6 +87,12 @@ if ($ctx->{visit} eq 'design') {
     # A stale producer gets one ordinary repair without consuming a verifier.
     my $old = $initial->{requested_work} && !grep { $_->{source} eq 'collect' } @{$ctx->{history}};
     $result = {outcome=>'submitted',refs=>{candidate=>$old ? 'repositories:stale' : $pins->{candidate}}};
+} elsif ($ctx->{visit} eq 'implement') {
+    my $receipt = decode_json($ctx->{refs}{delivery});
+    $result = $receipt->{observations}
+        ? {outcome=>'proposed',refs=>{candidate=>$receipt->{candidate},
+            edit=>encode_json({path=>'field',before=>'other',after=>'amount'})}}
+        : {outcome=>'refresh',refs=>{gap=>'Stale input.'}};
 } elsif ($ctx->{visit} eq 'review') {
     my $rule = $ctx->{delivery_check};
     my $pins = $rule->{snapshot}{repositories};
@@ -276,6 +282,64 @@ is_deeply($restored->{repository_review}{changed},{client=>$heads{client}},'chan
 my $evidence = one(qw(telos evidence list --work-id),$work->{id});
 is_deeply($json->decode($evidence->{note})->{snapshot},$pins->{snapshot},'acceptance evidence preserves all pins');
 is(git(qw(-C ../service rev-parse main)),$heads{service},'service branch never moved');
+
+# Exercise the opt-in workflow against the same broken client, without
+# handing a working tree or a write command to the implementation provider.
+put('verify.json',read_json("$root/workflows/repository-repair.json"));
+{
+    my ($code,$out) = WorkflowCheck::command('',$cli,qw(workflow check implementation));
+    ok($code && decode_json($out)->{error} =~ /repair grant/,'check rejects missing write authority');
+}
+$registry->{repositories}{client}{repair_paths} = ['field'];
+put('.servitor/repositories.json',$registry);
+git(qw(-C ../client branch -f main),$changed);
+ok(one(qw(workflow check implementation))->{ok},'repair workflow validates');
+brief('autofix',{outcome=>'work',refs=>{request=>$json->encode({%$request,instructions=>'Correct the client field.'})}});
+my $bad = advance('repair');
+my $intent_step = advance('effect_apply_intent');
+my $effect = one(qw(action show),$intent_step->{action})->{data}{effect};
+is($effect->{repair}{review},$bad->{id},'write intent bound to failed review');
+is($effect->{target},'client','policy owns target');
+sub adapter {
+    my ($op,$input) = @_;
+    my ($status,$out,$err) = WorkflowCheck::command(encode_json($input),"$root/effect-providers/repository-repair",$op);
+    die $err if $status;
+    return decode_json($out);
+}
+is(adapter('observe',$effect)->{state},'absent','observation before commit');
+for my $case (['../service/response.json','other',qr/outside/],['field','missing',qr/exact match/]) {
+    my $bad_edit = $json->encode({path=>$case->[0],before=>$case->[1],after=>'amount'});
+    like(adapter('observe',{%$effect,inputs=>{edit=>$bad_edit}})->{detail},$case->[2],'unsafe edit rejected');
+}
+git(qw(-C ../client branch -f main),$heads{client});
+like(adapter('observe',$effect)->{detail},qr/candidate changed/,'moved branch prevents repair');
+git(qw(-C ../client branch -f main),$changed);
+{
+    local $registry->{repositories}{client}{repair_paths} = ['field','extra'];
+    put('.servitor/repositories.json',$registry);
+    like(adapter('observe',$effect)->{detail},qr/grant changed/,'grant pinned at review');
+}
+put('.servitor/repositories.json',$registry);
+advance('effect_receipt');
+my $commit = git(qw(-C ../client rev-parse main));
+is(git(qw(-C ../client rev-parse main^)),$changed,'new commit on the actual failing parent');
+is(git(qw(-C ../client show main:field)),'amount','literal edit applied');
+is(git(qw(-C ../client rev-parse HEAD)),$changed,'detached checkout untouched');
+is(adapter('observe',$effect)->{release},$commit,'lost acknowledgement recoverable');
+is(adapter('apply',$effect)->{release},$commit,'replay returns original commit');
+is(git(qw(-C ../client rev-parse main)),$commit,'no second commit');
+advance('idle');
+my $correction = $bad->{data}{initial_refs}{requested_work};
+my ($fixed) = grep { ($_->{requested_work}//'') eq $correction } @{one(qw(project deliveries))->{workflows}};
+is($fixed->{status},'verified','automatic repair reverified');
+is($fixed->{checks}[-1]{snapshot}{repositories}{client},$commit,'verified the new commit');
+is($fixed->{checks}[-1]{reused}[0]{action},$bad->{id},'service provenance survives implementation visit');
+my @approve = @accept;
+$approve[4] = (split /:/,$correction)[2];
+is(one(@approve)->{work_revision},1,'explicit acceptance of automatic repair');
+git(qw(-C ../client branch -f main),$heads{client});
+is(adapter('observe',$effect)->{release},$commit,'receipt remains available after later movement');
+put('verify.json',$workflow);
 
 # Add an unrelated Feature. Reconciliation against revision 2 must still
 # use revision 1's Git identity, with repository drift evaluated per finding.

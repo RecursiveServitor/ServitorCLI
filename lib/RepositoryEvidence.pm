@@ -23,7 +23,15 @@ sub registry {
     for my $name (sort keys %$members) {
         die "Invalid repository name '$name'\n" unless ExecutorProfiles::name($name);
         my $entry = $members->{$name};
-        ExecutorProfiles::fields("repository '$name'",$entry,qw(path branch));
+        ExecutorProfiles::fields("repository '$name'",$entry,qw(path branch repair_paths));
+        if (exists $entry->{repair_paths}) {
+            my $paths = $entry->{repair_paths};
+            die "Expected explicit repair paths for '$name'\n"
+                unless ref($paths) eq 'ARRAY' && @$paths && !grep {
+                    !ExecutorProfiles::string($_) || !m{\A[\w.-]+(?:/[\w.-]+)*\z}a
+                        || m{(?:\A|/)(?:\.{1,2}|\.git|\.servitor)(?:/|\z)}i
+                } @$paths;
+        }
         die "Expected a relative repository path and local branch for '$name'\n"
             unless ExecutorProfiles::string($entry->{path}) && length $entry->{path}
                 && $entry->{path} !~ m{\A/|[\x00\r\n]}
@@ -73,11 +81,18 @@ sub specification {
     die "No tracked Git publication for $ref\n";
 }
 
-sub implementation {
-    my ($members,$name,$seen) = @_;
+sub target {
+    my ($members,$name) = @_;
     my $entry = $members->{$name} or die "Missing repository '$name'\n";
     my $path = Runs::project().'/'.encode_utf8($entry->{path});
-    my $target = SpecificationGit::target($path,$entry->{branch},0);
+    return SpecificationGit::target($path,$entry->{branch},0);
+}
+
+sub implementation {
+    my ($members,$name,$seen,$grants) = @_;
+    my $target = target($members,$name);
+    $grants->{$name} = TelosObligations::digest({entry=>$members->{$name},target=>$target})
+        if $grants && $members->{$name}{repair_paths};
     die "Duplicate repository '$name'\n" if $seen->{$target->{repository}}++;
     my $head = SpecificationGit::head($target);
     die "Missing local commit for '$name'\n" unless length($head)
@@ -88,13 +103,13 @@ sub implementation {
 sub candidate { 'repositories:'.TelosObligations::digest($_[0]) }
 
 sub capture {
-    my ($ref,$selection) = @_;
+    my ($ref,$selection,$grants) = @_;
     local @ENV{qw(GIT_NO_LAZY_FETCH GIT_ALLOW_PROTOCOL GIT_OPTIONAL_LOCKS)} = (1,'',0);
     my $members = registry();
     my $names = names($selection // [keys %$members],$members);
     my $spec = specification($ref);
     my (%commits,%seen);
-    $commits{$_} = implementation($members,$_,\%seen) for @$names;
+    $commits{$_} = implementation($members,$_,\%seen,$grants) for @$names;
     my $snapshot = {specification=>$spec,repositories=>\%commits};
     return {snapshot=>$snapshot,candidate=>candidate($snapshot)};
 }

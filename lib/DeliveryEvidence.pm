@@ -187,11 +187,13 @@ sub bind {
     my $rule = $data->{delivery_check};
     if ($rule->{kind} eq 'git_repositories') {
         require RepositoryEvidence;
-        my $capture = eval { RepositoryEvidence::capture($data->{initial_refs}{spec},$rule->{repositories}) };
+        my %grants;
+        my $capture = eval { RepositoryEvidence::capture($data->{initial_refs}{spec},$rule->{repositories},\%grants) };
         if (!$capture) {
             $data->{repository_gap} = 'The submitted repository inputs are unavailable. Check project repositories before resubmitting.';
         } elsif ($capture->{candidate} eq $source->{refs}{candidate}) {
             $data->{delivery_check} = {%$rule,snapshot=>$capture->{snapshot}};
+            $data->{repair_grants} = \%grants if %grants && defined $data->{initial_refs}{requested_work};
             $data->{prompt} = ($data->{prompt}//'') .
                 ' Verify the exact commits in delivery_check.snapshot. For each observation list the repository names it depends on in repositories.';
             if ($rule->{selective_reverification}) {

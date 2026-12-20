@@ -231,3 +231,5 @@ for (const [unit, totals] of Object.entries(balance.units)) {
   assert.equal(totals.reported, attempts.reduce((sum, a) => sum + a.metrics[unit], 0))
 }
 console.log('Mixed review preserved two passing observations. Only the service finding survived client restoration.')
+
+export { trial, commit, candidate, canonical, sha256 }
