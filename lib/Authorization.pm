@@ -250,6 +250,21 @@ sub launches {
 # The submission and scheduler ledgers can commit independently. Name the
 # creation operation from the submission key and pin the original request,
 # so a lost acknowledgement cannot broaden a grant or create a second Run.
+sub submission_operation {
+    my ($kind,$key) = @_;
+    return "submission.$kind.".sha256_hex($json->encode($key));
+}
+
+# The creation event survives a crash before the workflow start receipt.
+sub submission_source {
+    my ($kind,$key) = @_;
+    return unless exists_ledger();
+    my $op = operation(submission_operation($kind,$key));
+    my $row = StateDB::query($Runs::db,
+        "SELECT source FROM authorization_events WHERE project=".project()." AND operation_id=$op",1)->[0];
+    return $row ? decode_json($row->{source}) : undef;
+}
+
 sub bind_submission {
     my ($kind,$input,$existing) = @_;
     if (defined binding_id($input)) {
@@ -273,7 +288,7 @@ sub bind_submission {
     }
     my ($key,$objective) = $kind eq 'brief' ? @$input{qw(id brief)} : @$input{qw(operation_id text)};
     my $request = {mode=>'measured',objective=>$objective,
-        operation_id=>"submission.$kind.".sha256_hex($json->encode($key))};
+        operation_id=>submission_operation($kind,$key)};
     $request->{spec} = $input->{spec} if $kind eq 'composer' && defined $input->{spec};
     $request->{spec} = "telos:spec:$input->{spec_id}:$input->{expected_revision}" if defined $input->{spec_id};
     $request->{run_overrides} = $input->{run_overrides} if exists $input->{run_overrides};

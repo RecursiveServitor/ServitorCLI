@@ -344,7 +344,7 @@ sub contract_focus {
 }
 
 sub start_brief {
-    my ($brief,$refs,$validate) = @_;
+    my ($brief,$refs,$validate,$require_project) = @_;
     my $id = $brief->{id};
     my $project = project();
     my $instance = quote($id);
@@ -380,7 +380,11 @@ sub start_brief {
     }
     composer_error(68,'Contract focus requires a Project specification workflow.')
         if $focused && !$receipt && !($artifact && $artifact->{project_specification});
+    die "Submission requires a Project specification workflow\n"
+        if $require_project && !$receipt && !($artifact && $artifact->{project_specification});
     Authorization::bind_submission('brief',$brief,$receipt // $existing);
+    die "Configure Project Run grants before submitting a Workspace brief\n"
+        if $require_project && !$brief->{authorization_id};
     my $shadow = Authorization::binding_id($brief);
     die "Workspace discussion requires a measured Run\n" if exists $brief->{workspace_project} && !$brief->{authorization_id};
     if ($receipt) {

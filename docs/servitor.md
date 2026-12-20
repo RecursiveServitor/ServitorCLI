@@ -148,6 +148,34 @@ The response includes the Project and specification IDs, revision, digest and pr
 
 To customize the Project discussion, edit `policy.states.interpret.project_prompt` in the Workspace's `.servitor/workflows/telos.json`. Earlier installations use the bundled discussion prompt until a local value is supplied. The ordinary `prompt` still handles conversations started without a Project.
 
+### Submit a saved change to the publishing Project
+
+After saving a proposed change with Workspace Telos, run the following in the checkout that owns the Project’s publication history. Replace `receipts` with the conversation ID. Omit `--workspace review` for the default Workspace.
+
+```sh
+servitor project submit --workspace review --from receipts --preview
+```
+
+Check `brief`, the exact saved Markdown, alongside `discussion` and `current`, the two specification snapshots. Servitor verifies the Project ID, specification ID and original digest against the local publication history. A portable clone alone cannot accept a submission. Preview creates no Run and calls no provider.
+
+| Preview status | What to do |
+| --- | --- |
+| `ready` | The revisions match. Drop `--preview` to submit the brief. |
+| `revision_changed` | Review the intervening changes. Start a fresh discussion if the brief needs revision. To keep the exact saved text, explicitly accept the displayed current revision. |
+| `recorded` | A Project Run already exists. Repeat the submission to recover its interview or retrieve its receipt. |
+
+For example, after reviewing revision 3, run
+
+```sh
+servitor project submit --workspace review --from receipts --accept-revision 3
+```
+
+If the publication changes again before the Run is recorded, the command exits with code 3 and returns the new comparison. No Run or interview starts. Review the new revision before deciding whether to proceed.
+
+Submission requires a Project specification workflow and [Project Run defaults](authorizations.md#set-project-run-defaults). It transfers the saved Markdown and the discussion revision and digest. The Workspace transcript, provider configuration and spending authority stay in the Workspace. The Project interview receives the selected publication as its base. Use `servitor start` and the normal Project review process. Accepting a revision only chooses the base for the interview. Publication still needs approval.
+
+After interruption, repeat the command with the same Workspace and conversation ID. Once the Project Run exists, retries keep its original `target_revision` even if `current_revision` advances. The reply includes `authorization_id`, `brief_id` and the workflow `node`. To propose a separate change, start a new conversation.
+
 ### Map repositories and choose an executor
 
 If the Project declares logical repository names, opening it lists missing names under `unresolved`. Supply local roots explicitly. An older specification without a declaration accepts local mappings and reports `membership` as `local`. Servitor never searches for similarly named siblings.

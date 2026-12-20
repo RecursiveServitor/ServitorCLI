@@ -65,6 +65,7 @@ Usage: servitor COMMAND [options]
   project repositories --portable | --spec REF [--repository NAME ...]
   project reconcile [--revision N]
   project brief --file PATH
+  project submit --from CONVERSATION [--workspace NAME] [--preview | --accept-revision N]
   project composer [--file PATH]
   project subscriptions
   project deliveries [--spec REF | --spec-id UUID]
@@ -113,6 +114,7 @@ my %options = (
     'project repositories' => [qw(spec=s repository=s@ portable json)],
     'project reconcile' => [qw(revision=s json)],
     'project brief' => [qw(file=s)],
+    'project submit' => [qw(help|h from=s workspace=s preview accept-revision=s@)],
     'project composer' => [qw(file=s json)],
     'project deliveries' => [qw(spec=s spec-id=s@ json)],
     'project subscriptions' => [], 'project snapshot' => [qw(ref=s json)], 'project reflections' => [qw(json)],
@@ -127,6 +129,21 @@ my %options = (
 my %opt;
 die $help unless exists $options{$command}
     && GetOptionsFromArray(\@ARGV, \%opt, @{$options{$command}});
+if ($command eq 'project submit' && $opt{help}) {
+    print <<'SUBMIT';
+Usage: servitor project submit --from CONVERSATION [--workspace NAME] [--preview | --accept-revision N]
+
+Run in the publishing Project. The saved conversation must have started
+with workspace telos --project. The Workspace defaults to 'default'.
+
+  --preview            Compare the saved brief and both specification revisions.
+  --accept-revision N  Use this exact newer revision as the Project interview base.
+
+A revision mismatch exits with code 3. Submission starts a Project interview
+under its own Run. Repeat the command to recover it. Approval is separate.
+SUBMIT
+    exit;
+}
 my $takes_action = $command eq 'workflow check' || $command =~ /\Aaction (?:show|history|reassign)\z/;
 my $arg = shift @ARGV if $takes_action;
 die $help if @ARGV || ($takes_action && !defined $arg);
@@ -501,12 +518,15 @@ sub check_attribution {
     ProjectWorkflows::composer_error(68,'Invalid project authorization.') unless $ok;
 }
 sub start_project_brief {
-    my $brief = read_project_input($opt{file} // die "Supply --file PATH\n");
+    my ($brief,$submission) = @_;
+    $brief //= read_project_input($opt{file} // die "Supply --file PATH\n");
     die "Invalid project brief\n" unless ref($brief) eq 'HASH'
         && TelosObligations::token($brief->{id}) && TelosObligations::text($brief->{brief})
         && (defined($brief->{title}) xor defined($brief->{spec_id}));
     check_attribution($brief);
     my %refs = (brief=>$brief->{brief});
+    $refs{discussion_revision} = $submission->{revision} if $submission;
+    $refs{discussion_digest} = $submission->{digest} if $submission;
     my @target;
     if (defined $brief->{spec_id}) {
         die "Invalid spec revision\n" unless TelosObligations::token($brief->{spec_id})
@@ -522,7 +542,7 @@ sub start_project_brief {
         $refs{title} = $brief->{title};
         @target = ('--title',$refs{title});
     }
-    my $receipt = ProjectWorkflows::start_brief($brief,\%refs,\&selected_policy);
+    my $receipt = ProjectWorkflows::start_brief($brief,\%refs,\&selected_policy,$submission);
     return $receipt if $receipt;
     my $body = File::Temp->new;
     binmode $body, ':raw';
@@ -2427,6 +2447,15 @@ sub drain_controller {
     return 130;
 }
 
+my $submission;
+if ($command eq 'project submit') {
+    require ProjectSubmission;
+    $submission = ProjectSubmission::load_saved("$FindBin::Bin/bin/servitor",\%opt);
+    if ($opt{preview}) {
+        line(ProjectSubmission::submit($submission));
+        exit;
+    }
+}
 if ($command eq 'workflow catalog') {
     require WorkflowCatalog;
     line(WorkflowCatalog::catalog());
@@ -2581,10 +2610,10 @@ if ($command eq 'workflow catalog') {
     make_path($directory);
     exit drain_controller() if $command eq 'drain';
     if ($command eq 'pause' || $command eq 'resume' || $command =~ /^effect / || $command eq 'action archive'
-        || $command eq 'action retry' || $command eq 'action reassign' || $command eq 'actualization retry' || $command eq 'project brief') {
+        || $command eq 'action retry' || $command eq 'action reassign' || $command eq 'actualization retry' || $command eq 'project brief' || $submission) {
         my $lock = project_lock('controller');
         my $web_control = $ENV{SERVITOR_API_ERRORS} && $command =~ /\A(?:pause|resume)\z/;
-        my $wait = $web_control || $command eq 'project brief' || $command eq 'action retry';
+        my $wait = $web_control || $submission || $command eq 'project brief' || $command eq 'action retry';
         my $locked = $wait ? wait_for_controller_lock($lock) : try_lock($lock);
         unless ($locked) { print STDERR "Controller step in progress\n"; exit 75 }
         if ($command =~ /^effect /) { line(resolve_effect()); exit }
@@ -2597,6 +2626,15 @@ if ($command eq 'workflow catalog') {
             exit;
         }
         if ($command eq 'project brief') { line(start_project_brief()); exit }
+        if ($submission) {
+            my $result = ProjectSubmission::submit($submission,\&start_project_brief);
+            line($result);
+            if ($result->{status} eq 'revision_changed') {
+                print STDERR "Review with --preview and use --accept-revision $result->{current_revision} to submit against that revision.\n";
+                exit 3;
+            }
+            exit;
+        }
         my $pause = $command eq 'pause' ? 1 : 0;
         if ($web_control && !$pause && drain_state() eq 'requested') {
             print STDERR "Wait for the controller to finish draining before resuming dispatch.\n";

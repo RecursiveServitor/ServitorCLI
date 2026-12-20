@@ -9,7 +9,8 @@ use FindBin;
 use lib "$FindBin::Bin/../lib";
 use JSON::PP;
 use Test::More;
-use Time::HiRes qw(sleep);
+use lib "$FindBin::Bin";
+use ProjectFixture;
 use WorkflowCheck ();
 
 my $cli = abs_path("$FindBin::Bin/../bin/servitor");
@@ -22,58 +23,12 @@ local $ENV{XDG_STATE_HOME} = "$dir/state";
 local $ENV{PATH} = "$dir:$ENV{PATH}";
 local $ENV{FIXTURE} = $dir;
 chdir $dir or die $!;
-sub put {
-    my ($path,$body,$exec) = @_;
-    open my $fh,'>:raw',$path or die $!;
-    print {$fh} ref $body ? encode_json($body) : encode_utf8($body);
-    close $fh or die $!;
-    chmod 0700,$path or die $! if $exec;
-}
-sub rows {
-    my ($status,$out,$err) = WorkflowCheck::command('',$cli,@_);
-    die "@_: $err" if $status;
-    return map {decode_json($_)} split /\n/,$out;
-}
-sub one { (rows(@_))[0] }
+my $sqlite = install_fixture();
 sub reject {
     my ($why,@args) = @_;
     my ($status,$out,$err) = WorkflowCheck::command('',$cli,qw(project init),@args);
     ok($status && !length $out && $err =~ $why,"@args rejected") or diag $out,$err;
 }
-sub until_event {
-    my ($event) = @_;
-    for (1..55) {
-        my $step = one('step');
-        my $got = $step->{event} // '';
-        return $step if $got eq $event;
-        die encode_json($step) if $got =~ /blocked|failed|recovery/;
-        sleep .03 if $step->{status};
-    }
-    die "Never reached $event\n";
-}
-put('at',"#!/bin/sh\nsh || :\necho 'job 1 at now' >&2\n",1);
-put('atq',"#!/bin/sh\nexit 0\n",1);
-put('codex',"#!/bin/sh\nexit 77\n",1);
-put('interviewer',<<'SCRIPT',1);
-#!/usr/bin/env perl
-use JSON::PP;
-open my $out,'>',$ENV{SERVITOR_RESULT_FILE} or die;
-print {$out} encode_json({outcome=>'draft',refs=>{draft=>"# Caf\x{e9}\n\nPay \x{20ac}19.90.\n"}});
-SCRIPT
-put('writer',<<'SCRIPT',1);
-#!/usr/bin/env perl
-use JSON::PP;
-open my $in,'<',$ENV{SERVITOR_EXECUTOR_REQUEST} or die;
-my $req = do { local $/; decode_json(<$in>) };
-open my $log,'>>',"$ENV{FIXTURE}/launched" or die;
-print {$log} "$req->{visit}\n";
-my $answer = $req->{visit} eq 'draft'
-    ? {outcome=>'propose',refs=>{draft=>$req->{initial_refs}{intent}}}
-    : {outcome=>'ready',refs=>{intent=>$req->{initial_refs}{brief},basis=>'Saved brief',deliverables=>'Receipt',
-        authority=>'{"version":1,"decisions":[],"technical":[]}',contracts=>'{"version":1,"entities":[],"retired":[]}'}};
-open my $out,'>',$ENV{SERVITOR_RESULT_FILE} or die;
-print {$out} encode_json($answer);
-SCRIPT
 one(qw(workspace init --name lab --provider interviewer --executable interviewer --subscription));
 my @source = qw(workspace telos --name lab --id payouts);
 my $draft = one(@source,'Help with receipts');
@@ -98,24 +53,6 @@ ok(!-e 'Existing/.git','existing directories and links untouched');
 
 # Interrupt actual SQLite writers after COMMIT, before they can return their
 # receipts. Retry one creation across both cuts and race two final replays.
-my ($sqlite) = grep { -x $_ } map { "$_/sqlite3" } split /:/,$ENV{PATH};
-mkdir 'cut' or die $!;
-put('cut/sqlite3',<<'SCRIPT',1);
-#!/bin/bash
-set -eu
-if [[ $PWD == "$FIXTURE/Ledger" && "$*" == *"$DB_SUFFIX"* ]]; then
-    input=$(mktemp)
-    trap 'rm -f "$input"' EXIT
-    cat > "$input"
-    "$SQLITE" "$@" < "$input"
-    if grep -Fq "$MATCH" "$input"; then
-        touch "$FIXTURE/cut/$DB_SUFFIX"
-        kill -KILL "$PPID"
-    fi
-    exit 0
-fi
-exec "$SQLITE" "$@"
-SCRIPT
 for my $cut (['telos.sqlite3','INSERT INTO specification_targets'],['workflow.sqlite3','CREATE TEMP TABLE new_instance']) {
     local @ENV{qw(PATH SQLITE DB_SUFFIX MATCH)} = ("$dir/cut:$ENV{PATH}",$sqlite,@$cut);
     my ($code,undef,$err) = WorkflowCheck::command('',$cli,qw(project init),@init);
@@ -123,22 +60,7 @@ for my $cut (['telos.sqlite3','INSERT INTO specification_targets'],['workflow.sq
     ok(!-e 'Ledger/.git/servitor-created.json','creation has no final receipt');
 }
 reject(qr/conflicts/,'Ledger',@from,qw(--preset codex));
-my @children;
-for my $n (1,2) {
-    my $pid = fork() // die $!;
-    if (!$pid) {
-        open STDOUT,'>',"result$n" or die $!;
-        exec $cli,qw(project init),@init or die $!;
-    }
-    push @children,$pid;
-}
-my @results;
-for my $n (1,2) {
-    waitpid($children[$n-1],0);
-    is($?,0,'concurrent replay succeeded');
-    open my $fh,'<',"result$n" or die $!;
-    push @results,decode_json(<$fh>);
-}
+my @results = concurrent(qw(project init),@init);
 my $r = $results[0];
 is_deeply($r,$results[1],'one Project, draft, brief and Run');
 isnt($r->{authorization_id},$saved->{authorization_id},'distinct Project Run');
