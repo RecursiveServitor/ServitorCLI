@@ -112,7 +112,7 @@ sub stage {
     # Workflows and instructions remain available to version with the Project.
     mkdir '.git/info' or die $!;
     open my $exclude,'>','.git/info/exclude' or die $!;
-    print {$exclude} "/.servitor/$_\n" for qw(providers/ resources.json run-defaults.json executors.json init.json);
+    print {$exclude} "/.servitor/$_\n" for qw(providers/ repositories.json resources.json run-defaults.json executors.json init.json);
     close $exclude or die $!;
     if ($files) {
         mkdir '.servitor' or die $!;

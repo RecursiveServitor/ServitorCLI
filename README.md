@@ -54,6 +54,8 @@ servitor start
 
 This creates a local `Ledger/` checkout and a sibling `Ledger.Specification.git/` repository. The specification branch stays empty until approval. Open `servitor web` in a second terminal in `Ledger/` to review the proposal.
 
+To [open an existing Project](docs/servitor.md#open-an-existing-project-in-a-workspace) from another Workspace, run `servitor project open ./Ledger.Specification --workspace review --show`. You can also open the local bare repository after its first publication. Opening resolves the Workspace's executor and repository mappings without authorizing Work.
+
 ## Telos project canvas
 
 Start in a new directory or an existing project. Inside Git, Servitor uses the checkout root. Outside Git it uses the current directory. For an existing Servitor configuration, see [upgrading a project](docs/servitor.md#upgrade-an-existing-project).

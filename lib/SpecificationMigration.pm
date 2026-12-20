@@ -1,7 +1,6 @@
 package SpecificationMigration;
 use strict;
 use warnings;
-use File::Temp ();
 use Fcntl qw(LOCK_SH);
 use JSON::PP;
 use SpecificationRoot ();
@@ -21,19 +20,7 @@ sub quote { TelosObligations::quote($_[0]) }
 sub verify {
     my ($target,$commit,$snapshot) = @_;
     my $files = SpecificationGit::base_files($target,$commit,$snapshot);
-    my $dir = File::Temp->newdir;
-    for my $path (sort keys %$files) {
-        my $name = substr($path,length $target->{prefix});
-        if ($name =~ m{\A(systems|features)/} && !-d "$dir/$1") {
-            mkdir "$dir/$1" or die "Create verification directory: $!\n";
-        }
-        my ($status,$bytes,$err) = SpecificationGit::command($target,'','cat-file','blob',$files->{$path});
-        die "Cannot read migrated file $path: $err\n" if $status;
-        open my $fh,'>:raw',"$dir/$name" or die "Open migrated file $name: $!\n";
-        print {$fh} $bytes or die "Write migrated file $name: $!\n";
-        close $fh or die "Close migrated file $name: $!\n";
-    }
-    my $doc = PortableSpecification::read_root("$dir");
+    my $doc = SpecificationGit::read_document($target,$files);
     die "Migrated revision $snapshot->{revision} differs from its Telos publication\n"
         unless $doc->{digest} eq $snapshot->{digest};
     return $files;

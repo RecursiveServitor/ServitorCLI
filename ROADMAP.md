@@ -1,12 +1,13 @@
 # ServitorCLI roadmap
 
-20 December 2026 · [Operator intent](docs/telos.md) · [Default workflows](docs/telos-workflow.md) · [Operator guide](docs/servitor.md)
+21 December 2026 · [Operator intent](docs/telos.md) · [Default workflows](docs/telos-workflow.md) · [Operator guide](docs/servitor.md)
 
 ## Workspace and Project setup
 
 - [x] [Initialize a Workspace and interview with Telos](docs/servitor.md#talk-to-telos-before-creating-a-project) before choosing a Project. A [live Sol interview](docs/reviews/live-workspace-telos-2026-12-20.md) resumed in another checkout and saved a brief under the original Run. [Scripted tests](tests/workspace-telos.t) cover isolation, revision, replay and retry.
 - [x] [Create a Project from a saved brief](docs/servitor.md#create-a-project-from-a-saved-brief). The [payout trial](docs/reviews/workspace-project-2026-12-20.md) retained the saved Markdown in a fresh Project Run. [Recovery tests](tests/project-create.t) cover interrupted creation, concurrent replay and the first approved publication to `<Project>.Specification.git`.
-- [ ] Next acceptance case — open an existing portable Project from a second Workspace. Resolve its repository membership and local executor choices without publishing machine-specific configuration.
+- [x] [Open a portable Project in another Workspace](docs/servitor.md#open-an-existing-project-in-a-workspace). [Two independent Workspaces](docs/reviews/project-open-2026-12-21.md) resolved the same specification with different providers, paths and branches. [Tests](tests/project-open.t) cover replay, concurrent updates, authority separation and conflicting revisions.
+- [ ] Next acceptance case — let Workspace Telos discuss an opened Project using its exact specification revision and local profile. Keep the interview independent of Project spending and approval, and retain the original snapshot if the branch moves.
 
 ## One specification per Project
 

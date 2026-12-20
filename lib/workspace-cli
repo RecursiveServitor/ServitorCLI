@@ -5,14 +5,13 @@ use FindBin;
 use lib $FindBin::Bin;
 use Cwd qw(abs_path);
 use Encode qw(decode encode_utf8 FB_CROAK);
-use File::Path qw(make_path);
+use Workspace ();
 use Getopt::Long qw(GetOptions :config no_auto_abbrev no_ignore_case);
 use JSON::PP;
 use Time::HiRes qw(sleep);
 use ExecutorProfiles ();
 use ProjectInit ();
 use ProjectWorkflows ();
-use ResourceConfig ();
 use RunGrants ();
 use Runs ();
 use WorkflowCheck ();
@@ -47,31 +46,8 @@ my %o;
 die $help unless $fields{$cmd} && GetOptions(\%o,'help|h','name=s',@{$fields{$cmd}});
 if ($o{help}) { print $help; exit }
 my $name = delete($o{name}) // 'default';
-die "Invalid Workspace name\n" unless ExecutorProfiles::name($name);
-die "Workspace commands require an operator context\n"
-    if $ENV{SERVITOR_EXECUTOR_REQUEST} || $ENV{SERVITOR_RUN_ID};
+Workspace::check_operator($name);
 umask 0077;
-
-sub enter {
-    my $base = $ENV{XDG_CONFIG_HOME} || "$ENV{HOME}/.config";
-    die "Expected absolute configuration directory\n" unless $base =~ m{\A/};
-    my $dir = "$base/servitor/workspaces/$name";
-    if ($cmd eq 'init') {
-        make_path($dir,{mode=>0700});
-    }
-    die "Run servitor workspace init --name $name first\n" unless -d $dir;
-    die "Expected a private Workspace directory\n" if -l $dir || !-o $dir || ((stat $dir)[2] & 0077);
-    chdir $dir or die "Enter Workspace: $!\n";
-    die "The Workspace configuration directory must be outside Git checkouts\n"
-        if Runs::project() ne abs_path('.') || -e '.git';
-    die "Unexpected Workspace configuration link\n" if -l '.servitor';
-    delete @ENV{qw(SERVITOR_PROVIDER_PROJECT SERVITOR_PROVIDER_WORKSPACE SERVITOR_CONTROL_PROJECT SERVITOR_EXECUTOR_SCOPE)};
-    if ($cmd ne 'init') {
-        my $file = ProjectInit::path('.servitor','init.json');
-        die "Run servitor workspace init --name $name first\n"
-            unless -f $file && (ResourceConfig::read_object($file)->{bundle}//'') eq 'workspace-v1';
-    }
-}
 
 sub configuration {
     my $catalog = ExecutorProfiles::catalog();
@@ -93,7 +69,7 @@ sub initialize {
     for my $field (qw(model effort)) {
         $o{$field} = decode('UTF-8',$o{$field},FB_CROAK) if defined $o{$field};
     }
-    enter();
+    Workspace::enter($name,1);
     my $receipt = ProjectInit::install($root,"$root/bundles/workspace-v1",\%o);
     delete $receipt->{project};
     return {%$receipt,%{configuration()},next=>"servitor workspace telos --name $name"};
@@ -263,7 +239,7 @@ sub telos {
     die $help if ($o{show} || $o{retry}) && !defined $id;
     die $help if $o{save} && (defined $message || !defined $seq);
     die $help if defined $seq && !$o{save} && !defined $message;
-    enter();
+    Workspace::enter($name);
     if ($o{list}) {
         die $help if defined $id;
         return [map { +{id=>$_->{id},sequence=>$_->{sequence},state=>$_->{state},brief=>$_->{refs}{brief}} }
@@ -287,7 +263,7 @@ sub telos {
 
 my $result = eval {
     if ($cmd eq 'init') { initialize() }
-    elsif ($cmd eq 'show') { die $help if @ARGV; enter(); configuration() }
+    elsif ($cmd eq 'show') { die $help if @ARGV; Workspace::enter($name); configuration() }
     else { telos() }
 };
 if (my $error = $@) { print STDERR "servitor workspace: $error"; exit 1 }

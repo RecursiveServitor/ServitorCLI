@@ -74,7 +74,7 @@ The Codex preset authorizes subscription use for new Project Runs. Choose it exp
 
 | Created locally | Purpose |
 | --- | --- |
-| `Ledger/` | New Git checkout on `main` with the editable starter. Its local Git exclusions keep provider executables, executor routes, grant files and installation receipt out of an ordinary `git add`. |
+| `Ledger/` | New Git checkout on `main` with the editable starter. Its local Git exclusions keep provider executables, executor routes, grant files, installation receipt and local repository registry out of an ordinary `git add`. |
 | `Ledger.Specification.git/` | Dedicated bare Git repository. The first approval publishes revision one on `main`. [Clone the published branch](cli-reference.md#publish-specifications-to-git) to read it in an editor. |
 | Project interview | The exact Markdown saved in the Workspace becomes the first brief. Its Run and the reserved Project and specification IDs are recorded in the JSON reply. |
 
@@ -102,6 +102,55 @@ servitor project init Ledger --workspace lab --from receipts \
 Repeat the same command from the same parent directory with the original input files and XDG settings. The initializer checks the Workspace Run and draft, completes any outstanding repository move, and reuses the reserved identities and first Run. A completed retry checks the existing binding and brief. It leaves edited workflows, grants and Git history alone. A changed request, an unrelated destination or a removed publication target on a completed Project results in an error.
 
 The [creation tests](../tests/project-create.t) cover two interrupted database writes, concurrent retries and publication after approval. The [payout trial](reviews/workspace-project-2026-12-20.md) used the saved brief from a live Sol conversation.
+
+## Open an existing Project in a Workspace
+
+Open a local specification checkout from a second Workspace. The example uses an existing `review` Workspace. Run `servitor workspace init --name review` once if you need to create it.
+
+```sh
+servitor project open ./Ledger.Specification --workspace review --show
+servitor project open --workspace review --list
+```
+
+Opening validates the document digest and remembers the source in the Workspace. `--show` includes the full snapshot. Omit the path to use the current directory. The reply includes the Project and specification IDs, revision, digest, locally resolved executor, mapped commits and any unresolved repository names.
+
+| Source | What Servitor reads |
+| --- | --- |
+| Dedicated checkout, embedded `specification/` or linked implementation | [The discovered specification](cli-reference.md#find-or-link-a-specification) on disk, including uncommitted edits. A digest mismatch fails the open. |
+| Dedicated bare repository such as `Ledger.Specification.git` | Document files at one HEAD commit, without creating a checkout. |
+| Publishing checkout such as `Ledger/` with no specification files | The locally tracked branch after the first publication. Its history and document must agree with the publishing ledger. |
+
+Opening is read-only for the Project. The Workspace records local choices under `.servitor/projects.json` in its private configuration directory. It creates no Run, contacts no provider and grants no publishing, repair or spending authority. Approval is reported as `unverified`. A document digest alone cannot prove an operator decision. A portable checkout or bare repository can be opened without the publisher's SQLite databases.
+
+### Map repositories and choose an executor
+
+If the Project declares logical repository names, opening it lists missing names under `unresolved`. Supply local roots explicitly. An older specification without a declaration accepts local mappings and reports `membership` as `local`. Servitor never searches for similarly named siblings.
+
+```sh
+servitor project open ./Ledger.Specification --workspace review \
+  --repository client=./ui --branch client=review \
+  --repository service=./api --profile telos
+```
+
+Each name selects a distinct Git repository. The default local branch is `main`. Servitor reads the branch commit and leaves the working tree and index alone. The selected profile defaults to `telos` from the chosen Workspace. An unavailable route is reported in `executor.excluded`. Resolution previews a provider without exercising it or copying a grant.
+
+Reuse the returned Project ID from any directory. The following example assumes you saved it in `project_id`.
+
+```sh
+servitor project open --workspace review --id "$project_id"
+```
+
+Reopening refreshes the specification, branch commits and profile selection. `--list` shows the last opened revision without refreshing it. A changed identity, a lower revision, conflicting content at the same revision or an invalid mapping leaves the prior registration intact. To switch to a moved checkout of the same Project, pass its new path and `--replace`. This resets the mappings and profile, so include the choices you want to keep. Identity and revision checks still apply.
+
+### Share logical repository names
+
+In the publishing Project, [configure the local registry](telos-workflow.md#verify-work-across-repositories). Export the names alongside `specification.json` in a working copy of the specification.
+
+```sh
+servitor project repositories --portable > ../Ledger.Specification/project-repositories.json
+```
+
+Review and commit the file in the specification repository to share it. This optional file contains only a format version, the two identity fields and a sorted array of repository names. It travels with the Git tree independently of the approved document digest. It supplies no checkout paths, branches, remote URLs, repair permissions or provider configuration. When membership changes, update the file explicitly. [The two-Workspace trial](reviews/project-open-2026-12-21.md) demonstrates independent mappings.
 
 ## Initialize and start a project
 

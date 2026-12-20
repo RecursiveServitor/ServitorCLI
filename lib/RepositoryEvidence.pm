@@ -40,6 +40,15 @@ sub registry {
     return $members;
 }
 
+# Project membership is independent of every local checkout and grant.
+sub portable {
+    my $binding = ProjectSpecification::inspect();
+    die "Expected a Project specification identity\n" unless defined $binding->{project_id};
+    my $members = registry();
+    return {version=>1,project_id=>$binding->{project_id},spec_id=>$binding->{spec_id},
+        repositories=>[sort keys %$members]};
+}
+
 sub names {
     my ($names,$members) = @_;
     my %seen;
@@ -93,6 +102,11 @@ sub implementation {
     my $target = target($members,$name);
     $grants->{$name} = TelosObligations::digest({entry=>$members->{$name},target=>$target})
         if $grants && $members->{$name}{repair_paths};
+    return commit($target,$name,$seen);
+}
+
+sub commit {
+    my ($target,$name,$seen) = @_;
     die "Duplicate repository '$name'\n" if $seen->{$target->{repository}}++;
     my $head = SpecificationGit::head($target);
     die "Missing local commit for '$name'\n" unless length($head)

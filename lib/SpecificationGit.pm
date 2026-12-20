@@ -70,8 +70,8 @@ sub contains {
 
 # Own only the exported paths. Include modes and every file below systems/
 # and features/ so a new, unlisted file cannot disappear during publication.
-sub base_files {
-    my ($target,$head,$prior) = @_;
+sub tree_files {
+    my ($target,$head) = @_;
     my $prefix = $target->{prefix};
     my %actual;
     if (length $head) {
@@ -90,6 +90,34 @@ sub base_files {
             $actual{$name} = $oid;
         }
     }
+    return \%actual;
+}
+
+# Read only portable document blobs, never arbitrary tree paths or filters.
+# Migration passes a verified tree. A new Workspace has no local ledger.
+sub read_document {
+    my ($target,$files) = @_;
+    my $dir = File::Temp->newdir;
+    for my $path (sort keys %$files) {
+        my $name = substr($path,length $target->{prefix});
+        die "Unexpected specification file $name\n" unless $name =~
+            m{\A(?:specification\.json|project\.md|\.gitattributes|(?:systems|features)/[a-z][a-z0-9._-]{0,99}\.md)\z};
+        if ($name =~ m{\A(systems|features)/} && !-d "$dir/$1") {
+            mkdir "$dir/$1" or die "Create verification directory: $!\n";
+        }
+        my ($status,$bytes,$err) = command($target,'','cat-file','blob',$files->{$path});
+        die "Cannot read specification file $path: $err\n" if $status;
+        open my $fh,'>:raw',"$dir/$name" or die "Open specification file $name: $!\n";
+        print {$fh} $bytes or die "Write specification file $name: $!\n";
+        close $fh or die "Close specification file $name: $!\n";
+    }
+    return PortableSpecification::read_root("$dir");
+}
+
+sub base_files {
+    my ($target,$head,$prior) = @_;
+    my $prefix = $target->{prefix};
+    my %actual = %{tree_files($target,$head)};
     my $files = $prior ? PortableSpecification::files($prior) : {};
     my %old;
     for my $key (sort keys %$files) {

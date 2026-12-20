@@ -1,0 +1,241 @@
+#!/usr/bin/env perl
+use strict;
+use warnings;
+use FindBin;
+use lib $FindBin::Bin;
+use Cwd qw(abs_path getcwd);
+use Encode qw(encode_utf8);
+use Fcntl qw(LOCK_EX);
+use File::Spec;
+use File::Temp ();
+use Getopt::Long qw(GetOptions :config no_auto_abbrev no_ignore_case);
+use JSON::PP;
+use ExecutorProfiles ();
+use PortableSpecification ();
+use ProjectSpecification ();
+use RepositoryEvidence ();
+use SpecificationPublication ();
+use Runs ();
+use SpecificationGit ();
+use SpecificationRoot ();
+use Workspace ();
+
+my $help = <<'HELP';
+Usage: servitor project open [PATH | --id PROJECT_ID] [--workspace NAME]
+          [--repository NAME=PATH ...] [--branch NAME=BRANCH ...]
+          [--profile NAME] [--show] [--replace]
+       servitor project open --list [--workspace NAME]
+
+Open a specification checkout, linked implementation, dedicated bare
+repository or tracked publisher. PATH defaults to the current directory.
+--show includes the document. --list shows the last opened revision.
+Map logical names to local Git roots. Branches default to main. The profile
+defaults to the Workspace's telos profile. Use --replace to change the source
+or reset the local mappings and profile. Opening grants no execution or
+publication authority. No provider, network operation or checkout is started.
+HELP
+my %o;
+die $help unless GetOptions(\%o,qw(help|h workspace=s id=s repository=s@ branch=s@ profile=s list show replace));
+if ($o{help}) { print $help; exit }
+my $workspace = delete($o{workspace}) // 'default';
+die $help if @ARGV > 1 || (@ARGV && defined $o{id}) || ($o{list} && (@ARGV || keys(%o)>1));
+my $cwd = getcwd();
+my $json = JSON::PP->new->canonical->utf8;
+my $index = '.servitor/projects.json';
+umask 0077;
+delete @ENV{qw(GIT_DIR GIT_COMMON_DIR GIT_WORK_TREE GIT_OBJECT_DIRECTORY
+    GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_NAMESPACE GIT_INDEX_FILE GIT_PREFIX)};
+@ENV{qw(GIT_NO_LAZY_FETCH GIT_ALLOW_PROTOCOL GIT_OPTIONAL_LOCKS)} = (1,'',0);
+
+sub canonical {
+    my ($path) = @_;
+    my $root = abs_path(File::Spec->rel2abs($path,$cwd));
+    die "Missing local directory $path\n" unless length($path) && defined $root && -d $root;
+    return SpecificationRoot::path_text($root);
+}
+
+# Read a bare publication directly at one commit. No checkout, filters,
+# remote access, or changes to the publisher's branch or index.
+sub bare {
+    my ($path) = @_;
+    my $target = {repository=>$path,prefix=>''};
+    die "Expected a bare specification repository\n"
+        unless SpecificationGit::git($target,'',qw(rev-parse --is-bare-repository)) eq 'true';
+    my ($status,$head) = SpecificationGit::command($target,'',qw(rev-parse --verify), 'HEAD^{commit}');
+    die "Bare repository has no readable publication at HEAD\n" if $status;
+    chomp $head;
+    return committed($target,$head,'bare');
+}
+
+sub committed {
+    my ($target,$head,$layout) = @_;
+    my $files = SpecificationGit::tree_files($target,$head);
+    my $doc = SpecificationGit::read_document($target,$files);
+    my $member_file = $target->{prefix}.'project-repositories.json';
+    my $entry = SpecificationGit::git($target,'','ls-tree',$head,'--',$member_file);
+    my $declaration;
+    if (length $entry) {
+        die "Expected regular project-repositories.json\n"
+            unless $entry =~ /\A100644 blob ([0-9a-f]+)\t\Q$member_file\E\z/;
+        $declaration = decode_json(SpecificationGit::git($target,'','cat-file','blob',$1))
+            // die "Invalid project-repositories.json\n";
+    }
+    return ($doc,{layout=>$layout,root=>$target->{repository},commit=>$head},$declaration);
+}
+
+# An initialized publisher can have no files from the specification in its
+# own checkout. Only its explicit local tracking record can select a branch.
+sub publisher {
+    my $binding = ProjectSpecification::local_binding();
+    die "The Project has no published specification yet\n" if $binding->{state} eq 'draft';
+    die "No portable specification here. Supply the specification checkout or bare repository.\n"
+        unless $binding->{state} eq 'published';
+    my $target = SpecificationPublication::tracking();
+    die "No tracked specification branch here\n" unless $target && $target->{head};
+    die "Recover pending specification publication first\n" if $target->{pending};
+    my $head = SpecificationGit::head($target);
+    die "Tracked specification branch history was replaced\n"
+        unless SpecificationGit::contains($target,$target->{head},$head);
+    my ($doc,$location,$names) = committed($target,$head,'tracked');
+    die "Tracked branch does not contain the latest local publication\n"
+        unless $doc->{revision} == $binding->{current_revision}
+            && ProjectSpecification::check_binding($doc)->{state} eq 'published';
+    return ($doc,{%$location,branch=>$target->{branch}},$names);
+}
+
+sub source {
+    my ($path) = @_;
+    my $dir = encode_utf8($path);
+    return bare($path) if -f "$dir/HEAD" && -d "$dir/objects" && !-e "$dir/.git";
+    my $prior = getcwd();
+    chdir $dir or die "Enter specification checkout: $!\n";
+    my $found = SpecificationRoot::discover();
+    unless ($found) {
+        my @published = publisher();
+        chdir $prior or die "Return to Workspace: $!\n";
+        return @published;
+    }
+    chdir $prior or die "Return to Workspace: $!\n";
+    my $doc = delete $found->{document};
+    my $file = encode_utf8($found->{root}).'/project-repositories.json';
+    my $decl = SpecificationRoot::present($file)
+        ? (JSON::PP->new->decode(PortableSpecification::load_file($file)) // die "Invalid project-repositories.json\n")
+        : undef;
+    return ($doc,$found,$decl);
+}
+
+sub membership {
+    my ($doc,$decl) = @_;
+    return unless defined $decl;
+    ExecutorProfiles::fields('project-repositories.json',$decl,qw(version project_id spec_id repositories));
+    die "Repository manifest does not match the Project and specification\n"
+        unless encode_json($decl->{version}) eq '1'
+            && ExecutorProfiles::string($decl->{project_id}) && $decl->{project_id} eq $doc->{project_id}
+            && ExecutorProfiles::string($decl->{spec_id}) && $decl->{spec_id} eq $doc->{spec_id};
+    my $names = $decl->{repositories};
+    die "Expected repository names\n" unless ref($names) eq 'ARRAY';
+    my %members;
+    for my $name (@$names) {
+        die "Expected distinct repository names\n" unless ExecutorProfiles::name($name) && !$members{$name}++;
+    }
+    return \%members;
+}
+
+sub mappings {
+    my ($items) = @_;
+    my %values;
+    for my $item (@{$items // []}) {
+        my ($name,$value) = split /=/,$item,2;
+        die "Expected distinct NAME=VALUE mappings\n" unless ExecutorProfiles::name($name)
+            && defined($value) && length($value) && !exists $values{$name};
+        $values{$name} = $value;
+    }
+    return \%values;
+}
+
+sub repositories {
+    my ($members,$saved) = @_;
+    my $paths = mappings($o{repository});
+    my $branches = mappings($o{branch});
+    my %names = map { $_=>1 } (keys %$saved,keys %$paths,keys %$branches);
+    my (%bindings,%pins,%seen);
+    for my $name (sort keys %names) {
+        die "Undeclared repository '$name'\n" if $members && !$members->{$name};
+        my $prior = $saved->{$name} // {};
+        my $path = exists $paths->{$name} ? canonical($paths->{$name}) : $prior->{path};
+        die "Supply --repository $name=PATH\n" unless defined $path;
+        my $branch = $branches->{$name} // $prior->{branch} // 'main';
+        my $target = SpecificationGit::target(encode_utf8($path),$branch,0);
+        my $commit = RepositoryEvidence::commit($target,$name,\%seen);
+        $bindings{$name} = {path=>$path,branch=>$branch};
+        $pins{$name} = {%{$bindings{$name}},commit=>$commit};
+    }
+    my @missing = sort grep { !exists $pins{$_} } keys %{$members // {}};
+    return (\%bindings,\%pins,\@missing);
+}
+
+sub save {
+    my ($data) = @_;
+    my $bytes = $json->encode($data);
+    return if -f $index && encode_utf8(PortableSpecification::load_file($index)) eq $bytes;
+    my $tmp = File::Temp->new(DIR=>'.servitor');
+    print {$tmp} $bytes or die "Write Workspace Projects: $!\n";
+    close $tmp or die "Close Workspace Projects: $!\n";
+    rename "$tmp",$index or die "Save Workspace Projects: $!\n";
+}
+
+sub run {
+    die "Use an absolute state directory\n" unless $Runs::dir =~ m{\A/};
+    Workspace::enter($workspace);
+    open my $lock,'<','.servitor' or die "Open Workspace: $!\n";
+    flock($lock,LOCK_EX) or die "Lock Workspace: $!\n";
+    my $data = SpecificationRoot::present($index) ? JSON::PP->new->decode(PortableSpecification::load_file($index))
+        : {version=>1,projects=>{}};
+    die "Invalid Workspace Projects\n" unless ref($data) eq 'HASH' && encode_json($data->{version}) eq '1'
+        && ref($data->{projects}) eq 'HASH';
+    my $projects = $data->{projects};
+    if ($o{list}) {
+        return [map { my $p = $projects->{$_}; +{project_id=>$_,map { $_=>$p->{$_} } qw(title spec_id revision path profile)} }
+            sort keys %$projects];
+    }
+    my $id = defined $o{id} ? SpecificationRoot::path_text($o{id}) : undef;
+    die "Unknown Workspace Project '$id'\n" if defined $id && !exists $projects->{$id};
+    my $path = defined $id ? $projects->{$id}{path} : canonical($ARGV[0] // '.');
+    my ($doc,$location,$declaration) = source($path);
+    my $members = membership($doc,$declaration);
+    die "Project identity changed\n" if defined $id && $doc->{project_id} ne $id;
+    $id = $doc->{project_id};
+    for my $other (keys %$projects) {
+        next if $other eq $id;
+        die "Project identity conflict\n" if $projects->{$other}{path} eq $path
+            || $projects->{$other}{spec_id} eq $doc->{spec_id};
+    }
+    my $old = $projects->{$id};
+    if ($old) {
+        die "Project specification identity changed\n" if $old->{spec_id} ne $doc->{spec_id};
+        die "Different Project source. Use --replace to switch checkouts.\n"
+            if $old->{path} ne $path && !$o{replace};
+        die "Conflicting content at the same specification revision\n"
+            if $old->{revision} == $doc->{revision} && $old->{digest} ne $doc->{digest};
+        die "Older specification revision\n" if $old->{revision} > $doc->{revision};
+    }
+    my $local = $o{replace} ? {} : $old // {};
+    die "Repository manifest removed. Use --replace to reset local mappings.\n"
+        if !$members && ($local->{membership}//'') eq 'declared';
+    my ($bindings,$pins,$missing) = repositories($members,$local->{repositories} // {});
+    my $profile = $o{profile} // $local->{profile} // 'telos';
+    my ($routes,$blocked) = ExecutorProfiles::inspect(ExecutorProfiles::catalog(),$profile);
+    my $resolution = ExecutorProfiles::resolve($routes,$blocked);
+    my %summary = map { $_=>$doc->{$_} } qw(spec_id revision digest title);
+    my $membership = $members ? 'declared' : 'local';
+    $projects->{$id} = {%summary,path=>$path,profile=>$profile,membership=>$membership,repositories=>$bindings};
+    save($data);
+    return {workspace=>$workspace,project_id=>$id,%summary,path=>$path,%$location,
+        read_only=>JSON::PP::true,approval=>'unverified',executor=>{profile=>$profile,%$resolution},
+        membership=>$membership,repositories=>$pins,unresolved=>$missing,
+        $o{show} ? (snapshot=>$doc) : ()};
+}
+
+my $result = eval { run() };
+if (my $error = $@) { print STDERR "servitor project open: $error"; exit 1 }
+print $json->encode($result),"\n";

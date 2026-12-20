@@ -61,7 +61,8 @@ Usage: servitor COMMAND [options]
   status
   project init NAME --from CONVERSATION [--workspace NAME] --preset codex
   project specification [--adopt SPEC_ID | --link PATH]
-  project repositories --spec REF [--repository NAME ...]
+  project open [PATH | --id PROJECT_ID | --list] [--workspace NAME]
+  project repositories --portable | --spec REF [--repository NAME ...]
   project reconcile [--revision N]
   project brief --file PATH
   project composer [--file PATH]
@@ -109,7 +110,7 @@ my %options = (
     'action archive' => [qw(instance=s expected=s)],
     'actualization retry' => [qw(instance=s)],
     'project specification' => [qw(adopt=s link=s json)],
-    'project repositories' => [qw(spec=s repository=s@ json)],
+    'project repositories' => [qw(spec=s repository=s@ portable json)],
     'project reconcile' => [qw(revision=s json)],
     'project brief' => [qw(file=s)],
     'project composer' => [qw(file=s json)],
@@ -2485,7 +2486,12 @@ if ($command eq 'workflow catalog') {
     }
 } elsif ($command eq 'project repositories') {
     require RepositoryEvidence;
-    line(RepositoryEvidence::capture($opt{spec},$opt{repository}));
+    if ($opt{portable}) {
+        die "--portable exports all names without a revision or a subset\n" if defined $opt{spec} || $opt{repository};
+        line(RepositoryEvidence::portable());
+    } else {
+        line(RepositoryEvidence::capture($opt{spec},$opt{repository}));
+    }
 } elsif ($command eq 'project reconcile') {
     require ProjectReconciliation;
     my $root = ProjectSpecification::inspect();

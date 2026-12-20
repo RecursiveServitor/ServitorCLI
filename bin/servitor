@@ -68,7 +68,10 @@ HELP
     esac
     shift; exec "$root/workspace" "$@" ;;
   project)
-    if [ "${2:-}" = init ]; then shift 2; exec perl "$root/lib/project-create" "$@"; fi
+    case ${2:-} in
+      init) shift 2; exec perl "$root/lib/project-create" "$@" ;;
+      open) shift 2; exec perl "$root/lib/project-open" "$@" ;;
+    esac
     exec "$root/servitor" "$@" ;;
   step|status|pause|resume|drain|action|event|decision|effect|actualization) exec "$root/servitor" "$@" ;;
   schedule|job|monitor|stop|queue|telos|workflow)
