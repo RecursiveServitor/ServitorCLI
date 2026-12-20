@@ -44,7 +44,7 @@ put('cut/git',<<'SCRIPT');
 set -eu
 if [[ " $* " == *" update-ref --no-deref "* ]]; then
     if [[ $CUT == race ]]; then
-        "$REAL" --git-dir="$REPO" update-ref refs/heads/specs "$RACER"
+        "$REAL" --git-dir="$REPO" update-ref "${RACE_REF:-refs/heads/specs}" "$RACER"
     else
         if [[ $CUT == after ]]; then "$REAL" "$@"; fi
         grep -aq '/telos' "/proc/$PPID/cmdline" || exit 78
@@ -195,6 +195,100 @@ reject(qr/Conflicting specification roots/,qw(track --repository . --branch spec
 is(spec(@track,'specs')->{head},$reserved->{candidate},'can reattach the matching exported branch');
 spec('untrack');
 is_deeply(spec(qw(receipt --operation-id second)),$second,'receipt retained after untracking');
+
+# Rehearse cutover on the same three revisions, including the approved
+# admission and its still-reserved workflow visit. Keep the old branch.
+my $visit = one(qw(workflow instance show --id amendment));
+my $events = [run(qw(telos event list))];
+my $admissions = [run(qw(telos delivery list))];
+my $work = one(qw(telos work create --spec-id),$id,qw(--spec-revision 1 --instructions-file),"$dir/body",
+    '--criteria-file',"$dir/body");
+one(qw(telos execution create --id original --ref),$work->{ref});
+one(qw(telos execution update --id original --status succeeded));
+one(qw(telos evidence add --execution-id original --kind commit --ref),$start);
+my $evidence = [run(qw(telos evidence list --work-id),$work->{id})];
+my $basis = one(qw(telos resolve --ref),$work->{ref});
+my @migrate = qw(migrate --operation-id transfer);
+my @dest = qw(--repository ../Ledger.Specification --branch main);
+git(qw(init -q --bare -b main ../Ledger.Specification));
+my @repo = qw(-C ../Ledger.Specification);
+my @fourth = ('publish','--id',$id,qw(--expected 3 --operation-id fourth --body-file),"$dir/body");
+reject(qr/base conflict/,@migrate,qw(--embedded --repository . --branch specs));
+is(spec('tracking')->{state},'untracked','preflight conflict leaves no reservation');
+
+# A rival writer changes the branch between verification and compare-and-swap.
+git(qw(branch race),$start);
+{
+    local @ENV{qw(PATH REAL REPO RACER CUT)} = ("$dir/cut:$ENV{PATH}",$real,"$dir/Ledger/.git",$other,'race');
+    local $ENV{RACE_REF} = 'refs/heads/race';
+    reject(qr/conflicted/,qw(migrate --operation-id race --embedded --repository . --branch race));
+}
+is(git(qw(rev-parse race)),$other,'competing history survived migration');
+reject(qr/branch moved/,qw(migrate --operation-id race));
+is(spec(qw(migrate --operation-id race --rollback))->{state},'rolled_back','abandon a conflicted operation');
+is(git(qw(rev-parse race)),$other,'rollback never rewinds the rival writer');
+
+# Roll back a prepared transfer even after Git moved. Keep the archived
+# chain and re-enable ordinary publication against the original local head.
+my $archive = "../R\xc3\xb8d.Specification";
+git(qw(init -q --bare -b main),$archive);
+my @abort = (qw(migrate --operation-id),"r\xc3\xb8d");
+interrupt('after',@abort,'--repository',$archive,qw(--branch main));
+my $archived = git('-C',$archive,qw(rev-parse main));
+my $rolled = spec(@abort,'--rollback');
+is($rolled->{state},'rolled_back','rollback releases the local writer');
+is($rolled->{operation_id},"r\x{f8}d",'operation identity survives UTF-8 round trip');
+is($rolled->{candidate},$archived,'receipt identifies the archived branch tip');
+is_deeply(spec(@abort),$rolled,'lost rollback response cannot reactivate the transfer');
+is(spec('tracking')->{state},'untracked','original local binding restored');
+is(git('-C',$archive,qw(rev-parse main)),$archived,'rollback preserves all Git history');
+
+interrupt('before',@migrate,@dest);
+my $intent = spec('tracking')->{migration};
+is($intent->{operation_id},'transfer','tracking exposes migration before branch update');
+is($intent->{revision},3,'complete verified history is staged');
+is(git(@repo,qw(for-each-ref refs/heads)),'','no partial prefix visible in Git');
+reject(qr/pending specification migration/,@fourth);
+reject(qr/pending specification migration/,qw(publish --id),$id,qw(--expected 3 --body-file),"$dir/body");
+reject(qr/pending specification migration/,qw(untrack));
+reject(qr/pending specification migration/,@track,'specs');
+reject(qr/pending specification migration/,qw(migrate --operation-id rival),@dest);
+reject(qr/another destination/,@migrate,qw(--embedded --repository . --branch specs));
+is_deeply(spec(@next),spec(qw(show --id),$id),'prior publication still replays during migration');
+git(@repo,qw(prune --expire=now));
+system('sqlite3',$db,"UPDATE spec_revisions SET body=body||'!' WHERE revision=2;")==0 or die;
+reject(qr/history differs/,@migrate);
+system('sqlite3',$db,"UPDATE spec_revisions SET body=substr(body,1,length(body)-1) WHERE revision=2;")==0 or die;
+interrupt('after',@migrate);
+is(git(@repo,qw(rev-parse main)),$intent->{candidate},'recreated exact chain after pruning and lost Git response');
+is_deeply(spec('tracking')->{migration},$intent,'pending until activation commits');
+reject(qr/pending specification migration/,@fourth);
+system('sqlite3',$db,"CREATE TRIGGER stop_activation BEFORE UPDATE OF state ON specification_migrations
+    BEGIN SELECT RAISE(ABORT,'cutover interrupted'); END;")==0 or die;
+reject(qr/cutover interrupted/,@migrate);
+is_deeply(spec('tracking')->{migration},$intent,'no active target if final transaction fails');
+system('sqlite3',$db,'DROP TRIGGER stop_activation')==0 or die;
+my $migration = spec(@migrate);
+is($migration->{state},'completed','resume the prepared migration');
+is_deeply(spec(@migrate,@dest),$migration,'identical destination replays the original receipt');
+is(spec('tracking')->{head},$intent->{candidate},'cutover binds the verified tip');
+is(git(@repo,qw(rev-list --count main)),3,'one commit per revision, no duplicate imports');
+is_deeply([map { $_->{ref} } @{$migration->{history}}],[map { $_->{subject} } @$events],
+    'every migrated commit maps to the original event subject');
+is_deeply([run(qw(telos event list))],$events,'no publication event replayed');
+is_deeply([run(qw(telos delivery list))],$admissions,'no new admission');
+is_deeply(spec(qw(receipt --operation-id second)),$second,'preserve approved receipt and original Git provenance');
+is_deeply(one(qw(workflow instance show --id amendment)),$visit,'reserved workflow visit remains unchanged');
+is_deeply(one(qw(telos resolve --ref),$work->{ref}),$basis,'original Work still resolves to its exact basis');
+is_deeply([run(qw(telos evidence list --work-id),$work->{id})],$evidence,'evidence remains on its original execution');
+reject(qr/Untrack/,qw(migrate --operation-id other),@dest);
+reject(qr/Already migrated/,@migrate,'--rollback');
+is(spec(@fourth)->{revision},4,'continue normal publication');
+is(git(@repo,qw(rev-parse main^)),$intent->{candidate},'new publication extends migrated history');
+is_deeply(spec(@migrate),$migration,'late replay leaves the later head in place');
+is(git(@repo,qw(rev-list --count main)),4,'late replay adds no commits');
+is(git(qw(rev-parse specs)),$reserved->{candidate},'former branch stays put');
+
 # A first admission uses the draft reserved by tracking on a fresh Project.
 chdir $dir or die $!;
 git(qw(init -q -b main Fresh));
@@ -218,4 +312,17 @@ is($admission->{spec_id},$draft_id,'initial admission uses the reserved Project 
 is_deeply(spec(@initial),$admission,'initial admission replay returns the same receipt');
 is(scalar run(qw(telos delivery list)),1,'one initial admission');
 is(git(qw(-C ../Fresh.Specification rev-list --count main)),1,'one initial commit');
+
+# After rollback a Project can publish again without a Git destination.
+chdir $dir or die $!;
+mkdir 'local' or die $!;
+chdir 'local' or die $!;
+my $local = spec(qw(publish --title Local --body-file),"$dir/body");
+one(qw(project specification --adopt),$local->{id});
+git(qw(init -q --bare -b main ../local.git));
+interrupt('after',qw(migrate --operation-id cancel --repository ../local.git --branch main));
+spec(qw(migrate --rollback --operation-id cancel));
+is(spec(qw(publish --id),$local->{id},qw(--expected 1 --body-file),"$dir/body")->{revision},2,
+    'rollback restores ordinary SQLite publication even without an operation ID');
+is(git(qw(-C ../local.git rev-list --count main)),1,'rolled-back destination receives no new publications');
 done_testing;

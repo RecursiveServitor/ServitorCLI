@@ -205,7 +205,7 @@ servitor telos spec track --repository . --branch specifications --embedded
 
 Use one destination. The branch must be a direct local branch outside every checked-out worktree. Servitor can create it when the repository has no branches. It never pushes. The dedicated layout owns the exported files at the root and the embedded layout owns them under `specification/`. Unrelated implementation commits can advance the branch between publications.
 
-For an already published Project, first [export the current revision](#export-and-read-one-specification-revision) and commit the exact export to the destination branch. Tracking checks every managed file, including `.gitattributes`, and starts from there. It leaves earlier history in SQLite. An external edit to a managed file must be reconciled before publication can continue.
+For an already published Project, [migrate the full history](#migrate-existing-specification-history) or start with a single snapshot. For the latter, [export the current revision](#export-and-read-one-specification-revision) and commit the exact export to the destination branch. Tracking checks every managed file, including `.gitattributes`, and starts from there. It leaves earlier history in SQLite. An external edit to a managed file must be reconciled before publication can continue.
 
 #### Recover an interrupted publication
 
@@ -220,6 +220,32 @@ servitor telos spec receipt --operation-id "$operation"
 If `tracking` reports `pending`, use its `operation_id`. Recovery revalidates the saved proposal and workflow reservation where applicable. It can rebuild the prepared commit even if the temporary draft file was removed. When the commit has already landed, recovery finishes SQLite without moving the branch again. The controller does this automatically when it observes a matching pending Telos effect. A completed receipt includes the Git branch, base, commit and specification digest.
 
 A branch that moved away from the pinned base without the prepared commit causes a conflict. Preserve the competing work and inspect both histories before reconciling. The pending operation blocks other publications and destination changes. After resolution, retry the same operation. Use `servitor telos spec untrack` to stop future Git writes once no operation is pending. Existing commits and receipts remain available.
+
+### Migrate existing specification history
+
+Run this once from the publishing Project to put **all published revisions** on a local branch. If the Project has several historical Specs, [adopt the intended root](telos-workflow.md#one-specification-per-project) first. Migration follows only the bound Spec. A draft with no publications can start with [`spec track`](#publish-specifications-to-git).
+
+```sh
+git init --bare -b main ../Ledger.Specification.git
+servitor telos spec migrate --operation-id ledger-history \
+  --repository ../Ledger.Specification.git --branch main
+servitor telos spec tracking
+```
+
+For the embedded layout, create a branch from an implementation commit and pass `--repository . --branch specifications --embedded`. The branch must be outside all checked-out worktrees, with the managed paths empty. Unrelated files stay in place. If the Project already tracks a branch, finish any pending publication and use `spec untrack` before migrating to a fresh destination.
+
+Servitor builds one commit per revision in order, preserving publication times. Each commit names its original `telos:spec:<id>:<revision>` reference. Servitor reads back the committed files through the portable reader and compares every digest with its Telos revision. It records the verified chain locally, then moves the branch once, conditional on its original tip. Only then does one SQLite transaction activate the destination and complete the migration. New publications extend that branch and require operation IDs.
+
+The receipt's `history` lists the original `ref`, `digest` and Git `commit` for every revision. Existing approval receipts, admissions, Work, evidence, drafts and workflow visits keep their original identities. Migration emits no publication events. Keep the Servitor state directory for decisions, receipts and runtime state. A clone alone can reconstruct specification content.
+
+#### Recover or roll back a migration
+
+Run `servitor telos spec tracking`. A `migrating` result includes the operation ID and proposed tip. During this interval the Project blocks new publications and destination changes. Existing receipts remain readable. Choose one of the following actions.
+
+- **Resume** with `servitor telos spec migrate --operation-id ledger-history`. Servitor rebuilds and checks the same chain, including after Git prunes unreachable commits. If the proposed tip already landed, it finishes activation without another commit. Repeating a completed operation returns its original receipt.
+- **Roll back** with `servitor telos spec migrate --operation-id ledger-history --rollback`. This releases the Project for local publication and records `rolled_back`. Any branch already written remains intact. A retry of that ID returns the rollback receipt. Use a fresh ID for a new migration.
+
+If the branch moved independently, inspect the competing history. Rollback preserves it. If interruption occurred before Servitor recorded a plan, rerun the original command with the destination. After successful activation, use `servitor telos spec untrack` to stop future Git writes. A retained branch can be tracked again while its managed files match the current publication.
 
 ### Inspect an edited specification
 

@@ -37,7 +37,8 @@ See the [implementation plan](docs/plans/project-specification.md) for the first
 - [x] [Resolve one Project identity](docs/cli-reference.md#find-or-link-a-specification) across dedicated, embedded and linked checkouts. [Tests](tests/specification-root.t) cover moves, conflicting roots and read-only clones.
 - [x] [Check decision authority](docs/cli-reference.md#inspect-an-edited-specification) across external edits, merges and delegated technical amendments. Rebuild the content index from Git alone.
 - [x] [Publish to a local Git branch](docs/cli-reference.md#publish-specifications-to-git) and [recover interrupted updates](tests/specification-publication.t) across Git and SQLite.
-- [ ] [Migrate existing specification history](docs/plans/project-specification.md#portable-specifications) and verify Work across independently versioned repositories.
+- [x] [Migrate existing specification history](docs/cli-reference.md#migrate-existing-specification-history) with verified Telos references, resumable activation and rollback.
+- [ ] [Verify Work across independently versioned repositories](docs/plans/project-specification.md#portable-specifications).
 
 ## What works today
 

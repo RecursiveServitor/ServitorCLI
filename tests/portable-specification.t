@@ -93,7 +93,7 @@ symlink "$dir/empty","$dir/alias" or die $!;
 reject(qr/Expected directory/,@export,"$dir/alias/");
 ok(!-e "$dir/empty/project.md",'symlinked destination remains empty');
 my $before = get($db);
-my $latest;
+my ($latest,@snapshots);
 for my $rev (1,2,3) {
     my $source = one(qw(telos spec show --id),$id,'--revision',$rev);
     my $expected = {project_id=>$binding->{project_id},spec_id=>$id,
@@ -126,6 +126,7 @@ for my $rev (1,2,3) {
         my $output = run($cli,qw(telos spec),@read,$copy,'--expect-digest',$digest);
         is($output,$bytes,'both layouts give byte-identical JSON') if $embedded;
         $bytes = $output;
+        $snapshots[$rev] = $output;
         is_deeply(decode_json($output),{%$expected,digest=>$digest},
             "read exact publication $rev from a clean clone of $name");
         ok(!-e "$dir/offline",'portable read has no database side effects');
@@ -168,4 +169,34 @@ unlink "$latest/features/report.md" or die $!;
 reject(qr/Missing or duplicate/,@read,$latest);
 symlink "$dir/source/body","$latest/features/report.md" or die $!;
 reject(qr/regular file/,@read,$latest);
+
+# Migrate the original history in one branch transaction, including retired
+# contracts and revisions published without an explicit operation ID.
+my $destination = "$dir/history";
+run(qw(git init -q -b main),$destination);
+put("$destination/code","untouched\n");
+run(qw(git -C),$destination,qw(add code));
+run(qw(git -C),$destination,qw(-c user.name=Fixture -c user.email=test@example.invalid commit -qm Code));
+run(qw(git -C),$destination,qw(branch docs));
+my @migrate = (qw(migrate --embedded --operation-id backfill --branch docs --repository),$destination);
+run('sqlite3',$db,"UPDATE spec_revisions SET body=body||'broken' WHERE revision=2;");
+reject(qr/disagrees with specification metadata/,@migrate);
+is(run(qw(git -C),$destination,qw(rev-list --count docs)),"1\n",'an invalid middle revision publishes no partial history');
+is(one(qw(telos spec tracking))->{state},'untracked','preflight failure leaves local publication active');
+run('sqlite3',$db,"UPDATE spec_revisions SET body=substr(body,1,length(body)-6) WHERE revision=2;");
+my $result = one(qw(telos spec),@migrate);
+is($result->{revision},3,'complete verified history activates');
+is(run(qw(git -C),$destination,qw(show docs:code)),"untouched\n",'preserve unrelated implementation files');
+run(qw(git clone --no-local -q -b docs),$destination,"$dir/migrated");
+for my $rev (1..3) {
+    my $entry = $result->{history}[$rev-1];
+    is($entry->{ref},"telos:spec:$id:$rev","exact reference for revision $rev");
+    like(run(qw(git -C),"$dir/migrated",qw(log -1 --format=%B),$entry->{commit}),
+        qr/^Telos-Ref: \Q$entry->{ref}\E$/m,'historical commit names the original Telos revision');
+    run(qw(git -C),"$dir/migrated",qw(checkout -q --detach),$entry->{commit});
+    local $ENV{XDG_STATE_HOME} = "$dir/offline";
+    my $copy = run($cli,qw(telos spec read --expect-digest),$entry->{digest},'--root',"$dir/migrated/specification");
+    is($copy,$snapshots[$rev],"migrated revision $rev reads identically to the independent export");
+}
+ok(!-e "$dir/offline",'historical commits work without the ledger');
 done_testing;

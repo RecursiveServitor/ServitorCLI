@@ -30,6 +30,8 @@ Usage: servitor telos COMMAND [options]
   implement --spec-id SPEC --spec-revision REV --operation-id UUID
   obligation {define|list|assess} [options] (see obligation --help)
   spec track --repository PATH --branch NAME [--embedded]  Publish to a local Git branch.
+  spec migrate --operation-id ID --repository PATH --branch NAME [--embedded]
+  spec migrate --operation-id ID [--rollback]  Resume, replay or abandon a prepared migration.
   spec tracking           Show the destination and pending operation.
   spec untrack            Stop future Git publication.
   spec recover --operation-id ID  Resume a prepared Git publication.
@@ -67,6 +69,7 @@ my %options = (
     'event list' => [qw(after=s)],
     'spec admit' => [qw(interview=s approval=s operation-id=s decision=s)],
     'spec track' => [qw(repository=s branch=s embedded)],
+    'spec migrate' => [qw(operation-id=s repository=s branch=s embedded rollback)],
     'spec tracking' => [], 'spec untrack' => [],
     'spec recover' => [qw(operation-id=s)],
     'spec receipt' => [qw(operation-id=s)],
@@ -735,6 +738,17 @@ TelosObligations::initialize();
 if ($command eq 'event list') {
     my $after = defined($opt{after}) ? number('after',0) : 0;
     print encode_json($_), "\n" for TelosObligations::publication_events($after);
+    exit;
+}
+if ($command eq 'spec migrate') {
+    require SpecificationMigration;
+    my @target;
+    if (grep { exists $opt{$_} } qw(repository branch embedded)) {
+        die "Rollback takes only --operation-id\n" if $opt{rollback};
+        @target = (required('repository'),required('branch'),$opt{embedded});
+    }
+    my $operation = decode('UTF-8',required('operation-id'),FB_CROAK | LEAVE_SRC);
+    print $json->encode(SpecificationMigration::migrate($operation,$opt{rollback},@target)), "\n";
     exit;
 }
 if ($command =~ /\Aspec (?:track|tracking|untrack)\z/) {

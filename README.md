@@ -56,7 +56,7 @@ For a first project, try a brief with a concrete output in the composer.
 
 Answer any questions under **Needs you**. Review the Spec, including what will be delivered and how it will be checked. On approval, Setup can adapt a document or software example, reuse a project workflow or design a different one. You can close the browser and reconnect later.
 
-To keep the specification in Git from its first publication, [configure a local specification branch](docs/cli-reference.md#publish-specifications-to-git) before approving the first proposal. This is optional and independent of where the implementation is delivered.
+To keep the specification in Git from its first publication, [configure a local specification branch](docs/cli-reference.md#publish-specifications-to-git) before approving the first proposal. Existing Projects can [migrate their published history](docs/cli-reference.md#migrate-existing-specification-history). Git publication is optional and independent of where the implementation is delivered.
 
 ### Inspect the result
 

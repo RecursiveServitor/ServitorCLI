@@ -123,7 +123,10 @@ sub candidate {
     local @ENV{qw(GIT_AUTHOR_NAME GIT_AUTHOR_EMAIL GIT_COMMITTER_NAME GIT_COMMITTER_EMAIL)} =
         ('Servitor','servitor@localhost') x 2;
     local $ENV{GIT_AUTHOR_DATE} = local $ENV{GIT_COMMITTER_DATE} = "\@$time +0000";
-    my $msg = "Publish specification revision $snapshot->{revision}\n\n$snapshot->{digest}\nRequest: $request\n";
+    # A backfill has a Telos reference, but no new publication request.
+    my $msg = defined $request
+        ? "Publish specification revision $snapshot->{revision}\n\n$snapshot->{digest}\nRequest: $request\n"
+        : "Migrate specification revision $snapshot->{revision}\n\n$snapshot->{digest}\nTelos-Ref: telos:spec:$snapshot->{spec_id}:$snapshot->{revision}\n";
     my $oid = git($target,$msg,'commit-tree','--no-gpg-sign',$tree,@parents);
     die "Invalid specification candidate\n" unless TelosObligations::object_id($oid);
     return $oid;

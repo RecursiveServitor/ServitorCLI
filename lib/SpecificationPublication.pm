@@ -32,6 +32,18 @@ sub tracking {
     return $target;
 }
 
+sub pending_migration {
+    my $project = TelosObligations::project();
+    return first("SELECT operation_id,json_extract(record,'\$.branch') AS branch,
+        json_extract(record,'\$.candidate') AS candidate,json_extract(record,'\$.revision') AS revision
+        FROM specification_migrations WHERE project=$project AND state='prepared'");
+}
+
+sub check_migration {
+    my $pending = pending_migration() or return;
+    die "Resume or roll back pending specification migration $pending->{operation_id} first\n";
+}
+
 sub base {
     my ($target,$binding) = @_;
     my $head = SpecificationGit::head($target);
@@ -51,7 +63,12 @@ sub configure {
     my $lock = lock();
     my $target = tracking();
     my $project = TelosObligations::project();
-    return $target // {state=>'untracked'} if $command eq 'spec tracking';
+    if ($command eq 'spec tracking') {
+        return $target if $target;
+        my $migration = pending_migration();
+        return $migration ? {state=>'migrating',migration=>$migration} : {state=>'untracked'};
+    }
+    check_migration();
     die "Resume pending specification publication $target->{pending}{operation_id} first\n"
         if $target && $target->{pending};
     if ($command eq 'spec untrack') {
@@ -138,7 +155,9 @@ sub publish {
     my $write = defined $operation ? first("SELECT * FROM specification_writes WHERE $where") : undef;
     die "Specification operation reused with different inputs\n" if $write && $write->{request} ne $request;
     # A completed receipt remains valid after another revision or untracking.
-    if (!$target || first("SELECT 1 FROM spec_publications WHERE $where")) {
+    my $published = defined $operation && first("SELECT 1 FROM spec_publications WHERE $where");
+    check_migration() unless $target || $published;
+    if (!$target || $published) {
         return StateDB::transaction($db,$sql.$result);
     }
     die "Tracked specification publication requires --operation-id\n" unless defined $operation;

@@ -142,6 +142,19 @@ chdir "$dir/linked" or die $!;
 is_deeply(root(),$head,'linked worktree shares the entire binding');
 is(brief('linked')->{base_revision},2,'linked worktree continues the same publication history');
 
+# Two local operators choose different destinations for the same Project.
+my @targets = map { "$dir/target-$_" } 0,1;
+run(qw(git init -q --bare -b main),$_) for @targets;
+my @attempts = race(map { [qw(telos spec migrate --branch main --operation-id),"move-$_",
+    '--repository',$targets[$_]] } 0,1);
+my $winner = $attempts[0]{error} ? 1 : 0;
+is($attempts[$winner]{state},'completed','one migration activates');
+like($attempts[1-$winner]{error},qr/Untrack the existing/,'another migration cannot replace the active writer');
+is(run('git','-C',$targets[1-$winner],qw(for-each-ref refs/heads)),'','no writes to the losing branch');
+chdir "$dir/main" or die $!;
+is(one(qw(telos spec tracking))->{head},$attempts[$winner]{candidate},'linked worktrees share the single writer');
+is_deeply(brief('followup'),$before,'pre-migration draft still replays with its original base');
+
 mkdir "$dir/other" or die $!;
 chdir "$dir/other" or die $!;
 one('init');
@@ -189,7 +202,7 @@ is(run('sqlite3',$db,'PRAGMA user_version;'),"6\n",'inspection leaves the legacy
 is_deeply([sort map { $_->{id} } @{root()->{candidates}}],[sort ($older->{id},$newer->{id})],'both candidates exposed');
 put('ambiguous',{id=>'legacy',title=>'Another change',brief=>'Improve it.'});
 reject(qr/Multiple Specs.*--adopt/,qw(project brief --file ambiguous));
-is(run('sqlite3',$db,'PRAGMA user_version;'),"13\n",'intake upgrades the old schema');
+is(run('sqlite3',$db,'PRAGMA user_version;'),"14\n",'intake upgrades the old schema');
 is(scalar rows(qw(workflow instance list)),1,'ambiguous intake opens no additional workflow');
 reject(qr/unknown_project_specification/,qw(project specification --adopt),$head->{spec_id});
 my $adopted = root('--adopt',$older->{id});
@@ -198,6 +211,12 @@ reject(qr/project_specification_already_bound/,qw(project specification --adopt)
 is(brief('legacy')->{spec_id},$older->{id},'selected the older root deliberately');
 put('other-base',{id=>'retarget',brief=>'Retarget.',spec_id=>$newer->{id},expected_revision=>1});
 reject(qr/Attachment must belong/,qw(project brief --file other-base));
+my $draft = one(qw(workflow instance show --id legacy));
+run(qw(git init -q --bare -b main),"$dir/Existing.Specification");
+my $transfer = one(qw(telos spec migrate --operation-id adopt --branch main --repository),"$dir/Existing.Specification");
+is_deeply([map { $_->{ref} } @{$transfer->{history}}],["telos:spec:$older->{id}:1"],
+    'only the adopted history migrates');
+is_deeply(one(qw(workflow instance show --id legacy)),$draft,'open draft retains its inputs');
 is_deeply(one(qw(workflow instance show --id previous)),$open,'visit in flight remains pinned');
 is_deeply(one(qw(workflow decision show --id),$approval->{id}),$decision,'previous approval unchanged');
 is_deeply(one(@publish),$newer,'a prior publication still replays on the other Spec');
