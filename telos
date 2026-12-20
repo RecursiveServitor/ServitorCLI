@@ -29,6 +29,8 @@ Usage: servitor telos COMMAND [options]
   spec list
   event list [--after SEQUENCE]
   spec show --id SPEC [--revision REV]
+  spec export --root PATH [--revision REV]  Export the bound Project specification.
+  spec read --root PATH [--expect-digest SHA256]  Check a portable snapshot offline.
   spec contracts --id SPEC [--revision REV] [--entity ID]
   delivery list [--spec-id SPEC]
   work create --spec-id SPEC --spec-revision REV --instructions-file PATH --criteria-file PATH [--id WORK] [--tag TAG ...] [--entity ID ...]
@@ -57,6 +59,8 @@ my %options = (
     'spec receipt' => [qw(operation-id=s)],
     'spec revise-technical' => [qw(id=s expected=s operation-id=s source-instance=s source-visit=s candidate=s)],
     'spec list' => [],
+    'spec export' => [qw(root=s revision=s)],
+    'spec read' => [qw(root=s expect-digest=s)],
     'spec show' => [qw(id=s revision=s)],
     'spec contracts' => [qw(id=s revision=s entity=s)],
     'delivery list' => [qw(spec-id=s)],
@@ -144,6 +148,16 @@ sub parse_ref {
 }
 
 umask 0077;
+my $json = JSON::PP->new->utf8->canonical;
+# Portable reads must also work outside a Project with no state directory.
+if ($command eq 'spec read') {
+    require PortableSpecification;
+    my $snapshot = PortableSpecification::read_root(required('root'));
+    die "Snapshot differs from expected digest\n"
+        if exists $opt{'expect-digest'} && required('expect-digest') ne $snapshot->{digest};
+    print $json->encode($snapshot), "\n";
+    exit;
+}
 my $project = qsql(ProjectScope::key());
 my $db = "$Runs::dir/telos.sqlite3";
 
@@ -154,6 +168,31 @@ sub spec_row {
             LEFT JOIN spec_authority a ON a.spec_id=r.spec_id AND a.revision=r.revision
             LEFT JOIN spec_contracts c ON c.spec_id=r.spec_id AND c.revision=r.revision
             WHERE s.project=$project AND $where ORDER BY s.created_at,s.id;";
+}
+
+sub decode_spec {
+    my ($row) = @_;
+    for my $field (qw(authority contracts)) {
+        if (defined $row->{$field}) { $row->{$field} = JSON::PP->new->decode($row->{$field}) }
+        else { delete $row->{$field} }
+    }
+}
+
+if ($command eq 'spec export') {
+    require ProjectSpecification;
+    require PortableSpecification;
+    my $path = required('root');
+    my $binding = ProjectSpecification::inspect();
+    die "Export requires a published Project specification ($binding->{state}). Inspect with 'servitor project specification'.\n"
+        unless $binding->{state} eq 'published';
+    # Pin once. A concurrent publication cannot change the selected revision.
+    my $rev = defined($opt{revision}) ? number('revision',1) : $binding->{current_revision};
+    my $id = qsql($binding->{spec_id});
+    my ($row) = @{StateDB::query($db,spec_row("s.id=$id AND r.revision=$rev"),1)};
+    die "No matching Project specification revision\n" unless $row;
+    decode_spec($row);
+    print $json->encode(PortableSpecification::export_root($path,$binding->{project_id},$row)), "\n";
+    exit;
 }
 
 sub work_tags {
@@ -210,6 +249,14 @@ sub preserve_contracts {
     return StateDB::guard('missing_prior_contracts',"NOT ($new) OR NOT EXISTS (
         SELECT 1 FROM spec_contracts WHERE spec_id=$id AND revision=$expected
         AND (json_array_length(record,'\$.entities')>0 OR json_array_length(record,'\$.retired')>0))");
+}
+
+# The sqlite3 shell normalizes line endings even inside multiline SQL
+# literals. Keep reviewed Markdown out of the shell's line parser.
+sub published_text {
+    my ($text) = @_;
+    my $bytes = utf8::is_utf8($text) ? encode_utf8($text) : $text;
+    return "CAST(X'" . unpack('H*',$bytes) . "' AS TEXT)";
 }
 
 sub publish_spec {
@@ -277,7 +324,7 @@ sub publish_spec {
         die "Authority differs from the operator preview\n"
             if length($section) && substr($document,-length($section)) ne $section;
     }
-    my $body = qsql($document);
+    my $body = published_text($document);
     my ($id, $sql);
     if (defined $opt{id}) {
         die "--title and --draft-id apply to the first publication\n" if defined $opt{title} || defined $opt{'draft-id'};
@@ -397,7 +444,7 @@ sub admit_spec {
     my $spec = $base->{spec_id} // Actualization::identifier('approved-spec',$interview);
     my $id = qsql($spec);
     my $rev = ($base->{base_revision} // 0) + 1;
-    my $body = TelosObligations::quote($proposal->{draft});
+    my $body = published_text($proposal->{draft});
     my $title = TelosObligations::quote($base->{title});
     my $new = "NOT EXISTS (SELECT 1 FROM spec_publications WHERE project=$project AND operation_id=$op)";
     my $sql;
@@ -675,7 +722,6 @@ if (!@$rows && $command =~ /(?:show|resolve|acceptance|contracts)\z/) {
     exit 44 if $ENV{SERVITOR_API_ERRORS};
     die "No matching Telos record\n";
 }
-my $json = JSON::PP->new->utf8->canonical;
 my $delivery_instances = $command eq 'delivery list' && @$rows
     ? {map { $_->{id}=>$_ } TelosInterview::rows('workflow','instance','list')} : undef;
 for my $row (@$rows) {
@@ -683,10 +729,7 @@ for my $row (@$rows) {
     delete @{$row}{qw(admission proposal target interview approval)}
         if $command eq 'spec receipt' && !defined $row->{admission};
     if (exists $row->{authority} && exists $row->{published_at}) {
-        if (defined $row->{authority}) { $row->{authority} = JSON::PP->new->decode($row->{authority}) }
-        else { delete $row->{authority} }
-        if (defined $row->{contracts}) { $row->{contracts} = JSON::PP->new->decode($row->{contracts}) }
-        else { delete $row->{contracts} }
+        decode_spec($row);
         $row = TelosContracts::view($row,$opt{entity}) if $command eq 'spec contracts';
     }
     delete $row->{draft_ref} unless defined $row->{draft_ref};

@@ -157,6 +157,21 @@ is($events[1]{publication},$effect->{operation_id},'new operation');
 my $head = one(qw(telos spec show --id),$spec);
 is($head->{body},$review->{request}{preview},'unchanged reviewed bytes');
 is_deeply($head->{authority},$authority,'new technical value under original decisions');
+# Identical approved Markdown does not imply identical technical content.
+{
+    my @snapshots;
+    for my $rev (1,2) {
+        my $root = "$dir/export-$rev";
+        my $copy = one(qw(telos spec export --root),$root,'--revision',$rev);
+        my $read = one(qw(telos spec read --root),$root,'--expect-digest',$copy->{digest});
+        my $source = one(qw(telos spec show --id),$spec,'--revision',$rev);
+        is_deeply([@$read{qw(body authority contracts)}],[@$source{qw(body authority contracts)}],
+            "portable revision $rev preserves the original review and its technical choices");
+        push @snapshots,$read;
+    }
+    is($snapshots[0]{body},$snapshots[1]{body},'both snapshots keep identical reviewed bytes');
+    isnt($snapshots[0]{digest},$snapshots[1]{digest},'technical publications have distinct identities');
+}
 my ($original,$current) = rows(qw(project deliveries));
 is_deeply($original,$before,'original delivery unchanged');
 is($current->{status},'verified','new delivery verified independently');

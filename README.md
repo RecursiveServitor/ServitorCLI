@@ -132,6 +132,7 @@ The scheduler returns a run ID when it queues a task. If you lose the receipt, [
 | Goal | Guide |
 | --- | --- |
 | Understand Servitor’s design goals and current gaps | [Servitor’s purpose](docs/telos.md) · [Telos alignment audit](docs/reviews/telos-alignment-2026-12-13.md) |
+| Export and read a Project specification | [Portable snapshots](docs/cli-reference.md#export-and-read-one-specification-revision) |
 | Understand the approved specification design | [One living specification per Project](docs/project-specification.md) · [Implementation plan](docs/plans/project-specification.md) |
 | Configure reflection when work settles | [Quiescence and reflection](docs/plans/quiescence-and-reflection.md) |
 | Review or revise a specification | [Canvas](docs/telos-interview-web.md) · [Interview CLI](docs/telos-interview.md) |

@@ -33,8 +33,8 @@ See the [implementation plan](docs/plans/project-specification.md) for the first
 
 ## Portable specifications and multi-repository Projects
 
-- [ ] Support [one specification root](docs/project-specification.md#where-the-specification-lives) in either a dedicated `<Project>.Specification` repository or an embedded `specification/` directory.
-- [ ] [Round-trip existing specifications](docs/plans/project-specification.md#portable-specifications) before migrating publication. Preserve approval history and verify Work across independently versioned repositories.
+- [x] [Export and read a published revision](docs/cli-reference.md#export-and-read-one-specification-revision) in a dedicated `<Project>.Specification` repository or an embedded `specification/` directory.
+- [ ] [Resolve one Project root](docs/plans/project-specification.md#portable-specifications) across repositories and relocated checkouts. Preserve approval history when migrating publication and verify Work across independently versioned repositories.
 
 ## What works today
 

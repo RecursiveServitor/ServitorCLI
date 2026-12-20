@@ -29,11 +29,13 @@ The canvas and delivery reports can be regenerated from the state databases. To 
 
 ## Portable specifications
 
-20 December 2026 · Planned · [Repository naming and layout](../project-specification.md#where-the-specification-lives)
+20 December 2026 · [Snapshot commands](../cli-reference.md#export-and-read-one-specification-revision) · [Repository naming and layout](../project-specification.md#where-the-specification-lives)
 
-The first milestone is a reversible export and read-back test. Keep live publication in SQLite until the Git publication and recovery cases pass. The following steps describe the proposed implementation.
+Export and offline read-back are available for one publication at a time. Keep live publication in SQLite until the Git publication and recovery cases pass.
 
-- [ ] **Round-trip both layouts.** Export one undecomposed Project and one with Systems, Features, delegated choices and retired contracts. Read each from a clean clone of both layouts without a Servitor database. Compare IDs, exact text, authority, dependency edges and revision references. Moving the root between layouts must preserve the same logical snapshot.
+- [x] **Round-trip both layouts.** Export one undecomposed Project and one with Systems, Features, delegated choices and retired contracts. Read each from a clean clone of both layouts without a Servitor database. Compare IDs, exact text, authority, dependency edges and revision references. Moving the root between layouts must preserve the same logical snapshot.
+  [Snapshot tests](../../tests/portable-specification.t) compare three revisions in clean clones with Git line ending conversion enabled. [Technical amendment tests](../../tests/telos-technical.t) cover publications that share the same reviewed Markdown. An offline check of [GateSlip](../reviews/live-gateslip-meter-2026-12-20.md) revision 1 produced the same digest in both layouts and matched the original publication, including both entities, five decisions and four technical choices.
+
 - [ ] **Resolve one root.** Open a Project from its specification and from a linked implementation checkout. Resolve the same Project after moving a checkout or renaming a repository. Surface conflicting roots explicitly. Keep plain-directory Projects working during adoption.
 - [ ] **Preserve authority.** Bind approval to the reviewed content and its decision scope. Exercise an external edit, a merge, an unrelated implementation commit and a delegated technical amendment. Rebuild the content index from Git alone. Missing approval records must leave content readable without granting execution authority.
 - [ ] **Recover publication.** Pin the expected base, proposed snapshot and operation ID. Exercise a concurrent edit and interrupt publication on either side of the Git update. Recover the exact receipt or surface a conflict. Replaying a publication must create neither a duplicate revision nor a second delivery admission.
