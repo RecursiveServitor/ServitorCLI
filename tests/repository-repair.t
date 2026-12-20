@@ -49,6 +49,13 @@ sub prepare { RepositoryRepair::prepare($target,$base,{%$edit,@_}) }
 reject(qr/one exact match/,sub { prepare(before=>'repeat') },'ambiguous substitution');
 reject(qr/regular file/,sub { prepare(path=>'link') },'no symlink edits');
 reject(qr/text file/,sub { prepare(path=>'binary') },'no binary edits');
+reject(qr/Overlapping/,sub {
+    RepositoryRepair::prepare($target,$base,$edit,{%$edit,before=>" \x{e5}"});
+},'reject overlapping regions in the original UTF-8 blob');
+reject(qr/no change/,sub {
+    RepositoryRepair::prepare($target,$base,{%$edit,before=>"repeat repeat ",after=>"repeat repeat \x{e5}"},
+        {%$edit,after=>''});
+},'reject a batch cancelling its own changes');
 my ($mode,$bytes) = prepare();
 is($mode,'100755','preserve executable mode');
 is($bytes,encode_utf8("repeat repeat \x{f8}\n\n"),'UTF-8 replacement retains trailing newlines');
@@ -88,6 +95,17 @@ sub intent {
     return $data->{effect};
 }
 is(intent()->{repair}{review},'check','trusted failure is bound');
+{
+    require RepositoryRepairSet;
+    my $data = {%common,effect=>{target=>'implementation',repositories=>[qw(service client)],candidate=>'pair',
+        inputs=>{edit=>encode_json({service=>[$edit],client=>[$edit]})}}};
+    local $proposal->{edit} = $data->{effect}{inputs}{edit};
+    local $review->{repair_grants}{service} = 'second';
+    my $bind = sub { RepositoryRepairSet::bind($data,$initial,\@history,sub { $actions{$_[0]} }) };
+    reject(qr/failed check for 'service'/,$bind,'a client failure cannot authorize a service edit');
+    local $data->{effect}{repositories} = ['client'];
+    reject(qr/outside repair policy/,$bind,'the workflow must allow every proposed repository');
+}
 {
     local $initial->{work_request} = '{"kind":"investigation"}';
     reject(qr/correction Work/,sub { intent() },'investigation grants no repair');

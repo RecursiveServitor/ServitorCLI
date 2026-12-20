@@ -440,7 +440,10 @@ sub policy {
             }
             $effect->{adapter} = abs_path($adapter) // die "Missing effect adapter\n";
             die "Effect adapter must be executable\n" unless -f $effect->{adapter} && -x _;
-            if ($effect->{adapter} eq "$FindBin::Bin/effect-providers/repository-repair") {
+            if (repair_set($effect)) {
+                require RepositoryRepairSet;
+                RepositoryRepairSet::validate($effect);
+            } elsif ($effect->{adapter} eq "$FindBin::Bin/effect-providers/repository-repair") {
                 require RepositoryEvidence;
                 my $member = RepositoryEvidence::registry()->{$effect->{target}};
                 die "Repository repair requires a Project repair grant and edit input\n"
@@ -748,9 +751,14 @@ sub prepare {
         my $decisions = exists $stage->{effect}{approved_input}
             ? component('workflow','decision','list','--id',$instance->{id}) : undef;
         $data->{effect} = WorkflowPublication::effect($stage->{effect},$data,$instance->{refs},$history,$decisions);
-        if ($data->{effect}{adapter} eq "$FindBin::Bin/effect-providers/repository-repair") {
+        if (repair_set($data->{effect}) || $data->{effect}{adapter} eq "$FindBin::Bin/effect-providers/repository-repair") {
             require RepositoryRepair;
-            RepositoryRepair::bind($data,$instance->{refs},$history,sub {
+            my $bind = \&RepositoryRepair::bind;
+            if (repair_set($data->{effect})) {
+                require RepositoryRepairSet;
+                $bind = \&RepositoryRepairSet::bind;
+            }
+            $bind->($data,$instance->{refs},$history,sub {
                 return actions('instance='.sql_text($instance->{id}).' AND id='.sql_text($_[0]))->[0];
             });
         }
@@ -810,6 +818,11 @@ sub reserve_publication {
         '--operation-id',$action->{id},defined($edge) ? ('--name',$edge) : ());
 }
 
+sub repair_set {
+    my ($intent) = @_;
+    return $intent->{adapter} eq "$FindBin::Bin/effect-providers/repository-repair-set";
+}
+
 sub effect_config {
     my ($d) = @_;
     my $intent = $d->{effect};
@@ -828,7 +841,9 @@ sub record_effect {
     my $d = $action->{data};
     delete @$d{qw(observe_once failure observation)};
     $d->{effect_receipt} = $receipt;
-    $d->{result} = {outcome=>'published',refs=>{candidate=>$receipt->{candidate},release=>$receipt->{release}}};
+    # The coordinated release is itself the next exact repository candidate.
+    my $candidate = repair_set($d->{effect}) ? $receipt->{release} : $receipt->{candidate};
+    $d->{result} = {outcome=>'published',refs=>{candidate=>$candidate,release=>$receipt->{release}}};
     return record($action,'result_recorded',$event);
 }
 
@@ -853,6 +868,7 @@ sub resolve_effect {
         record($action,'release_abandoned_effect','abandon_intent');
         return $disposition;
     }
+    die "Coordinated repair requires the recorded Git receipts\n" if repair_set($intent);
     my $receipt = {state=>'present',map { $_=>$opt{$_} } qw(target candidate release authority reason)};
     if ($d->{effect_receipt}) {
         die "Conflicting receipt\n" unless $json->encode($receipt) eq $json->encode($d->{effect_receipt});
@@ -1765,6 +1781,31 @@ sub advance {
             observe_effect($d);
         };
         my $error = $@;
+        if (repair_set($intent) && ref($receipt) eq 'HASH') {
+            # Prepare every object before publishing any branch. Each later
+            # step can advance only the first unacknowledged member.
+            die "Unreserved repository repair\n" unless $d->{reserved} && $intent->{operation_id} eq $id;
+            if ($state eq 'effect_applying' && $receipt->{state} eq 'absent') {
+                $receipt = ProviderCommand::invoke(effect_config($d),'prepare',$intent,'Repair');
+                if ($receipt->{state} eq 'prepared') {
+                    $intent->{plan} = $receipt->{plan};
+                    return record($action,'effect_observing','repair_prepared');
+                }
+                die "Unexpected repair preparation result\n" unless $receipt->{state} eq 'conflict';
+            } elsif ($state eq 'effect_observing' && $receipt->{state} eq 'pending') {
+                if (delete $d->{observe_once}) {
+                    # A blocked plan can resume once all preconditions hold.
+                    delete @$d{qw(failure observation effect_checks)};
+                    return record($action,$state,'repair_resumed');
+                }
+                $receipt = eval { ProviderCommand::invoke(effect_config($d),'advance',$intent,'Repair') };
+                $error = $@;
+                if ($receipt && $receipt->{state} eq 'pending') {
+                    $d->{repair_progress} = $receipt;
+                    return record($action,$state,'repair_member_applied');
+                }
+            }
+        }
         if ($state ne 'effect_observing' && ref($receipt) eq 'HASH' && ($receipt->{state} // '') eq 'absent') {
             # Pre-upgrade actions may already hold a reservation. Observe first
             # so an existing receipt remains recoverable, then guard any write.
@@ -1794,8 +1835,10 @@ sub advance {
                 return record($action,$state,'effect_observation_pending',$reason,$delay[@$checks-1])
                     if !$manual && @$checks <= @delay;
             }
-            return record($action,'recovery_blocked','effect_unresolved',
-                "$reason. Reconcile the original target and candidate with a verified release or abandon the intent.");
+            my $advice = repair_set($intent)
+                ? 'Inspect the Git receipts and restore the expected inputs before Retry, or abandon the set. Published commits remain.'
+                : 'Reconcile the original target and candidate with a verified release or abandon the intent.';
+            return record($action,'recovery_blocked','effect_unresolved',"$reason. $advice");
         }
         return record($action,'failed','blocked',$reason) if $d->{observation} eq 'conflict';
         return start_recovery($action,$reason);

@@ -288,6 +288,27 @@ The effect builds a commit using a private index. One local Git transaction adva
 
 The example proposes at most one file change per repair visit. It never pushes. The ordinary verification workflow and registries without repair grants retain their read-only behavior.
 
+## Coordinate repairs across repositories
+
+The [coordinated workflow](../workflows/repository-repair-set.json) lets one correction Work repair several files across several implementation repositories. Follow the [repair setup](#repair-a-failed-repository-check) with the coordinated workflow as `implementation`. Grant each eligible repository its exact paths and keep each target branch free of worktree checkouts. For example, add `"repair_paths": ["response.json"]` to the service entry above. Run `servitor workflow check implementation` after configuring both grants.
+
+The installed effect lists the eligible repositories. A proposal can select a nonempty subset. Each selected member needs its own failed check in the same review. The executor supplies one JSON string in `edit`, such as the following object encoded as a string.
+
+```json
+{
+  "client": [{"path":"render.mjs","before":"row.estimated","after":"row.amount"}],
+  "service": [{"path":"response.json","before":"1988","after":"1990"}]
+}
+```
+
+All substitutions in a file refer to the original blob. Ambiguous, overlapping or collectively ineffective changes fail before publication. The controller checks every target, prepares one commit per repository and records all parents, paths and commit IDs in the action before advancing any branch.
+
+**Each Git transaction covers one repository.** Readers can see a partial set. The controller publishes in repository name order and rechecks the full expected snapshot before each update. Each update compares the local parent and records its operation ref in the same transaction. A restart can reconstruct a missing prepared object and skip updates whose receipts already match. Keep the operation refs.
+
+If the plan stalls, inspect `servitor action show ID` and compare `data.effect.plan` with the branches and receipt refs. Resolve any conflict before requesting Retry. The next step checks the plan again before publication can continue. If an external change must stand, abandon the blocked effect and reassess the current inputs. Abandonment leaves published commits in place. Manual confirmation cannot replace the member receipts.
+
+After every receipt matches, the workflow submits the combined candidate directly for independent review. A later branch movement makes that submission stale. Work acceptance still requires a separate decision.
+
 ## Recheck only affected obligations
 
 The [repository example](../workflows/repository-delivery.json) opts in through `delivery_check.selective_reverification`. Each obligation names the repositories it depends on. To check two properties of one client independently, split its obligation in the review policy and describe both checks in the prompt. For the payout example the policy could use these settings.

@@ -89,9 +89,15 @@ if ($ctx->{visit} eq 'design') {
     $result = {outcome=>'submitted',refs=>{candidate=>$old ? 'repositories:stale' : $pins->{candidate}}};
 } elsif ($ctx->{visit} eq 'implement') {
     my $receipt = decode_json($ctx->{refs}{delivery});
+    my $edit = {path=>'field',before=>'other',after=>'amount'};
+    if ($receipt->{observations} && $receipt->{observations}[0]{outcome} eq 'fail') {
+        $edit = {client=>[$edit],service=>[
+            {path=>'response.json',before=>'1988',after=>'1990'},
+            {path=>'source',before=>'old primary',after=>'primary'},
+            {path=>'source',before=>'old secondary',after=>'new secondary'}]};
+    }
     $result = $receipt->{observations}
-        ? {outcome=>'proposed',refs=>{candidate=>$receipt->{candidate},
-            edit=>encode_json({path=>'field',before=>'other',after=>'amount'})}}
+        ? {outcome=>'proposed',refs=>{candidate=>$receipt->{candidate},edit=>encode_json($edit)}}
         : {outcome=>'refresh',refs=>{gap=>'Stale input.'}};
 } elsif ($ctx->{visit} eq 'review') {
     my $rule = $ctx->{delivery_check};
@@ -354,6 +360,107 @@ my ($moved_again) = grep { !$_->{requested_work} } @{one(qw(project deliveries))
 ok(!$moved_again->{covered_by},'moving the client again reopens the gap');
 git(qw(-C ../client branch -f main),$heads{client});
 is(adapter('observe',$effect)->{release},$commit,'receipt remains available after later movement');
+put('verify.json',$workflow);
+
+# Both implementation branches now fail independent checks. Prepare all
+# commits, lose the first acknowledgement, and restart on a partial pair.
+put('verify.json',read_json("$root/workflows/repository-repair-set.json"));
+$registry->{repositories}{service}{repair_paths} = ['response.json','source'];
+put('.servitor/repositories.json',$registry);
+ok(one(qw(workflow check implementation))->{ok},'coordinated workflow validates');
+git(qw(-C ../client branch -f main),$changed);
+put('../service/response.json',{amount=>1988});
+put('../service/source',"old primary and old secondary\n");
+git(qw(-C ../service add .));
+git(qw(-C ../service -c user.name=Tester -c user.email=test@example.invalid commit -qm Broken));
+my $broken = git(qw(-C ../service rev-parse main));
+git(qw(-C ../service checkout -q --detach));
+brief('both',{outcome=>'work',refs=>{request=>$json->encode({%$request,instructions=>'Correct the client and service.'})}});
+my $pair = advance('repair');
+my $repair_step = advance('repair_prepared');
+my $set_id = $repair_step->{action};
+my $set = one(qw(action show),$set_id)->{data}{effect};
+my $plan = $set->{plan};
+is($plan->{client}{parent},$changed,'plan binds failed client');
+is($plan->{service}{parent},$broken,'plan binds failed service');
+is_deeply($plan->{service}{paths},['response.json','source'],'one commit for both service files');
+is(git(qw(-C ../client rev-parse main)),$changed,'planning moved no client branch');
+is(git(qw(-C ../service rev-parse main)),$broken,'planning moved no service branch');
+sub set_adapter {
+    my ($op,$input) = @_;
+    my ($status,$out,$err) = WorkflowCheck::command(encode_json($input),"$root/effect-providers/repository-repair-set",$op);
+    die $err if $status;
+    return decode_json($out);
+}
+my $invalid = decode_json($set->{inputs}{edit});
+$invalid->{service}[0]{before} = 'missing';
+my %unplanned = %$set;
+delete $unplanned{plan};
+my $rejected = set_adapter('prepare',{%unplanned,inputs=>{edit=>encode_json($invalid)}});
+like($rejected->{detail},qr/exact match/,'invalid second target blocks preparation');
+is(git(qw(-C ../client rev-parse main)),$changed,'no partial publication on invalid proposal');
+is_deeply(set_adapter('prepare',\%unplanned)->{plan},$plan,'lost preparation replays identically');
+# The fixture is isolated. Drop only the still-unreachable prepared service
+# objects to exercise reconstruction after Git housekeeping.
+git(qw(-C ../service prune --expire=now));
+my ($gone) = WorkflowCheck::command('',qw(git -C ../service cat-file -e),$plan->{service}{commit});
+ok($gone,'pending service commit was pruned');
+my $partial_set = set_adapter('advance',$set);
+is_deeply($partial_set->{pending},['service'],'only service remains after interrupted update');
+is($partial_set->{landed}{client},$plan->{client}{commit},'client receipt matches plan');
+is(git(qw(-C ../service rev-parse main)),$broken,'no service write yet');
+my @accept_pair = @accept;
+my $pair_work = $pair->{data}{initial_refs}{requested_work};
+$accept_pair[4] = (split /:/,$pair_work)[2];
+reject(qr/verified result/,@accept_pair);
+# An external edit to either branch or a revoked grant blocks further writes.
+git(qw(-C ../service branch -f main),$heads{service});
+is(one('step')->{event},'effect_unresolved','conflicting pending branch parks the controller');
+my $parked = one(qw(action show),$set_id);
+is($parked->{state},'recovery_blocked','partial set is blocked');
+like($parked->{data}{failure}{reason},qr/inputs changed/,'controller reports conflicting snapshot');
+is(git(qw(-C ../service rev-parse main)),$heads{service},'external update preserved');
+reject(qr/recorded Git receipts/,qw(effect confirm --id),$set_id,'--target',$set->{target},
+    '--candidate',$set->{candidate},qw(--release invented --authority fixture --reason fake));
+git(qw(-C ../service branch -f main),$broken);
+git(qw(-C ../client branch -f main),$heads{client});
+like(set_adapter('observe',$set)->{detail},qr/inputs changed/,'conflicting completed branch');
+git(qw(-C ../client branch -f main),$plan->{client}{commit});
+{
+    local $registry->{repositories}{service}{repair_paths} = ['source'];
+    put('.servitor/repositories.json',$registry);
+    like(set_adapter('observe',$set)->{detail},qr/grant changed/,'reviewed grant changed during recovery');
+}
+put('.servitor/repositories.json',$registry);
+my @resume = (qw(action retry --id),$set_id,'--expected',$parked->{sequence},'--attempt',$set_id,
+    qw(--operation-id 3a54c3c0-8c10-4c12-90d1-e08701f225bb));
+my $resume_receipt = one(@resume);
+is($resume_receipt->{state},'effect_observing','explicit retry requests a fresh observation');
+is(one('step')->{event},'repair_resumed','restored snapshot permits resumption');
+is(git(qw(-C ../service rev-parse main)),$broken,'retry observation alone does not publish');
+is_deeply(one(@resume),$resume_receipt,'retry receipt replays');
+is(one('step')->{event},'repair_member_applied','controller observes first marker and completes the pending update');
+is(one('step')->{event},'effect_receipt','full set acknowledged after restart');
+my $complete = one(qw(action show),$set_id)->{data}{effect_receipt};
+is_deeply($complete->{commits},$plan,'all commits bound to one receipt');
+is($complete->{release},one(@capture)->{candidate},'next candidate is the complete release');
+is_deeply(set_adapter('advance',$set),$complete,'replay never adds a second commit');
+for my $name (qw(client service)) {
+    is(git('-C',"../$name",qw(rev-parse main)),$plan->{$name}{commit},"$name moved once");
+    is(git('-C',"../$name",qw(rev-parse main^)),$plan->{$name}{parent},"$name retained failed parent");
+}
+is(git(qw(-C ../service show main:source)),'primary and new secondary','edits use original offsets');
+advance('idle');
+my ($repaired) = grep { ($_->{requested_work}//'') eq $pair_work } @{one(qw(project deliveries))->{workflows}};
+my $revisited = $repaired->{checks}[-1];
+is($repaired->{status},'verified','all affected checks pass');
+is($revisited->{basis},$set_id,'verification references the effect directly');
+is($revisited->{candidate},$complete->{release},'verification is for the exact repaired set');
+ok(!$revisited->{reused},'no stale passes on two changed repositories');
+is(one(@accept_pair)->{work_revision},1,'explicit acceptance succeeds only after reverification');
+for my $name (qw(client service)) {
+    git('-C',"../$name",qw(branch -f main),$heads{$name});
+}
 put('verify.json',$workflow);
 
 # Add an unrelated Feature. Reconciliation against revision 2 must still
