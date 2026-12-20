@@ -42,6 +42,7 @@ See the [implementation plan](docs/plans/project-specification.md) for the first
 - [x] [Recheck only affected repository obligations](docs/telos-workflow.md#recheck-only-affected-obligations) on repair or repeat. The [live Sol repair](docs/reviews/live-payout-selective-2026-12-20.md) retained the service pass in accepted evidence and refreshed all three client-dependent checks.
 - [x] [Repair an authorized implementation file](docs/telos-workflow.md#repair-a-failed-repository-check) and independently reverify it in the same Work. The [live Sol trial](docs/reviews/live-payout-repair-2026-12-20.md) corrected a client without changing the service.
 - [x] Reconcile [an accepted correction with a stale baseline](docs/reviews/live-payout-repair-2026-12-20.md#project-status-after-acceptance). Preserve both receipts and require coverage of the original obligations before giving the Project credit.
+- [x] [Coordinate local repairs across repositories](docs/telos-workflow.md#coordinate-repairs-across-repositories). In the [live payout trial](docs/reviews/live-payout-coordinated-2026-12-20.md), Sol proposed both changes in one Work. A fresh verifier checked the exact pair and all three obligations.
 
 ## What works today
 
