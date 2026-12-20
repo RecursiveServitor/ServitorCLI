@@ -1,0 +1,145 @@
+package SpecificationGit;
+use strict;
+use warnings;
+use Cwd qw(abs_path);
+use Encode qw(encode_utf8);
+use File::Temp ();
+use PortableSpecification ();
+use SpecificationRoot ();
+use TelosObligations ();
+use WorkflowCheck ();
+
+# Plumbing only. Neither the caller's index nor checkout filters are involved.
+sub command {
+    my ($target,$input,@args) = @_;
+    local %ENV = %ENV;
+    delete @ENV{qw(GIT_DIR GIT_COMMON_DIR GIT_WORK_TREE GIT_OBJECT_DIRECTORY
+        GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_NAMESPACE GIT_INDEX_FILE GIT_PREFIX)};
+    $ENV{GIT_INDEX_FILE} = $target->{index} if defined $target->{index};
+    my @repo = defined $target->{repository} ? ('--git-dir='.encode_utf8($target->{repository})) : ();
+    return WorkflowCheck::command($input,'git','--no-replace-objects',@repo,@args);
+}
+
+sub git {
+    my ($target,$input,@args) = @_;
+    my ($status,$out,$err) = command($target,$input,@args);
+    die "Specification Git command failed: $err\n" if $status;
+    chomp $out;
+    return $out;
+}
+
+sub target {
+    my ($dir,$name,$embedded) = @_;
+    die "Expected a branch name\n" unless $name =~ m{\A[A-Za-z0-9_][A-Za-z0-9_./-]*\z};
+    my $ref = "refs/heads/$name";
+    git({},'','check-ref-format',$ref);
+    die "Use the repository root for --repository\n"
+        if length git({},'','-C',$dir,'rev-parse','--show-prefix');
+    my $path = git({},'','-C',$dir,'rev-parse','--path-format=absolute','--git-common-dir');
+    my $repo = abs_path($path) // die "Cannot locate specification repository\n";
+    return {repository=>SpecificationRoot::path_text($repo),branch=>$ref,prefix=>$embedded ? 'specification/' : ''};
+}
+
+sub writable {
+    my ($target) = @_;
+    my $ref = $target->{branch};
+    my $list = git($target,'','worktree','list','--porcelain','-z');
+    die "Specification branch $ref is checked out\n" if grep { $_ eq "branch $ref" } split /\0/,$list;
+}
+
+sub head {
+    my ($target) = @_;
+    my $ref = $target->{branch};
+    my ($status) = command($target,'','symbolic-ref','-q',$ref);
+    die "Specification branch must be a direct ref\n" unless $status == 256;
+    my ($code,$oid) = command($target,'','rev-parse','--verify','-q',$ref);
+    return '' if $code == 256 && !length git($target,'','for-each-ref','--count=1','refs/heads');
+    chomp $oid;
+    die "Cannot resolve specification branch $ref\n" if $code || !TelosObligations::object_id($oid);
+    return $oid;
+}
+
+sub contains {
+    my ($target,$old,$new) = @_;
+    return 1 if $old eq $new;
+    return 0 unless length($old) && length($new);
+    my ($code) = command($target,'','merge-base','--is-ancestor',$old,$new);
+    die "Cannot verify specification ancestry\n" unless !$code || $code == 256;
+    return !$code;
+}
+
+# Own only the exported paths. Include modes and every file below systems/
+# and features/ so a new, unlisted file cannot disappear during publication.
+sub base_files {
+    my ($target,$head,$prior) = @_;
+    my $prefix = $target->{prefix};
+    my %actual;
+    if (length $head) {
+        my $alternate = $prefix ? 'specification.json' : 'specification/specification.json';
+        die "Conflicting specification roots on publication branch\n"
+            if length git($target,'','ls-tree',$head,'--',$alternate,'.servitor/specification.json');
+        if ($prefix) {
+            my $entry = git($target,'','ls-tree',$head,'--','specification');
+            die "Specification path is not a tree\n" if length($entry) && $entry !~ /^040000 tree /;
+        }
+        my @paths = map { "$prefix$_" } qw(project.md specification.json .gitattributes systems features);
+        my $entries = git($target,'','ls-tree','-rz',$head,'--',@paths);
+        for my $record (split /\0/,$entries) {
+            my ($mode,$oid,$name) = $record =~ /\A(\d+) blob ([0-9a-f]+)\t(.+)\z/s;
+            die "Unexpected specification tree entry\n" unless defined($name) && $mode eq '100644';
+            $actual{$name} = $oid;
+        }
+    }
+    my $files = $prior ? PortableSpecification::files($prior) : {};
+    my %old;
+    for my $key (sort keys %$files) {
+        my $name = "$prefix$key";
+        my $oid = delete $actual{$name};
+        die "Specification base conflict at $name\n"
+            unless defined $oid && $oid eq git($target,$files->{$key},'hash-object','--stdin');
+        $old{$name} = $oid;
+    }
+    die "Specification base conflict: unexpected files\n" if keys %actual;
+    return \%old;
+}
+
+sub candidate {
+    my ($target,$base,$old,$snapshot,$request,$time) = @_;
+    my $tmp = File::Temp->newdir;
+    local $target->{index} = "$tmp/index";
+    git($target,'','read-tree',length($base) ? $base : '--empty');
+    my $files = PortableSpecification::files($snapshot);
+    my $updates = '';
+    for my $key (sort keys %$files) {
+        my $name = $target->{prefix}.$key;
+        my $hash = git($target,$files->{$key},'hash-object','-w','--stdin');
+        delete $old->{$name};
+        $updates .= "100644 $hash\t$name\0";
+    }
+    $updates .= "0 ".('0' x length($base))."\t$_\0" for sort keys %$old;
+    git($target,$updates,'update-index','-z','--index-info');
+    my $tree = git($target,'','write-tree');
+    my @parents = length($base) ? ('-p',$base) : ();
+    local @ENV{qw(GIT_AUTHOR_NAME GIT_AUTHOR_EMAIL GIT_COMMITTER_NAME GIT_COMMITTER_EMAIL)} =
+        ('Servitor','servitor@localhost') x 2;
+    local $ENV{GIT_AUTHOR_DATE} = local $ENV{GIT_COMMITTER_DATE} = "\@$time +0000";
+    my $msg = "Publish specification revision $snapshot->{revision}\n\n$snapshot->{digest}\nRequest: $request\n";
+    my $oid = git($target,$msg,'commit-tree','--no-gpg-sign',$tree,@parents);
+    die "Invalid specification candidate\n" unless TelosObligations::object_id($oid);
+    return $oid;
+}
+
+sub land {
+    my ($target,$write) = @_;
+    my ($base,$candidate) = @$write{qw(base candidate)};
+    my $head = head($target);
+    return if contains($target,$candidate,$head);
+    die "Specification branch moved after preparation. Expected $base, found $head\n" unless $head eq $base;
+    writable($target);
+    my $expected = length($base) ? $base : '0' x length($candidate);
+    my ($status,undef,$err) = command($target,'','update-ref','--no-deref',$target->{branch},$candidate,$expected);
+    die "Specification Git update conflicted or lost acknowledgement: $err\n"
+        if $status && !contains($target,$candidate,head($target));
+}
+
+1;

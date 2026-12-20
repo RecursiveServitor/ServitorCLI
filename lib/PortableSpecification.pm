@@ -46,18 +46,15 @@ sub from_publication {
     return {%$snapshot,digest=>'sha256:'.TelosObligations::digest($snapshot)};
 }
 
-sub export_root {
-    my ($root,$project_id,$row) = @_;
-    $root =~ s{(?<=.)/+\z}{};
-    my $snapshot = from_publication($project_id,$row);
-    my $digest = $snapshot->{digest};
-    my $prose = TelosContracts::project_prose($row->{body},
-        $row->{contracts}//TelosContracts::empty(),$row->{authority}//TelosAuthority::empty());
+sub files {
+    my ($snapshot) = @_;
+    my $prose = TelosContracts::project_prose($snapshot->{body},
+        $snapshot->{contracts}//TelosContracts::empty(),$snapshot->{authority}//TelosAuthority::empty());
     die "Published text disagrees with specification metadata\n" unless defined $prose;
     my %files = ('project.md'=>encode_utf8($prose),'.gitattributes'=>$attributes);
     my %manifest = (%$snapshot,version=>1);
     delete $manifest{body};
-    if (my $graph = $row->{contracts}) {
+    if (my $graph = $snapshot->{contracts}) {
         my @entities;
         for my $entry (@{$graph->{entities}}) {
             my %meta = %$entry;
@@ -67,6 +64,16 @@ sub export_root {
         $manifest{contracts} = {%$graph,entities=>\@entities};
     }
     $files{'specification.json'} = $pretty->encode(\%manifest);
+
+    return \%files;
+}
+
+sub export_root {
+    my ($root,$project_id,$row) = @_;
+    $root =~ s{(?<=.)/+\z}{};
+    my $snapshot = from_publication($project_id,$row);
+    my $digest = $snapshot->{digest};
+    my %files = %{files($snapshot)};
 
     # An interrupted export must never replace existing work. Write the
     # manifest last so an incomplete tree cannot be mistaken for a snapshot.

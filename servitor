@@ -39,6 +39,7 @@ use WorkflowRecovery ();
 use WorkflowResult ();
 use WorkflowSuccessor ();
 use WorkflowPublication ();
+use SpecificationPublication ();
 use GitPublication ();
 use WorkflowDispatch ();
 use ExecutorProfiles ();
@@ -1729,7 +1730,17 @@ sub advance {
     if ($state =~ /\Aeffect_(?:requested|applying|observing)\z/) {
         return if paused();
         my $intent = $d->{effect};
-        my $receipt = eval { observe_effect($d) };
+        my $receipt = eval {
+            # Finish only a prepared local Telos transaction. Never repeat an
+            # adapter's apply call after the one-way effect boundary.
+            if ($state eq 'effect_observing' && $intent->{operation_id} eq $id
+                && $intent->{adapter} =~ m{\A\Q$FindBin::Bin\E/effect-providers/telos-(?:publish-spec|revise-technical|interview)\z}
+                && SpecificationPublication::pending_effect($intent)) {
+                effect_config($d);
+                component('telos','spec','recover','--operation-id',$id);
+            }
+            observe_effect($d);
+        };
         my $error = $@;
         if ($state ne 'effect_observing' && ref($receipt) eq 'HASH' && ($receipt->{state} // '') eq 'absent') {
             # Pre-upgrade actions may already hold a reservation. Observe first

@@ -173,7 +173,53 @@ The version 1 layout stores the Project narrative in `project.md` and each activ
 
 The reader reconstructs the published `body`, including the generated review sections, and returns it alongside the metadata and digest. It checks the graph, file set in the contract directories and digest. The digest covers the logical publication and its identity, independent of the checkout path. A digest supplied by the same checkout only checks internal consistency. Compare it with a separately retained receipt to identify a specific export.
 
-SQLite still owns publication. Reading a snapshot creates no Project binding, approval, Work or spending authority. It does not import history or apply local edits.
+SQLite retains the Project's approval and delivery records. Reading a snapshot creates no Project binding, approval, Work or spending authority. It does not import history or apply local edits.
+
+### Publish specifications to Git
+
+Git publication is optional. Configure it once in the publishing Project. Servitor records the local repository and branch in its state directory. A checkout or link alone cannot authorize a destination.
+
+For a new Project, run this from `Ledger/` after `servitor init` and before the first approval.
+
+```sh
+git init --bare -b main ../Ledger.Specification.git
+servitor telos spec track --repository ../Ledger.Specification.git --branch main
+servitor telos spec tracking
+```
+
+Tracking reserves the Project's draft identity if needed. The first publication creates the first commit in the empty repository. To read the published files from an editor, clone the branch after publication.
+
+```sh
+git clone ../Ledger.Specification.git ../Ledger.Specification
+servitor project specification --link ../Ledger.Specification
+```
+
+Refresh that reading copy with `git -C ../Ledger.Specification pull --ff-only` when you want a later revision. Servitor leaves working copies and their staging areas alone.
+
+For an embedded specification, choose a separate local branch in the implementation repository. This example starts from an existing commit.
+
+```sh
+git branch specifications
+servitor telos spec track --repository . --branch specifications --embedded
+```
+
+Use one destination. The branch must be a direct local branch outside every checked-out worktree. Servitor can create it when the repository has no branches. It never pushes. The dedicated layout owns the exported files at the root and the embedded layout owns them under `specification/`. Unrelated implementation commits can advance the branch between publications.
+
+For an already published Project, first [export the current revision](#export-and-read-one-specification-revision) and commit the exact export to the destination branch. Tracking checks every managed file, including `.gitattributes`, and starts from there. It leaves earlier history in SQLite. An external edit to a managed file must be reconciled before publication can continue.
+
+#### Recover an interrupted publication
+
+Starter workflows supply an operation ID. Direct `telos spec publish` calls on a tracked Project require `--operation-id` too. Keep that ID stable across retries.
+
+```sh
+servitor telos spec tracking
+servitor telos spec recover --operation-id "$operation"
+servitor telos spec receipt --operation-id "$operation"
+```
+
+If `tracking` reports `pending`, use its `operation_id`. Recovery revalidates the saved proposal and workflow reservation where applicable. It can rebuild the prepared commit even if the temporary draft file was removed. When the commit has already landed, recovery finishes SQLite without moving the branch again. The controller does this automatically when it observes a matching pending Telos effect. A completed receipt includes the Git branch, base, commit and specification digest.
+
+A branch that moved away from the pinned base without the prepared commit causes a conflict. Preserve the competing work and inspect both histories before reconciling. The pending operation blocks other publications and destination changes. After resolution, retry the same operation. Use `servitor telos spec untrack` to stop future Git writes once no operation is pending. Existing commits and receipts remain available.
 
 ### Inspect an edited specification
 

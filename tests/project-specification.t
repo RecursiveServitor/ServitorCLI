@@ -189,7 +189,7 @@ is(run('sqlite3',$db,'PRAGMA user_version;'),"6\n",'inspection leaves the legacy
 is_deeply([sort map { $_->{id} } @{root()->{candidates}}],[sort ($older->{id},$newer->{id})],'both candidates exposed');
 put('ambiguous',{id=>'legacy',title=>'Another change',brief=>'Improve it.'});
 reject(qr/Multiple Specs.*--adopt/,qw(project brief --file ambiguous));
-is(run('sqlite3',$db,'PRAGMA user_version;'),"12\n",'intake upgrades the old schema');
+is(run('sqlite3',$db,'PRAGMA user_version;'),"13\n",'intake upgrades the old schema');
 is(scalar rows(qw(workflow instance list)),1,'ambiguous intake opens no additional workflow');
 reject(qr/unknown_project_specification/,qw(project specification --adopt),$head->{spec_id});
 my $adopted = root('--adopt',$older->{id});

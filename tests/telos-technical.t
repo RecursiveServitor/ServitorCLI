@@ -86,6 +86,8 @@ open my $out,'>',$ENV{SERVITOR_RESULT_FILE} or die $!;
 print {$out} encode_json($result);
 SCRIPT
 one(qw(init --provider mock --executable fixture --subscription));
+WorkflowCheck::git(qw(init -q --bare -b main Labels.Specification));
+one(qw(telos spec track --repository Labels.Specification --branch main));
 my $path = '.servitor/workflows.json';
 open my $fh,'<',$path or die $!;
 my $registry = decode_json(do { local $/; <$fh> });
@@ -124,7 +126,30 @@ my $approval = until_event('decision_requested')->{decision};
 my $review = one(qw(workflow decision show --id),$approval);
 put('reply',{expected=>$review->{visit},subject=>$review->{request}{subject},operation_id=>'sign',choice=>'approve'});
 one(qw(workflow decision respond --id),$approval,qw(--file reply));
+my $publishing = until_event('effect_apply_intent');
+{
+    my ($git) = grep { -x $_ } map { "$_/git" } split /:/,$ENV{PATH};
+    local $ENV{REAL_GIT} = $git;
+    put('git',<<'SCRIPT',1);
+#!/bin/bash
+set -eu
+if [[ " $* " == *" update-ref --no-deref "* ]]; then
+    "$REAL_GIT" "$@"
+    grep -aq '/telos' "/proc/$PPID/cmdline" || exit 78
+    kill -KILL "$PPID"
+    exit 1
+fi
+exec "$REAL_GIT" "$@"
+SCRIPT
+    is(one('step')->{event},'effect_observation_pending','lost Git acknowledgement enters observation');
+    unlink 'git' or die $!;
+}
+my $pending_write = one(qw(telos spec tracking))->{pending};
+is($pending_write->{operation_id},$publishing->{action},'prepared Git commit belongs to the reserved effect');
+sleep 2;
 until_event('idle');
+is(one(qw(telos spec receipt --operation-id),$publishing->{action})->{git}{commit},
+    $pending_write->{candidate},'the controller finishes the journaled publication during recovery');
 my $before = one(qw(project deliveries));
 is($before->{status},'verified','initial review and delivery');
 my $spec = one(qw(project specification))->{spec_id};
@@ -368,6 +393,13 @@ my ($status,undef,$err) = WorkflowCheck::command('',$cli,qw(telos spec revise-te
 ok($status && $err =~ /spec_revision_conflict/,'transaction rejects stale technical publication independently');
 is(scalar rows(qw(telos event list)),3,'no duplicate or stale publication');
 one(qw(telos spec export --root export-3));
+WorkflowCheck::git(qw(clone -q --no-local Labels.Specification published));
+is_deeply(one(qw(telos spec read --root published)),one(qw(telos spec read --root export-3)),
+    'the Git branch contains the complete technical amendment');
+is(one(qw(telos spec inspect --root published))->{review}{status},'delegated',
+    'the committed contracts still resolve the operator approval');
+is(WorkflowCheck::git(qw(-C published rev-list --count HEAD)),"3\n",
+    'one commit per publication despite replay and stale proposals');
 is(one(qw(telos spec inspect --root export-3))->{review}{reviewed_revision},1,
     'successive delegated changes retain the original review');
 done_testing;

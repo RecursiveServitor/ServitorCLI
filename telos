@@ -9,6 +9,7 @@ use ProjectSpecification ();
 use PortableSpecification ();
 use SpecificationRoot ();
 use SpecificationReview ();
+use SpecificationPublication ();
 use StateDB;
 use TelosObligations ();
 use TelosInterview ();
@@ -28,6 +29,10 @@ Usage: servitor telos COMMAND [options]
   interview {start|show|answer|request-changes|approve|archive} [options] (see interview --help)
   implement --spec-id SPEC --spec-revision REV --operation-id UUID
   obligation {define|list|assess} [options] (see obligation --help)
+  spec track --repository PATH --branch NAME [--embedded]  Publish to a local Git branch.
+  spec tracking           Show the destination and pending operation.
+  spec untrack            Stop future Git publication.
+  spec recover --operation-id ID  Resume a prepared Git publication.
   spec receipt --operation-id ID
   spec publish [--title TITLE [--draft-id ID] | --id SPEC --expected REV] --body-file PATH [--operation-id ID]
   spec list
@@ -61,6 +66,9 @@ my %options = (
     'spec publish' => [qw(title=s draft-id=s id=s expected=s body-file=s operation-id=s source-instance=s source-visit=s source-approval=s source-authority)],
     'event list' => [qw(after=s)],
     'spec admit' => [qw(interview=s approval=s operation-id=s decision=s)],
+    'spec track' => [qw(repository=s branch=s embedded)],
+    'spec tracking' => [], 'spec untrack' => [],
+    'spec recover' => [qw(operation-id=s)],
     'spec receipt' => [qw(operation-id=s)],
     'spec revise-technical' => [qw(id=s expected=s operation-id=s source-instance=s source-visit=s candidate=s)],
     'spec list' => [],
@@ -252,9 +260,10 @@ sub published_text {
     return "CAST(X'" . unpack('H*',$bytes) . "' AS TEXT)";
 }
 
+my $input_document;
 sub publish_spec {
     my $technical = $command eq 'spec revise-technical';
-    my $document = $technical ? undef : markdown('body-file',1);
+    my $document = $technical ? undef : ($input_document //= markdown('body-file',1));
     my $op = defined($opt{'operation-id'}) ? qsql(required('operation-id')) : 'NULL';
     my $receipt = "SELECT spec_id,revision FROM spec_publications WHERE project=$project AND operation_id=$op";
     my $new = "NOT EXISTS ($receipt)";
@@ -371,17 +380,19 @@ sub publish_spec {
             (SELECT 1 FROM ($receipt) p JOIN spec_contracts c USING(spec_id,revision) WHERE c.record=$record)");
         $sql .= "INSERT INTO spec_contracts SELECT id,current_revision,$record FROM specs WHERE id=$id AND $new;";
     }
-    return $sql . "INSERT INTO publications(project,spec_id,revision,operation_id,instance,visit,approval)
+    $sql .= "INSERT INTO publications(project,spec_id,revision,operation_id,instance,visit,approval)
         SELECT $project,id,current_revision,$op,$source,$visit,$approval FROM specs WHERE id=$id AND $new;"
-        . ($op ne 'NULL' ? "INSERT INTO spec_publications SELECT $project,$op,id,current_revision FROM specs WHERE id=$id AND $new;" : '')
-        . spec_row($op eq 'NULL' ? "s.id=$id AND r.revision=s.current_revision"
-            : "(s.id,r.revision) IN ($receipt)");
+        . ($op ne 'NULL' ? "INSERT INTO spec_publications SELECT $project,$op,id,current_revision FROM specs WHERE id=$id AND $new;" : '');
+    return ($sql,spec_row($op eq 'NULL' ? "s.id=$id AND r.revision=s.current_revision"
+            : "(s.id,r.revision) IN ($receipt)"));
 }
 
 sub publication_receipt {
     my ($op) = @_;
-    return "SELECT p.spec_id,p.revision,a.id AS admission,a.proposal,a.target,a.interview,a.approval
+    return "SELECT p.spec_id,p.revision,a.id AS admission,a.proposal,a.target,a.interview,a.approval,
+        CASE WHEN g.completed THEN json_object('branch',g.branch,'base',g.base,'commit',g.candidate,'digest',g.digest) END AS git
         FROM spec_publications p LEFT JOIN delivery_admissions a ON a.project=p.project AND a.id=p.operation_id
+        LEFT JOIN specification_writes g ON g.project=p.project AND g.operation_id=p.operation_id
         WHERE p.project=$project AND p.operation_id=$op;";
 }
 
@@ -414,7 +425,8 @@ sub admit_spec {
         ($decision,$proposal) = TelosInterview::approved($instance,$history,$approval);
     }
     my $target = $proposal->{delivery_target} // die "Interview approval has no delivery target\n";
-    unless (@{StateDB::query($db,publication_receipt($op),1)}) {
+    my ($previous) = @{StateDB::query($db,publication_receipt($op),1)};
+    unless ($previous) {
         die "Approval visit is no longer current\n" unless $instance->{sequence} == $decision->{sequence}
             && (defined $opt{decision} || $instance->{state} eq 'publishing');
         my ($reservation) = TelosInterview::rows('workflow','transition','reservation',
@@ -434,7 +446,13 @@ sub admit_spec {
     }
 
     my $base = $instance->{refs};
-    my $spec = $base->{spec_id} // Actualization::identifier('approved-spec',$interview);
+    my $spec = $base->{spec_id} // ($previous && $previous->{spec_id});
+    if (!defined $spec && SpecificationPublication::tracking()) {
+        # Tracking a fresh Project already reserved its one draft identity.
+        my $binding = ProjectSpecification::local_binding();
+        $spec = $binding->{spec_id} if $binding->{state} eq 'draft';
+    }
+    $spec //= Actualization::identifier('approved-spec',$interview);
     my $id = qsql($spec);
     my $rev = ($base->{base_revision} // 0) + 1;
     my $body = published_text($proposal->{draft});
@@ -464,7 +482,7 @@ sub admit_spec {
     $sql .= StateDB::guard('delivery_admission_conflict',"EXISTS (
         SELECT 1 FROM delivery_admissions WHERE project=$project AND id=$op AND interview=$i AND approval=$a
             AND proposal=$digest AND spec_id=$id AND revision=$rev AND target=$destination)");
-    return $sql . publication_receipt($op);
+    return ($sql,publication_receipt($op));
 }
 
 sub manual_scope {
@@ -702,6 +720,14 @@ my %reads = (
     'execution list' => sub { execution_row('work_id=' . qsql(required('work-id'))) },
     'evidence list' => sub { evidence_rows('e.work_id=' . qsql(required('work-id'))) },
 );
+my $recover = $command eq 'spec recover';
+if ($recover) {
+    TelosObligations::initialize();
+    my ($saved,$args,$body) = SpecificationPublication::recovery(required('operation-id'));
+    $command = $saved // 'spec receipt';
+    %opt = %$args if $saved;
+    $input_document = $body;
+}
 my $write = $writes{$command};
 my $publication_guard = $command =~ /\Aspec (?:publish|admit|revise-technical)\z/
     ? ProjectSpecification::publication_guard() : undef;
@@ -711,8 +737,21 @@ if ($command eq 'event list') {
     print encode_json($_), "\n" for TelosObligations::publication_events($after);
     exit;
 }
-my $sql = ($write // $reads{$command})->();
-my $rows = $write ? StateDB::transaction($db, $sql) : StateDB::query($db, $sql, 1);
+if ($command =~ /\Aspec (?:track|tracking|untrack)\z/) {
+    my @target = $command eq 'spec track' ? (required('repository'),required('branch'),$opt{embedded}) : ();
+    print $json->encode(SpecificationPublication::configure($command,@target)), "\n";
+    exit;
+}
+my $rows;
+if ($publication_guard) {
+    my ($sql,$result) = $write->();
+    $result = publication_receipt(qsql(required('operation-id'))) if $recover;
+    my $payload = SpecificationPublication::payload($command,\%opt,$input_document);
+    $rows = SpecificationPublication::publish($sql,$result,$opt{'operation-id'},$payload);
+} else {
+    my $sql = ($write // $reads{$command})->();
+    $rows = $write ? StateDB::transaction($db,$sql) : StateDB::query($db,$sql,1);
+}
 if (!@$rows && $command =~ /(?:show|resolve|acceptance|contracts)\z/) {
     exit 44 if $ENV{SERVITOR_API_ERRORS};
     die "No matching Telos record\n";
@@ -721,8 +760,12 @@ my $delivery_instances = $command eq 'delivery list' && @$rows
     ? {map { $_->{id}=>$_ } TelosInterview::rows('workflow','instance','list')} : undef;
 for my $row (@$rows) {
     $row = Actualization::delivery_status($row,$delivery_instances) if $command eq 'delivery list';
+    if (exists $row->{git}) {
+        if (defined $row->{git}) { $row->{git} = JSON::PP->new->decode($row->{git}) }
+        else { delete $row->{git} }
+    }
     delete @{$row}{qw(admission proposal target interview approval)}
-        if $command eq 'spec receipt' && !defined $row->{admission};
+        if ($recover || $command eq 'spec receipt') && !defined $row->{admission};
     if (exists $row->{authority} && exists $row->{published_at}) {
         ProjectSpecification::decode_spec($row);
         $row = TelosContracts::view($row,$opt{entity}) if $command eq 'spec contracts';
