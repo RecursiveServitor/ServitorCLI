@@ -23,7 +23,7 @@ A Project can span several repositories. A manifest at the specification root ca
 
 Git tracks specification content and its history. Servitor records which exact content the operator approved, which technical changes were delegated and which Work ran against it. Editing or merging a file proposes a change. Telos checks it against existing authority before using it for new Work. In-flight Work retains its original basis. Evidence identifies the specification snapshot and the implementation revisions independently.
 
-**Current status.** ServitorCLI can [export and read one publication](cli-reference.md#export-and-read-one-specification-revision) in either layout. SQLite still owns publication and approval history. Discovering a Project from a checkout and reconciling external edits are planned.
+**Current status.** ServitorCLI can [export and read one publication](cli-reference.md#export-and-read-one-specification-revision) in either layout. SQLite still owns publication and approval history. [Checkout discovery](cli-reference.md#find-or-link-a-specification) works in both layouts and through explicit implementation links. Reconciliation of external edits is planned.
 
 ## Decide what belongs to the operator
 

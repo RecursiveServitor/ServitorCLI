@@ -5,6 +5,9 @@ use FindBin;
 use lib "$FindBin::Bin/lib";
 use Runs;
 use ProjectScope;
+use ProjectSpecification ();
+use PortableSpecification ();
+use SpecificationRoot ();
 use StateDB;
 use TelosObligations ();
 use TelosInterview ();
@@ -30,7 +33,7 @@ Usage: servitor telos COMMAND [options]
   event list [--after SEQUENCE]
   spec show --id SPEC [--revision REV]
   spec export --root PATH [--revision REV]  Export the bound Project specification.
-  spec read --root PATH [--expect-digest SHA256]  Check a portable snapshot offline.
+  spec read [--root PATH] [--expect-digest SHA256]  Check a portable snapshot offline.
   spec contracts --id SPEC [--revision REV] [--entity ID]
   delivery list [--spec-id SPEC]
   work create --spec-id SPEC --spec-revision REV --instructions-file PATH --criteria-file PATH [--id WORK] [--tag TAG ...] [--entity ID ...]
@@ -151,8 +154,12 @@ umask 0077;
 my $json = JSON::PP->new->utf8->canonical;
 # Portable reads must also work outside a Project with no state directory.
 if ($command eq 'spec read') {
-    require PortableSpecification;
-    my $snapshot = PortableSpecification::read_root(required('root'));
+    my $snapshot;
+    if (defined $opt{root}) { $snapshot = PortableSpecification::read_root(required('root')) }
+    else {
+        my $found = SpecificationRoot::discover() or die "No portable specification in this checkout\n";
+        $snapshot = $found->{document};
+    }
     die "Snapshot differs from expected digest\n"
         if exists $opt{'expect-digest'} && required('expect-digest') ne $snapshot->{digest};
     print $json->encode($snapshot), "\n";
@@ -161,36 +168,17 @@ if ($command eq 'spec read') {
 my $project = qsql(ProjectScope::key());
 my $db = "$Runs::dir/telos.sqlite3";
 
-sub spec_row {
-    my ($where) = @_;
-    return "SELECT s.id,s.title,s.created_at,s.current_revision,r.revision,r.body,r.published_at,a.record AS authority,c.record AS contracts
-            FROM specs s JOIN spec_revisions r ON r.spec_id=s.id
-            LEFT JOIN spec_authority a ON a.spec_id=r.spec_id AND a.revision=r.revision
-            LEFT JOIN spec_contracts c ON c.spec_id=r.spec_id AND c.revision=r.revision
-            WHERE s.project=$project AND $where ORDER BY s.created_at,s.id;";
-}
-
-sub decode_spec {
-    my ($row) = @_;
-    for my $field (qw(authority contracts)) {
-        if (defined $row->{$field}) { $row->{$field} = JSON::PP->new->decode($row->{$field}) }
-        else { delete $row->{$field} }
-    }
-}
+sub spec_row { ProjectSpecification::spec_row($project,$_[0]) }
 
 if ($command eq 'spec export') {
-    require ProjectSpecification;
-    require PortableSpecification;
     my $path = required('root');
     my $binding = ProjectSpecification::inspect();
     die "Export requires a published Project specification ($binding->{state}). Inspect with 'servitor project specification'.\n"
         unless $binding->{state} eq 'published';
     # Pin once. A concurrent publication cannot change the selected revision.
     my $rev = defined($opt{revision}) ? number('revision',1) : $binding->{current_revision};
-    my $id = qsql($binding->{spec_id});
-    my ($row) = @{StateDB::query($db,spec_row("s.id=$id AND r.revision=$rev"),1)};
-    die "No matching Project specification revision\n" unless $row;
-    decode_spec($row);
+    my $row = ProjectSpecification::publication($binding->{spec_id},$rev)
+        or die "No matching Project specification revision\n";
     print $json->encode(PortableSpecification::export_root($path,$binding->{project_id},$row)), "\n";
     exit;
 }
@@ -710,6 +698,8 @@ my %reads = (
     'evidence list' => sub { evidence_rows('e.work_id=' . qsql(required('work-id'))) },
 );
 my $write = $writes{$command};
+my $publication_guard = $command =~ /\Aspec (?:publish|admit|revise-technical)\z/
+    ? ProjectSpecification::publication_guard() : undef;
 TelosObligations::initialize();
 if ($command eq 'event list') {
     my $after = defined($opt{after}) ? number('after',0) : 0;
@@ -729,7 +719,7 @@ for my $row (@$rows) {
     delete @{$row}{qw(admission proposal target interview approval)}
         if $command eq 'spec receipt' && !defined $row->{admission};
     if (exists $row->{authority} && exists $row->{published_at}) {
-        decode_spec($row);
+        ProjectSpecification::decode_spec($row);
         $row = TelosContracts::view($row,$opt{entity}) if $command eq 'spec contracts';
     }
     delete $row->{draft_ref} unless defined $row->{draft_ref};

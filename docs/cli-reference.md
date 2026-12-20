@@ -175,6 +175,31 @@ The reader reconstructs the published `body`, including the generated review sec
 
 SQLite still owns publication. Reading a snapshot creates no Project binding, approval, Work or spending authority. It does not import history or apply local edits.
 
+### Find or link a specification
+
+Run `servitor project specification` from anywhere in a Git checkout, or from the root of a plain directory. Servitor recognizes a dedicated snapshot at the checkout root and an embedded snapshot in `specification/`. It never chooses a sibling by repository name.
+
+To share a dedicated repository across several implementations, run the following from each implementation checkout. The example uses two sibling directories, `Ledger` and `Ledger.Specification`.
+
+```sh
+# From Ledger/
+servitor project specification --link ../Ledger.Specification
+servitor project specification
+servitor telos spec read
+```
+
+`--link` takes the directory containing the exported `project.md` and `specification.json`. It writes `.servitor/specification.json` in the implementation checkout. Commit that file to share the link. It records the Project ID, specification ID and a path relative to the checkout root. The link follows revisions of the same specification. To verify a specific revision, pass the saved export digest to `servitor telos spec read --expect-digest "$digest"`.
+
+Move the checkouts together or rename the implementation and the link continues to work as long as the relative path still resolves. If the specification moves separately, repeat `--link` with its new path. Both IDs must match the existing reference. If the target is missing, its IDs differ, or the checkout declares multiple roots, Servitor reports the conflict. It never picks the newest copy.
+
+| Command | What it reads |
+| --- | --- |
+| `servitor project specification` | Project identity and local binding. When a snapshot exists, `snapshot` reports its root, layout, revision and digest. |
+| `servitor telos spec read` | The checkout's portable text and structured records, without consulting SQLite. Use `--root PATH` to inspect a particular snapshot explicitly. |
+| `servitor telos spec show --id SPEC_ID` | A publication in the local Telos database. |
+
+A fresh clone with a snapshot reports `portable`. It can read the specification but cannot publish or start a new specification brief under that identity. Use the publishing checkout for those operations. Linking never imports approvals, Work, Runs or credentials. A bound publisher checks the snapshot against the same revision in its own history. Its `current_revision` can be newer than `snapshot.revision`. New briefs there use the local publication head unless an earlier revision is explicitly attached.
+
 ### Pin contracts on manual Work
 
 When a published Spec has Systems and Features, use repeatable `--entity ID` options on `telos work create` or `telos work revise`. Each Work revision has its own scope. Repeating the same creation with a different set of entities is a conflict. When revising, restate the relevant IDs even if they are unchanged. Omitting them leaves the new revision at Project scope. The original `work_request`, when present, stays available as history.

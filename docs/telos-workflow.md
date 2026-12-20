@@ -13,11 +13,12 @@ Run `servitor project specification` to inspect the binding without changing it.
 | State | What happens on the next new brief |
 | --- | --- |
 | `unbound` | With no prior Spec, Telos reserves a Project ID and draft ID. With one existing Spec, Telos adopts its ID and history. |
+| `portable` | [Read the snapshot](cli-reference.md#find-or-link-a-specification) here. Submit specification briefs in the publishing Project. A clone carries no local publication authority. |
 | `draft` | Briefs share the same provisional Spec ID. Each proposal and response stays in its own interview history. Only one first publication can succeed. |
 | `published` | Telos pins the title, revision, body and obligations when the brief is submitted, including while dispatch is paused. |
 | `ambiguous` | Inspect the listed candidates. Use `servitor telos spec show --id SPEC_ID` to read each one. Once you know which represents the Project, run `servitor project specification --adopt SPEC_ID` and resubmit the brief. |
 
-Adoption is permanent for this binding. It preserves independent histories and never combines their contents. An attachment cannot choose a different root. Linked worktrees share the binding in the same Servitor state directory. A separate clone starts with a separate scope.
+Adoption is permanent for this binding. It preserves independent histories and never combines their contents. An attachment cannot choose a different root. Linked worktrees share the binding in the same Servitor state directory. A separate clone can identify the same Project through a portable snapshot or link. It keeps a separate runtime scope.
 
 ## Focus a brief
 

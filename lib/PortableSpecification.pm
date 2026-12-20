@@ -39,17 +39,23 @@ sub entity_path {
     return "$entry->{kind}s/$id.md";
 }
 
+sub from_publication {
+    my ($project_id,$row) = @_;
+    my $snapshot = {project_id=>$project_id,spec_id=>$row->{id},
+        map { $_=>$row->{$_} } grep { exists $row->{$_} } qw(title revision body authority contracts)};
+    return {%$snapshot,digest=>'sha256:'.TelosObligations::digest($snapshot)};
+}
+
 sub export_root {
     my ($root,$project_id,$row) = @_;
     $root =~ s{(?<=.)/+\z}{};
-    my $snapshot = {project_id=>$project_id,spec_id=>$row->{id},
-        map { $_=>$row->{$_} } grep { exists $row->{$_} } qw(title revision body authority contracts)};
-    my $digest = 'sha256:'.TelosObligations::digest($snapshot);
+    my $snapshot = from_publication($project_id,$row);
+    my $digest = $snapshot->{digest};
     my $prose = TelosContracts::project_prose($row->{body},
         $row->{contracts}//TelosContracts::empty(),$row->{authority}//TelosAuthority::empty());
     die "Published text disagrees with specification metadata\n" unless defined $prose;
     my %files = ('project.md'=>encode_utf8($prose),'.gitattributes'=>$attributes);
-    my %manifest = (%$snapshot,version=>1,digest=>$digest);
+    my %manifest = (%$snapshot,version=>1);
     delete $manifest{body};
     if (my $graph = $row->{contracts}) {
         my @entities;
