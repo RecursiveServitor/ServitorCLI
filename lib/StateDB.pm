@@ -5,28 +5,13 @@ use warnings;
 use Fcntl qw(LOCK_EX);
 use File::Path qw(make_path);
 use File::Temp ();
-use POSIX ();
+use CommandStream ();
 use JSON::PP qw(decode_json);
 use Runs;
 
-# Read-only executor visits can lack a writable temporary directory.
-# Keep the same seekable input and diagnostic streams for large queries.
 sub query_stream {
     my ($readonly) = @_;
-    return File::Temp->new(TMPDIR => 1) unless $readonly;
-    my $file = eval { File::Temp->new(TMPDIR => 1) };
-    return $file if $file;
-    my $error = $@;
-    require 'syscall.ph';
-    my $name = 'servitor-sqlite';
-    my $fd = syscall(&SYS_memfd_create, $name, 1); # MFD_CLOEXEC
-    die "$error\nCannot open SQLite memory stream: $!\n" if $fd < 0;
-    open my $stream, '+<&=', $fd or do {
-        my $why = "$!";
-        POSIX::close($fd);
-        die "SQLite memory stream: $why\n";
-    };
-    return $stream;
+    return $readonly ? CommandStream::scratch() : File::Temp->new(TMPDIR => 1);
 }
 
 # Feed SQL on stdin so document bodies are not constrained by argv size.

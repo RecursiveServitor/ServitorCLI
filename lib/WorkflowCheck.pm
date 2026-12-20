@@ -7,7 +7,8 @@ use Fcntl qw(O_RDONLY O_NOFOLLOW O_NONBLOCK);
 use File::Basename qw(dirname);
 use File::Copy qw(copy);
 use File::Path qw(make_path);
-use File::Temp qw(tempdir tempfile);
+use File::Temp qw(tempdir);
+use CommandStream ();
 use JSON::PP;
 use POSIX qw(_exit);
 use ProjectWorkflows ();
@@ -224,9 +225,9 @@ sub validate_stages {
 
 sub command {
     my ($input,@argv) = @_;
-    my $in = File::Temp->new(TMPDIR=>1);
-    my $out = File::Temp->new(TMPDIR=>1);
-    my $err = File::Temp->new(TMPDIR=>1);
+    my $in = CommandStream::scratch();
+    my $out = CommandStream::scratch();
+    my $err = CommandStream::scratch();
     print {$in} $input // '' or die "Write check input: $!\n";
     seek($in,0,0) or die "Read check input: $!\n";
     my $pid = fork();

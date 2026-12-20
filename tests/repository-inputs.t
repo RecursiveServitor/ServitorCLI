@@ -52,6 +52,16 @@ git(qw(init -q --bare -b main Joint.Specification));
 my $migration = one(qw(telos spec migrate --repository Joint.Specification --branch main --operation-id import));
 my $pins = capture(qw(one two));
 is($pins->{snapshot}{specification}{commit},$migration->{candidate},'migrated history can supply a pin');
+{
+    no warnings 'redefine';
+    local *File::Temp::new = sub { die "scratch unavailable\n" };
+    is_deeply(capture(qw(one two)),$pins,'read-only collector can resolve Git and SQLite inputs without temporary files');
+    my $input = 'z' x 300_000;
+    my ($status,$output,$error) = WorkflowCheck::command($input,$^X,'-e','print scalar <STDIN>; print STDERR "diagnostic"; exit 7');
+    is($status,7 << 8,'memory streams preserve exit status');
+    is($error,'diagnostic','command diagnostics stay separate');
+    ok($output eq $input,'large input and output survive without a writable directory');
+}
 isnt(capture('one')->{candidate},$pins->{candidate},'repository membership is part of candidate identity');
 reject(qr/Unknown repository/,sub { capture('other') },'workflow cannot choose an undeclared repository');
 reject(qr/distinct/,sub { capture(qw(one one)) },'reject duplicate selection');
