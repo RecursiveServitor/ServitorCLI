@@ -4,7 +4,9 @@
 
 ## Workspace and Project setup
 
-- [ ] Repeat clean installation with a live executor and confirm the generated workflow hands off a readable test report under the normal sandbox. Retrieve the evidence after scratch cleanup.
+- [ ] Support large file reports when the executor cannot write to Project state. Exercise the handoff under the normal Codex sandbox with state outside writable roots. Keep the controller database and existing artifacts protected.
+
+- [x] [Verify live CrateSplit evidence after scratch cleanup](docs/reviews/cratesplit-live-evidence-2026-12-21.md). A second clean CLI clone recovered the 11,083-byte implementation report and seven findings covering all eleven obligations. The executor used the inline fallback when direct artifact storage was read-only.
 
 - [x] [Retain implementation reports after scratch cleanup](docs/reviews/cratesplit-evidence-2026-12-21.md). A scripted CrateSplit replay recovered all 59,338 bytes and kept the eight review observations separate. [Controller tests](tests/spec-delivery.t) cover resubmission and interrupted review. [Integrity tests](tests/test-run-evidence.t) cover provenance, corruption and missing artifacts.
 

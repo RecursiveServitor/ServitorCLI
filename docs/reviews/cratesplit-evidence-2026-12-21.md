@@ -23,6 +23,8 @@ The earlier implementation supplied a temporary path. A scripted executor replay
 
 This replay tested the handoff and recovery of captured evidence. It used no fresh model calls or new application test results. The Project artifact store remained available. A clone alone cannot recover local execution evidence.
 
+The [live follow-up](cratesplit-live-evidence-2026-12-21.md) used a fresh installation and new executor results. It also exercised inline report capture when the implementation sandbox could not write to the artifact store.
+
 ## Damage and recovery
 
 In a separate copy of the replay's state, I replaced the stored report with different bytes. `project deliveries` reported `incomplete` and `project deliverable` refused retrieval. The original verified check and all eight findings remained visible. Removing the damaged artifact left the same gap. Restoring the exact recovered bytes through `executor put` produced the same digest and restored verified access without rerunning the workflow.
