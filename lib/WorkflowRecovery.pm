@@ -63,9 +63,10 @@ sub descriptor {
 # A stop, runner loss or provider exit without supervisor evidence cannot.
 sub timed_out {
     my ($data,$state,$attempt) = @_;
-    my $rule = $data->{read_only_deadline} or return;
+    my $rule = $data->{delivery_check} // $data->{read_only_deadline} or return;
+    return unless exists $rule->{attempt_timeout_seconds};
     return unless $state eq 'failed' && $data->{scheduled} && $data->{recovery_policy}{read_only}
-        && !$data->{task} && !$data->{delivery_check} && !$data->{recovery_policy}{verify}
+        && !$data->{task} && !$data->{recovery_policy}{verify}
         && !$data->{effect} && !$data->{publication}
         && $attempt->{run_id} eq $data->{launch_id} && $attempt->{attempt_id} eq $data->{attempt_id}
         && defined $attempt->{ended_at} && ($attempt->{exit_status}//0) == 124

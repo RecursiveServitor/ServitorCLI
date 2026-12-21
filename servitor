@@ -1162,6 +1162,10 @@ sub recovery_failure {
     $d->{failure} = {reason=>$reason,settled=>$settled ? 1 : 0,log=>$log};
     ServitorRunner::publish("$directory/launches/$d->{launch_id}",'result.json',$result)
         if -d "$directory/launches/$d->{launch_id}";
+    if ($missing && $settled && $attempt && (my $seconds = WorkflowRecovery::timed_out($d,$run_state,$attempt))) {
+        $d->{failure}{timed_out_after_seconds} = $seconds;
+        return record($action,'result_recorded','verification_timeout',$reason);
+    }
     return record($action,'result_recorded','verification_missing',$reason) if $missing;
     if ($settled && $attempt && (my $seconds = WorkflowRecovery::timed_out($d,$run_state,$attempt))) {
         $d->{failure}{timed_out_after_seconds} = $seconds;

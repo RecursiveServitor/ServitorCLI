@@ -203,9 +203,13 @@ sub effective_check {
     die "A timed delivery check cannot own a task workspace\n"
         if $work && exists $rule->{attempt_timeout_seconds};
     my $ceiling = $stage->{project_attempt_timeout_seconds};
-    return $rule if $work || $stage->{recovery}{verify} || !defined $ceiling
-        || (exists $rule->{attempt_timeout_seconds} && $rule->{attempt_timeout_seconds} <= $ceiling);
-    return {%$rule,attempt_timeout_seconds=>$ceiling};
+    return $rule if $work || $stage->{recovery}{verify} || !defined $ceiling;
+    my %effective = %$rule;
+    $effective{attempt_timeout_seconds} = $ceiling
+        if !exists $rule->{attempt_timeout_seconds} || $ceiling < $rule->{attempt_timeout_seconds};
+    $effective{timeout_retries} = $stage->{project_timeout_retries}
+        if exists $stage->{project_timeout_retries};
+    return \%effective;
 }
 
 # Bind the verifier's own report to the immutable request, including
@@ -404,6 +408,26 @@ sub assess {
     # when a later stage sent the candidate back for repair.
     my %again = map { $data->{outcomes}{$_}=>1 } qw(incomplete repair);
     my $count = grep { $_->{source} eq $data->{visit} && $again{$_->{name}} } @{$data->{history}};
+    my $timeout;
+    if ($data->{failure} && $data->{failure}{timed_out_after_seconds}) {
+        my $used = 0;
+        for my $edge (@{$data->{history}}) {
+            next unless $edge->{source} eq $data->{visit} && $edge->{name} eq $data->{outcomes}{incomplete};
+            my $prior = eval { $json->decode($edge->{refs}{delivery} // '') };
+            ++$used if ref($prior) eq 'HASH' && ($prior->{timeout}{disposition}//'') eq 'repeat';
+        }
+        my $limit = $rule->{timeout_retries};
+        if (defined $limit) {
+            $outcome = $used >= $limit ? 'unresolved' : 'incomplete';
+            $gap = $data->{failure}{reason};
+        }
+        $outcome = WorkflowRecovery::delivery_outcome($outcome,$count,$rule->{followups});
+        $timeout = {seconds=>$data->{failure}{timed_out_after_seconds},
+            launch_id=>$data->{launch_id},attempt_id=>$data->{attempt_id},
+            repeats_used=>$used,workflow_followups_used=>$count,
+            (defined $limit ? (retry_limit=>$limit) : ()),
+            disposition=>$outcome eq 'unresolved' ? 'exhausted' : $outcome eq 'incomplete' ? 'repeat' : $outcome};
+    }
     $outcome = WorkflowRecovery::delivery_outcome($outcome,$count,$rule->{followups});
     my $receipt = {
         version=>1,kind=>$rule->{kind},obligations=>$rule->{obligations},
@@ -411,6 +435,7 @@ sub assess {
         (defined $initial->{requested_work} ? (requested_work=>$initial->{requested_work}) : ()),
         candidate=>$candidate,basis=>$origin->{operation_id},status=>$outcome,
         %{$links // {}},
+        ($timeout ? (timeout=>$timeout) : ()),
         ($snapshot ? (snapshot=>$snapshot) : ()),
         ($run ? (test_run=>$run) : ()),
         ($data->{job_basis} ? (job_basis=>$data->{job_basis}) : ()),

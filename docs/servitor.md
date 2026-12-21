@@ -377,6 +377,26 @@ Choose one form of initialization for a new project.
 
 Any of these starter commands can include `--setup-timeout-seconds 150 --setup-timeout-retries 1` to [bound Setup design attempts](#recover-a-stalled-read-only-stage).
 
+### Configure delivery verification
+
+Use the Project verification policy to bound each eligible read-only delivery check. Both initialization commands accept `--verification-timeout-seconds N` with a positive integer from 1 through 999999999. Optionally add `--verification-timeout-retries N` with an integer from 0 through 999999999. Retries require seconds. Invalid combinations fail before installing files.
+
+For example, in a new Project directory or when creating a Project from a saved Workspace brief:
+
+```sh
+servitor init --verification-timeout-seconds 120
+servitor project init Ledger --from receipts --preset codex --verification-timeout-seconds 120 --verification-timeout-retries 2
+servitor init --verification-timeout-seconds 120 --verification-timeout-retries 0
+```
+
+Use either initialization command with any of these settings. The result includes the effective `verification` object stored in `.servitor/workflows.json`. Repeating `init` preserves installed settings and edits. Explicit settings must match the installed policy. Repeating `project init` requires the original creation request, including the distinction between an omitted allowance and zero. A completed creation replay reports the original settings and preserves later edits.
+
+The shorter of a workflow deadline and the Project deadline applies. When only one is configured, that deadline applies. The selected workflow pins the deadline and retry allowance, so later configuration edits affect future selections. Inspect current effective settings with `servitor workflow check SELECTION`.
+
+The initial attempt is followed by at most the configured number of automatic timeout repeats, also bounded by the workflow's follow-up limit. Zero permits no repeats. An omitted allowance preserves the workflow's existing timeout handling. Setup's own timeout and retry options are independent.
+
+A supervisor-confirmed timeout retains an incomplete check and its usage. A repeat starts a fresh session with the same candidate and retained report. The controller ignores unfinished provider results. On exhaustion the check is unresolved and delivery cannot succeed. Inspect `servitor project deliveries` for prior findings and the timeout receipt, which identifies the launch, attempt, deadline, repeat count and disposition (`repeat` or `exhausted`). Use `servitor run sessions RUN_ID` and `servitor action show ACTION_ID` for supervisor and usage evidence. Operator stops and ordinary execution errors retain their existing handling.
+
 Use a subscription configuration only with a subscription account. Servitor checks for the preset's required command on PATH. It never contacts the provider during installation or determines how the account is billed. A project executable named `codex` shadows the bundled adapter, so the preset refuses that combination. Use `--provider codex` to choose that executable explicitly.
 
 Subscription defaults create one measured Run per new objective. For a metered provider, choose `--provider NAME` and configure [resource reports and Run limits](authorizations.md#set-project-run-defaults) before submitting work. Without defaults or an explicit Run, submissions can be unbound, calls can still cost money and automatic Improvement is unavailable. Use `servitor resource defaults` to inspect grants and `servitor executor resolve default` to see the selected route. Edit `.servitor/executors.json` to add [fallback routes](executor.md#dispatch-an-executor-profile).

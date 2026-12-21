@@ -123,8 +123,11 @@ sub normalize_artifact {
         # Keep the Project ceiling separate from an explicit stage deadline.
         # Workspace ownership is known only when binding the actual visit.
         delete $stage->{project_attempt_timeout_seconds};
+        delete $stage->{project_timeout_retries};
         if ($verification && $stage->{delivery_check}) {
             $stage->{project_attempt_timeout_seconds} = $verification->{attempt_timeout_seconds};
+            $stage->{project_timeout_retries} = $verification->{timeout_retries}
+                if exists $verification->{timeout_retries};
         } elsif ($read_only && ExecutorProfiles::read_only_stage($stage)) {
             $stage->{project_attempt_timeout_seconds} = $read_only->{attempt_timeout_seconds};
         }
@@ -237,8 +240,10 @@ sub registry {
     for my $key (qw(verification read_only)) {
         next unless exists $registry->{$key};
         my $rule = $registry->{$key};
-        ExecutorProfiles::fields("project $key",$rule,'attempt_timeout_seconds');
+        ExecutorProfiles::fields("project $key",$rule,'attempt_timeout_seconds',
+            ($key eq 'verification' ? 'timeout_retries' : ()));
         ExecutorProfiles::check_timeout($rule->{attempt_timeout_seconds});
+        ExecutorProfiles::check_retries($rule->{timeout_retries}) if exists $rule->{timeout_retries};
     }
     if (exists $registry->{recovery}) {
         my $recovery = $registry->{recovery};

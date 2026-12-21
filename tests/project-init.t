@@ -346,4 +346,31 @@ for my $cut (qw(executors.json workflows/setup.json init.json)) {
     is_deeply(run_cli('init')->{installed},[],'lost final acknowledgement replays');
 }
 ok(!-e $ENV{MARKER},'initialization never invoked a provider');
+for my $args (
+    [qw(--verification-timeout-retries 0)],
+    [qw(--verification-timeout-seconds 0)],
+    [qw(--verification-timeout-seconds -1)],
+    [qw(--verification-timeout-seconds 1000000000)],
+    [qw(--verification-timeout-seconds 1.5)],
+    [qw(--verification-timeout-seconds 1 --verification-timeout-retries -1)],
+    [qw(--verification-timeout-seconds 1 --verification-timeout-retries 1000000000)],
+) {
+    fresh('invalid-verification');
+    reject(qr/verification-timeout/, 'init',@$args);
+    ok(!-e '.servitor','invalid verification publishes nothing');
+}
+for my $retries (undef,0,999999999) {
+    fresh('verification-'.($retries//'omitted'));
+    my @args = ('--verification-timeout-seconds','999999999',
+        (defined $retries ? ('--verification-timeout-retries',$retries) : ()));
+    my $expected = {attempt_timeout_seconds=>999999999,
+        (defined $retries ? (timeout_retries=>$retries) : ())};
+    my $installed = run_cli('init',@args,qw(--setup-timeout-seconds 150 --setup-timeout-retries 1));
+    is_deeply($installed->{verification},$expected,'effective verification policy');
+    is_deeply($installed->{setup_recovery},{attempt_timeout_seconds=>150,timeout_retries=>1},'independent Setup');
+    is_deeply(decode_json(read_file('.servitor/workflows.json'))->{verification},$expected,'persisted policy');
+    is_deeply(run_cli('init')->{verification},$expected,'omission preserves policy');
+    is_deeply(run_cli('init',@args)->{installed},[],'matching initialization replay');
+    reject(qr/Conflicting verification/,qw(init --verification-timeout-seconds 1));
+}
 done_testing;

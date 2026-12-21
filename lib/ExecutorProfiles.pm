@@ -171,6 +171,13 @@ sub check_timeout {
     return $seconds;
 }
 
+sub check_retries {
+    my ($retries) = @_;
+    die "Expected a nonnegative integer timeout_retries\n"
+        unless $json->encode($retries) =~ /\A(?:0|[1-9][0-9]{0,8})\z/;
+    return $retries;
+}
+
 # Delivery checks own their own incomplete/follow-up transitions. Other
 # read-only visits can retry the same pinned action after a proven timeout.
 sub read_only_stage {
@@ -198,9 +205,7 @@ sub read_only_deadline {
     die "timeout_retries requires an attempt deadline\n" if $explicit && !defined $seconds;
     return unless defined $seconds;
     my $retries = exists $rule->{timeout_retries} ? $rule->{timeout_retries} : 0;
-    die "Expected a nonnegative integer timeout_retries\n"
-        unless $json->encode($retries) =~ /\A(?:0|[1-9][0-9]{0,8})\z/;
-    return {attempt_timeout_seconds=>check_timeout($seconds),timeout_retries=>$retries};
+    return {attempt_timeout_seconds=>check_timeout($seconds),timeout_retries=>check_retries($retries)};
 }
 
 # Only allowlisted scheduling settings cross this boundary. The deadline

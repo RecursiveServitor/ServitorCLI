@@ -24,6 +24,7 @@ my $help = <<'HELP';
 Usage: servitor project init NAME --from ID [--workspace NAME]
           [--model MODEL] [--effort EFFORT] [--git-write | --no-git-write]
           [--setup-timeout-seconds N [--setup-timeout-retries N]]
+          [--verification-timeout-seconds N [--verification-timeout-retries N]]
           (--preset codex | --provider NAME [--executable PATH]
             (--subscription | --resources PATH --run-defaults PATH))
 
@@ -39,15 +40,18 @@ The brief gets its own Project Run. No providers run and nothing is approved.
 
   --setup-timeout-seconds N  Limit each read-only Setup design attempt (default untimed)
   --setup-timeout-retries N  Allow N automatic retries on timeout (default 0, requires seconds)
+  --verification-timeout-seconds N  Limit each eligible delivery verification attempt
+  --verification-timeout-retries N  Cap automatic timeout repeats (requires seconds)
 
 Repeat the same command after interruption. Existing projects are never adopted.
 HELP
 my %o;
 die $help unless GetOptions(\%o,qw(help|h from=s workspace=s preset=s provider=s executable=s
     subscription resources=s run-defaults=s
-    model=s@ effort=s@ git-write+ no-git-write+ setup-timeout-seconds=s setup-timeout-retries=s));
+    model=s@ effort=s@ git-write+ no-git-write+ setup-timeout-seconds=s setup-timeout-retries=s verification-timeout-seconds=s verification-timeout-retries=s));
 if ($o{help}) { print $help; exit }
 ProjectInit::project_route_options(\%o);
+ProjectInit::verification_options(\%o);
 my $name = shift;
 die $help unless defined $name && !@ARGV && defined $o{from};
 die "Invalid Project name\n" unless $name =~ /\A[A-Za-z0-9][A-Za-z0-9_.-]{0,99}\z/;
@@ -141,7 +145,8 @@ sub stage {
     my $plan = {request=>$request,project_id=>Runs::uuid(),spec_id=>Runs::uuid(),
         brief_id=>Runs::uuid(),settings=>settings(),warnings=>$install->{warnings},
         initial_route=>$install->{initial_route},
-        ($install->{setup_recovery} ? (setup_recovery=>$install->{setup_recovery}) : ())};
+        ($install->{setup_recovery} ? (setup_recovery=>$install->{setup_recovery}) : ()),
+        (exists $install->{verification} ? (verification=>$install->{verification}) : ())};
     die "Provider changed during installation\n" if defined $o{executable}
         && $request->{options}{executable} ne $plan->{settings}{"providers/$o{provider}"};
     record($intent,$plan);
@@ -225,6 +230,7 @@ sub create {
         workspace=>$workspace,conversation=>$from,brief_id=>$plan->{brief_id},authorization_id=>$run,
         (exists $plan->{initial_route} ? (initial_route=>$plan->{initial_route}) : ()),
         (exists $plan->{setup_recovery} ? (setup_recovery=>$plan->{setup_recovery}) : ()),
+        (exists $plan->{verification} ? (verification=>$plan->{verification}) : ()),
         warnings=>$plan->{warnings},next=>"cd $name && servitor start"};
 }
 

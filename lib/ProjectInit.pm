@@ -91,6 +91,18 @@ sub setup_options {
     return {attempt_timeout_seconds=>0+$seconds,timeout_retries=>0+$retries};
 }
 
+sub verification_options {
+    my ($options) = @_;
+    my ($seconds,$retries) = @$options{qw(verification-timeout-seconds verification-timeout-retries)};
+    return unless defined $seconds || defined $retries;
+    die "Expected --verification-timeout-seconds with a positive integer of up to nine digits\n"
+        unless defined $seconds && $seconds =~ /\A[1-9][0-9]{0,8}\z/;
+    die "Expected --verification-timeout-retries with a nonnegative integer of up to nine digits\n"
+        if defined $retries && $retries !~ /\A(?:0|[1-9][0-9]{0,8})\z/;
+    return {attempt_timeout_seconds=>0+$seconds,
+        (defined $retries ? (timeout_retries=>0+$retries) : ())};
+}
+
 sub plan {
     my ($root,$bundle,$dir,$options) = @_;
     my $file = path($dir,'init.json');
@@ -122,6 +134,13 @@ sub plan {
         add_source(\%plan,$name,path("$root/workflows",$assets->{$name}));
     }
     die "Bundle must supply workflows.json\n" unless exists $plan{'workflows.json'};
+    if (my $verification = verification_options($options)) {
+        unless ($old && -e path($dir,'workflows.json')) {
+            my $registry = object($plan{'workflows.json'}{source});
+            $registry->{verification} = $verification;
+            $plan{'workflows.json'} = {data=>$registry};
+        }
+    }
     if (defined $preset) {
         die "Unknown preset '$preset' in $bundle/manifest.json\n"
             unless ExecutorProfiles::name($preset) && ref($presets->{$preset}) eq 'HASH';
@@ -225,10 +244,11 @@ sub validate {
     delete @ENV{qw(SERVITOR_CONTROL_PROJECT SERVITOR_PROVIDER_PROJECT SERVITOR_PROVIDER_WORKSPACE)};
     my $cwd = getcwd();
     chdir $view or die "Enter validation project: $!\n";
-    my $setup;
+    my ($setup,$verification);
     my $ok = eval {
         my %instructions;
         my $registry = ProjectWorkflows::configuration(\%instructions);
+        $verification = $registry->{verification};
         if (my $artifact = $registry->{workflows}{setup}) {
             my $design = $artifact->{policy}{states}{design};
             $setup = ExecutorProfiles::read_only_deadline($design)
@@ -265,7 +285,7 @@ sub validate {
         $error =~ s/\Q$view\E/$project/g;
         die "Staged project validation failed: $error";
     }
-    return $setup;
+    return ($setup,$verification);
 }
 
 sub materialize {
@@ -298,6 +318,7 @@ sub publish {
 
 sub install {
     my ($root,$bundle,$options) = @_;
+    my $requested_verification = verification_options($options);
     my $project = Runs::project();
     my $dir = "$project/.servitor";
     die "Expected directory $dir\n" if -l $dir || (-e $dir && !-d _);
@@ -336,10 +357,14 @@ sub install {
             push @pending,$name;
         }
     }
-    my $setup = validate($root,$project,$stage,\@pending);
+    my ($setup,$verification) = validate($root,$project,$stage,\@pending);
     if ($requested) {
         die "Conflicting Setup recovery. Check $dir/workflows/setup.json and the workflows.json ceiling.\n"
             unless $json->encode($requested) eq $json->encode($setup);
+    }
+    if ($requested_verification) {
+        die "Conflicting verification policy. Check $dir/workflows.json.\n"
+            unless $json->encode($requested_verification) eq $json->encode($verification);
     }
     publish($dir,$stage,\@pending) if @pending;
     push @warnings,'Install at and start atd before scheduling provider calls.'
@@ -349,7 +374,8 @@ sub install {
     return {project=>$project,bundle=>$receipt->{bundle},provider=>$receipt->{provider},
         (defined $receipt->{preset} ? (preset=>$receipt->{preset}) : ()),installed=>\@pending,
         (!$old ? (initial_route=>$route) : ()),
-        preserved=>\@kept,warnings=>\@warnings,($setup ? (setup_recovery=>$setup) : ())};
+        preserved=>\@kept,warnings=>\@warnings,($setup ? (setup_recovery=>$setup) : ()),
+        ($verification ? (verification=>$verification) : ())};
 }
 
 1;

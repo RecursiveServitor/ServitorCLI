@@ -39,6 +39,29 @@ my @init = ('Ledger',@from,@route,qw(--setup-timeout-seconds 150 --setup-timeout
 reject(qr/Save the Workspace brief/,@init);
 ok(!-e 'Ledger' && !-e 'Ledger.Specification.git','no output for unsaved draft');
 my $saved = one(@source,'--expected',$draft->{sequence},'--save');
+for my $args (
+    [qw(--verification-timeout-retries 0)],
+    [qw(--verification-timeout-seconds 0)],
+    [qw(--verification-timeout-seconds 1000000000)],
+    [qw(--verification-timeout-seconds 1 --verification-timeout-retries 1000000000)],
+    [qw(--verification-timeout-seconds 1 --verification-timeout-retries -1)],
+) {
+    reject(qr/verification-timeout/,'InvalidVerification',@from,@route,@$args);
+    ok(!-e 'InvalidVerification' && !-e 'InvalidVerification.Specification.git','no partial creation');
+}
+for my $retries (undef,0,999999999) {
+    my $name = 'Verification'.($retries//'Omitted');
+    my @args = ($name,@from,@route,qw(--verification-timeout-seconds 999999999),
+        (defined $retries ? ('--verification-timeout-retries',$retries) : ()));
+    my $expected = {attempt_timeout_seconds=>999999999,
+        (defined $retries ? (timeout_retries=>$retries) : ())};
+    my $created = one(qw(project init),@args);
+    is_deeply($created->{verification},$expected,'creation reports verification policy');
+    is_deeply(ResourceConfig::read_object("$name/.servitor/workflows.json")->{verification},$expected,'creation persists policy');
+    is_deeply(one(qw(project init),@args),$created,'matching creation replay');
+    reject(qr/conflicts/,$name,@from,@route,qw(--verification-timeout-seconds 999999999),
+        (defined $retries ? () : qw(--verification-timeout-retries 0)));
+}
 reject(qr/Usage/,'Ledger',@from);
 reject(qr/Invalid Project name/,'../outside',@from,@route);
 reject(qr/Usage/,'Ledger',@from,qw(--provider writer --executable writer));

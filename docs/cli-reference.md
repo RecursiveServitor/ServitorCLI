@@ -43,6 +43,8 @@ Both `servitor init` and `servitor project init` accept [`--model MODEL`, `--eff
 
 Both Project initialization commands accept `--setup-timeout-seconds N` and an optional `--setup-timeout-retries N` for [read-only Setup design](servitor.md#recover-a-stalled-read-only-stage). Inspect `setup_recovery` in the installation receipt and `servitor workflow check setup` for current settings.
 
+Both commands also accept `--verification-timeout-seconds N` (1–999999999) and `--verification-timeout-retries N` (0–999999999, requires seconds) for [bounded delivery verification](servitor.md#configure-delivery-verification). Inspect `verification` in the initialization result and the effective `attempt_timeout_seconds` and optional `timeout_retries` in `servitor workflow check SELECTION`. Zero disables automatic timeout repeats, while omission retains the workflow's existing follow-up handling.
+
 For a failed visit, copy `retry.command` from `servitor action list --state failed`. Use the same command after a lost acknowledgement.
 
 Use the [workflow Retry and recovery guide](servitor.md#workflow-retry-and-recovery) to retry a failed node or choose the project’s recovery provider.

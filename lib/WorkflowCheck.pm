@@ -206,6 +206,8 @@ sub validate_stages {
                 my $check = DeliveryEvidence::effective_check($stage);
                 $entry->{attempt_timeout_seconds} = $check->{attempt_timeout_seconds}
                     if exists $check->{attempt_timeout_seconds};
+                $entry->{timeout_retries} = $check->{timeout_retries}
+                    if exists $check->{timeout_retries};
                 my @incoming = grep { $_->{to} eq $visit } values %edges;
                 die "$label/$visit: delivery check needs an incoming candidate\n"
                     unless $visit ne $artifact->{definition}{initial} && @incoming

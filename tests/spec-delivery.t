@@ -62,12 +62,18 @@ sub setup {
         copy("$root/workflows/$role.md",".servitor/roles/$name.md") or die $!;
     }
     put('.servitor/workflows.json',{version=>1,entry_points=>{brief=>'telos'},
+        (defined $ENV{BOUNDED_VERIFICATION_TEST} ? (verification=>{attempt_timeout_seconds=>2,
+            ($ENV{BOUNDED_VERIFICATION_TEST} eq 'omitted' ? () :
+                (timeout_retries=>0+$ENV{BOUNDED_VERIFICATION_TEST}))}) : ()),
         workflows=>{telos=>'builtin:telos',spec=>'builtin:spec',designer=>'builtin:setup',
             ($kind eq 'feedback' ? (improvement=>'builtin:improvement') : ())},
         installation=>{map { $_=>{executor_profiles=>['default']} } qw(implementation supplement improvement)}});
     put('.servitor/executors.json',{version=>1,executors=>{default=>{providers=>[{provider=>'scripted'}]}}});
-    put('.servitor/resources.json',{version=>1,providers=>{scripted=>'plan'},resources=>{plan=>{}}});
-    put('.servitor/run-defaults.json',{version=>1,grants=>{plan=>{access=>'subscription'}}});
+    my $bounded = defined $ENV{BOUNDED_VERIFICATION_TEST};
+    put('.servitor/resources.json',{version=>1,providers=>{scripted=>'plan'},resources=>{plan=>{}},
+        ($bounded ? (reports=>{scripted=>['credits']}) : ())});
+    put('.servitor/run-defaults.json',{version=>1,grants=>{plan=>$bounded
+        ? {access=>'metered',limits=>{credits=>100}} : {access=>'subscription'}}});
     put('.servitor/providers/scripted',<<'SCRIPT',1);
 #!/usr/bin/env perl
 use strict;
@@ -90,6 +96,11 @@ sub result {
     exit;
 }
 my $r = decode_json(read_cmd($cli,qw(executor context)));
+if (defined $ENV{BOUNDED_VERIFICATION_TEST}) {
+    open my $usage,'>',$ENV{SERVITOR_USAGE_FILE} or die $!;
+    print {$usage} '{"credits":1}';
+    close $usage or die $!;
+}
 my $visit = $r->{visit};
 my $brief = $ENV{BRIEF};
 my $kind = $ENV{KIND};
@@ -111,7 +122,8 @@ if ($visit eq 'design') {
         my $artifact = $catalog->{examples}{"$kind-delivery"}{artifact};
         $artifact->{id} = 'custom';
         if ($kind eq 'software') {
-            $artifact->{policy}{states}{review}{delivery_check}{attempt_timeout_seconds} = 2;
+            $artifact->{policy}{states}{review}{delivery_check}{attempt_timeout_seconds} =
+                defined $ENV{BOUNDED_VERIFICATION_TEST} ? 3 : 2;
         }
         if ($brief eq 'Preview the guide before delivery.') {
             my $def = $artifact->{definition};
@@ -214,7 +226,8 @@ my $report = {version=>1,candidate=>$candidate,spec=>$r->{initial_refs}{spec},
     observations=>[{obligations=>$r->{delivery_check}{obligations},
         outcome=>$pass ? 'pass' : 'fail',detail=>"Observed $proof"}]};
 if ($visit eq 'review' && $r->{delivery_check}{attempt_timeout_seconds}
-        && !grep { $_->{source} eq 'review' } @{$r->{history}}) {
+        && (defined $ENV{BOUNDED_VERIFICATION_TEST} ||
+            !grep { $_->{source} eq 'review' } @{$r->{history}})) {
     die unless $r->{delivery_check}{attempt_timeout_seconds} == 2;
     # A result written before the provider exits is not a completed review.
     open my $partial,'>',$ENV{SERVITOR_RESULT_FILE} or die $!;
@@ -258,6 +271,53 @@ sub approve {
     my $id = decode_json($choice->{refs}{successors})->[0]{instance};
     is(one(qw(workflow instance show --id),$id)->{authorization_id},$run,'same Run');
     return ($spec,$id,$run);
+}
+
+if (defined $ENV{BOUNDED_VERIFICATION_TEST}) {
+    my $limit = $ENV{BOUNDED_VERIFICATION_TEST};
+    local $ENV{KIND}='software';
+    setup('software');
+    my ($spec,$child,$run) = approve('bounded','Make ./greet print hello.');
+    # Selection is complete. Change both settings before any verification.
+    open my $reader,'<','.servitor/workflows.json' or die $!;
+    my $registry = decode_json(do { local $/; <$reader> });
+    close $reader;
+    $registry->{verification} = {attempt_timeout_seconds=>60,timeout_retries=>($limit eq '0' ? 8 : 0)};
+    put('.servitor/workflows.json',$registry);
+    until_event('idle');
+    my $item = one(qw(project deliveries --spec),$spec)->{workflows}[0];
+    my @checks = @{$item->{checks}};
+    my @reviews = grep { $_->{visit} eq 'review' } @checks;
+    my $repeats = $limit eq 'omitted' || $limit > 2 ? 2 : 0+$limit;
+    is(scalar @reviews,1+$repeats,'initial review plus bounded timeout repeats');
+    is_deeply([map { $_->{status} } @reviews],[('incomplete') x $repeats,'unresolved'],'exhaustion unresolved');
+    is(one(qw(workflow instance show --id),$child)->{outcome},'blocked','delivery blocked on exhaustion');
+    is_deeply([map { $_->{status} } @checks[0,1]],[qw(repair verified)],'prior findings retained');
+    my %attempts;
+    for my $i (0..$#reviews) {
+        my $receipt = $reviews[$i];
+        my $action = one(qw(action show),$receipt->{action})->{data};
+        my $session = one(qw(run sessions),$action->{launch_id});
+        is($session->{timed_out_after_seconds},2,'supervisor confirms pinned shorter deadline');
+        is($session->{exit_status},124,'actual deadline exit');
+        is($session->{session_mode},'fresh','fresh session');
+        ok(!$attempts{$session->{attempt_id}}++,'distinct attempt identity');
+        is($action->{usage_state},'reported','timeout retains reported usage');
+        is($receipt->{timeout}{disposition},$i == $#reviews ? 'exhausted' : 'repeat','timeout disposition');
+        is($receipt->{timeout}{repeats_used},$i,'correct repeat count');
+        is($receipt->{timeout}{retry_limit},$limit eq 'omitted' ? undef : 0+$limit,'pinned retry policy');
+        is($receipt->{candidate},$checks[1]{candidate},'same candidate as prior check');
+        is_deeply($receipt->{test_run},$checks[1]{test_run},'same retained test report');
+        ok(!$receipt->{verification},'premature result cannot become verified');
+        diag encode_json({timeout=>$receipt->{timeout},session=>$session,
+            candidate=>$receipt->{candidate},test_run=>$receipt->{test_run},usage_state=>$action->{usage_state}});
+    }
+    my $balance = one(qw(authorization balance --id),$run)->{resources}{plan};
+    is($balance->{units}{credits}{reported},$balance->{attempts},'usage accumulated for every attempt');
+    is($balance->{pending},0,'reservations released');
+    diag encode_json({balance=>$balance,disposition=>'blocked',prior=>[@checks[0,1]]});
+    done_testing;
+    exit;
 }
 
 # A workflow can deliberately ask for feedback after approval. Keep the
