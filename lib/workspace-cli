@@ -82,7 +82,7 @@ sub initialize {
     }
     Workspace::enter($name,1);
     my $receipt = ProjectInit::install($root,"$root/bundles/workspace-v1",\%o);
-    delete $receipt->{project};
+    delete @$receipt{qw(project initial_route)};
     return {%$receipt,%{configuration()},next=>"servitor workspace telos --name $name"};
 }
 

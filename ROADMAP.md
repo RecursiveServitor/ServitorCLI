@@ -4,7 +4,8 @@
 
 ## Workspace and Project setup
 
-- [ ] Repeat live delivery without editing the Project provider JSON. Offer explicit model, effort and Git write choices during initialization. Preserve existing settings on replay and verify that read-only stages receive no Git grant.
+- [ ] Repeat live delivery without editing the Project provider JSON. Verify the initial route, replay, stage grants and exported program against the first CrateSplit trial.
+- [x] [Choose model, effort and Git write permission during Project initialization](docs/servitor.md#choose-the-initial-project-route). [Creation tests](tests/project-create.t) cover replay after edits and [installation tests](tests/project-init.t) check that read-only stages receive no Git grant.
 
 - [x] [Deliver from a clean installation with the bundled Git grant](docs/reviews/cratesplit-2026-12-21.md). The first CrateSplit candidate passed all seven obligations. Its export passed 324 independent sandboxed executions on Node 22 and 24. A failed implementation mapping now identifies the affected repository.
 - [x] [Initialize a Workspace and interview with Telos](docs/servitor.md#talk-to-telos-before-creating-a-project) before choosing a Project. A [live Sol interview](docs/reviews/live-workspace-telos-2026-12-20.md) resumed in another checkout and saved a brief under the original Run. [Scripted tests](tests/workspace-telos.t) cover isolation, revision, replay and retry.

@@ -37,6 +37,8 @@ Use `servitor project deliverable [--spec REF] [--instance ID] [--repository NAM
 
 Preview a [blocked delivery resolution](servitor.md#resolve-a-selection-blocked-before-verification) with `servitor project resolve-delivery --instance ID --verification ACTION`. To record the decision for that selection, repeat the command with `--accept DIGEST --authority REF --rationale-file PATH`. Work acceptance remains separate.
 
+Both `servitor init` and `servitor project init` accept [`--model MODEL`, `--effort EFFORT` and `--git-write` or `--no-git-write`](servitor.md#choose-the-initial-project-route). Git permission defaults to off and applies only to the bundled Codex adapter. New installations report `initial_route`. A completed `project init` replay reports the original choice and leaves later edits alone.
+
 Both Project initialization commands accept `--setup-timeout-seconds N` and an optional `--setup-timeout-retries N` for [read-only Setup design](servitor.md#recover-a-stalled-read-only-stage). Inspect `setup_recovery` in the installation receipt and `servitor workflow check setup` for current settings.
 
 For a failed visit, copy `retry.command` from `servitor action list --state failed`. Use the same command after a lost acknowledgement.

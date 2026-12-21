@@ -9,6 +9,7 @@ use ProjectInit ();
 
 my $help = <<'HELP';
 Usage: servitor init [--bundle DIR] [--preset NAME | --provider NAME [--executable PATH] [--subscription]]
+          [--model MODEL] [--effort EFFORT] [--git-write | --no-git-write]
           [--setup-timeout-seconds N [--setup-timeout-retries N]]
 
 Install editable Telos, Spec, Setup and Improvement workflows under .servitor.
@@ -22,6 +23,11 @@ before submitting a brief. Initialization never invokes a provider.
   --subscription     Allow Runs to use the selected provider's available subscription quota
   --bundle DIR       Read a trusted versioned bundle containing manifest.json
 
+  --model MODEL      Set the initial Project provider model
+  --effort EFFORT    Set the provider's reasoning effort
+  --git-write        Allow bundled Codex commit stages to write the checkout and .git
+  --no-git-write     Withhold that grant (default). Read-only stages never receive it.
+
   --setup-timeout-seconds N  Limit each read-only Setup design attempt (default untimed)
   --setup-timeout-retries N  Allow N automatic retries on timeout (default 0, requires seconds)
 
@@ -29,10 +35,11 @@ Repeat init to finish an interrupted installation. Existing edits are kept.
 HELP
 my %options;
 die $help unless GetOptions(\%options,qw(help|h bundle=s preset=s provider=s executable=s subscription
-    setup-timeout-seconds=s setup-timeout-retries=s)) && !@ARGV;
+    model=s@ effort=s@ git-write+ no-git-write+ setup-timeout-seconds=s setup-timeout-retries=s)) && !@ARGV;
 if ($options{help}) { print $help; exit }
 die $help if (defined $options{preset} && defined $options{provider}) ||
     ((defined $options{executable} || $options{subscription}) && !defined $options{provider});
+ProjectInit::project_route_options(\%options);
 umask 0077;
 my $root = "$FindBin::Bin/..";
 my $bundle = delete $options{bundle};

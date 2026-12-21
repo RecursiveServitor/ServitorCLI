@@ -22,6 +22,7 @@ my $root = abs_path("$FindBin::Bin/..");
 my $json = JSON::PP->new->canonical->utf8;
 my $help = <<'HELP';
 Usage: servitor project init NAME --from ID [--workspace NAME]
+          [--model MODEL] [--effort EFFORT] [--git-write | --no-git-write]
           [--setup-timeout-seconds N [--setup-timeout-retries N]]
           (--preset codex | --provider NAME [--executable PATH]
             (--subscription | --resources PATH --run-defaults PATH))
@@ -31,6 +32,11 @@ saved Workspace brief. The default Workspace is "default". Choose Project
 grants explicitly. The Codex preset authorizes subscription use for new Runs.
 The brief gets its own Project Run. No providers run and nothing is approved.
 
+  --model MODEL      Set the initial Project provider model
+  --effort EFFORT    Set the provider's reasoning effort
+  --git-write        Allow bundled Codex commit stages to write the checkout and .git
+  --no-git-write     Withhold that grant (default). Read-only stages never receive it.
+
   --setup-timeout-seconds N  Limit each read-only Setup design attempt (default untimed)
   --setup-timeout-retries N  Allow N automatic retries on timeout (default 0, requires seconds)
 
@@ -39,8 +45,9 @@ HELP
 my %o;
 die $help unless GetOptions(\%o,qw(help|h from=s workspace=s preset=s provider=s executable=s
     subscription resources=s run-defaults=s
-    setup-timeout-seconds=s setup-timeout-retries=s));
+    model=s@ effort=s@ git-write+ no-git-write+ setup-timeout-seconds=s setup-timeout-retries=s));
 if ($o{help}) { print $help; exit }
+ProjectInit::project_route_options(\%o);
 my $name = shift;
 die $help unless defined $name && !@ARGV && defined $o{from};
 die "Invalid Project name\n" unless $name =~ /\A[A-Za-z0-9][A-Za-z0-9_.-]{0,99}\z/;
@@ -133,6 +140,7 @@ sub stage {
         unless defined $resource && $defaults && $defaults->{grants}{$resource};
     my $plan = {request=>$request,project_id=>Runs::uuid(),spec_id=>Runs::uuid(),
         brief_id=>Runs::uuid(),settings=>settings(),warnings=>$install->{warnings},
+        initial_route=>$install->{initial_route},
         ($install->{setup_recovery} ? (setup_recovery=>$install->{setup_recovery}) : ())};
     die "Provider changed during installation\n" if defined $o{executable}
         && $request->{options}{executable} ne $plan->{settings}{"providers/$o{provider}"};
@@ -215,6 +223,7 @@ sub create {
     return {project=>SpecificationRoot::path_text($project),project_id=>$binding->{project_id},
         specification=>{repository=>$path,branch=>'main',spec_id=>$binding->{spec_id},state=>$binding->{state}},
         workspace=>$workspace,conversation=>$from,brief_id=>$plan->{brief_id},authorization_id=>$run,
+        (exists $plan->{initial_route} ? (initial_route=>$plan->{initial_route}) : ()),
         (exists $plan->{setup_recovery} ? (setup_recovery=>$plan->{setup_recovery}) : ()),
         warnings=>$plan->{warnings},next=>"cd $name && servitor start"};
 }

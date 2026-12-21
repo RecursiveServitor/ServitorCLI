@@ -54,6 +54,8 @@ cd Ledger
 servitor start
 ```
 
+To choose the Project model and allow Codex implementation stages to retain Git commits, add [`--model gpt-6.2-sol --effort medium --git-write`](docs/servitor.md#choose-the-initial-project-route) to `project init`. The Git grant is optional and applies only to stages that need to create commits.
+
 This creates a local `Ledger/` checkout and a sibling `Ledger.Specification.git/` repository. The specification branch stays empty until approval. Open `servitor web` in a second terminal in `Ledger/` to review the proposal.
 
 To [open an existing Project](docs/servitor.md#open-an-existing-project-in-a-workspace) from another Workspace, run `servitor project open ./Ledger.Specification --workspace review --show`. You can also open the local bare repository after its first publication. Opening resolves the Workspace's executor and repository mappings without authorizing Work.

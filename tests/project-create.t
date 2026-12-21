@@ -12,6 +12,7 @@ use Test::More;
 use lib "$FindBin::Bin";
 use ProjectFixture;
 use WorkflowCheck ();
+use ResourceConfig ();
 
 my $cli = abs_path("$FindBin::Bin/../bin/servitor");
 my $dir = tempdir(CLEANUP=>1);
@@ -109,8 +110,21 @@ chdir $dir or die $!;
 reject(qr/destination changed/,@init);
 # Recreate the state after the first directory was published but the
 # embedded bare repository has yet to move into place.
-my @separate = ('Separate',@from,qw(--preset codex --setup-timeout-seconds 30));
+my @base = ('Separate',@from,qw(--preset codex --setup-timeout-seconds 30));
+my @separate = (@base,qw(--model sol --effort medium --git-write));
+reject(qr/bundled Codex/,'Invalid',@from,@route,'--git-write');
+reject(qr/only once/,@separate,'--no-git-write');
+ok(!-e 'Separate' && !-e 'Separate.Specification.git' && !-e 'Invalid' && !-e 'Invalid.Specification.git',
+    'route errors publish neither destination');
 my $split = one(qw(project init),@separate);
+my $selected = {provider=>'codex',model=>'sol',effort=>'medium',git_write=>JSON::PP::true};
+is_deeply($split->{initial_route},$selected,'explicit Project settings in creation receipt');
+my $profile = 'Separate/.servitor/executors.json';
+my $data = {version=>1,executors=>{default=>{providers=>[$selected]}}};
+is_deeply(ResourceConfig::read_object($profile),$data,'settings installed before the Project Run');
+reject(qr/conflicts/,@base,qw(--model changed --effort medium --git-write));
+reject(qr/conflicts/,@base,qw(--model sol --effort low --git-write));
+reject(qr/conflicts/,@base,qw(--model sol --effort medium));
 is_deeply($split->{setup_recovery},{attempt_timeout_seconds=>30,timeout_retries=>0},'preset accepts deadline');
 rename 'Separate.Specification.git','Separate/.git/servitor-specification' or die $!;
 unlink 'Separate/.git/servitor-created.json' or die $!;
@@ -122,9 +136,15 @@ rmdir 'Separate.Specification.git' or die $!;
     is_deeply(one(qw(project init),@separate),$split,
         'recover directory move without inheriting Git scope');
 }
+my $updated = {version=>1,executors=>{default=>{providers=>[{provider=>'codex',model=>'replacement'}]}}};
+put($profile,$updated);
+is_deeply(one(qw(project init),@separate),$split,'completed replay reports original creation route and Run');
+is_deeply(ResourceConfig::read_object($profile),$updated,'replay preserves model edit and revoked Git grant');
 put('resources',{version=>1,providers=>{writer=>'api'},resources=>{api=>{}},reports=>{writer=>['credits']}});
 put('defaults',{version=>1,grants=>{api=>{access=>'metered',limits=>{credits=>12}}}});
-my $meter = one(qw(project init Metered),@from,qw(--provider writer --executable writer --resources resources --run-defaults defaults));
+my $meter = one(qw(project init Metered),@from,qw(--provider writer --executable writer --resources resources --run-defaults defaults --model custom-model --effort high));
+is_deeply($meter->{initial_route},{provider=>'writer',model=>'custom-model',effort=>'high'},
+    'custom provider settings compose with explicit metering');
 chdir 'Metered' or die $!;
 my $grants = one(qw(authorization list))->{source}{grants};
 is($grants->{api}{limits}{credits},12,'explicit metered limit on first Run');

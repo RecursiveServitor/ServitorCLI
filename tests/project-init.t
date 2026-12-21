@@ -100,6 +100,51 @@ unlink $role or die $!;
 reject(qr/Missing role file.*workflow-designer/,'init');
 ok(!-e $role,'no silent restoration of an absent role');
 
+fresh('route');
+reject(qr/only once/,qw(init --model one --model two));
+reject(qr/only once/,qw(init --effort medium --effort high));
+reject(qr/only once/,qw(init --git-write --no-git-write));
+reject(qr/only once/,qw(init --git-write --git-write));
+reject(qr/Invalid --model/,qw(init --model),' ');
+reject(qr/Invalid --effort/,qw(init --effort),"medium\n");
+reject(qr/Invalid --model/,qw(init --model --git-write));
+reject(qr/bundled Codex/,qw(init --provider other --git-write));
+reject(qr/bundled Codex/,qw(init --provider codex --executable),"$dir/bin/codex",'--git-write');
+ok(!-e '.servitor','invalid route settings leave no installation');
+my @route = (qw(init --model),"s\xc3\xb8l",qw(--effort medium --git-write));
+my $explicit = run_cli(@route);
+my $config = '.servitor/executors.json';
+my $expected_route = {provider=>'codex',model=>"s\x{f8}l",effort=>'medium',git_write=>JSON::PP::true};
+is_deeply($explicit->{initial_route},$expected_route,'initial route is typed and UTF-8 decoded');
+is_deeply(decode_json(read_file($config))->{executors}{default}{providers},[$expected_route],
+    'only one route with the selected settings');
+is_deeply(run_cli(@route)->{installed},[],'same explicit options replay');
+my $resolved = run_cli(qw(executor resolve default))->{selected};
+ok(!exists $resolved->{git_write} && $resolved->{model} eq $expected_route->{model}
+    && $resolved->{effort} eq 'medium','ordinary selection uses settings without write authority');
+for my $slot (qw(telos spec setup improvement)) {
+    my $report = run_cli(qw(workflow check),$slot);
+    my @routes = map { @{$_->{routes}//[]} } @{$report->{stages}};
+    ok(@routes && !(grep { exists $_->{git_write} } @routes),"$slot gets no Git grant");
+}
+reject(qr/Conflicting git_write/,qw(init --no-git-write));
+reject(qr/Conflicting model/,qw(init --model other));
+reject(qr/Conflicting effort/,qw(init --effort low));
+my $edited = decode_json(read_file($config));
+delete $edited->{executors}{default}{providers}[0]{git_write};
+my $bytes = encode_json($edited);
+put($config,$bytes);
+run_cli('init');
+run_cli(qw(init --no-git-write));
+reject(qr/Conflicting git_write/,@route);
+is(read_file($config),$bytes,'replay never reinstates a revoked grant');
+fresh('opt-out');
+my $off = run_cli(qw(init --provider codex --model local --no-git-write));
+is_deeply($off->{initial_route},{provider=>'codex',model=>'local',git_write=>JSON::PP::false},
+    'explicit opt-out with no effort specified');
+ok(!-e '.servitor/run-defaults.json','provider settings grant no subscription');
+ok(!-e "$dir/invoked",'initialization and read-only route checks do not invoke Codex');
+
 fresh('timed');
 reject(qr/--setup-timeout-seconds/,qw(init --setup-timeout-retries 1));
 for my $bad (qw(0 -1 1.5 1000000000 1e2)) {

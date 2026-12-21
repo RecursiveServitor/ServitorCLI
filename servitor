@@ -60,6 +60,7 @@ Usage: servitor COMMAND [options]
   drain
   status
   project init NAME --from CONVERSATION [--workspace NAME] --preset codex
+      [--model MODEL] [--effort EFFORT] [--git-write | --no-git-write]
   project specification [--adopt SPEC_ID | --link PATH]
   project open [PATH | --id PROJECT_ID | --list] [--workspace NAME]
   project repositories --portable | --spec REF [--repository NAME ...]

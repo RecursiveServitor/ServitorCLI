@@ -103,6 +103,21 @@ The Codex preset authorizes subscription use for new Project Runs. Choose it exp
 
 The Workspace retains the interview and its usage history. Only the saved Markdown enters the Project interview. Saving a brief grants no approval. Neither repository has a remote or an initial commit. Use [plain initialization](#initialize-and-start-a-project) to install workflows in an existing checkout.
 
+### Choose the initial Project route
+
+Set the provider model and reasoning effort when creating the Project. Choose the Git grant explicitly if implementation should be able to retain commits.
+
+```sh
+servitor project init Ledger --from receipts --preset codex \
+  --model gpt-6.2-sol --effort medium --git-write
+```
+
+For an existing checkout, use `servitor init --model gpt-6.2-sol --effort medium --git-write` on first installation. Both commands set the first route of the starter’s default executor profile in `.servitor/executors.json`. The Workspace keeps its own route. Omitting either value leaves it to the provider. A custom provider may also use `--model` and `--effort`. Use values supported by the selected adapter. Initialization does not call a model to check availability.
+
+Only the bundled Codex adapter accepts the Git switches. `--git-write` grants stages that must retain commits write access to the checkout and its Git metadata. Read-only stages, recovery and ordinary visits receive no Git grant. Publishing requires separate authority. Omit the switch or specify `--no-git-write` to withhold the grant. [Check the installed workflow](#check-delivery-capabilities) to see which stages qualify.
+
+The first installation reports `initial_route`. A completed `project init` replay with the same arguments returns the original creation settings and Run, even if the route has since changed. A different creation request fails. Plain `servitor init` preserves existing edits and rejects explicit settings that conflict with the current route. To change or revoke a setting after installation, edit the Project profile. Rerunning initialization never reinstates a removed grant.
+
 ### Choose Project resources
 
 Use `--workspace lab` to select the source Workspace. Supply a Project provider independently. For a subscription-backed adapter, run
@@ -1238,7 +1253,7 @@ Run `servitor workflow check implementation` in the Project, substituting the in
 
 For Git delivery, the bundled `codex` adapter must be able to retain a commit. Servitor exercises the local Codex sandbox with a disposable repository and reads back the committed file. It leaves the Project index, refs and files alone. This requires a regular writable checkout with its own `.git` directory. The probe makes no model call. It cannot establish that authentication, Project hooks or a particular build will work.
 
-If you trust the implementation workflow to write the checkout **and its Git metadata**, add `"git_write": true` to its provider entry in the Project's `.servitor/executors.json`. Preserve existing model and effort settings. For example, a route can be
+On a new Project, choose [`--git-write` during initialization](#choose-the-initial-project-route). On an existing Project, if you trust the implementation workflow to write the checkout **and its Git metadata**, add `"git_write": true` to its provider entry in the Project's `.servitor/executors.json`. Preserve existing model and effort settings. For example, a route can be
 
 ```json
 {"provider":"codex","model":"gpt-6.2-sol","effort":"medium","git_write":true}

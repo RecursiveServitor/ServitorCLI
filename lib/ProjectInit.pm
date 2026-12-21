@@ -2,6 +2,7 @@ package ProjectInit;
 use strict;
 use warnings;
 use Cwd qw(abs_path getcwd);
+use Encode qw(decode FB_CROAK);
 use Fcntl qw(LOCK_EX);
 use File::Basename qw(dirname);
 use File::Copy qw(copy);
@@ -56,6 +57,24 @@ sub sources {
     for my $name (@$files) {
         add_source($plan,$name,path($source,$name));
     }
+}
+
+# Normalize CLI values before computing the immutable Project creation request.
+# Omitted settings must stay absent, including on replay of older requests.
+sub project_route_options {
+    my ($options) = @_;
+    for my $field (qw(model effort)) {
+        next unless exists $options->{$field};
+        my $values = $options->{$field};
+        die "Specify --$field only once\n" unless @$values == 1;
+        my $value = decode('UTF-8',$values->[0],FB_CROAK);
+        die "Invalid --$field\n" if $value =~ /^-/ || $value !~ /\S/ || $value =~ /[\x00-\x1f\x7f]/;
+        $options->{$field} = $value;
+    }
+    my $yes = delete $options->{'git-write'} // 0;
+    my $no = delete $options->{'no-git-write'} // 0;
+    die "Specify --git-write or --no-git-write only once\n" if $yes + $no > 1;
+    $options->{git_write} = $yes ? JSON::PP::true : JSON::PP::false if $yes || $no;
 }
 
 # Options configure the shipped read-only design visit only. Do not grant
@@ -152,19 +171,26 @@ sub plan {
             $plan{$name} = {data=>$artifact};
         }
     }
-    my $route = {provider=>$provider};
-    for my $field (qw(model effort)) {
-        next unless defined $options->{$field};
-        die "Conflicting $field. Edit $dir/executors.json to change the route.\n"
-            if $old && (object(path($dir,'executors.json'))->{executors}{$profile}{providers}[0]{$field}//'') ne $options->{$field};
-        $route->{$field} = $options->{$field};
+    die "--git-write and --no-git-write require the bundled Codex adapter\n"
+        if exists $options->{git_write} && ($provider ne 'codex' || exists $plan{$adapter} || -e "$dir/$adapter");
+    my @explicit = grep { exists $options->{$_} } qw(model effort git_write);
+    my $route = {provider=>$provider, map { $_=>$options->{$_} } @explicit};
+    if ($old && @explicit) {
+        my $record = object(path($dir,'executors.json'));
+        my $current = ExecutorProfiles::parse($record)->{$profile}[0];
+        for my $field ('provider',@explicit) {
+            my $value = $current->{$field};
+            $value //= JSON::PP::false if $field eq 'git_write';
+            die "Conflicting $field. Edit $dir/executors.json to change the route.\n"
+                unless $json->encode($value) eq $json->encode($route->{$field});
+        }
     }
     $plan{'executors.json'} = {data=>{version=>1,executors=>{$profile=>{providers=>[$route]}}}};
     my $receipt = {version=>1,bundle=>$id,provider=>$provider,files=>[sort keys %plan]};
     $receipt->{preset} = $preset if defined $preset;
     $receipt->{subscription} = JSON::PP::true if $subscription;
     $plan{'init.json'} = {data=>$receipt};
-    return (\%plan,$old,$receipt,$deadline);
+    return (\%plan,$old,$receipt,$deadline,$route);
 }
 
 # Make the staged files visible to the ordinary project readers alongside
@@ -279,7 +305,7 @@ sub install {
     die "Missing git on PATH for this checkout\n" if -e "$project/.git" && !WorkflowCheck::executable('git');
     open my $lock,'<',$project or die "Open project $project: $!\n";
     flock($lock,LOCK_EX) or die "Lock project $project: $!\n";
-    my ($plan,$old,$receipt,$requested) = plan($root,$bundle,$dir,$options);
+    my ($plan,$old,$receipt,$requested,$route) = plan($root,$bundle,$dir,$options);
     my %managed = $old ? (map { $_=>1 } (@{$old->{files}},'init.json')) : ();
     my $stage = tempdir('.servitor-init-XXXXXXXX',DIR=>$project,CLEANUP=>1);
     my @names = (sort(grep { $_ ne 'init.json' && $_ ne 'workflows.json' } keys %$plan),
@@ -322,6 +348,7 @@ sub install {
         unless WorkflowCheck::executable('node');
     return {project=>$project,bundle=>$receipt->{bundle},provider=>$receipt->{provider},
         (defined $receipt->{preset} ? (preset=>$receipt->{preset}) : ()),installed=>\@pending,
+        (!$old ? (initial_route=>$route) : ()),
         preserved=>\@kept,warnings=>\@warnings,($setup ? (setup_recovery=>$setup) : ())};
 }
 
