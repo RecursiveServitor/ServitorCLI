@@ -1,10 +1,12 @@
 # ServitorCLI roadmap
 
-21 December 2026 · [Operator intent](docs/telos.md) · [Default workflows](docs/telos-workflow.md) · [Operator guide](docs/servitor.md)
+22 December 2026 · [Operator intent](docs/telos.md) · [Default workflows](docs/telos-workflow.md) · [Operator guide](docs/servitor.md)
 
 ## Workspace and Project setup
 
 - [ ] Exercise the large-report handoff in a fresh operator-led installation with generated Setup and a bounded read-only review. Confirm the same report survives a verification timeout.
+
+- [x] [Use Servitor to develop its own verification controls](docs/reviews/servitor-self-development-2026-12-22.md). The first review caught a custom workflow that could change the candidate during a timeout retry. Servitor repaired it and passed all eight obligations. Both initialization paths now accept [verification deadlines and retry limits](docs/servitor.md#configure-delivery-verification).
 
 - [x] [Hand off large binary reports under the Codex sandbox](docs/reviews/report-handoff-2026-12-21.md). A live implementation submitted 8,388,742 bytes by reference. A read-only process retrieved identical bytes after staging cleanup. The [sandbox probe](docs/reviews/report-handoff/probe.sh) checked that protected files remained unchanged.
 
