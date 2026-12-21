@@ -25,4 +25,4 @@ Three separately opened documents had valid digests but changed the Project ID, 
 
 A second discussion matched revision 4. The fixture killed the submitting process immediately after SQLite committed the Project Run. A separate publication advanced to revision 5 before retry. The retry recovered the Run’s revision 4 pin and started its missing workflow. The Project retained exactly two Runs across the two submissions.
 
-The intake lock ends when the workflow starts. It does not reserve a future publication. Review and publication still enforce their own revision checks. These scripted providers demonstrate the handoff and recovery mechanics. A live writer’s ability to preserve an intervening requirement remains to be tested.
+The intake lock ends when the workflow starts. It does not reserve a future publication. Review and publication still enforce their own revision checks. These scripted providers demonstrate the handoff and recovery mechanics. The [live Harbour trial](live-harbour-2026-12-21.md) subsequently tested whether a writer could preserve an intervening requirement.

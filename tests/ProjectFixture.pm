@@ -56,7 +56,7 @@ my $req = do { local $/; decode_json(<$in>) };
 open my $log,'>>',"$ENV{FIXTURE}/launched" or die;
 print {$log} "$req->{visit}\n";
 my $answer = $req->{visit} eq 'draft'
-    ? {outcome=>'propose',refs=>{draft=>$req->{initial_refs}{intent}}}
+    ? {outcome=>'propose',refs=>{draft=>$req->{initial_refs}{intent}.($req->{initial_refs}{base_body}//'')}}
     : {outcome=>'ready',refs=>{intent=>$req->{initial_refs}{brief},basis=>'Saved brief',deliverables=>'Receipt',
         authority=>'{"version":1,"decisions":[],"technical":[]}',contracts=>'{"version":1,"entities":[],"retired":[]}'}};
 open my $out,'>',$ENV{SERVITOR_RESULT_FILE} or die;

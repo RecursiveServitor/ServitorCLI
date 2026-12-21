@@ -107,7 +107,8 @@ sub stale {
     like($err,qr/--accept-revision $rev/,'specific recovery command');
 }
 stale(2);
-publish(2,"Latest €19.92\n");
+my $latest = "Mask long payout references. Display HARBOUR-0073 as …0073.\n";
+publish(2,$latest);
 stale(3,qw(--accept-revision 2));
 # Simulate a branch rewind in the disposable publisher between preview and intake.
 my @git = qw(--git-dir=../Ledger.Specification.git);
@@ -137,7 +138,7 @@ is_deeply($runs[0]{source}{grants}{subscription}{providers},['writer'],'Project 
 my @instances = rows(qw(workflow instance list));
 is(scalar @instances,1,'one interview');
 my $refs = $instances[0]{refs};
-is($refs->{base_body},"Latest €19.92\n",'accepted body');
+is($refs->{base_body},$latest,'accepted body');
 is($refs->{brief},$saved->{draft},'saved brief transferred intact');
 is($refs->{discussion_digest},$next->{discussion}{digest},'provenance retained');
 unlike(encode_json($refs),qr/Private question|interviewer|workspace_project|Original/,'no private context');
@@ -145,13 +146,22 @@ ok(!-e "$dir/launched",'no inline dispatch');
 my $writer = until_event('successor_started')->{detail};
 until_event('decision_requested');
 my $q = one(qw(workflow decision list --id),$writer,'--open');
-is($q->{request}{preview},$saved->{draft},'regular approval preview');
+my $expected = $saved->{draft}.$latest;
+is($q->{request}{preview},$expected,'writer receives both saved change and newer independent requirement');
+is(one(qw(workflow instance list --id),$writer)->{authorization_id},$submitted->{authorization_id},
+    'writer inherits the Project Run');
+is(one('step')->{status},'idle','controller waits for approval');
+is_deeply(one(qw(workflow decision list --id),$writer,'--open'),$q,'same review remains open');
+is(WorkflowCheck::git(@git,qw(rev-parse main)),"$tip\n",'Git remains at the accepted base');
 is(one(qw(project specification))->{current_revision},3,'still unpublished');
 put('answer',{expected=>$q->{visit},subject=>$q->{request}{subject},operation_id=>'accepted',choice=>'approve'});
 one(qw(workflow decision respond --id),$q->{id},qw(--file answer));
 until_event('effect_receipt');
 is(one(qw(project specification))->{current_revision},4,'approval publishes revision four');
-is(WorkflowCheck::git(qw(--git-dir=../Ledger.Specification.git show main:project.md)),encode_utf8($saved->{draft}),'published Markdown');
+is(WorkflowCheck::git(@git,qw(show main:project.md)),encode_utf8($expected),'Git matches reviewed Markdown');
+is(one(qw(telos spec show --id),$spec,qw(--revision 4))->{body},$expected,'local publication matches review');
+until_event('transition_receipt');
+is(one(qw(workflow instance list --id),$writer)->{state},'published','writer reaches published state');
 my $recorded = one(@change,'--preview');
 is($recorded->{status},'recorded','preview recognizes recorded Run');
 is($recorded->{target_revision},3,'preview reports original submission revision');
@@ -161,7 +171,8 @@ reject(qr/Already submitted/,@change,qw(--accept-revision 4));
 
 # Lose the response after creating the measured Run, then publish again
 # before recovering the missing workflow. No additional acceptance is due.
-one(@open);
+is(one(@open,'--show')->{snapshot}{body},$expected,'reopen reads the reviewed revision');
+is_deeply(one(@talk,'change','--show'),$saved,'reopening preserves the original conversation');
 my $new = one(@talk,qw(recover --project),$pid,'More');
 one(@talk,'recover','--expected',$new->{sequence},'--save');
 my @recover = (@submit,'recover');
