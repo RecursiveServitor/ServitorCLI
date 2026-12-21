@@ -20,17 +20,17 @@ my $json = JSON::PP->new->canonical->utf8;
 
 # Validate in scratch and retain the resolved policy without installing it.
 sub prepare {
-    my ($root,$source,$selection,$validate,$scratch,$registry) = @_;
+    my ($root,$source,$selection,$validate,$scratch,$registry,$context) = @_;
     my $project = Runs::project();
     my $artifact = ProjectWorkflows::artifact($source,$project,
         ProjectWorkflows::bindings($registry // ProjectWorkflows::registry(),$selection));
     my $workflows = $registry ? $registry->{workflows} : {};
     ProjectWorkflows::validate_instructions({%$workflows,$selection=>$artifact});
-    return prepare_artifact($root,$source,$selection,$validate,$artifact,$scratch);
+    return prepare_artifact($root,$source,$selection,$validate,$artifact,$scratch,undef,$context);
 }
 
 sub prepare_artifact {
-    my ($root,$source,$selection,$validate,$artifact,$scratch,$definitions) = @_;
+    my ($root,$source,$selection,$validate,$artifact,$scratch,$definitions,$context) = @_;
     $definitions //= {};
     my $policy = ProjectWorkflows::configured_policy($artifact,$validate,$definitions);
 
@@ -45,7 +45,7 @@ sub prepare_artifact {
     }
 
     my @stages;
-    validate_stages($artifact,$policy,$selection,\@stages,{});
+    validate_stages($artifact,$policy,$selection,\@stages,$context // {});
     return ({source=>$source,artifact=>$artifact,policy=>$policy},\@stages);
 }
 
@@ -56,9 +56,12 @@ sub checked {
     my $source = $selection =~ /\Abuiltin:/ ? $selection : $registry->{workflows}{$selection};
     die "Unknown workflow selection '$selection'\n" unless defined $source && !ref($source);
     my $scratch = tempdir(CLEANUP=>1);
-    my ($prepared,$stages) = prepare($root,$source,$selection,$validate,$scratch,$registry);
+    my @errors;
+    my ($prepared,$stages) = prepare($root,$source,$selection,$validate,$scratch,$registry,{errors=>\@errors});
     my $policy = $prepared->{policy};
     my @stages = @$stages;
+    return {selection=>$selection,ok=>JSON::PP::false,stages=>\@stages,error=>join("\n",@errors)}
+        if @errors;
     if (defined $probe) {
         my ($stage) = grep { $_->{workflow} eq $selection && $_->{stage} eq $probe } @stages;
         die "Unknown policy stage '$probe'\n" unless $stage;
@@ -159,7 +162,8 @@ sub validate_stages {
             if (exists $stage->{executor_profile}) {
                 my $name = $stage->{executor_profile};
                 my $catalog = $context->{profiles} //= ExecutorProfiles::catalog();
-                my ($routes,$blocked) = ExecutorProfiles::inspect($catalog,$name);
+                my $inspect = $context->{errors} && ($stage->{requires_capabilities} || $stage->{retained_candidate});
+                my ($routes,$blocked) = ExecutorProfiles::inspect($catalog,$name,$inspect);
                 # Validate every declared adapter, including unused fallbacks.
                 for my $route (@$routes) {
                     my $provider = $route->{provider};
@@ -168,6 +172,12 @@ sub validate_stages {
                 }
                 $entry->{executor_profile} = $name;
                 $entry->{routes} = $routes;
+                if ($inspect) {
+                    my ($eligible,$details) = ExecutionCapabilities::assess($catalog,$stage,$routes);
+                    $entry->{capabilities} = $details;
+                    push @{$context->{errors}},ExecutionCapabilities::failure("$label/$visit",$details)
+                        unless @$eligible;
+                }
             } elsif (!grep { defined $stage->{$_} } qw(executor effect publish_ref publish_ref_input)) {
                 die "$label/$visit: provider '$stage->{provider}' is unavailable\n"
                     unless ProviderAdapter::available($stage->{provider});
@@ -185,6 +195,7 @@ sub validate_stages {
             if ($stage->{job}) {
                 require WorkflowJob;
                 WorkflowJob::validate_edges($artifact,$policy,$visit);
+                $entry->{named_check} = $stage->{job}{name} if $stage->{job}{name};
             }
             if (my $deadline = ExecutorProfiles::read_only_deadline($stage)) {
                 @{$entry}{qw(attempt_timeout_seconds timeout_retries)} = @$deadline{qw(attempt_timeout_seconds timeout_retries)};

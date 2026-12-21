@@ -88,7 +88,10 @@ sub project {
     my $path = abs_path('.');
     my $p = $path;
     while (1) {
-        return $p if -e "$p/.git";
+        # A Codex sandbox can temporarily create an empty /tmp/.git.
+        # Keep local markers (including damaged ones) for explicit validation.
+        # For ancestors, recognize checkouts and linked worktrees.
+        return $p if ($p eq $path && -e "$p/.git") || -f "$p/.git" || -f "$p/.git/HEAD";
         last if $p eq '/';
         $p =~ s{/[^/]+$}{};
         $p ||= '/';

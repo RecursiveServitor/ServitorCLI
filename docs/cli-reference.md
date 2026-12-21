@@ -22,6 +22,8 @@ Use `servitor workspace telos --id SAVED_ID [--name NAME] --diff` to [compare a 
 
 Use `servitor project submit --from CONVERSATION [--workspace NAME] [--accept-revision N]` in the publishing Project to [submit a saved change](servitor.md#submit-a-saved-change-to-the-publishing-project). A revision mismatch returns `revision_changed` with the comparison and exits with code 3.
 
+Run `servitor workflow check SELECTION` to inspect installed stages, [execution capabilities](servitor.md#check-delivery-capabilities) and named checks. Use `--file candidate.json` for static proposal validation.
+
 Use `servitor init` to [initialize the project](servitor.md#initialize-and-start-a-project), `servitor start` to run the controller, and `servitor web` in a second terminal to open the localhost canvas. Inspect `servitor project deliveries` for the approved revision, verified outputs and remaining gaps.
 
 `servitor step --policy PATH` takes one controller step.

@@ -158,6 +158,42 @@ result('verified',verification=>encode_json({version=>1,spec=>$r->{initial_refs}
     candidate=>$oid,observations=>[{obligations=>$r->{delivery_check}{obligations},outcome=>'pass',
         detail=>"Read committed source: $actual"}]}));
 PROVIDER
+    return unless $mode eq 'capability';
+    # Use the shipped Codex adapter with a local sandbox and structured
+    # result double. The implementation and both verifiers share a profile.
+    put('.servitor/executors.json',{version=>1,executors=>{default=>{providers=>[{provider=>'codex'}]}}});
+    put('.servitor/resources.json',{version=>1,providers=>{codex=>'plan'},
+        resources=>{plan=>{}},reports=>{codex=>['credits']}});
+    put('codex',<<'CODEX',1);
+#!/usr/bin/env perl
+use strict;
+use warnings;
+use JSON::PP;
+use Cwd qw(getcwd);
+if ($ARGV[0] eq 'sandbox') {
+    die if getcwd() eq $ENV{FIXTURE};
+    exit 1 unless grep { /writable_roots/ } @ARGV;
+    shift @ARGV while @ARGV && $ARGV[0] ne '--';
+    shift @ARGV;
+    exec @ARGV or die $!;
+}
+die unless $ARGV[0] eq 'exec';
+my ($output) = map { $ARGV[$_+1] } grep { $ARGV[$_] eq '--output-last-message' } 0..$#ARGV;
+my $route = decode_json($ENV{SERVITOR_EXECUTOR_ROUTE});
+if ($ENV{SERVITOR_READ_ONLY}) {
+    die "Verifier gained write access" if $route->{git_write} || grep { $_ eq '--add-dir' } @ARGV;
+    die unless grep { $_ eq 'read-only' } @ARGV;
+} else {
+    die unless $route->{git_write} && grep { $_ eq 'workspace-write' } @ARGV;
+    die unless grep { $_ eq "$ENV{FIXTURE}/.git" } @ARGV;
+}
+local $ENV{SERVITOR_RESULT_FILE} = 'answer.json';
+system('.servitor/providers/scripted') == 0 or die;
+open my $in,'<','answer.json' or die $!;
+my $result = decode_json(<$in>);
+open my $fh,'>',$output or die $!;
+print {$fh} encode_json({result=>{$result->{outcome}=>{refs=>$result->{refs},extra_refs=>[]}}});
+CODEX
 }
 
 sub exercise {
@@ -198,6 +234,30 @@ CHECK
         allocations=>[{resource=>'plan',unit=>'credits',amount=>6}]});
     my $id = one(qw(authorization create --file grant))->{authorization_id};
     publish($id);
+    my $approval;
+    if ($mode eq 'capability') {
+        my $event;
+        for (1..80) {
+            $event = one('step');
+            last if ($event->{event}//'') eq 'blocked';
+            die encode_json($event) if ($event->{event}//'') eq 'attempt_failed';
+        }
+        is($event->{state},'preparation_blocked','read-only implementation stopped before dispatch');
+        like($event->{detail},qr/git_write/,'specific remedy');
+        is(read_file('calls'),"design\n",'no implementation or verification call');
+        ok(!-e 'count','no browser job ran before the candidate');
+        is(one(qw(authorization balance --id),$id)->{resources}{plan}{attempts},1,'only Setup charged');
+        $approval = one(qw(project deliveries))->{approval};
+        ok($approval,'original approval recorded');
+        put('.servitor/executors.json',{version=>1,executors=>{default=>{providers=>[
+            {provider=>'codex'},{provider=>'codex',git_write=>JSON::PP::true}]}}});
+        my $check = one(qw(workflow check implementation));
+        my ($writer) = grep { $_->{stage} eq 'implement' } @{$check->{stages}};
+        is($writer->{capabilities}[1]{checks}{git_commit},'exercised','later route passed disposable commit check');
+        my ($suite) = grep { $_->{stage} eq 'suite' } @{$check->{stages}};
+        is($suite->{named_check},'unit','reports the granted check');
+        sleep 5.1;
+    }
     my $repair = $mode =~ /^(failed|incomplete|mismatch|missing|stale|reported)$/;
     if ($mode =~ /^(paused|stale|missing|mismatch)$/) {
         advance(sub { ($_[0]{state}//'') eq 'result_recorded' && (action('suite')->{state}//'') eq 'result_recorded' });
@@ -223,6 +283,14 @@ CHECK
     is($instance->{state},$repair?'implement':'delivered','correct destination');
     my $report = one(qw(project deliveries));
     is($report->{status},$repair?'incomplete':'verified','delivery requires independent evidence');
+    if ($mode eq 'capability') {
+        is($report->{approval},$approval,'same approval through verification');
+        my $writer = action('implement')->{data};
+        is($writer->{authorization_id},$id,'recovered under original Run');
+        is(scalar @{$writer->{executor_plan}},1,'only writable candidate route pinned');
+        ok($writer->{actual_executor_route}{git_write},'opt-in reaches implementation');
+        ok(!action('review')->{data}{actual_executor_route}{git_write},'verifier has no added grant');
+    }
     if ($mode eq 'direct') {
         my $suite = action('suite')->{id};
         is_deeply([map { $_->{job_basis} } @{$report->{workflows}[0]{checks}}],
@@ -260,7 +328,7 @@ CHECK
     chdir '/' or die $!;
 }
 
-for my $mode (@ARGV ? @ARGV : qw(direct callback inline repair failed incomplete paused stale reported mismatch missing)) {
+for my $mode (@ARGV ? @ARGV : qw(capability direct callback inline repair failed incomplete paused stale reported mismatch missing)) {
     subtest $mode => sub { exercise($mode) };
 }
 done_testing;

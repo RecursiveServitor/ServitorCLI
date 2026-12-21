@@ -157,7 +157,7 @@ sub context {
     if (-f Runs::project().'/.servitor/executors.json') {
         my $profiles = ExecutorProfiles::catalog();
         for my $name (sort keys %{$profiles->{profiles}}) {
-            my ($routes,$blocked) = ExecutorProfiles::inspect($profiles,$name);
+            my ($routes,$blocked) = ExecutorProfiles::inspect($profiles,$name,1);
             $view->{profiles}{$name} = {routes=>$routes,blocked=>$blocked};
         }
     }
@@ -240,7 +240,7 @@ sub permitted {
                 && $grant->{checks} && exists $grant->{checks}{$s->{check}};
             next;
         }
-        fields("stage '$name'",$s,qw(executor_profile prompt outcomes include_history recovery decision delivery_check workflow_catalog));
+        fields("stage '$name'",$s,qw(executor_profile prompt outcomes include_history recovery decision delivery_check workflow_catalog requires_capabilities));
         if (exists $s->{workflow_catalog}) {
             die "Installation cannot add catalog access\n"
                 unless $old && $old->{workflow_catalog} && $s->{recovery}{read_only};

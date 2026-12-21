@@ -37,7 +37,11 @@ sub validate_stage {
 
 sub validate_settings {
     my ($where,$route) = @_;
-    fields($where,$route,qw(provider model effort));
+    fields($where,$route,qw(provider model effort git_write));
+    if (exists $route->{git_write}) {
+        die "git_write requires a boolean on a Codex route in $where\n"
+            unless ($route->{provider}//'') eq 'codex' && JSON::PP::is_bool($route->{git_write});
+    }
     die "Invalid provider in $where\n" unless name($route->{provider});
     for my $key (qw(model effort)) {
         next unless exists $route->{$key};
@@ -66,7 +70,15 @@ sub parse {
         for my $i (0..$#$routes) {
             my $route = $routes->[$i];
             my $where = "executors.$id.providers[$i]";
-            validate_settings($where,$route);
+            die "Expected object for $where\n" unless ref($route) eq 'HASH';
+            my %settings = %$route;
+            if (exists $settings{capabilities}) {
+                require ExecutionCapabilities;
+                ExecutionCapabilities::validate(delete $settings{capabilities});
+                die "Codex uses a local Git probe and named browser checks\n"
+                    if ($settings{provider}//'') eq 'codex';
+            }
+            validate_settings($where,\%settings);
             push @{$parsed{$id}}, {%$route};
         }
     }
@@ -112,7 +124,7 @@ sub catalog {
 }
 
 sub inspect {
-    my ($catalog,$id) = @_;
+    my ($catalog,$id,$capabilities) = @_;
     die "Expected executor_profile name\n" unless name($id);
     my $profile = $catalog->{profiles}{$id} or die "Unknown executor profile '$id'\n";
     my $config = $catalog->{config};
@@ -124,7 +136,9 @@ sub inspect {
         $providers{$provider} = [{code=>'unavailable'}] unless $installed;
         $resources{$resource} = [{code=>'paused'}]
             if defined($resource) && $config->{resources}{$resource}{paused};
-        push @routes, {%$route, (defined($resource) ? (resource=>$resource) : ())};
+        my %candidate = %$route;
+        delete @candidate{qw(git_write capabilities)} unless $capabilities;
+        push @routes, { %candidate, (defined($resource) ? (resource=>$resource) : ()) };
     }
     return (\@routes,{providers=>\%providers,resources=>\%resources});
 }
@@ -140,7 +154,7 @@ sub bind {
 sub binding {
     my ($id,$routes,$blocked) = @_;
     my $first = resolve($routes,$blocked)->{selected} // $routes->[0];
-    my $route = {profile=>$id, map { $_=>$first->{$_} } grep { exists $first->{$_} } qw(provider model effort)};
+    my $route = {profile=>$id, map { $_=>$first->{$_} } grep { exists $first->{$_} } qw(provider model effort git_write)};
     return {provider=>$route->{provider},executor_route=>$route,executor_plan=>$routes};
 }
 
@@ -203,7 +217,7 @@ sub request_route {
         if $check && exists $check->{attempt_timeout_seconds} && !exists $request->{executor_plan};
     return '' unless exists $request->{executor_route};
     my $route = $request->{executor_route};
-    fields('executor route',$route,qw(profile provider model effort));
+    fields('executor route',$route,qw(profile provider model effort git_write));
     my %settings = %$route;
     my $name = delete $settings{profile};
     die "Invalid executor profile\n" unless name($name);
@@ -214,7 +228,7 @@ sub request_route {
     die "Invalid executor plan\n" unless ref($plan) eq 'ARRAY' && @$plan;
     my $matched;
     for my $candidate (@$plan) {
-        fields('executor alternative',$candidate,qw(provider model effort resource));
+        fields('executor alternative',$candidate,qw(provider model effort resource git_write));
         my %settings = %$candidate;
         if (exists $settings{resource}) {
             my $resource = delete $settings{resource};

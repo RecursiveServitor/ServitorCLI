@@ -14,7 +14,8 @@
 - [x] [Compare a saved discussion](docs/servitor.md#compare-a-saved-discussion-with-the-specification) with the publisher or the last opened Workspace revision. The [Harbour and Øresund trials](docs/reviews/specification-comparison-2026-12-21.md) separated narrative, authority and contract edits. The comparisons left the ledgers unchanged and used no model calls.
 - [x] [Compare published revisions by number](docs/servitor.md#compare-published-revisions) without a Workspace or saved discussion. The [Harbour and Øresund checks](docs/reviews/published-revisions-2026-12-21.md) reproduced the saved discussion patches and structured changes. All ten chronological Harbour pairs matched the corresponding Git snapshots.
 - [x] [Test a clean installation through delivery and amendment](docs/reviews/lastcall-2026-12-21.md). LastCall exposed missing write and browser capabilities, two stalled Setup visits and an incomplete original delivery despite a successful later verification.
-- [ ] Next acceptance case — identify missing execution capabilities before delivery starts. Check a read-only provider, an explicitly writable Project route and an operator-granted browser check. Continue under the existing approval and preserve independent verification.
+- [x] [Check delivery capabilities](docs/servitor.md#check-delivery-capabilities) before the first implementation. The [LastCall replay](docs/reviews/execution-capabilities-2026-12-21.md) blocked a read-only route, resumed under the same approval, ran the granted browser check on the retained commit and kept both verification visits read-only.
+- [ ] Next acceptance case — make stalled Setup recoverable from initialization. Expose read-only deadlines and retry allowances, show a copyable retry command and preserve unknown usage. Exercise a stalled provider while a second Project brief moves forward.
 
 ## One specification per Project
 

@@ -4,11 +4,14 @@ provider_project_root() {
   local checkout cwd
   cwd=$(pwd -P)
   checkout=$cwd
-  while [[ ! -e $checkout/.git && $checkout != / ]]; do
-    checkout=${checkout%/*}
-    checkout=${checkout:-/}
-  done
-  if [[ ! -e $checkout/.git ]]; then checkout=$cwd; fi
+  # Match Runs::project. Ignore empty sandbox placeholders on ancestors.
+  if [[ ! -e $cwd/.git ]]; then
+    while [[ ! -f $checkout/.git && ! -f $checkout/.git/HEAD ]]; do
+      if [[ $checkout == / ]]; then checkout=$cwd; break; fi
+      checkout=${checkout%/*}
+      checkout=${checkout:-/}
+    done
+  fi
   if [[ ${SERVITOR_PROVIDER_WORKSPACE:-} == "$checkout" ]]; then
     checkout=${SERVITOR_PROVIDER_PROJECT:-$checkout}
   fi

@@ -61,7 +61,7 @@ Save the following as `.servitor/executors.json` in the project.
 }
 ```
 
-Replace the example provider names with installed adapters. Profile and provider names use lowercase letters and digits with single hyphens or underscores between groups. Each profile needs at least one route. Each route requires `provider` and accepts optional nonblank strings `model` and `effort`. Values are provider-specific. Static checks validate structure and executable availability only. Keep credentials outside profiles. Preview output includes the settings.
+Replace the example provider names with installed adapters. Profile and provider names use lowercase letters and digits with single hyphens or underscores between groups. Each profile needs at least one route. Each route requires `provider` and accepts optional nonblank strings `model` and `effort`. Values are provider-specific. Use the [workflow capability check](servitor.md#check-delivery-capabilities) to inspect stage-specific Git and browser requirements. The generic profile preview omits those grants. Keep credentials outside profiles. Preview output includes the settings.
 
 Use [resources.json](resources.md#configure) for shared resources. For example, with the following mapping a pause on `personal` affects both `alpha` and `beta`.
 

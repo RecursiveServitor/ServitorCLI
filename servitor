@@ -365,6 +365,12 @@ sub policy {
         $config->{role_root} = abs_path(Runs::project());
     }
     for my $stage (values %{$config->{states}}) {
+        if (ref($stage) eq 'HASH' && exists $stage->{requires_capabilities}) {
+            require ExecutionCapabilities;
+            die "Execution capabilities require an executor profile\n" unless $stage->{executor_profile}
+                && !grep { exists $stage->{$_} } qw(job handoff workflow_install workflow_select);
+            ExecutionCapabilities::validate($stage->{requires_capabilities});
+        }
         die "Named check requires a grant for this workflow selection\n"
             if ref($stage) eq 'HASH' && exists $stage->{check};
         if (ref($stage) eq 'HASH' && exists $stage->{job}) {
@@ -627,6 +633,8 @@ sub prepare {
         return save_prepared($instance,$existing // uuid(),$config,$data,'');
     }
     my $stage = $config->{states}{$instance->{state}} or return;
+    require ExecutionCapabilities;
+    my $capable = ExecutionCapabilities::preflight($config,$instance);
     if (my $handoff = $stage->{handoff}) {
         die "Handoff requires an incoming result\n" unless $instance->{sequence} > 0;
         my $id = $existing // uuid();
@@ -709,7 +717,7 @@ sub prepare {
     my $prior = $existing ? actions('id=' . sql_text($id))->[0]{data} : {};
     my $dispatch = WorkflowDispatch::plan($instance,$stage,$history,sub {
         return component('workflow','transition','history','--id',$_[0]);
-    });
+    },$capable);
     my $scheduled = $dispatch->{scheduled};
     my $data = {
         map({ $_=>$prior->{$_} } grep { exists $prior->{$_} } qw(retry_receipts retry_token)),

@@ -17,7 +17,7 @@ sub visit_refs {
 # Resolve visit inputs before pinning the role or choosing a resume attempt.
 # Only a legacy child needs a second history, owned by its batch.
 sub plan {
-    my ($instance,$stage,$history,$history_for) = @_;
+    my ($instance,$stage,$history,$history_for,$capable) = @_;
     my $initial = $instance->{refs};
     my $provider = $stage->{provider} // 'local';
     $provider = $initial->{$stage->{provider_ref}} // $provider if exists $stage->{provider_ref};
@@ -25,7 +25,7 @@ sub plan {
     my $legacy = $instance->{definition} eq $Actualization::parent || $instance->{definition} eq $Actualization::child;
     my $binding;
     if (exists $stage->{executor_profile}) {
-        $binding = $stage->{pinned_executor} // ExecutorProfiles::bind($stage->{executor_profile});
+        $binding = $stage->{pinned_executor} // $capable // ExecutorProfiles::bind($stage->{executor_profile});
         $provider = $binding->{provider};
     } elsif ($scheduled && $legacy && !$initial->{admission}) {
         if (my $key = Actualization::provider_key($instance->{state})) {

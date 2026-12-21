@@ -279,6 +279,8 @@ sub configured_policy {
         install_definition($definition,$artifact->{definition});
     }
     my $policy = $validate->($definition,$artifact->{policy});
+    require ExecutionCapabilities;
+    ExecutionCapabilities::annotate($policy,$artifact->{definition});
     for my $name (sort keys %{$artifact->{children} // {}}) {
         my $child = configured_policy($artifact->{children}{$name},$validate,$definitions);
         $policy->{children}{$name} = $child;

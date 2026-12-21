@@ -21,8 +21,10 @@ unless (defined($attempt) && length($attempt) && defined($recorder) && length($r
 my ($exec) = grep { $ARGV[$_] eq 'exec' } 0..$#ARGV;
 die "Missing Codex exec subcommand\n" unless defined $exec;
 splice @ARGV, $exec+1, 0, '--json';
+my $git_write;
 if (my $encoded = $ENV{SERVITOR_EXECUTOR_ROUTE}) {
     my $route = decode_json($encoded);
+    $git_write = $route->{git_write};
     # Keep settings as individual arguments on both fresh and resumed calls.
     # Fixed presets must not silently override an operator's route.
     if (exists $route->{model}) {
@@ -37,6 +39,11 @@ if (my $encoded = $ENV{SERVITOR_EXECUTOR_ROUTE}) {
 }
 if (grep { ($ENV{$_} // '') eq '1' } qw(SERVITOR_RECOVERY SERVITOR_READ_ONLY)) {
     splice @ARGV, $exec+1, 0, "--sandbox", "read-only", "-c", 'approval_policy="never"';
+} elsif ($git_write) {
+    my $git = getcwd().'/.git';
+    die "Codex Git delivery needs a Project checkout with its own .git directory\n"
+        unless -d $git && !-l $git;
+    splice @ARGV, $exec+1, 0, '--sandbox', 'workspace-write', '--add-dir', $git;
 }
 my ($schema, $wire, $contract);
 my $result_file = $ENV{SERVITOR_RESULT_FILE};

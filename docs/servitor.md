@@ -1159,6 +1159,28 @@ or launching Copilot. Each stage reports whether it was validated and whether it
 startup was exercised. A probe that stops early or uses a different adapter path
 reports that it did not reach the supported boundary.
 
+### Check delivery capabilities
+
+Run `servitor workflow check implementation` in the Project, substituting the installed selection name. The controller also checks the workflow before its first visit and checks the current stage again on later visits. A missing capability leaves the action in `preparation_blocked`. Correct the Project profile and leave the controller running. It retries preparation under the same approval and Run. Earlier charges, including Setup, stay on that Run. Already prepared visits keep their pinned routes.
+
+For Git delivery, the bundled `codex` adapter must be able to retain a commit. Servitor exercises the local Codex sandbox with a disposable repository and reads back the committed file. It leaves the Project index, refs and files alone. This requires a regular writable checkout with its own `.git` directory. The probe makes no model call. It cannot establish that authentication, Project hooks or a particular build will work.
+
+If you trust the implementation workflow to write the checkout **and its Git metadata**, add `"git_write": true` to its provider entry in the Project's `.servitor/executors.json`. Preserve existing model and effort settings. For example, a route can be
+
+```json
+{"provider":"codex","model":"gpt-6.2-sol","effort":"medium","git_write":true}
+```
+
+This requests `workspace-write` with the checkout's `.git` added only for stages that need to retain commits. Read-only and recovery calls keep their restrictions. A dedicated implementation profile limits which workflows can request the grant. Granting write access carries the authority to change local branches and configuration. Publishing remains a separate workflow operation.
+
+For a new workflow, add `"requires_capabilities":["git_commit"]` to the executor profile stage that creates the commit. Servitor also follows candidate transitions back from Git delivery checks and retained jobs to identify producers in existing workflows. Mark additional writers explicitly, particularly in cycles. Passing a commit ID to the next verifier needs no write grant.
+
+For browser tests, prefer a [named check on the retained commit](#grant-setup-a-check-on-a-retained-commit). The report shows its `named_check` after the Project binds the grant. The command runs only once a candidate is submitted. The grant establishes permission, while the actual job result supplies evidence. The read-only verifier still evaluates that evidence.
+
+If a provider itself must launch a browser, declare `"requires_capabilities":["browser"]` on its stage. Include both names when a single visit must perform both operations. Servitor does not infer a browser requirement from prompt text. A trusted custom adapter can declare `"capabilities":["git_commit","browser"]` on its route. These declarations describe existing permissions. They do not change the adapter's sandbox.
+
+Each stage's `capabilities` report lists route errors and checks in profile order. `exercised` means the sandbox retained the test commit. `declared` records the operator's assertion. For compatibility, an adapter without declarations can still handle an inferred Git requirement as `unverified`. Explicit requirements need positive evidence. One route must cover the entire visit. Only eligible routes enter the dispatch plan, subject to normal resource and Run limits. Validation with `--file` remains static.
+
 ## Inspect and install workflows
 
 `servitor workflow catalog` returns the project's selections, their source paths, revision identifiers, portable artifacts, optional examples and installation grants. An example stays dormant until selected. The [draft and review example](../workflows/draft-review.json) supports intermediate work. Use the [delivery examples](#choose-an-execution-example) for verifiable outputs. Set `examples` in `.servitor/workflows.json` to a map of names to paths or bundled sources to replace the example list. An empty object hides all examples.
