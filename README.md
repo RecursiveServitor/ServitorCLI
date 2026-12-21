@@ -107,6 +107,8 @@ Each report links the approved revision to its workflows, checks, remaining gaps
 
 For Git delivery, [open the verified commit](docs/servitor.md#open-or-export-a-verified-deliverable) with `servitor project deliverable --open ../review` or copy its files with `servitor project deliverable --export ../release`. Both work on an empty default branch. Publishing to a branch requires [explicit project configuration](docs/servitor.md#choose-an-execution-example).
 
+If a later workflow verified the result but the publication remains incomplete, inspect each blocked selection in `servitor project deliveries`. [Review the later evidence](docs/servitor.md#resolve-a-selection-blocked-before-verification) before deciding whether it covers an earlier gap.
+
 ## Operating a project
 
 On the canvas, select a node to inspect its prerequisites, dependents, and execution history. Open **Activity** in the **Canvas** menu to find decisions marked **Waiting for you**. Attach one to the composer to answer it in context.

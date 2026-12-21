@@ -69,6 +69,7 @@ Usage: servitor COMMAND [options]
   project composer [--file PATH]
   project subscriptions
   project deliveries [--spec REF | --spec-id UUID]
+  project resolve-delivery --instance ID --verification ACTION [--accept DIGEST --authority REF --rationale-file PATH]
   project deliverable [--spec REF] [--instance ID] [--repository NAME] [--open DIR | --export PATH]
   project snapshot --ref snapshot:DIGEST
   project reflections
@@ -118,6 +119,7 @@ my %options = (
     'project submit' => [qw(help|h from=s workspace=s preview diff accept-revision=s@)],
     'project composer' => [qw(file=s json)],
     'project deliveries' => [qw(spec=s spec-id=s@ json)],
+    'project resolve-delivery' => [qw(help|h instance=s verification=s accept=s authority=s rationale-file=s json)],
     'project deliverable' => [qw(help|h spec=s instance=s repository=s open=s export=s json)],
     'project subscriptions' => [], 'project snapshot' => [qw(ref=s json)], 'project reflections' => [qw(json)],
     'project assess' => [qw(id=s assessment=s grant=s)], 'project assessments' => [qw(id=s assessment=s json)],
@@ -131,6 +133,17 @@ my %options = (
 my %opt;
 die $help unless exists $options{$command}
     && GetOptionsFromArray(\@ARGV, \%opt, @{$options{$command}});
+if ($command eq 'project resolve-delivery' && $opt{help}) {
+    print <<'RESOLVE';
+Usage: servitor project resolve-delivery --instance ID --verification ACTION
+            [--accept DIGEST --authority REF --rationale-file PATH]
+
+Preview the exact scope of a later verified delivery for one blocked selection.
+Use the digest from the preview to record a separate operator decision.
+This never accepts Work, changes the original checks or starts execution.
+RESOLVE
+    exit;
+}
 if ($command eq 'project deliverable' && $opt{help}) {
     print <<'DELIVERABLE';
 Usage: servitor project deliverable [--spec REF] [--instance ID] [--repository NAME]
@@ -2587,6 +2600,10 @@ if ($command eq 'workflow catalog') {
     line($_) for Reflection::records($db,$project);
 } elsif ($command eq 'project snapshot') {
     line(Quiescence::snapshot($db,$project,$opt{ref}));
+} elsif ($command eq 'project resolve-delivery') {
+    require ProjectResolutions;
+    local @ENV{qw(GIT_NO_LAZY_FETCH GIT_ALLOW_PROTOCOL GIT_OPTIONAL_LOCKS GIT_NO_REPLACE_OBJECTS)} = (1,'',0,1);
+    line(ProjectResolutions::resolve($db,$project,\%opt));
 } elsif ($command eq 'project deliverable') {
     require ProjectDeliverable;
     line(ProjectDeliverable::resolve($db,$project,\%opt));

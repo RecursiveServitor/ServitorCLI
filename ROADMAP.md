@@ -17,7 +17,8 @@
 - [x] [Check delivery capabilities](docs/servitor.md#check-delivery-capabilities) before the first implementation. The [LastCall replay](docs/reviews/execution-capabilities-2026-12-21.md) blocked a read-only route, resumed under the same approval, ran the granted browser check on the retained commit and kept both verification visits read-only.
 - [x] [Configure Setup recovery at initialization](docs/servitor.md#recover-a-stalled-read-only-stage). The [two-brief trial](docs/reviews/setup-recovery-2026-12-21.md) advanced a second interview during a stall, retried the first under its original approval and preserved both missing usage reports.
 - [x] [Open or export a verified deliverable](docs/servitor.md#open-or-export-a-verified-deliverable). The [LastCall replay](docs/reviews/deliverable-access-2026-12-21.md) retrieved both revisions from an empty default branch, checked their Workspace mappings and left shared refs unchanged.
-- [ ] Next acceptance case — show current verification alongside unresolved history. Explain why the original selection remains incomplete and how to supply the missing evidence. Require explicit scope checks before accepting a replacement and preserve the original records.
+- [x] [Resolve a selection blocked before verification](docs/servitor.md#resolve-a-selection-blocked-before-verification). The [LastCall replay](docs/reviews/delivery-resolution-2026-12-21.md) checked two separate decisions against one accepted investigation. [Tests](tests/delivery-resolution.t) cover replay, conflicting decisions, missing evidence and withdrawn Work.
+- [ ] Next acceptance case — resume an interrupted Workspace conversation after a draft is recorded but before its decision exists. Check Git roots with Git, keep genuine enclosing checkouts protected and show the resume command. Keep live delivery status out of lasting requirements.
 
 ## One specification per Project
 

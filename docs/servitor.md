@@ -1342,6 +1342,36 @@ servitor project open ../LastCall.Specification.git \
 
 If the branch has moved, the guard rejects the mapping before saving it. The mapping changes only the Workspace. Later opens follow the branch unless you repeat the guard. Use `project deliverable --open` when you need an independent copy at the verified commit.
 
+### Resolve a selection blocked before verification
+
+A later workflow can verify the exact file that an earlier workflow could not test. Its successful check belongs to the later request. The [LastCall replay](reviews/delivery-resolution-2026-12-21.md) shows why the earlier gaps still matter.
+
+1. Run `servitor project deliveries --spec "$spec"`. On a blocked workflow, inspect `blocked.visit`, `blocked.reason`, `blocked.candidates` and `required.obligations`. For the full stop record, run `servitor action show` with `blocked.action`.
+2. Inspect `later_verifications` on that workflow. If no eligible result exists, request verification against the same approved revision and selection, including the retained candidate and all required obligations. If the matching Work is still open, [review it for acceptance](cli-reference.md#accept-verified-work) separately.
+3. For an accepted result, run the argument array in `later_verifications[].preview`. Use the **blocked** instance and the **later** verifier action.
+
+```sh
+servitor project resolve-delivery --instance "$blocked" --verification "$action"
+```
+
+Compare the request, criteria and original stop with the source Work, its acceptance rationale, observations and contract coverage. The operator judges whether the evidence satisfies the original intent. If it does, record that decision with the exact `digest` from the preview.
+
+```sh
+servitor project resolve-delivery --instance "$blocked" --verification "$action" \
+  --accept "$digest" --authority "$authority" --rationale-file decision.md
+servitor project deliveries --spec "$spec"
+```
+
+The decision applies to one selection. Repeating it with identical inputs returns the same receipt. A conflicting decision is rejected. The host controls access and the authority field records the caller's attribution.
+
+Servitor checks the following before offering or applying a link.
+
+- The original workflow ended blocked before its first delivery check. Its pinned policy has one Git commit or artifact check and no job, effect, handoff or decision stage. Existing failed checks and repository sets are outside this route.
+- The verifier action came later on the same publication, approval, selection and technical choices. The output is still available, the obligation IDs match exactly and any recorded candidate agrees.
+- The source Work acceptance cites that exact verifier action. Its report passes for the original scope. For an initial selection this covers every active contract. For a blocked correction the request must still be current and its direct and dependency pins must match the source request.
+
+The original workflow keeps its `incomplete` status and gap. The `resolution` records the decision. A live `covered_by` link counts toward aggregate delivery status. If the evidence disappears or the target Work is superseded, the link stops counting and the decision remains visible. Only the source workflow supplies a deliverable. This decision never accepts another Work request, edits a check or dispatches execution.
+
 ### When an accepted correction covers an earlier delivery
 
 A Project can report `verified` even though the original repository delivery still shows `incomplete`. In the [payout repair](reviews/live-payout-repair-2026-12-20.md#project-status-after-acceptance), a new commit restored the correct client behavior. The original delivery still refers to the previous client commit. Its `covered_by` link identifies the correction's Work, workflow instance, verifier action, candidate and acceptance evidence. The newer workflow holds the current deliverable.
@@ -1353,7 +1383,7 @@ Servitor checks this link each time you inspect deliveries. The following condit
 - One accepted correction covers every original obligation. Each passing observation must match the explicit repository names, contract IDs, revisions and dependency relationships of the observation it covers. Order may change. Repeated observations still require matching counts.
 - The acceptance cites that exact verifier action and matches the Work request and recorded delivery evidence. Use `telos work accept --verified-delivery` to record these references.
 
-Moving a branch again can reopen the gap. A correction cannot cover another Work request, a previously failed delivery or a different selection. Investigations, incomplete checks, missing inputs and legacy reports without explicit scope receive no credit. Inspection leaves all stored receipts, historical reconciliation and controller scheduling unchanged.
+Moving a branch again can reopen the gap. A correction cannot cover another Work request, a previously failed delivery or a different selection. For this automatic repository comparison, investigations, incomplete checks, missing inputs and legacy reports without explicit scope receive no credit. Inspection leaves all stored receipts, historical reconciliation and controller scheduling unchanged.
 
 ### Observe one stalled delivery
 

@@ -83,7 +83,7 @@ sub work_checks {
 }
 
 sub reports {
-    my ($db,$project,$spec,$index,$include) = @_;
+    my ($db,$project,$spec,$index,$include,$previews) = @_;
     my (%by_spec,%approval_spec);
     my @reports;
     my $after = 0;
@@ -193,9 +193,12 @@ sub reports {
             }
             $item = {%$next,previous=>$item};
         }
-        ProjectCorrections::reconcile($report,\%instances,sub {
-            $corrections //= ProjectCorrections::sources($db,$project)
-        }) unless defined $index;
+        unless (defined $index) {
+            my $load = sub { $corrections //= ProjectCorrections::sources($db,$project) };
+            ProjectCorrections::reconcile($report,\%instances,$load);
+            require ProjectResolutions;
+            ProjectResolutions::review($db,$project,$report,\%instances,$load,$previews);
+        }
         if (@waiting) {
             $report->{gap} = 'A Work request is awaiting workflow selection.';
         } elsif (grep { $_->{status} ne 'verified' && !$_->{covered_by} } @{$report->{workflows}}) {

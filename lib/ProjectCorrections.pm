@@ -21,7 +21,8 @@ sub note {
 # Approval alone, a verdict alone or an unrelated manual acceptance cannot.
 sub sources {
     my ($db,$project) = @_;
-    my $rows = TelosObligations::read_rows("SELECT w.ref,q.record,e.ref AS action,e.id,e.note
+    my $rows = TelosObligations::read_rows("SELECT w.ref,q.record,e.ref AS action,e.id,e.note,
+            json_extract(q.record,'\$.kind') AS kind,u.authority,a.rationale
         FROM telos_work w JOIN work_requests q ON q.work_id=w.id
         JOIN acceptances a ON a.work_id=w.id AND a.work_revision=w.revision
         JOIN acceptance_authorities u ON u.work_id=w.id
@@ -29,14 +30,16 @@ sub sources {
         JOIN executions x ON x.seq=e.execution AND x.project=w.project
             AND x.work_id=w.id AND x.work_revision=w.revision
         WHERE w.project=".TelosObligations::project()." AND w.state='accepted'
-            AND w.revision=1 AND w.current_revision=w.revision AND json_extract(q.record,'\$.kind')='correction'
+            AND w.revision=1 AND w.current_revision=w.revision AND json_extract(q.record,'\$.kind') IN ('correction','investigation')
             AND length(u.authority)>0 AND length(a.rationale)>0 AND x.status='succeeded'
             AND e.kind='delivery_check' AND e.id='delivery-'||e.ref AND x.id=e.id");
     # Visit numbers are local to an instance. Compare applied controller
     # events across workflows, including those committed in the same second.
     my $events = StateDB::query($db,"SELECT action,sequence FROM events WHERE project=$project
         AND state='applied' AND event='transition_receipt'",1);
-    return {accepted=>{map { $_->{action}=>$_ } @$rows},order=>{map { $_->{action}=>$_->{sequence} } @$events}};
+    return {verified=>{map { $_->{action}=>$_ } @$rows},
+        accepted=>{map { $_->{action}=>$_ } grep { $_->{kind} eq 'correction' } @$rows},
+        order=>{map { $_->{action}=>$_->{sequence} } @$events}};
 }
 
 # Compare obligation by obligation, independent of report order. A joint
