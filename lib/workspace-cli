@@ -25,7 +25,7 @@ Usage: servitor workspace init [--name NAME] [--model MODEL] [--effort EFFORT]
        servitor workspace telos [--name NAME] [--project PROJECT_ID] [--id ID] [MESSAGE | --file PATH]
        servitor workspace telos [--name NAME] --from SAVED_ID [--id NEW_ID]
        servitor workspace telos [--name NAME] --id ID --expected SEQ (MESSAGE | --file PATH | --save)
-       servitor workspace telos [--name NAME] (--list | --id ID [--show | --retry LAUNCH])
+       servitor workspace telos [--name NAME] (--list | --id ID [--show | --diff | --preview | --retry LAUNCH])
 The default Workspace is "default". Init configures Telos outside the current
 directory. The Codex preset grants subscription access for Workspace interviews
 only. A custom provider needs --subscription or configured metered Run defaults.
@@ -42,12 +42,14 @@ A message starts a conversation. Supply --expected with the sequence returned
 by Telos to answer or revise. Use --file - for stdin. --save finishes a draft
 without creating a Project. --list and --show inspect without dispatching.
 To use a saved brief, see servitor project init --help.
-Other than the terminal conversation, output is JSON.
+Use --id SAVED_ID --diff to compare with the last opened revision offline.
+Use --preview for the comparison in JSON. Neither starts a conversation.
+Other than --diff and the terminal conversation, output is JSON.
 HELP
 my $cmd = shift // '';
 my %fields = (
     init=>[qw(preset=s provider=s executable=s subscription model=s effort=s)],
-    show=>[],telos=>[qw(id=s project=s from=s@ file=s expected=s save list show retry=s)],
+    show=>[],telos=>[qw(id=s project=s from=s@ file=s expected=s save list show diff preview retry=s)],
 );
 my %o;
 die $help unless $fields{$cmd} && GetOptions(\%o,'help|h','name=s',@{$fields{$cmd}});
@@ -259,8 +261,27 @@ sub interactive {
     return;
 }
 
+sub comparison {
+    my ($id) = @_;
+    require SpecificationComparison;
+    my $source = Workspace::saved_snapshot(snapshot($id,1));
+    my $target = Workspace::opened_project($name,$source->{project_id})->{snapshot};
+    my $result = {project_id=>$source->{project_id},spec_id=>$source->{spec_id},
+        discussion_revision=>$source->{revision},discussion_digest=>$source->{digest},
+        opened_revision=>$target->{revision},opened_digest=>$target->{digest},
+        approval=>'unverified',changes=>SpecificationComparison::compare($source,$target)};
+    return $result if $o{preview};
+    require SpecificationDiff;
+    print encode_utf8(SpecificationDiff::render($result,$target->{title}));
+    return;
+}
+
 sub telos {
     die $help if @ARGV > 1 || (@ARGV && defined $o{file});
+    if ($o{diff} || $o{preview}) {
+        die $help if !defined $o{id} || @ARGV || ($o{diff} && $o{preview})
+            || grep { defined $o{$_} } qw(file from project expected save list show retry);
+    }
     if (defined $o{from}) {
         die "Use --from once with only a Workspace name and a new conversation ID\n"
             if @{$o{from}} != 1 || @ARGV || grep { defined $o{$_} } qw(file project expected save list show retry);
@@ -286,6 +307,7 @@ sub telos {
     die $help if $o{save} && (defined $message || !defined $seq);
     die $help if defined $seq && !$o{save} && !defined $message;
     Workspace::enter($name);
+    return comparison($id) if $o{diff} || $o{preview};
     if ($o{list}) {
         die $help if defined $id;
         return [map { +{id=>$_->{id},sequence=>$_->{sequence},state=>$_->{state},brief=>$_->{refs}{brief},project_fields($_)} }

@@ -58,7 +58,9 @@ To [open an existing Project](docs/servitor.md#open-an-existing-project-in-a-wor
 
 To [discuss the opened specification](docs/servitor.md#discuss-the-opened-revision-with-telos), use the returned Project ID with `servitor workspace telos --name review --project "$project_id"`. The conversation keeps that revision and uses a separate Workspace Run. Saving keeps the response in your Workspace.
 
-From the publishing Project, [preview a saved change](docs/servitor.md#submit-a-saved-change-to-the-publishing-project) with `servitor project submit --workspace review --from "$conversation_id" --preview`. If the specification has advanced, compare both versions before choosing the revision. The Project uses its own Run and approval workflow.
+To [see what changed](docs/servitor.md#compare-a-saved-discussion-with-the-specification), run `servitor workspace telos --name review --id "$conversation_id" --diff` against the last opened revision, even offline. From the publishing Project, run `servitor project submit --workspace review --from "$conversation_id" --diff` against the current publication. Both commands are read-only. Use `--preview` in place of `--diff` for JSON.
+
+The publishing Project uses its own Run and [approval workflow](docs/servitor.md#submit-a-saved-change-to-the-publishing-project).
 
 If the brief conflicts with the newer revision, reopen the Project and [revisit the saved brief](docs/servitor.md#revisit-a-saved-brief) with `servitor workspace telos --name review --from "$conversation_id"`. The new discussion keeps the original conversation intact.
 

@@ -78,6 +78,11 @@ sub saved_change {
     my ($status,$out,$err) = WorkflowCheck::command('',$cli,qw(workspace telos --name),$name,'--id',$id,'--show');
     die $err || "Cannot inspect Workspace conversation\n" if $status;
     my $saved = decode_json($out);
+    return ($saved,saved_snapshot($saved));
+}
+
+sub saved_snapshot {
+    my ($saved) = @_;
     die "Save the Workspace brief before using it\n"
         unless $saved->{state} eq 'saved' && $saved->{authorization_id} && TelosObligations::text($saved->{draft});
     my $doc = $saved->{project}{snapshot};
@@ -87,7 +92,7 @@ sub saved_change {
     die "Invalid Workspace specification snapshot\n"
         unless ($doc->{revision}//'') =~ /\A[1-9][0-9]{0,17}\z/
             && ($digest//'') eq 'sha256:'.TelosObligations::digest(\%content);
-    return ($saved,$doc);
+    return $doc;
 }
 
 sub revisit {
@@ -104,15 +109,8 @@ sub revisit {
         workspace_project=>{workspace=>$name,project_id=>$doc->{project_id},from=>$origin}};
 }
 
-# Called under the controller lock only on first intake. The caller supplies
-# an ID, never a document, route, or grant. Only the Workspace can supply them.
-sub discussion {
-    my ($brief,$artifact) = @_;
-    ExecutorProfiles::fields('Workspace discussion',$brief,qw(id title brief workspace_project));
-    my $request = $brief->{workspace_project};
-    ExecutorProfiles::fields('Workspace Project',$request,qw(workspace project_id from));
-    my ($name,$id) = @$request{qw(workspace project_id)};
-    enter_selected($name);
+sub opened_project {
+    my ($name,$id) = @_;
     die "Expected a Project ID\n" unless ExecutorProfiles::string($id) && length $id;
     my $opened = projects()->{projects}{$id} or die "Unknown Workspace Project '$id'\n";
     my $snapshot = $opened->{snapshot};
@@ -123,6 +121,20 @@ sub discussion {
     die "Opened Project snapshot mismatch. Reopen the Project before starting Telos.\n"
         unless ($content{project_id}//'') eq $id && ($digest//'') eq 'sha256:'.TelosObligations::digest(\%content)
             && !grep { ($snapshot->{$_}//'') ne ($opened->{$_}//'') } qw(spec_id revision digest title);
+    return $opened;
+}
+
+# Called under the controller lock only on first intake. The caller supplies
+# an ID, never a document, route, or grant. Only the Workspace can supply them.
+sub discussion {
+    my ($brief,$artifact) = @_;
+    ExecutorProfiles::fields('Workspace discussion',$brief,qw(id title brief workspace_project));
+    my $request = $brief->{workspace_project};
+    ExecutorProfiles::fields('Workspace Project',$request,qw(workspace project_id from));
+    my ($name,$id) = @$request{qw(workspace project_id)};
+    enter_selected($name);
+    my $opened = opened_project($name,$id);
+    my $snapshot = $opened->{snapshot};
     if (my $from = $request->{from}) {
         die "The opened specification differs from the saved brief's specification\n"
             unless $snapshot->{spec_id} eq $from->{spec_id};

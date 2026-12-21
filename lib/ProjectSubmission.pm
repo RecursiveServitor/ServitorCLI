@@ -5,6 +5,7 @@ use Authorization ();
 use PortableSpecification ();
 use ProjectSpecification ();
 use SpecificationPublication ();
+use SpecificationComparison ();
 use RunGrants ();
 use Runs ();
 use StateDB ();
@@ -20,6 +21,7 @@ sub load_saved {
     die "Run project submit directly in the publishing Project\n"
         if grep { length($ENV{$_}//'') } qw(SERVITOR_CONTROL_PROJECT SERVITOR_PROVIDER_PROJECT SERVITOR_PROVIDER_WORKSPACE SERVITOR_EXECUTOR_SCOPE);
     my $id = $opt->{from};
+    die "Use --diff alone to compare revisions\n" if $opt->{diff} && ($opt->{preview} || $opt->{'accept-revision'});
     my $accept = $opt->{'accept-revision'};
     die "Expected one positive --accept-revision N without --preview\n"
         if $accept && ($opt->{preview} || @$accept != 1 || $accept->[0] !~ /\A[1-9][0-9]{0,17}\z/);
@@ -69,6 +71,7 @@ sub submit {
         my $row = ProjectSpecification::publication($spec,$current);
         $result->{current} = PortableSpecification::from_publication($project,$row);
         $result->{discussion} = $source;
+        $result->{changes} = SpecificationComparison::compare($source,$result->{current});
         $result->{brief} = $request->{brief};
         return $result;
     }

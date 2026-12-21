@@ -4,6 +4,7 @@ use warnings;
 use JSON::PP;
 use DeliveryEvidence ();
 use ProjectDeliveries ();
+use SpecificationComparison qw(record_changes contract_changes);
 use TelosAuthority ();
 use TelosContracts ();
 use TelosObligations ();
@@ -34,42 +35,6 @@ sub project_changes {
     my @changes;
     push @changes,{kind=>'prose',change=>'changed'} if $old->{prose} ne $new->{prose};
     push @changes,record_changes($_,$old->{$_},$new->{$_}) for qw(decision technical);
-    return \@changes;
-}
-
-# Record lists are keyed by stable IDs. Contract references are already
-# sorted at publication, while Project decisions can change order.
-sub record_changes {
-    my ($kind,$old,$new) = @_;
-    my @changes;
-    my %before = map { $_->{id}=>$_ } @{$old};
-    my %after = map { $_->{id}=>$_ } @{$new};
-    my %ids = (%before,%after);
-    for my $id (sort keys %ids) {
-        my ($a,$b) = ($before{$id},$after{$id});
-        if (!$a || !$b) {
-            push @changes,{kind=>$kind,id=>$id,change=>$a ? 'removed' : 'added'};
-            next;
-        }
-        my @fields = grep { $a->{$_} ne $b->{$_} } sort keys %$a;
-        push @changes,{kind=>$kind,id=>$id,change=>'changed',fields=>\@fields} if @fields;
-    }
-    my @from = map { $_->{id} } grep { $after{$_->{id}} } @{$old};
-    my @to = map { $_->{id} } grep { $before{$_->{id}} } @{$new};
-    push @changes,{kind=>$kind,change=>'reordered'} if join(' ',@from) ne join(' ',@to);
-    return @changes;
-}
-
-# Describe only the direct edits that advanced this contract's revision.
-# Resolve each choice against its own publication, even for an unchanged ID.
-sub contract_changes {
-    my ($old,$new,$before,$after) = @_;
-    my @changes;
-    push @changes,{kind=>'operator',change=>'changed'} if $old->{operator} ne $new->{operator};
-    push @changes,record_changes('dependency',
-        [map { +{id=>$_} } @{$old->{depends_on}}], [map { +{id=>$_} } @{$new->{depends_on}}]);
-    push @changes,record_changes('technical',
-        [map { $before->{$_} } @{$old->{technical}}], [map { $after->{$_} } @{$new->{technical}}]);
     return \@changes;
 }
 

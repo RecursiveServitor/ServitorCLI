@@ -3,7 +3,8 @@ use strict;
 use warnings;
 use utf8;
 use Cwd qw(abs_path);
-use Encode qw(encode_utf8);
+use Encode qw(encode_utf8 decode_utf8);
+use Digest::SHA ();
 use File::Temp qw(tempdir);
 use FindBin;
 use lib "$FindBin::Bin/../lib";
@@ -34,6 +35,7 @@ sub reject {
 my ($help_status,$help) = WorkflowCheck::command('',$cli,qw(project submit --help));
 is($help_status,0,'help before initializing a Workspace');
 like($help,qr/--accept-revision N/,'explains revision choice');
+like($help,qr/--diff/,'documents the read-only comparison');
 one(qw(workspace init --name lab --provider interviewer --executable interviewer --subscription));
 WorkflowCheck::git(qw(init -q -b main Ledger));
 WorkflowCheck::git(qw(init -q --bare -b main Ledger.Specification.git));
@@ -53,20 +55,29 @@ one(@open);
 my @talk = qw(workspace telos --name lab --id);
 my @submit = qw(project submit --workspace lab --from);
 my @change = (@submit,'change');
+sub difference {
+    my ($code,$out,$err) = WorkflowCheck::command('',$cli,@change,'--diff');
+    die $err if $code;
+    return decode_utf8($out);
+}
 my $plain = one(@talk,'plain','No Project');
 one(@talk,'plain','--expected',$plain->{sequence},'--save');
 reject(qr/--project/,@submit,'plain');
 my $draft = one(@talk,qw(change --project),$pid,'Private question');
 reject(qr/Save the Workspace brief/,@change);
+reject(qr/Save the Workspace brief/,@change,'--diff');
 one(@talk,'change','--expected',$draft->{sequence},'--save');
 my $saved = one(@talk,'change','--show');
 reject(qr/one positive/,@change,qw(--accept-revision 0));
+reject(qr/--diff alone/,@change,qw(--diff --accept-revision 1));
+reject(qr/--diff alone/,@change,qw(--preview --diff));
 reject(qr/one positive/,@change,qw(--accept-revision 1 --accept-revision 2));
 { local $ENV{SERVITOR_RUN_ID} = 'executor'; reject(qr/operator context/,@change) }
 chdir $dir or die $!;
 WorkflowCheck::git(qw(clone -q Ledger.Specification.git portable));
 chdir 'portable' or die $!;
 reject(qr/publishing Project/,@change);
+reject(qr/publishing Project/,@change,'--diff');
 chdir $dir or die $!;
 # Even a well-formed portable document with a valid content digest must
 # match both publishing identities and the recorded revision.
@@ -91,12 +102,30 @@ for my $field (qw(project_id spec_id body)) {
 chdir 'Ledger' or die $!;
 my $preview = one(@change,'--preview');
 is($preview->{status},'ready','original discussion matches');
+is_deeply($preview->{changes},{decisions=>[],technical=>[],contracts=>[]},'no changes on the same publication');
+like(difference(),qr/No changes/,'same revision is explicit in the terminal');
 is($preview->{brief},"# Café\n\nPay €19.90.\n",'exact saved Markdown');
 is($preview->{discussion}{project_id},$pid,'Project identity');
 is($preview->{discussion}{spec_id},$spec,'specification identity');
 publish(1,"Intermediate €19.91\n");
+sub state_digests {
+    my %hash;
+    for my $file (glob("$dir/state/servitor/*.sqlite3"),"$dir/config/servitor/workspaces/lab/.servitor/projects.json") {
+        open my $fh,'<:raw',$file or die $!;
+        $hash{$file} = Digest::SHA->new(256)->addfile($fh)->hexdigest;
+    }
+    return \%hash;
+}
+my $prior_state = state_digests();
 my $next = one(@change,'--preview');
 is($next->{status},'revision_changed','advance shown');
+is_deeply($next->{changes}{narrative},{before=>"Original €19.89\n",after=>"Intermediate €19.91\n"},
+    'changed narrative uses exact endpoints');
+my $text = difference();
+like($text,qr/^-Original €19\.89\n\+Intermediate €19\.91$/m,'readable Unicode diff');
+unlike($text,qr/Private question|Café|Pay €19\.90/,'comparison excludes the brief and private transcript');
+is(difference(),$text,'no temporary names or timestamps');
+is_deeply(state_digests(),$prior_state,'read-only comparisons leave ledgers and Workspace registry byte-identical');
 is($next->{discussion}{body},"Original €19.89\n",'pinned discussion');
 is($next->{current}{body},"Intermediate €19.91\n",'publisher snapshot');
 sub stale {
@@ -104,6 +133,7 @@ sub stale {
     my ($code,$out,$err) = WorkflowCheck::command('',$cli,@change,@args);
     is($code,3<<8,'explicit choice required');
     is(decode_json($out)->{current_revision},$rev,'current revision');
+    is_deeply(decode_json($out)->{changes},one(@change,'--preview')->{changes},'refusal carries the same changes');
     like($err,qr/--accept-revision $rev/,'specific recovery command');
     like($err,qr/project open --workspace lab --id $pid\nThen run servitor workspace telos --name lab --from change/,
         'offers the original brief for a fresh discussion');
@@ -112,6 +142,10 @@ stale(2);
 my $latest = "Mask long payout references. Display HARBOUR-0073 as …0073.\n";
 publish(2,$latest);
 stale(3,qw(--accept-revision 2));
+my $across = difference();
+like($across,qr/discussion revision 1 .* published revision 3/,'compares across skipped revisions');
+like($across,qr/^-Original €19\.89\n\+Mask long payout references/m,'uses discussion as base');
+unlike($across,qr/Intermediate/,'no intervening text in endpoint comparison');
 # Simulate a branch rewind in the disposable publisher between preview and intake.
 my @git = qw(--git-dir=../Ledger.Specification.git);
 chomp(my $tip = WorkflowCheck::git(@git,qw(rev-parse main)));
@@ -166,6 +200,8 @@ until_event('transition_receipt');
 is(one(qw(workflow instance list --id),$writer)->{state},'published','writer reaches published state');
 my $recorded = one(@change,'--preview');
 is($recorded->{status},'recorded','preview recognizes recorded Run');
+like(difference(),qr/discussion revision 1 .* published revision 4\nAlready submitted against revision 3/,
+    'distinguishes discussion, recorded target and current publication');
 is($recorded->{target_revision},3,'preview reports original submission revision');
 is($recorded->{current_revision},4,'preview shows publication has advanced');
 is(one(@change)->{target_revision},3,'replay after approval stays pinned');

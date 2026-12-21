@@ -148,6 +148,39 @@ The response includes the Project and specification IDs, revision, digest and pr
 
 To customize the Project discussion, edit `policy.states.interpret.project_prompt` in the Workspace's `.servitor/workflows/telos.json`. Earlier installations use the bundled discussion prompt until a local value is supplied. The ordinary `prompt` still handles conversations started without a Project.
 
+### Compare a saved discussion with the specification
+
+Use `--diff` to inspect changes since a saved Project conversation. The starting point is the specification revision pinned when you began that conversation. The saved brief itself stays out of the text comparison.
+
+From any directory, compare with the **last revision opened in this Workspace**. This works offline, even if the original provider profile has been removed.
+
+```sh
+servitor workspace telos --name review --id receipts --diff
+```
+
+From the publishing checkout, compare with the **current publication**.
+
+```sh
+servitor project submit --workspace review --from receipts --diff
+```
+
+Neither command refreshes the Workspace, starts a Run, contacts a provider or submits the brief. If the Workspace copy is behind, use `servitor project open --workspace review --id "$project_id"` to refresh it explicitly. A recorded submission retains its own target revision, which may fall between the two revisions being compared.
+
+The text view shows the net change across the two revisions. Minus lines come from the discussion revision and plus lines from the newer revision. The narrative uses a unified diff with context and requires the Linux `diff` utility when the text changes. Decisions, technical choices and contracts appear under their own IDs. Generated appendices stay out of the narrative.
+
+Replace `--diff` with `--preview` for JSON. Both commands return a `changes` object.
+
+| Field | What it contains |
+| --- | --- |
+| `narrative` | Exact `before` and `after` Markdown, including whitespace. Omitted when unchanged. |
+| `decisions` | Operator decisions with changed fields such as kind, value or basis. Reordering reports the old and new order of shared IDs. |
+| `technical` | Technical choices, including changes to the value or basis under an existing ID. |
+| `contracts` | Added, changed and retired Systems and Features. Changed contracts list direct edits to operator text, dependencies and linked technical choices. A `revision_only` entry means the revision advanced but the terms match again. |
+
+A contract introduced and retired between the two endpoints has a retired ID and no active record at either end. Unchanged dependents do not appear as edits. Use [Project reconciliation](telos-workflow.md#reconcile-a-changed-specification) to inspect consequences for Work and delivery evidence.
+
+The Workspace preview reports `opened_revision` and `opened_digest` with unverified approval. The publishing preview reports `current_revision`, the full snapshots, the saved brief and submission status. A comparison describes the documents. Review whether the proposal still makes sense before [revisiting it](#revisit-a-saved-brief) or [submitting it](#submit-a-saved-change-to-the-publishing-project).
+
 ### Revisit a saved brief
 
 When the specification changes, you can ask Workspace Telos to reconsider a saved proposal. For example, the [Harbour trial](reviews/live-harbour-revisit-2026-12-21.md) used a saved brief requesting `Settled` after the Project had adopted `Paid`. Telos asked which label to keep.
@@ -181,7 +214,7 @@ After saving a proposed change with Workspace Telos, run the following in the ch
 servitor project submit --workspace review --from receipts --preview
 ```
 
-Check `brief`, the exact saved Markdown, alongside `discussion` and `current`, the two specification snapshots. Servitor verifies the Project ID, specification ID and original digest against the local publication history. A portable clone alone cannot accept a submission. Preview creates no Run and calls no provider.
+Review the [structured changes](#compare-a-saved-discussion-with-the-specification) and check `brief`, the exact saved Markdown, alongside `discussion` and `current`, the two specification snapshots. Servitor verifies the Project ID, specification ID and original digest against the local publication history. A portable clone alone cannot accept a submission. Preview creates no Run and calls no provider.
 
 | Preview status | What to do |
 | --- | --- |

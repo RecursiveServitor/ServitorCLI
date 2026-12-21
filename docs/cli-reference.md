@@ -18,7 +18,9 @@ Use `servitor workspace telos --name NAME --project PROJECT_ID` to [discuss the 
 
 After reopening a newer revision, use `servitor workspace telos --name NAME --from SAVED_ID [--id NEW_ID]` to [revisit a saved Project brief](servitor.md#revisit-a-saved-brief). Supply a new ID for replayable scripts. Subsequent answers and saves use that ID alone.
 
-Use `servitor project submit --from CONVERSATION [--workspace NAME] [--preview | --accept-revision N]` in the publishing Project to [submit a saved change](servitor.md#submit-a-saved-change-to-the-publishing-project). A revision mismatch returns `revision_changed` and exits with code 3 on submission. Preview returns both snapshots and exits successfully.
+Use `servitor workspace telos --id SAVED_ID [--name NAME] --diff` to [compare a saved discussion](servitor.md#compare-a-saved-discussion-with-the-specification) with the last opened revision. In the publishing checkout, use `servitor project submit --from SAVED_ID [--workspace NAME] --diff` to compare with the current publication. Replace `--diff` with `--preview` for structured JSON. Both inspection modes exit successfully when revisions differ.
+
+Use `servitor project submit --from CONVERSATION [--workspace NAME] [--accept-revision N]` in the publishing Project to [submit a saved change](servitor.md#submit-a-saved-change-to-the-publishing-project). A revision mismatch returns `revision_changed` with the comparison and exits with code 3.
 
 Use `servitor init` to [initialize the project](servitor.md#initialize-and-start-a-project), `servitor start` to run the controller, and `servitor web` in a second terminal to open the localhost canvas. Inspect `servitor project deliveries` for the approved revision, verified outputs and remaining gaps.
 
