@@ -160,6 +160,16 @@ and spec revision after later edits or supersession. Each command returns one
 JSON object per record. See `servitor telos --help` for the
 available reads and writes.
 
+### Compare two published revisions
+
+```sh
+servitor telos spec diff --from REV [--to REV] [--json]
+```
+
+Run in the publishing Project. Both revisions must exist locally and satisfy `1 <= from <= to`. The default target is the current publication. Equal revisions and differences both exit successfully. An invalid range, missing publication or conflicting Project binding fails before emitting a comparison.
+
+The default text view uses Linux `diff` for narrative changes. JSON includes `project_id`, `spec_id`, `title`, `from_revision`, `from_digest`, `to_revision`, `to_digest` and the [shared changes object](servitor.md#compare-a-saved-discussion-with-the-specification). The digests identify the portable snapshots. No Workspace, model invocation or new Run is required.
+
 ### Export and read one specification revision
 
 Run these commands from a Project with a published, bound specification. Check the binding with `servitor project specification` first. Choose one of the [two layouts](project-specification.md#where-the-specification-lives). Both commands take the exact directory that will contain `project.md`.

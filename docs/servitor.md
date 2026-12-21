@@ -181,6 +181,22 @@ A contract introduced and retired between the two endpoints has a retired ID and
 
 The Workspace preview reports `opened_revision` and `opened_digest` with unverified approval. The publishing preview reports `current_revision`, the full snapshots, the saved brief and submission status. A comparison describes the documents. Review whether the proposal still makes sense before [revisiting it](#revisit-a-saved-brief) or [submitting it](#submit-a-saved-change-to-the-publishing-project).
 
+### Compare published revisions
+
+From the publishing Project, compare any two revisions in chronological order. For example, to see what changed between revisions 1 and 3 even after revision 4 has shipped, run
+
+```sh
+servitor telos spec diff --from 1 --to 3
+```
+
+Omit `--to` to compare with the current publication. Servitor selects that revision once at the start of the comparison. To see the contract IDs that changed since revision 3, run
+
+```sh
+servitor telos spec diff --from 3 --json | jq -r '.changes.contracts[].id'
+```
+
+The [same change fields](#compare-a-saved-discussion-with-the-specification) apply to all three comparisons. The direct command reads the bound Project’s local publication history. It needs no Workspace, saved brief or provider. A portable checkout alone cannot supply that history to this command.
+
 ### Revisit a saved brief
 
 When the specification changes, you can ask Workspace Telos to reconsider a saved proposal. For example, the [Harbour trial](reviews/live-harbour-revisit-2026-12-21.md) used a saved brief requesting `Settled` after the Project had adopted `Paid`. Telos asked which label to keep.

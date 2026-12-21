@@ -79,11 +79,13 @@ sub contract {
 
 sub render {
     my ($preview,$title) = @_;
-    my ($from,$changes) = @$preview{qw(discussion_revision changes)};
-    my $to = $preview->{opened_revision} // $preview->{current_revision};
+    my $changes = $preview->{changes};
+    my $source = exists $preview->{from_revision} ? 'published' : 'discussion';
+    my $from = $preview->{from_revision} // $preview->{discussion_revision};
+    my $to = $preview->{to_revision} // $preview->{opened_revision} // $preview->{current_revision};
     my $label = exists $preview->{opened_revision} ? 'last opened' : 'published';
-    $title //= $preview->{current}{title};
-    my $out = "$title · discussion revision $from → $label revision $to\n";
+    $title //= $preview->{title} // $preview->{current}{title};
+    my $out = "$title · $source revision $from → $label revision $to\n";
     $out .= "Already submitted against revision $preview->{target_revision}.\n" if ($preview->{status}//'') eq 'recorded';
     my $body = '';
     $body .= "\n".narrative($changes->{narrative},$from,$to) if $changes->{narrative};

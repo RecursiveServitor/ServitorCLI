@@ -12,7 +12,8 @@
 - [x] [Hand a saved Workspace change to live Project Telos](docs/reviews/live-harbour-2026-12-21.md). Sol added the requested amount label while preserving a newer reference-masking rule. Git and the local publication matched the approved review byte for byte. All three attempts reported usage under the two independent Runs.
 - [x] [Revisit a saved brief](docs/servitor.md#revisit-a-saved-brief) against a newer revision. In the [live Harbour revisit](docs/reviews/live-harbour-revisit-2026-12-21.md), Sol asked the operator to resolve conflicting receipt labels. Saving the revised brief preserved the original conversation and left Project submission explicit.
 - [x] [Compare a saved discussion](docs/servitor.md#compare-a-saved-discussion-with-the-specification) with the publisher or the last opened Workspace revision. The [Harbour and Øresund trials](docs/reviews/specification-comparison-2026-12-21.md) separated narrative, authority and contract edits. The comparisons left the ledgers unchanged and used no model calls.
-- [ ] Next acceptance case — compare two published revisions directly by number, without a saved discussion or Workspace. Reuse the text and JSON views and verify that the same endpoints produce the same changes through each command.
+- [x] [Compare published revisions by number](docs/servitor.md#compare-published-revisions) without a Workspace or saved discussion. The [Harbour and Øresund checks](docs/reviews/published-revisions-2026-12-21.md) reproduced the saved discussion patches and structured changes. All ten chronological Harbour pairs matched the corresponding Git snapshots.
+- [ ] Next acceptance case — compare two portable specification snapshots from Git without the publisher’s local state. Match the publisher’s changes for the same endpoints, reject conflicting identities and keep approval unverified.
 
 ## One specification per Project
 

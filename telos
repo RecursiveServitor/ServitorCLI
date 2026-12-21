@@ -40,6 +40,7 @@ Usage: servitor telos COMMAND [options]
   spec list
   event list [--after SEQUENCE]
   spec show --id SPEC [--revision REV]
+  spec diff --from REV [--to REV] [--json]  Compare publications. The target defaults to the current revision.
   spec export --root PATH [--revision REV]  Export the bound Project specification.
   spec read [--root PATH] [--expect-digest SHA256]  Check a portable snapshot offline.
   spec inspect [--root PATH]  Rebuild the content index and check local approval.
@@ -75,6 +76,7 @@ my %options = (
     'spec receipt' => [qw(operation-id=s)],
     'spec revise-technical' => [qw(id=s expected=s operation-id=s source-instance=s source-visit=s candidate=s)],
     'spec list' => [],
+    'spec diff' => [qw(from=s@ to=s@ json)],
     'spec export' => [qw(root=s revision=s)],
     'spec inspect' => [qw(root=s)],
     'spec read' => [qw(root=s expect-digest=s)],
@@ -185,6 +187,32 @@ my $project = qsql(ProjectScope::key());
 my $db = "$Runs::dir/telos.sqlite3";
 
 sub spec_row { ProjectSpecification::spec_row($project,$_[0]) }
+
+if ($command eq 'spec diff') {
+    require SpecificationComparison;
+    require SpecificationDiff;
+    for my $side (qw(from to)) {
+        next unless exists $opt{$side};
+        die "Specify --$side only once\n" unless @{$opt{$side}} == 1;
+        $opt{$side} = $opt{$side}[0];
+    }
+    my $from = number('from',1);
+    my $to = exists $opt{to} ? number('to',1) : undef;
+    my $binding = ProjectSpecification::inspect();
+    die "Comparison requires a published Project specification ($binding->{state}). Inspect with 'servitor project specification'.\n"
+        unless $binding->{state} eq 'published';
+    $to //= $binding->{current_revision};
+    die "--from must not exceed --to\n" if $from > $to;
+    die "No published revision $to\n" if $to > $binding->{current_revision};
+    my @docs = map {
+        my $row = ProjectSpecification::publication($binding->{spec_id},$_)
+            or die "No published revision $_\n";
+        PortableSpecification::from_publication($binding->{project_id},$row);
+    } ($from,$to);
+    my $result = SpecificationComparison::publications(@docs);
+    print $opt{json} ? $json->encode($result)."\n" : encode_utf8(SpecificationDiff::render($result));
+    exit;
+}
 
 if ($command eq 'spec export') {
     my $path = required('root');

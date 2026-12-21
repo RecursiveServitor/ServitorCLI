@@ -78,6 +78,7 @@ WorkflowCheck::git(qw(clone -q Ledger.Specification.git portable));
 chdir 'portable' or die $!;
 reject(qr/publishing Project/,@change);
 reject(qr/publishing Project/,@change,'--diff');
+reject(qr/published Project specification \(portable\)/,qw(telos spec diff --from 1));
 chdir $dir or die $!;
 # Even a well-formed portable document with a valid content digest must
 # match both publishing identities and the recorded revision.
@@ -125,6 +126,21 @@ my $text = difference();
 like($text,qr/^-Original €19\.89\n\+Intermediate €19\.91$/m,'readable Unicode diff');
 unlike($text,qr/Private question|Café|Pay €19\.90/,'comparison excludes the brief and private transcript');
 is(difference(),$text,'no temporary names or timestamps');
+my @diff = qw(telos spec diff --from 1 --to 2);
+my $direct = one(@diff,'--json');
+is_deeply($direct->{changes},$next->{changes},'direct comparison agrees with publisher preview');
+is_deeply([@$direct{qw(project_id spec_id from_revision to_revision)}],[$pid,$spec,1,2],'exact publication endpoints');
+is_deeply(one(qw(telos spec diff --from 1 --json)),$direct,'target defaults to current publication');
+my ($exit,$patch,$error) = WorkflowCheck::command('',$cli,@diff);
+is($exit,0,'differences are successful') or diag $error;
+is(decode_utf8($patch),$text =~ s/discussion revision/published revision/r,'same patch with publication labels');
+reject(qr/Missing --from/,qw(telos spec diff --to 2));
+reject(qr/Invalid --from/,qw(telos spec diff --from 0));
+reject(qr/Invalid --to/,qw(telos spec diff --from 1 --to 2.5));
+reject(qr/--from only once/,@diff,qw(--from 1));
+reject(qr/--to only once/,@diff,qw(--to 2));
+reject(qr/No published revision 3/,qw(telos spec diff --from 1 --to 3 --json));
+reject(qr/--from must not exceed --to/,qw(telos spec diff --from 2 --to 1));
 is_deeply(state_digests(),$prior_state,'read-only comparisons leave ledgers and Workspace registry byte-identical');
 is($next->{discussion}{body},"Original €19.89\n",'pinned discussion');
 is($next->{current}{body},"Intermediate €19.91\n",'publisher snapshot');
@@ -204,6 +220,9 @@ like(difference(),qr/discussion revision 1 .* published revision 4\nAlready subm
     'distinguishes discussion, recorded target and current publication');
 is($recorded->{target_revision},3,'preview reports original submission revision');
 is($recorded->{current_revision},4,'preview shows publication has advanced');
+is_deeply(one(@diff,'--json'),$direct,'historical endpoints remain stable after publication');
+is_deeply(one(qw(telos spec diff --from 1 --json))->{changes},$recorded->{changes},
+    'default target follows publication past the recorded submission');
 is(one(@change)->{target_revision},3,'replay after approval stays pinned');
 reject(qr/Already submitted/,@change,qw(--accept-revision 4));
 

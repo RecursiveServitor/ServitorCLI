@@ -10,6 +10,7 @@ use Test::More;
 my $dir = tempdir(CLEANUP=>1);
 END { chdir '/' }
 delete @ENV{grep { /^SERVITOR_/ } keys %ENV};
+local $ENV{XDG_CONFIG_HOME} = "$dir/config";
 local $ENV{XDG_STATE_HOME} = "$dir/state";
 chdir $dir or die $!;
 require ProjectReconciliation;
@@ -54,6 +55,10 @@ sub publish {
     $prior = $snapshot;
     $prior_auth = $json->decode($json->encode($authority));
 }
+my @history = qw(telos spec diff --from 1);
+my ($failed,$stdout,$stderr) = WorkflowCheck::command('',$cli,@history);
+ok($failed && !length($stdout) && $stderr =~ /unbound/,'no comparison in an unbound directory');
+ok(!-e "$dir/state/servitor/telos.sqlite3",'no Telos database created by comparison');
 my ($status) = WorkflowCheck::command('',$cli,qw(project reconcile));
 ok($status,'inspection does not adopt an unbound Project');
 publish();
@@ -128,6 +133,26 @@ is_deeply(reconcile(6)->{project_changes},[{kind=>'technical',id=>'host',change=
     'identify a newly unscoped technical choice');
 is_deeply(reconcile(7)->{project_changes},[{kind=>'decision',id=>'locale',change=>'added'}],
     'name the new operator topic without repeating the authority appendix');
+# Both endpoints are historical. No Workspace, conversation or provider exists.
+{
+    my ($rc,$out,$err) = WorkflowCheck::command('',$cli,@history,qw(--to 4 --json));
+    is($rc,0,'compare nonconsecutive revisions without a Workspace') or diag $err;
+    my $delta = decode_json($out);
+    is_deeply([@$delta{qw(from_revision to_revision)}],[1,4],'current revision seven excluded');
+    like($delta->{from_digest},qr/^sha256:[0-9a-f]{64}$/,'portable source digest');
+    isnt($delta->{from_digest},$delta->{to_digest},'endpoints carry distinct digests');
+    my $changes = $delta->{changes};
+    ok(!exists $changes->{narrative} && !@{$changes->{decisions}},'later prose and decision excluded');
+    is_deeply([map { $_->{id} } @{$changes->{technical}}],['decimal'],'only the earlier technical change');
+    is_deeply([map { [$_->{id},$_->{change}] } @{$changes->{contracts}}],
+        [['ledger','changed'],['report','retired']],'direct change and retirement survive intervening no-op');
+    ($rc,$out,$err) = WorkflowCheck::command('',$cli,@history,qw(--to 1 --json));
+    is($rc,0,'same endpoint allowed') or diag $err;
+    my $same = decode_json($out);
+    is($same->{to_digest},$delta->{from_digest},'source and target use the same portable identity');
+    is_deeply($same->{changes},{decisions=>[],technical=>[],contracts=>[]},'no changes on equal revisions');
+    ok(!-e "$dir/config/servitor/workspaces",'comparison created no Workspace');
+}
 # As in the StallClose trial, keep changes to the explanation distinct
 # from changes to the actual value. Neither difference is waived.
 {

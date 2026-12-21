@@ -233,6 +233,14 @@ is(scalar @{calls()},7,'no calls for save or replay');
 rename '../offline','../Market.Specification.git' or die $!;
 is_deeply(one(qw(project submit --workspace lab --from before --preview))->{changes},$offline->{changes},
     'publisher and Workspace agree for the same endpoints');
+my $direct = one(qw(telos spec diff --from 1 --to 2 --json));
+is_deeply([@$direct{qw(from_digest to_digest)}],[@$offline{qw(discussion_digest opened_digest)}],
+    'publisher digests match both portable snapshots');
+is_deeply($direct->{changes},$offline->{changes},
+    'numbered publications match the offline Workspace preview');
+my ($rc,$published,$error) = WorkflowCheck::command('',$cli,qw(telos spec diff --from 1 --to 2));
+is($rc,0,'read published revisions directly') or diag $error;
+is($published =~ s/^[^\n]+//r,$text =~ s/^[^\n]+//r,'same patch after the endpoint labels');
 my $preview = one(qw(project submit --workspace lab --from compare --preview));
 is($preview->{status},'ready','revised brief can be submitted separately');
 is($preview->{discussion_revision},2,'submission uses the new discussion revision');

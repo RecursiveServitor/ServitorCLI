@@ -101,4 +101,14 @@ sub compare {
     return $changes;
 }
 
+sub publications {
+    my ($from,$to) = @_;
+    return {
+        project_id=>$from->{project_id},spec_id=>$from->{spec_id},title=>$to->{title},
+        from_revision=>$from->{revision},from_digest=>$from->{digest},
+        to_revision=>$to->{revision},to_digest=>$to->{digest},
+        changes=>compare($from,$to),
+    };
+}
+
 1;
