@@ -520,6 +520,10 @@ sub check_attribution {
 sub start_project_brief {
     my ($brief,$submission) = @_;
     $brief //= read_project_input($opt{file} // die "Supply --file PATH\n");
+    if (ref($brief) eq 'HASH' && ref($brief->{workspace_project}) eq 'HASH' && exists $brief->{workspace_project}{from}) {
+        require Workspace;
+        $brief = Workspace::revisit($brief);
+    }
     die "Invalid project brief\n" unless ref($brief) eq 'HASH'
         && TelosObligations::token($brief->{id}) && TelosObligations::text($brief->{brief})
         && (defined($brief->{title}) xor defined($brief->{spec_id}));
@@ -2631,6 +2635,9 @@ if ($command eq 'workflow catalog') {
             line($result);
             if ($result->{status} eq 'revision_changed') {
                 print STDERR "Review with --preview and use --accept-revision $result->{current_revision} to submit against that revision.\n";
+                my $name = $opt{workspace} // 'default';
+                print STDERR "To revise the brief, reopen with servitor project open --workspace $name --id $result->{project_id}\n";
+                print STDERR "Then run servitor workspace telos --name $name --from $opt{from}\n";
                 exit 3;
             }
             exit;

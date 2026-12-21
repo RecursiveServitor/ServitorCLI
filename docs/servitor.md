@@ -148,6 +148,31 @@ The response includes the Project and specification IDs, revision, digest and pr
 
 To customize the Project discussion, edit `policy.states.interpret.project_prompt` in the Workspace's `.servitor/workflows/telos.json`. Earlier installations use the bundled discussion prompt until a local value is supplied. The ordinary `prompt` still handles conversations started without a Project.
 
+### Revisit a saved brief
+
+When the specification changes, you can ask Workspace Telos to reconsider a saved proposal. For example, the [Harbour trial](reviews/live-harbour-revisit-2026-12-21.md) used a saved brief requesting `Settled` after the Project had adopted `Paid`. Telos asked which label to keep.
+
+Reopen the Project and start a fresh conversation from the saved ID in the same Workspace.
+
+```sh
+servitor project open --workspace review --id "$project_id"
+servitor workspace telos --name review --from receipts
+```
+
+In a terminal, answer any question, refine the proposal and use `/save` when satisfied. For scripts, name the new discussion explicitly. Use the sequence returned by each call.
+
+```sh
+servitor workspace telos --name review --from receipts --id revised
+servitor workspace telos --name review --id revised --expected 1 'Keep Paid and add a €7.50 example.'
+servitor workspace telos --name review --id revised --expected 3 --save
+```
+
+The original conversation must be saved and tied to a Project. The Workspace must have opened a newer revision of that same specification. Once reopened, the cached revision works offline. The new discussion uses a fresh Workspace Run, the reopened profile and the exact saved Markdown. It starts with empty history. The reply identifies the source conversation, revision and digest under `from`, and the newer snapshot under `project` with `--show`.
+
+Repeat the start command with the same two IDs to recover the discussion. Use only the new ID for replies, retries and inspection. Omitting `--id` generates a new conversation each time.
+
+Telos uses `policy.states.interpret.revisit_prompt` alongside `project_prompt`. Earlier installations inherit the bundled instructions. Telos interprets conflicts in prose, so review the result before saving. To offer the revised brief to the Project, preview it separately with `servitor project submit --workspace review --from revised --preview` in the publishing checkout.
+
 ### Submit a saved change to the publishing Project
 
 After saving a proposed change with Workspace Telos, run the following in the checkout that owns the Project’s publication history. Replace `receipts` with the conversation ID. Omit `--workspace review` for the default Workspace.
@@ -161,7 +186,7 @@ Check `brief`, the exact saved Markdown, alongside `discussion` and `current`, t
 | Preview status | What to do |
 | --- | --- |
 | `ready` | The revisions match. Drop `--preview` to submit the brief. |
-| `revision_changed` | Review the intervening changes. Start a fresh discussion if the brief needs revision. To keep the exact saved text, explicitly accept the displayed current revision. |
+| `revision_changed` | Review the intervening changes. [Revisit the saved brief](#revisit-a-saved-brief) if it needs revision. To keep the exact saved text, explicitly accept the displayed current revision. |
 | `recorded` | A Project Run already exists. Repeat the submission to recover its interview or retrieve its receipt. |
 
 For example, after reviewing revision 3, run

@@ -10,6 +10,7 @@ use lib "$FindBin::Bin/../lib";
 use JSON::PP;
 use Test::More;
 use WorkflowCheck ();
+use TelosObligations ();
 
 my $cli = abs_path("$FindBin::Bin/../bin/servitor");
 my $dir = tempdir(CLEANUP=>1);
@@ -61,10 +62,13 @@ open my $out,'>>',"$ENV{FIXTURE}/calls" or die $!;
 print {$out} encode_json({cwd=>getcwd(),read_only=>$ENV{SERVITOR_READ_ONLY},context=>$context,
     once=>scalar(()=$prompt=~/\Q$digest\E/g),route=>$r->{executor_route},run=>$r->{authorization_id},
     guidance=>($prompt =~ /workspace_project\.snapshot/ ? 1 : 0),
+    revisit=>($prompt =~ /workspace_project\.from\.revision/ ? 1 : 0),
     message=>$r->{initial_refs}{brief},history=>$r->{history}}),"\n";
 close $out or die $!;
 exit 55 if $r->{sequence} == 2 && !-e "$ENV{FIXTURE}/repaired";
-my $answer = $r->{instance} eq 'before' && !$r->{sequence}
+my $answer = $context->{from} && !$r->{sequence}
+    ? {outcome=>'ask',refs=>{question=>'Keep the new example?'}}
+    : $r->{instance} eq 'before' && !$r->{sequence}
     ? {outcome=>'ask',refs=>{question=>'Example?'}}
     : {outcome=>'draft',refs=>{draft=>$context->{snapshot}{body}}};
 open my $fh,'>',$ENV{SERVITOR_RESULT_FILE} or die $!;
@@ -77,6 +81,7 @@ my $cfg = "$home/.servitor";
 my $workflow = "$cfg/workflows/telos.json";
 my $policy = do {open my $fh,'<',$workflow or die $!; local $/; decode_json(<$fh>)};
 delete $policy->{policy}{states}{interpret}{project_prompt};
+delete $policy->{policy}{states}{interpret}{revisit_prompt};
 put($workflow,$policy);
 my $default = {providers=>[{provider=>'writer',model=>'normal'}]};
 put("$cfg/executors.json",{version=>1,executors=>{telos=>$default,analyst=>{
@@ -154,18 +159,71 @@ isnt($after->{authorization_id},$run,'new conversation has its own Run');
 is(calls()->[-1]{route}{model},'normal','new conversation gets the new profile');
 my $list = one(@talk,'--list');
 is_deeply([sort map { $_->{project}{revision} } @$list],[1,2],'list identifies both pinned revisions');
+my @again = (@talk,qw(--id compare));
+my @revisit = (@again,qw(--from before));
+reject('unsaved source cannot be revisited',qr/Save the Workspace brief/,@again,qw(--from after));
+reject('new conversation required',qr/new conversation ID/,@before,qw(--from before));
+reject('no alternate Project',qr/Use --from/,@revisit,'--project',$id);
+reject('no supplied replacement text',qr/Use --from/,@revisit,'Replace');
+reject('no source on replies',qr/Use --from/,@revisit,qw(--expected 1 Yes));
+reject('no competing source IDs',qr/Use --from/,@revisit,qw(--from after));
+reject('source stays in its own Workspace',qr/^servitor workspace: Unknown Workspace conversation 'before' in 'other'/,
+    qw(workspace telos --name other --id compare --from before));
+one(@talk,qw(--id after --expected 1 --save));
+reject('opening a newer revision must be explicit',qr/Reopen a newer revision/,@again,qw(--from after));
 my $index = "$cfg/projects.json";
 my $data = do {open my $fh,'<',$index or die $!; local $/; decode_json(<$fh>)};
+my $alternate = decode_json(encode_json($data));
+my $other = $alternate->{projects}{$id};
+$other->{snapshot}{spec_id} = $other->{spec_id} = '12345678-4321-4abc-8765-123456789012';
+delete $other->{snapshot}{digest};
+$other->{snapshot}{digest} = $other->{digest} = 'sha256:'.TelosObligations::digest($other->{snapshot});
+put($index,$alternate);
+reject('same Project cannot switch specifications',qr/opened specification differs/,@revisit);
+put($index,$data);
+is(scalar @{calls()},5,'rejected sources did not dispatch');
+
+my $conflict = one(@revisit);
+is($conflict->{question},'Keep the new example?','operator chooses how to resolve conflict');
+isnt($conflict->{authorization_id},$run,'revisit has independent spending');
+is_deeply($conflict->{from},{id=>'before',spec_id=>$spec,revision=>1,digest=>$opened->{digest}},
+    'source provenance shown separately');
+is($conflict->{project}{revision},2,'revisit pins reopened revision');
+my $visit = calls()->[-1];
+ok($visit->{read_only} && $visit->{revisit},'existing installation receives read-only revisit prompt');
+is($visit->{message},$first,'exact saved Markdown, including newline');
+is_deeply($visit->{history},[],'no source messages or answers');
+is_deeply($visit->{context},{approval=>'unverified',profile=>'telos',snapshot=>$updated->{snapshot},
+    from=>$conflict->{from}},'only current snapshot and source identity forwarded');
+is($visit->{route}{model},'normal','uses the reopened profile');
+reject('pending question cannot be saved',qr/choice|answer|save/i,@again,qw(--expected 1 --save));
+reject('cannot replace the source on replay',qr/Submission differs|different inputs/,@again,qw(--from after));
 $data->{projects}{$id}{snapshot}{body} = 'Corrupt';
 put($index,$data);
 reject('tampered cache rejected',qr/snapshot mismatch/,@talk,'--project',$id,'Explain');
 is_deeply(one(@start),$saved,'recorded start survives corrupt mutable cache');
+is_deeply(one(@revisit),$conflict,'recorded revisit does not consult the changed registry');
+my $resolved = one(@again,qw(--expected 1 Yes));
+is($resolved->{draft},$second,'operator reply resolves against the pinned target');
+is($resolved->{authorization_id},$conflict->{authorization_id},'reply retains the new Run');
+my $revised = one(@again,qw(--expected 3 --save));
+is_deeply(one(@revisit),$revised,'saved revisit replay retains the same receipt');
+is_deeply(one(@before,'--show'),$view,'original conversation unchanged');
+is_deeply([map {$_->{name}} @{one(@again,'--show')->{history}}],[qw(ask answer draft save)],
+    'only fresh decisions in history');
+my ($listed) = grep { $_->{id} eq 'compare' } @{one(@talk,'--list')};
+is_deeply($listed->{from},$conflict->{from},'list shows source identity');
+is(scalar @{calls()},7,'no calls for save or replay');
 rename '../offline','../Market.Specification.git' or die $!;
+my $preview = one(qw(project submit --workspace lab --from compare --preview));
+is($preview->{status},'ready','revised brief can be submitted separately');
+is($preview->{discussion_revision},2,'submission uses the new discussion revision');
+is($preview->{brief},$revised->{draft},'only the revised Markdown is offered');
 is(WorkflowCheck::git(qw(--git-dir=../Market.Specification.git rev-parse main)),$tip,'no Git publication');
 is(scalar rows(qw(authorization list)),0,'no Project Run created');
 is(scalar rows(qw(telos work list)),0,'no Project Work');
 is(scalar rows(qw(telos event list)),2,'publisher has only the fixture publications');
 chdir $home or die $!;
-is(scalar rows(qw(authorization list)),2,'exactly two Workspace Runs');
+is(scalar rows(qw(authorization list)),3,'exactly three Workspace Runs');
 is(scalar rows(qw(telos spec list)),0,'no approval copied into Workspace');
 done_testing();

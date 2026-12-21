@@ -1,7 +1,6 @@
 package ProjectSubmission;
 use strict;
 use warnings;
-use JSON::PP;
 use Authorization ();
 use PortableSpecification ();
 use ProjectSpecification ();
@@ -10,7 +9,6 @@ use RunGrants ();
 use Runs ();
 use StateDB ();
 use TelosObligations ();
-use WorkflowCheck ();
 use Workspace ();
 
 # Read a terminal discussion outside the Project locks. Keep only the saved
@@ -22,22 +20,10 @@ sub load_saved {
     die "Run project submit directly in the publishing Project\n"
         if grep { length($ENV{$_}//'') } qw(SERVITOR_CONTROL_PROJECT SERVITOR_PROVIDER_PROJECT SERVITOR_PROVIDER_WORKSPACE SERVITOR_EXECUTOR_SCOPE);
     my $id = $opt->{from};
-    die "Supply --from CONVERSATION\n" unless defined $id && $id =~ /\A[a-zA-Z0-9][a-zA-Z0-9_-]{0,99}\z/;
     my $accept = $opt->{'accept-revision'};
     die "Expected one positive --accept-revision N without --preview\n"
         if $accept && ($opt->{preview} || @$accept != 1 || $accept->[0] !~ /\A[1-9][0-9]{0,17}\z/);
-    my ($status,$out,$err) = WorkflowCheck::command('',$cli,qw(workspace telos --name),$name,'--id',$id,'--show');
-    die $err || "Cannot inspect Workspace conversation\n" if $status;
-    my $saved = decode_json($out);
-    die "Save the Workspace brief before submitting it\n"
-        unless $saved->{state} eq 'saved' && $saved->{authorization_id} && TelosObligations::text($saved->{draft});
-    my $doc = $saved->{project}{snapshot};
-    die "Start a Workspace conversation with --project before submitting a change\n" unless ref($doc) eq 'HASH';
-    my %content = %$doc;
-    my $digest = delete $content{digest};
-    die "Invalid Workspace specification snapshot\n"
-        unless ($doc->{revision}//'') =~ /\A[1-9][0-9]{0,17}\z/
-            && ($digest//'') eq 'sha256:'.TelosObligations::digest(\%content);
+    my ($saved,$doc) = Workspace::saved_change($cli,$name,$id);
     my $key = TelosObligations::digest([$name,$id,$saved->{authorization_id}]);
     return {id=>"workspace-$key",source=>$doc,brief=>$saved->{draft},accept=>$accept ? $accept->[0] : undef};
 }

@@ -105,6 +105,8 @@ sub stale {
     is($code,3<<8,'explicit choice required');
     is(decode_json($out)->{current_revision},$rev,'current revision');
     like($err,qr/--accept-revision $rev/,'specific recovery command');
+    like($err,qr/project open --workspace lab --id $pid\nThen run servitor workspace telos --name lab --from change/,
+        'offers the original brief for a fresh discussion');
 }
 stale(2);
 my $latest = "Mask long payout references. Display HARBOUR-0073 as …0073.\n";

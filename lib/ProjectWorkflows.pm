@@ -399,7 +399,7 @@ sub start_brief {
     } else {
         return unless $artifact;
         my $policy = configured_policy($artifact,$validate);
-        Workspace::pin_discussion($policy,$discussion) if $discussion;
+        Workspace::pin_discussion($policy,$discussion,$brief->{workspace_project}{from}) if $discussion;
         my $definition = $policy->{definition};
         activate($registry,$validate);
         StateDB::transaction($db,"INSERT INTO instance_policy VALUES($project,$instance," . payload($policy) . ");

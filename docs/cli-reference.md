@@ -16,6 +16,8 @@ Use `servitor project open PATH --workspace NAME` to [open a portable Project](s
 
 Use `servitor workspace telos --name NAME --project PROJECT_ID` to [discuss the last opened revision](servitor.md#discuss-the-opened-revision-with-telos). Resume with `--id CONVERSATION_ID`. Add `--show` to inspect the pinned specification and history without dispatch.
 
+After reopening a newer revision, use `servitor workspace telos --name NAME --from SAVED_ID [--id NEW_ID]` to [revisit a saved Project brief](servitor.md#revisit-a-saved-brief). Supply a new ID for replayable scripts. Subsequent answers and saves use that ID alone.
+
 Use `servitor project submit --from CONVERSATION [--workspace NAME] [--preview | --accept-revision N]` in the publishing Project to [submit a saved change](servitor.md#submit-a-saved-change-to-the-publishing-project). A revision mismatch returns `revision_changed` and exits with code 3 on submission. Preview returns both snapshots and exits successfully.
 
 Use `servitor init` to [initialize the project](servitor.md#initialize-and-start-a-project), `servitor start` to run the controller, and `servitor web` in a second terminal to open the localhost canvas. Inspect `servitor project deliveries` for the approved revision, verified outputs and remaining gaps.

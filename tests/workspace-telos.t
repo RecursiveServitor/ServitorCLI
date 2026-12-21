@@ -115,6 +115,7 @@ my $saved = run(@telos,qw(--expected 5 --save));
 is($saved->{state},'saved','explicit save completes the interview');
 is($saved->{authorization_id},$q->{authorization_id},'same Run throughout');
 is($saved->{draft},$rev->{draft},'saved exact revision');
+rejected('an unbound brief cannot supply a Project', 'telos',@name,qw(--id revisit --from receipt));
 is_deeply(run(@telos,qw(--expected 5 --save)),$saved,'save replay');
 my $view = run(@telos,'--show');
 is_deeply([map {$_->{name}} @{$view->{history}}],[qw(ask answer draft revise draft save)],'ordered durable history');

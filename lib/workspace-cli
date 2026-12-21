@@ -23,6 +23,7 @@ Usage: servitor workspace init [--name NAME] [--model MODEL] [--effort EFFORT]
           [--preset codex | --provider NAME [--executable PATH] [--subscription]]
        servitor workspace show [--name NAME]
        servitor workspace telos [--name NAME] [--project PROJECT_ID] [--id ID] [MESSAGE | --file PATH]
+       servitor workspace telos [--name NAME] --from SAVED_ID [--id NEW_ID]
        servitor workspace telos [--name NAME] --id ID --expected SEQ (MESSAGE | --file PATH | --save)
        servitor workspace telos [--name NAME] (--list | --id ID [--show | --retry LAUNCH])
 The default Workspace is "default". Init configures Telos outside the current
@@ -34,6 +35,9 @@ Run workspace telos in a terminal to start talking. Use --id to resume.
 Use --project with an ID from servitor project open --list to discuss the
 last opened revision. This uses a Workspace Run with the selected local
 profile. Replies and retries need only the conversation ID.
+After reopening a newer revision with project open, use --from SAVED_ID to
+revisit a saved Project brief in a fresh Workspace Run. Supply --id NEW_ID
+for scripted use. Saving leaves Project submission to project submit.
 A message starts a conversation. Supply --expected with the sequence returned
 by Telos to answer or revise. Use --file - for stdin. --save finishes a draft
 without creating a Project. --list and --show inspect without dispatching.
@@ -43,7 +47,7 @@ HELP
 my $cmd = shift // '';
 my %fields = (
     init=>[qw(preset=s provider=s executable=s subscription model=s effort=s)],
-    show=>[],telos=>[qw(id=s project=s file=s expected=s save list show retry=s)],
+    show=>[],telos=>[qw(id=s project=s from=s@ file=s expected=s save list show retry=s)],
 );
 my %o;
 die $help unless $fields{$cmd} && GetOptions(\%o,'help|h','name=s',@{$fields{$cmd}});
@@ -91,7 +95,9 @@ sub one { (rows(@_))[0] }
 sub start {
     my ($id,$message) = @_;
     my $request = {id=>$id,title=>'Workspace conversation',brief=>$message};
-    if (defined $o{project}) {
+    if (defined $o{from}) {
+        $request = {id=>$id,workspace_project=>{workspace=>$name,from=>$o{from}}};
+    } elsif (defined $o{project}) {
         # The controller resolves this only on first intake. An exact replay
         # can recover the original visit without a live Project or profile.
         $request->{workspace_project} = {workspace=>$name,project_id=>$o{project}};
@@ -125,7 +131,7 @@ sub conversation { ($_[0]{definition}//'') =~ /\Aworkspace-telos-[0-9a-f]{24}\z/
 
 sub instance {
     my ($id) = @_;
-    my $i = one(qw(workflow instance show --id),$id) or die "Unknown Workspace conversation '$id'\n";
+    my $i = one(qw(workflow instance list --id),$id) or die "Unknown Workspace conversation '$id' in '$name'\n";
     die "Not a Workspace conversation\n" unless conversation($i);
     return $i;
 }
@@ -138,7 +144,7 @@ sub project_fields {
     my $project = {profile=>$context->{profile},approval=>$context->{approval},
         map { $_=>$doc->{$_} } qw(project_id spec_id revision title digest)};
     $project->{snapshot} = $doc if $show;
-    return (project=>$project);
+    return (project=>$project,$context->{from} ? (from=>$context->{from}) : ());
 }
 
 sub snapshot {
@@ -210,6 +216,7 @@ sub interactive {
         unless ($new) {
             $view = drive($id);
             if (my $p = $view->{project}) {
+                print "Revisiting $view->{from}{id} from revision $view->{from}{revision}\n" if $view->{from};
                 print "$p->{title} / revision $p->{revision} / $p->{profile} / approval unverified\n";
             }
             if ($view->{blocker}) {
@@ -254,6 +261,12 @@ sub interactive {
 
 sub telos {
     die $help if @ARGV > 1 || (@ARGV && defined $o{file});
+    if (defined $o{from}) {
+        die "Use --from once with only a Workspace name and a new conversation ID\n"
+            if @{$o{from}} != 1 || @ARGV || grep { defined $o{$_} } qw(file project expected save list show retry);
+        $o{from} = $o{from}[0];
+        die "Invalid source conversation ID\n" unless $o{from} =~ /\A[a-zA-Z0-9][a-zA-Z0-9_-]{0,99}\z/;
+    }
     my $message = @ARGV ? decode('UTF-8',$ARGV[0],FB_CROAK)
         : defined $o{file} ? read_text($o{file}) : undef;
     die "Expected nonempty text\n" if defined $message && ($message !~ /\S/ || $message =~ /\0/);
@@ -287,7 +300,11 @@ sub telos {
     }
     my $new = !defined $id;
     $id //= Runs::uuid();
-    if (defined $seq) { respond($id,$seq,$message,$o{save}) }
+    if (defined $o{from}) {
+        start($id);
+        return interactive($id,0) if $new && -t STDIN && -t STDOUT;
+    }
+    elsif (defined $seq) { respond($id,$seq,$message,$o{save}) }
     elsif (defined $message) { start($id,$message) }
     elsif (-t STDIN && -t STDOUT && !$o{retry}) { return interactive($id,$new) }
     elsif ($new) { die $help }
@@ -299,5 +316,9 @@ my $result = eval {
     elsif ($cmd eq 'show') { die $help if @ARGV; Workspace::enter($name); configuration() }
     else { telos() }
 };
-if (my $error = $@) { print STDERR "servitor workspace: $error"; exit 1 }
+if (my $error = $@) {
+    $error =~ s/\Aservitor workspace: //;
+    print STDERR "servitor workspace: $error";
+    exit 1;
+}
 print $json->encode($result),"\n" if defined $result;

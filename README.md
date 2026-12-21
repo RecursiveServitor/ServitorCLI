@@ -60,6 +60,8 @@ To [discuss the opened specification](docs/servitor.md#discuss-the-opened-revisi
 
 From the publishing Project, [preview a saved change](docs/servitor.md#submit-a-saved-change-to-the-publishing-project) with `servitor project submit --workspace review --from "$conversation_id" --preview`. If the specification has advanced, compare both versions before choosing the revision. The Project uses its own Run and approval workflow.
 
+If the brief conflicts with the newer revision, reopen the Project and [revisit the saved brief](docs/servitor.md#revisit-a-saved-brief) with `servitor workspace telos --name review --from "$conversation_id"`. The new discussion keeps the original conversation intact.
+
 ## Telos project canvas
 
 Start in a new directory or an existing project. Inside Git, Servitor uses the checkout root. Outside Git it uses the current directory. For an existing Servitor configuration, see [upgrading a project](docs/servitor.md#upgrade-an-existing-project).
