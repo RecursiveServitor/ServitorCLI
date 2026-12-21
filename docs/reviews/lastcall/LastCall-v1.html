@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LastCall</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      padding: 1.5rem;
+      background: #f5f2eb;
+      color: #23332c;
+      font: 1rem/1.5 system-ui, sans-serif;
+    }
+    main {
+      width: 100%;
+      max-width: 29rem;
+      padding: clamp(1.25rem, 5vw, 2.5rem);
+      border: 1px solid #d5d9d0;
+      border-radius: 1rem;
+      background: #fff;
+      box-shadow: 0 12px 36px #23332c12;
+    }
+    h1 { margin: 0; font-size: 2rem; letter-spacing: -0.04em; }
+    .intro { margin: 0.25rem 0 1.75rem; color: #536159; }
+    label { display: block; font-weight: 650; }
+    input, button {
+      width: 100%;
+      border-radius: 0.5rem;
+      padding: 0.75rem 1rem;
+      font: inherit;
+    }
+    input {
+      margin-top: 0.5rem;
+      border: 1px solid #78877e;
+      color: inherit;
+      font-size: 1.25rem;
+      font-variant-numeric: tabular-nums;
+    }
+    .hint { margin: 0.375rem 0 1.25rem; color: #536159; font-size: 0.875rem; }
+    button {
+      border: 0;
+      background: #245541;
+      color: #fff;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    button:hover { background: #194533; }
+    :focus-visible { outline: 3px solid #307f65; outline-offset: 3px; }
+    input[aria-invalid="true"] { border-color: #ad3026; }
+    #error { margin: 0.75rem 0 0; color: #ad3026; font-weight: 600; }
+    #error:empty { display: none; }
+    .result {
+      margin-top: 1.5rem;
+      padding: 1rem 1.25rem;
+      border-radius: 0.5rem;
+      background: #eaf3ec;
+    }
+    .result h2 { margin: 0; font-size: 1rem; font-weight: 650; }
+    output {
+      display: block;
+      margin-top: 0.25rem;
+      font-size: 1.625rem;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>LastCall</h1>
+    <p class="intro">Find the preparation start time, 25 minutes before pickup.</p>
+    <form id="calculator" novalidate>
+      <label for="pickup">Pickup time</label>
+      <input id="pickup" name="pickup" type="text" placeholder="HH:MM"
+        autocomplete="off" spellcheck="false" aria-describedby="hint error" required>
+      <p class="hint" id="hint">Use 24-hour format (HH:MM), for example 14:30.</p>
+      <button type="submit">Calculate</button>
+      <p id="error" role="alert"></p>
+    </form>
+    <section class="result" id="result-panel" hidden>
+      <h2>Preparation start time</h2>
+      <output id="result" for="pickup" aria-live="polite"></output>
+    </section>
+  </main>
+  <script>
+    const form = document.getElementById('calculator');
+    const pickup = document.getElementById('pickup');
+    const resultPanel = document.getElementById('result-panel');
+    const result = document.getElementById('result');
+    const error = document.getElementById('error');
+
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+
+      const time = pickup.value;
+      if (time.length !== 5 || !/^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/.test(time)) {
+        result.textContent = '';
+        resultPanel.hidden = true;
+        error.textContent = 'Enter a valid pickup time in HH:MM format (00:00–23:59).';
+        pickup.setAttribute('aria-invalid', 'true');
+        return;
+      }
+
+      const [hours, minutes] = time.split(':').map(Number);
+      const start = hours * 60 + minutes - 25;
+      const previousDay = start < 0;
+      const minuteOfDay = (start + 1440) % 1440;
+      const startHours = String(Math.floor(minuteOfDay / 60)).padStart(2, '0');
+      const startMinutes = String(minuteOfDay % 60).padStart(2, '0');
+
+      error.textContent = '';
+      pickup.removeAttribute('aria-invalid');
+      result.textContent = startHours + ':' + startMinutes + (previousDay ? ' (previous day)' : '');
+      resultPanel.hidden = false;
+    });
+  </script>
+</body>
+</html>

@@ -13,7 +13,8 @@
 - [x] [Revisit a saved brief](docs/servitor.md#revisit-a-saved-brief) against a newer revision. In the [live Harbour revisit](docs/reviews/live-harbour-revisit-2026-12-21.md), Sol asked the operator to resolve conflicting receipt labels. Saving the revised brief preserved the original conversation and left Project submission explicit.
 - [x] [Compare a saved discussion](docs/servitor.md#compare-a-saved-discussion-with-the-specification) with the publisher or the last opened Workspace revision. The [Harbour and Øresund trials](docs/reviews/specification-comparison-2026-12-21.md) separated narrative, authority and contract edits. The comparisons left the ledgers unchanged and used no model calls.
 - [x] [Compare published revisions by number](docs/servitor.md#compare-published-revisions) without a Workspace or saved discussion. The [Harbour and Øresund checks](docs/reviews/published-revisions-2026-12-21.md) reproduced the saved discussion patches and structured changes. All ten chronological Harbour pairs matched the corresponding Git snapshots.
-- [ ] Next acceptance case — compare two portable specification snapshots from Git without the publisher’s local state. Match the publisher’s changes for the same endpoints, reject conflicting identities and keep approval unverified.
+- [x] [Test a clean installation through delivery and amendment](docs/reviews/lastcall-2026-12-21.md). LastCall exposed missing write and browser capabilities, two stalled Setup visits and an incomplete original delivery despite a successful later verification.
+- [ ] Next acceptance case — identify missing execution capabilities before delivery starts. Check a read-only provider, an explicitly writable Project route and an operator-granted browser check. Continue under the existing approval and preserve independent verification.
 
 ## One specification per Project
 
@@ -46,6 +47,8 @@ Telos maintains the [living Project specification](docs/project-specification.md
 See the [implementation plan](docs/plans/project-specification.md) for the first acceptance case, decomposition into Systems and Features, and how changes affect Work.
 
 ## Portable specifications and multi-repository Projects
+
+- [ ] Compare two portable specification snapshots from Git without the publisher’s local state. Match the publisher’s changes for the same endpoints, reject conflicting identities and keep approval unverified.
 
 - [x] [Export and read a published revision](docs/cli-reference.md#export-and-read-one-specification-revision) in a dedicated `<Project>.Specification` repository or an embedded `specification/` directory.
 - [x] [Resolve one Project identity](docs/cli-reference.md#find-or-link-a-specification) across dedicated, embedded and linked checkouts. [Tests](tests/specification-root.t) cover moves, conflicting roots and read-only clones.
