@@ -79,6 +79,8 @@ servitor start
 
 Plain `init` uses the bundled Codex subscription preset. It expects an authenticated `codex` CLI on your PATH for execution. New Runs can use the available subscription quota. To use your own subscription-backed [provider executable](#executable-interface), replace the first command with `servitor init --provider writer --executable ./my-adapter --subscription`. For metered services, [configure limits](docs/authorizations.md#set-project-run-defaults) before submitting work. See [initialization options](docs/servitor.md#initialize-and-start-a-project).
 
+To [limit stalled Setup attempts](docs/servitor.md#recover-a-stalled-read-only-stage), add `--setup-timeout-seconds 150 --setup-timeout-retries 1` to either `servitor init` or `servitor project init` on first installation. If both attempts time out, the controller prints a retry command.
+
 For Git delivery, [check the Project's execution capabilities](docs/servitor.md#check-delivery-capabilities). The controller can flag a read-only implementation route before spending a model attempt on it. Browser tests can run as separately granted checks on the submitted commit.
 
 **Terminal 2** — From the same project, start the web server and open the printed loopback URL.

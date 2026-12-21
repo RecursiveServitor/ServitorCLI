@@ -62,4 +62,14 @@ my $effect = {launch_id=>'first',effect=>{operation_id=>'stable'},reserved=>1,fa
 WorkflowDispatch::restart($effect,'second');
 is($effect->{effect}{operation_id},'stable','retry preserves external effect identity');
 ok($effect->{reserved},'retry retains publication reservation');
+my $failed = {id=>'20261221-aabb-4fee-8123-123456789abc',sequence=>3,state=>'failed',
+    data=>{launch_id=>'20261221-aabb-4fee-8123-123456789abd',retry_token=>'20261221-aabb-4fee-8123-123456789abe'}};
+my $command = WorkflowRecovery::descriptor($failed,1)->{command};
+like($command,qr/--expected 3 --attempt $failed->{data}{retry_token} /,'current retry token takes priority');
+ok(!exists WorkflowRecovery::descriptor($failed,0)->{command},'no command for an ended visit');
+ok(!exists WorkflowRecovery::descriptor({%$failed,state=>'recovery_running'},1)->{command},'investigation still running');
+delete $failed->{data}{retry_token};
+isnt(WorkflowRecovery::descriptor($failed,1)->{command},$command,'replacement changes the retry command');
+$failed->{data}{launch_id} .= ' && echo bad';
+ok(!exists WorkflowRecovery::descriptor($failed,1)->{command},'only UUID arguments can enter a command');
 done_testing();

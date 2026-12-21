@@ -216,6 +216,37 @@ sub actions {
     return [map { decode_action($_) } @$rows];
 }
 
+# Read current heads in one batch. Never offer a command for a past visit.
+# Metering can be reconciled later, so project usage from the live ledger.
+sub action_receipts {
+    my ($actions) = @_;
+    my @blocked = grep { $_->{state} =~ /\A(?:failed|recovery_blocked|preparation_blocked)\z/ } @$actions;
+    my $heads = WorkflowStore::visit_heads([map { $_->{instance} } @blocked],undef,1);
+    for my $action (@blocked) {
+        my $head = $heads->{$action->{instance}};
+        my $retry = WorkflowRecovery::descriptor($action,$head && $head->{sequence} == $action->{sequence});
+        $action->{retry} = $retry if $retry;
+    }
+    my %timeouts;
+    for my $action (@$actions) {
+        my $data = $action->{data};
+        for my $attempt ($data,@{$data->{previous_attempts} // []}) {
+            next unless $attempt->{failure} && $attempt->{failure}{timed_out_after_seconds} && $attempt->{attempt_id};
+            $timeouts{$attempt->{attempt_id}} = $attempt;
+        }
+    }
+    if (%timeouts && -f $Runs::db && @{StateDB::query($Runs::db,
+            "SELECT 1 FROM sqlite_master WHERE name='resource_usage'",1)}) {
+        my $ids = join ',',map { sql_text($_) } keys %timeouts;
+        for my $row (@{StateDB::query($Runs::db,
+                "SELECT run,attempt,state FROM resource_usage WHERE attempt IN ($ids)",1)}) {
+            my $attempt = $timeouts{$row->{attempt}};
+            $attempt->{usage_state} = $row->{state} if $row->{run} eq $attempt->{launch_id};
+        }
+    }
+    return [map { action_receipt($_) } @$actions];
+}
+
 sub action_receipt {
     my ($action) = @_;
     $action->{data}{role_binding} = RoleBinding::receipt($action->{data}{role_binding})
@@ -319,7 +350,11 @@ sub record {
           WHERE project=$project AND id=$id;
           INSERT INTO events(project,action,previous,state,event,detail,at)
           VALUES($project,$id,$from,$state,$type,$note,unixepoch());");
-    return {action => $action->{id}, state => $new, event => $event, detail => $detail};
+    my $receipt = {action=>$action->{id},state=>$new,event=>$event,detail=>$detail};
+    if ($new eq 'failed' || $new eq 'recovery_blocked') {
+        $receipt->{retry} = WorkflowRecovery::descriptor({%$action,state=>$new,blocker=>$detail},1);
+    }
+    return $receipt;
 }
 
 sub policy {
@@ -2513,7 +2548,7 @@ if ($command eq 'workflow catalog') {
     line($report);
     exit($report->{ok} ? 0 : 1);
 } elsif ($command eq 'status') {
-    line({paused => paused(), draining => drain_state() eq 'requested' ? 1 : 0, actions => [map { action_receipt($_) } @{actions("state NOT IN ('applied','superseded','recorded')")}]});
+    line({paused => paused(), draining => drain_state() eq 'requested' ? 1 : 0, actions => action_receipts(actions("state NOT IN ('applied','superseded','recorded')"))});
 } elsif ($command eq 'project assessments') {
     require WorkflowAssessment;
     line($_) for WorkflowAssessment::records($db,@opt{qw(id assessment)});
@@ -2585,7 +2620,7 @@ if ($command eq 'workflow catalog') {
     my @where = ('1');
     push @where,'instance=' . sql_text($opt{instance}) if defined $opt{instance};
     push @where,'state=' . sql_text($opt{state}) if defined $opt{state};
-    line(action_receipt($_)) for @{actions(join(' AND ',@where))};
+    line($_) for @{action_receipts(actions(join(' AND ',@where)))};
 } elsif ($command eq 'action show') {
     my $action = actions('id=' . sql_text($arg))->[0] or die "Unknown action\n";
     my $launch = $action->{data}{launch_id} // $action->{id};
@@ -2594,7 +2629,7 @@ if ($command eq 'workflow catalog') {
         $action->{result_path} = $path;
         $action->{data}{result} //= ServitorRunner::read_record($path);
     }
-    line(action_receipt($action));
+    line(action_receipts([$action])->[0]);
 } elsif ($command eq 'action history' || $command eq 'event list') {
     my $cursor = $opt{after} // 0;
     die "Invalid event cursor\n" unless $cursor =~ /\A[0-9]{1,18}\z/;

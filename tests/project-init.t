@@ -100,7 +100,33 @@ unlink $role or die $!;
 reject(qr/Missing role file.*workflow-designer/,'init');
 ok(!-e $role,'no silent restoration of an absent role');
 
+fresh('timed');
+reject(qr/--setup-timeout-seconds/,qw(init --setup-timeout-retries 1));
+for my $bad (qw(0 -1 1.5 1000000000 1e2)) {
+    reject(qr/--setup-timeout-seconds/,'init','--setup-timeout-seconds',$bad);
+}
+reject(qr/--setup-timeout-retries/,qw(init --setup-timeout-seconds 10 --setup-timeout-retries -1));
+reject(qr/--setup-timeout-retries/,qw(init --setup-timeout-seconds 10 --setup-timeout-retries 1000000000));
+ok(!-e '.servitor','invalid options publish no files');
+my @timed = qw(init --setup-timeout-seconds 150 --setup-timeout-retries 1);
+my $deadline = {attempt_timeout_seconds=>150,timeout_retries=>1};
+is_deeply(run_cli(@timed)->{setup_recovery},$deadline,'reports effective settings');
+my $setup = '.servitor/workflows/setup.json';
+my $expected = decode_json(read_file("$root/workflows/setup.json"));
+$expected->{policy}{states}{design}{recovery} = {%$deadline,read_only=>JSON::PP::true};
+is_deeply(decode_json(read_file($setup)),$expected,'only Setup design recovery changed');
+is(read_file('.servitor/workflows/telos.json'),read_file("$root/workflows/telos.json"),'Telos remains untimed');
+is_deeply(run_cli(@timed)->{installed},[],'same flags replay');
+is_deeply(run_cli('init')->{setup_recovery},$deadline,'plain replay preserves the selected deadline');
+$expected->{policy}{states}{design}{recovery}{timeout_retries} = 0;
+put($setup,encode_json($expected));
+reject(qr/Conflicting Setup recovery/,@timed);
+is_deeply(run_cli('init')->{setup_recovery},{%$deadline,timeout_retries=>0},'edited allowance preserved');
+fresh('deadline-only');
+is_deeply(run_cli(qw(init --setup-timeout-seconds 8))->{setup_recovery},
+    {attempt_timeout_seconds=>8,timeout_retries=>0},'deadline grants no retries by default');
 fresh('legacy');
+reject(qr/does not supply/, 'init','--bundle',$legacy,qw(--setup-timeout-seconds 10));
 is(run_cli('init','--bundle',$legacy)->{bundle},'starter-v1','old bundle still available');
 ok(!-e '.servitor/run-defaults.json','legacy installation adds no grants');
 is_deeply(run_cli('init')->{installed},[],'plain reinitialization honors old receipt');
@@ -248,8 +274,10 @@ ok(!-e 'outside/telos.json','never follow a destination directory symlink');
 
 # Interrupt actual publication in a project that already has configuration.
 # Exercise both sides of recording install metadata, without production hooks.
-for my $cut (qw(executors.json init.json)) {
-    fresh("interrupted-$cut");
+for my $cut (qw(executors.json workflows/setup.json init.json)) {
+    my $timed = $cut eq 'workflows/setup.json';
+    (my $label = $cut) =~ s{/}{-};
+    fresh("interrupted-$label");
     make_path('.servitor');
     my $publish=\&ProjectInit::publish;
     {
@@ -261,12 +289,14 @@ for my $cut (qw(executors.json init.json)) {
             $publish->($dest,$stage,\@partial);
             die "interrupted\n";
         };
-        eval { ProjectInit::install($root,$bundle,{}) };
+        eval { ProjectInit::install($root,$bundle,$timed ? {'setup-timeout-seconds'=>150,'setup-timeout-retries'=>1} : {}) };
         is($@,"interrupted\n","cut after $cut");
     }
     ok(-f ".servitor/$cut" && !-e '.servitor/workflows.json','no partial workflow selection');
     my $inode=(stat '.servitor/executors.json')[1];
-    is(run_cli('init')->{installed}[-1],'workflows.json','replay completes installation');
+    my $replay = $timed ? run_cli(@timed) : run_cli('init');
+    is($replay->{installed}[-1],'workflows.json','replay completes installation');
+    is_deeply($replay->{setup_recovery},$deadline,'restore deadline after interrupted copy') if $timed;
     is((stat '.servitor/executors.json')[1],$inode,'never replace an already published file');
     is_deeply(run_cli('init')->{installed},[],'lost final acknowledgement replays');
 }

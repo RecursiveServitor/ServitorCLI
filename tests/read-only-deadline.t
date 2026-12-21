@@ -54,6 +54,7 @@ my $first = !-e "$root/$id.called";
 open my $out,'>>',"$root/$id.called" or die $!;
 print {$out} "$req->{launch_id}\n";
 close $out or die $!;
+sleep 15 if $first && $id eq 'unreported';
 open my $usage,'>',$ENV{SERVITOR_USAGE_FILE} or die $!;
 print {$usage} '{"credits":1}';
 close $usage or die $!;
@@ -96,6 +97,7 @@ is($retry->{state},'prepared','restart schedules a replacement without another v
 is($retry->{id},$prepared->{id},'same action');
 is($retry->{data}{policy_digest},$prepared->{data}{policy_digest},'same policy');
 isnt($retry->{data}{launch_id},$launch,'fresh launch');
+is($retry->{data}{previous_attempts}[0]{usage_state},'reported','timed-out attempt kept its usage report');
 is($retry->{data}{previous_attempts}[0]{failure}{timed_out_after_seconds},1,'failed attempt preserved');
 my $expired = one(qw(run sessions),$launch);
 is($expired->{timed_out_after_seconds},1,'scheduler proves deadline');
@@ -112,6 +114,21 @@ is($done->{data}{launch_id},$retry->{data}{launch_id},'admission preserved launc
 is($done->{data}{read_only_deadline}{attempt_timeout_seconds},1,'retry retained pinned timeout');
 is(one(qw(run sessions),$done->{data}{launch_id})->{session_mode},'fresh','new session');
 is(balance($run)->{units}{credits}{reported},2,'both invocations accounted once');
+
+my $unknown = start('unreported',3);
+my $held = advance('timeout_retry');
+my $gap = $held->{data}{previous_attempts}[0];
+is($gap->{usage_state},'missing','missing report survives timeout');
+my $suspended = advance('admission_suspended');
+is(balance($unknown)->{attempts},1,'unknown cost blocks another metered attempt');
+is(balance($unknown)->{units}{credits}{unknown},1,'missing report is counted');
+ok(!defined balance($unknown)->{units}{credits}{remaining},'remaining credits are unknown');
+ok(!$suspended->{retry},'no manual retry around an admission wait');
+put('report',{credits=>1});
+one(qw(resource reconcile),$gap->{attempt_id},qw(--file report));
+my $continued = advance('transition_receipt');
+is($continued->{data}{launch_id},$held->{data}{launch_id},'reconciliation admits the waiting retry');
+is(balance($unknown)->{units}{credits}{reported},2,'late report and new attempt each charged once');
 
 my $exhaust = start('exhaust',4);
 advance('timeout_retry');

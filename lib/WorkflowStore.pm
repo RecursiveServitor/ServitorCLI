@@ -33,7 +33,7 @@ sub quoted {
 # Project only the current visit and, when requested, one reference from
 # its incoming transition. Never inherit a value from a previous visit.
 sub visit_heads {
-    my ($ids,$ref) = @_;
+    my ($ids,$ref,$readonly) = @_;
     return {} unless @$ids;
     my $project = project_sql();
     my $members = join ',',map { quoted($_) } @$ids;
@@ -43,7 +43,9 @@ sub visit_heads {
         $field = ",(SELECT ref FROM transition_refs t WHERE t.project=i.project
             AND t.instance=i.id AND t.sequence=i.sequence AND t.name=$key) AS value";
     }
-    my $rows = StateDB::query(database(),"SELECT i.id,i.sequence$field FROM instances i
+    my $db = $readonly ? "$Runs::dir/workflow.sqlite3" : database();
+    return {} unless -f $db;
+    my $rows = StateDB::query($db,"SELECT i.id,i.sequence$field FROM instances i
         WHERE i.project=$project AND i.id IN ($members)",1);
     return {map { $_->{id}=>$_ } @$rows};
 }

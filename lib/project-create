@@ -22,6 +22,7 @@ my $root = abs_path("$FindBin::Bin/..");
 my $json = JSON::PP->new->canonical->utf8;
 my $help = <<'HELP';
 Usage: servitor project init NAME --from ID [--workspace NAME]
+          [--setup-timeout-seconds N [--setup-timeout-retries N]]
           (--preset codex | --provider NAME [--executable PATH]
             (--subscription | --resources PATH --run-defaults PATH))
 
@@ -29,11 +30,16 @@ Create NAME/ and NAME.Specification.git/ in the current directory from a
 saved Workspace brief. The default Workspace is "default". Choose Project
 grants explicitly. The Codex preset authorizes subscription use for new Runs.
 The brief gets its own Project Run. No providers run and nothing is approved.
+
+  --setup-timeout-seconds N  Limit each read-only Setup design attempt (default untimed)
+  --setup-timeout-retries N  Allow N automatic retries on timeout (default 0, requires seconds)
+
 Repeat the same command after interruption. Existing projects are never adopted.
 HELP
 my %o;
 die $help unless GetOptions(\%o,qw(help|h from=s workspace=s preset=s provider=s executable=s
-    subscription resources=s run-defaults=s));
+    subscription resources=s run-defaults=s
+    setup-timeout-seconds=s setup-timeout-retries=s));
 if ($o{help}) { print $help; exit }
 my $name = shift;
 die $help unless defined $name && !@ARGV && defined $o{from};
@@ -43,7 +49,7 @@ my $workspace = delete($o{workspace}) // 'default';
 my $preset = defined $o{preset};
 my $files = defined $o{resources} || defined $o{'run-defaults'};
 if ($preset) {
-    die $help unless $o{preset} eq 'codex' && keys(%o) == 1;
+    die $help unless $o{preset} eq 'codex' && !grep { defined $o{$_} } qw(provider executable subscription resources run-defaults);
 } else {
     die $help unless defined $o{provider} && ($files xor $o{subscription});
     die $help if $files && !(defined $o{resources} && defined $o{'run-defaults'});
@@ -87,6 +93,7 @@ sub directory {
 
 sub settings {
     my @paths = qw(executors.json resources.json run-defaults.json workflows.json workflows/telos.json);
+    push @paths,'workflows/setup.json' if defined $o{'setup-timeout-seconds'};
     my $adapter = 'providers/' . ($o{provider} // 'codex');
     push @paths,$adapter if defined $o{executable} || -e ProjectInit::path('.servitor',$adapter);
     return {map { $_=>digest(ProjectInit::path('.servitor',$_)) } @paths};
@@ -125,7 +132,8 @@ sub stage {
     die "Missing Project grant for $install->{provider}\n"
         unless defined $resource && $defaults && $defaults->{grants}{$resource};
     my $plan = {request=>$request,project_id=>Runs::uuid(),spec_id=>Runs::uuid(),
-        brief_id=>Runs::uuid(),settings=>settings(),warnings=>$install->{warnings}};
+        brief_id=>Runs::uuid(),settings=>settings(),warnings=>$install->{warnings},
+        ($install->{setup_recovery} ? (setup_recovery=>$install->{setup_recovery}) : ())};
     die "Provider changed during installation\n" if defined $o{executable}
         && $request->{options}{executable} ne $plan->{settings}{"providers/$o{provider}"};
     record($intent,$plan);
@@ -207,6 +215,7 @@ sub create {
     return {project=>SpecificationRoot::path_text($project),project_id=>$binding->{project_id},
         specification=>{repository=>$path,branch=>'main',spec_id=>$binding->{spec_id},state=>$binding->{state}},
         workspace=>$workspace,conversation=>$from,brief_id=>$plan->{brief_id},authorization_id=>$run,
+        (exists $plan->{setup_recovery} ? (setup_recovery=>$plan->{setup_recovery}) : ()),
         warnings=>$plan->{warnings},next=>"cd $name && servitor start"};
 }
 

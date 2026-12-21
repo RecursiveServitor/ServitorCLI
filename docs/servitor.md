@@ -70,6 +70,8 @@ servitor telos spec tracking
 servitor start
 ```
 
+For a deadline on the read-only Setup designer, add [Setup recovery options](#recover-a-stalled-read-only-stage) to the `project init` command.
+
 The Codex preset authorizes subscription use for new Project Runs. Choose it explicitly even if the Workspace already uses Codex. Project initialization makes no model calls. The controller starts the normal Telos and Spec workflows when you run `servitor start`. Run `servitor web` from a second terminal in `Ledger/` to review the proposal.
 
 | Created locally | Purpose |
@@ -294,6 +296,8 @@ Choose one form of initialization for a new project.
 | `servitor init --provider writer --subscription` | Give the existing project or bundled provider named `writer` its own subscription resource and matching Run default. |
 | `servitor init --provider writer --executable ./my-adapter --subscription` | Copy the [provider executable](../README.md#executable-interface) to `.servitor/providers/writer` and configure subscription access. |
 | `servitor init --provider writer` | Use an existing provider with no new grants. You can also supply `--executable PATH` without `--subscription`. |
+
+Any of these starter commands can include `--setup-timeout-seconds 150 --setup-timeout-retries 1` to [bound Setup design attempts](#recover-a-stalled-read-only-stage).
 
 Use a subscription configuration only with a subscription account. Servitor checks for the preset's required command on PATH. It never contacts the provider during installation or determines how the account is billed. A project executable named `codex` shadows the bundled adapter, so the preset refuses that combination. Use `--provider codex` to choose that executable explicitly.
 
@@ -536,7 +540,15 @@ the transferred claim and supersedes any previous retry token.
 
 ## Workflow Retry and recovery
 
-A failed controller action appears with **Retry** on its workflow node and in its details. Use `servitor workflow retry --id ACTION --expected VISIT --attempt ATTEMPT --operation-id UUID` to submit the same action from the CLI. Read the current action and attempt from `servitor telos graph`. Retry waits up to three seconds for a controller step to release the Project lock. Exit 75 means the lock remained busy and no retry started. Reuse the operation ID after that timeout or a lost acknowledgement. An ordinary retry preserves the workflow visit, pinned inputs, and role instructions. Its new attempt links to the old one.
+A failed controller action appears with **Retry** on its workflow node and in its details. In the Project directory, copy `retry.command` from the failure event or run the following to find the command again.
+
+```sh
+servitor action list --state failed
+```
+
+Check the instance and blocker before running the command. The same command appears in `servitor status`, `servitor action show ACTION` and the visit in `servitor trace --instance ID` while the retry is available. It includes the numeric visit sequence, the controller's current attempt token and a stable operation ID. The provider attempt ID in `run progress` is for inspecting the provider and reconciling usage.
+
+Retry waits up to three seconds for a controller step to release the Project lock. Exit 75 means the lock remained busy and no retry started. Reuse the operation ID after that timeout or a lost acknowledgement. An ordinary retry preserves the workflow visit, pinned inputs, and role instructions. Its new attempt links to the old one.
 
 The canvas shows the latest provider progress in the execution inspector. After ten minutes of running, an attempt also appears under **Notices** with its elapsed time and latest observation. A silent adapter may still be working. A full or unavailable progress log limits what Servitor can report. The notice has no effect on execution.
 
@@ -1348,12 +1360,25 @@ The optional [contract coverage policy](telos-workflow.md#link-findings-to-contr
 
 #### Recover a stalled read-only stage
 
-For Setup and other read-only stages that use an executor profile, set a deadline in the stage's `recovery` object. For example, edit `policy.states.design.recovery` in the Project's Setup workflow and keep any other recovery settings.
+The starter leaves Setup untimed by default. To stop each design attempt after 150 seconds and allow one automatic retry, use one of these commands on first installation.
+
+```sh
+# In an existing checkout
+servitor init --setup-timeout-seconds 150 --setup-timeout-retries 1
+
+# From a saved Workspace brief
+servitor project init Ledger --from receipts --preset codex \
+  --setup-timeout-seconds 150 --setup-timeout-retries 1
+```
+
+The options apply only to the read-only `design` stage of Setup. A deadline alone grants zero retries. The retry count requires a deadline. The JSON reply reports the configured pair under `setup_recovery`. Repeat the original command after an interruption. Replaying a completed `project init` returns the original installation settings. Use `servitor workflow check setup` for the current settings.
+
+For an existing installation, edit `policy.states.design.recovery` in `.servitor/workflows/setup.json`. Keep other recovery settings. Other read-only stages with an executor profile can use the same fields.
 
 ```json
 {
   "read_only": true,
-  "attempt_timeout_seconds": 120,
+  "attempt_timeout_seconds": 150,
   "timeout_retries": 1
 }
 ```
@@ -1366,7 +1391,9 @@ The ceiling excludes writable stages, tasks with a workspace, local commands, ef
 
 Servitor stops the adapter process group and discards premature output. A supervisor timeout appears as `timed_out_after_seconds` in `servitor run sessions LAUNCH`. A provider exiting with code 124 alone, an operator stop, or a lost runner cannot trigger this retry. On `timeout_retry`, the action keeps its inputs, role instructions, catalog and Run. The replacement gets a fresh launch ID, queue claim and provider session. Every attempt requires resource admission. Reported usage stays charged and missing usage stays unknown.
 
-Inspect `servitor action show ACTION` for `data.previous_attempts` and `data.timeout_retries_used`. When the allowance runs out, `timeout_exhausted` leaves the action failed. An explicit Retry permits another launch without replenishing the automatic allowance.
+Inspect `servitor action show ACTION` for `data.previous_attempts` and `data.timeout_retries_used`. When the allowance runs out, `timeout_exhausted` leaves the action failed. Copy [`retry.command`](#workflow-retry-and-recovery) to request another launch without replenishing the automatic allowance.
+
+For a timed-out attempt with a resource record, inspect `data.usage_state` or the matching entry in `data.previous_attempts`. A `missing` report leaves consumption unknown. If the Run limits that counter, the next attempt waits for [reconciliation](resources.md#reconcile-a-gap). Supply verified usage for the affected provider attempt. A later successful retry cannot settle that gap.
 
 #### Set a verification budget
 

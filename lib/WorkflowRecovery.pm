@@ -2,6 +2,7 @@ package WorkflowRecovery;
 use strict;
 use warnings;
 use JSON::PP;
+use Digest::SHA qw(sha256_hex);
 use ExecutionResult ();
 use WorkflowPublication ();
 
@@ -30,16 +31,32 @@ sub can_retest {
         && !$d->{task} && !$d->{effect} && !$d->{publication} && $settled->($d);
 }
 
+# Give every view of the same retry the same operation UUID. Replaying a
+# copied command can then recover a lost receipt. Only render typed tokens.
+sub retry_command {
+    my ($id,$visit,$attempt) = @_;
+    return unless uuid($id) && uuid($attempt) && defined($visit) && $visit =~ /\A[0-9]{1,18}\z/;
+    my $hex = sha256_hex("servitor action retry $id $visit $attempt");
+    my $operation = join '-',substr($hex,0,8),substr($hex,8,4),'8'.substr($hex,13,3),
+        'a'.substr($hex,17,3),substr($hex,20,12);
+    return "servitor action retry --id $id --expected $visit --attempt $attempt --operation-id $operation";
+}
+
 sub descriptor {
     my ($action,$current) = @_;
     my ($d,$state) = @$action{qw(data state)};
     my $mode = mode($state,$d,$action->{blocker}) or return;
-    return {action=>$action->{id},visit=>0+$action->{sequence},
-        attempt=>$d->{retry_token} // $d->{recovery}{id} // $d->{launch_id} // $action->{id},
+    my $retry = {action=>$action->{id},visit=>0+$action->{sequence},
+        attempt=>$d->{retry_token} // ($d->{recovery} // {})->{id} // $d->{launch_id} // $action->{id},
         available=>($current && !$d->{archive} && $mode ne 'investigating') ? JSON::PP::true : JSON::PP::false,
         reason=>!$current ? 'This workflow visit has ended.'
             : $mode eq 'investigating' ? 'Servitor is investigating the previous attempt.'
             : $action->{blocker}};
+    if ($retry->{available}) {
+        my $command = retry_command(@$retry{qw(action visit attempt)});
+        $retry->{command} = $command if defined $command;
+    }
+    return $retry;
 }
 
 # Only the final scheduler attempt for this launch can establish a timeout.

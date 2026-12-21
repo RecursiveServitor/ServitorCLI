@@ -15,7 +15,8 @@
 - [x] [Compare published revisions by number](docs/servitor.md#compare-published-revisions) without a Workspace or saved discussion. The [Harbour and Øresund checks](docs/reviews/published-revisions-2026-12-21.md) reproduced the saved discussion patches and structured changes. All ten chronological Harbour pairs matched the corresponding Git snapshots.
 - [x] [Test a clean installation through delivery and amendment](docs/reviews/lastcall-2026-12-21.md). LastCall exposed missing write and browser capabilities, two stalled Setup visits and an incomplete original delivery despite a successful later verification.
 - [x] [Check delivery capabilities](docs/servitor.md#check-delivery-capabilities) before the first implementation. The [LastCall replay](docs/reviews/execution-capabilities-2026-12-21.md) blocked a read-only route, resumed under the same approval, ran the granted browser check on the retained commit and kept both verification visits read-only.
-- [ ] Next acceptance case — make stalled Setup recoverable from initialization. Expose read-only deadlines and retry allowances, show a copyable retry command and preserve unknown usage. Exercise a stalled provider while a second Project brief moves forward.
+- [x] [Configure Setup recovery at initialization](docs/servitor.md#recover-a-stalled-read-only-stage). The [two-brief trial](docs/reviews/setup-recovery-2026-12-21.md) advanced a second interview during a stall, retried the first under its original approval and preserved both missing usage reports.
+- [ ] Next acceptance case — find and open the exact verified deliverable from an empty default branch. Show the retained branch and checked commit, offer an explicit Workspace mapping and verify that opening or exporting the result leaves shared branches unchanged.
 
 ## One specification per Project
 

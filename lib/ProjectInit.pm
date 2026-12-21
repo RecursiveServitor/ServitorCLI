@@ -58,6 +58,20 @@ sub sources {
     }
 }
 
+# Options configure the shipped read-only design visit only. Do not grant
+# retries to other workflows or expand the scope of a Project ceiling.
+sub setup_options {
+    my ($options) = @_;
+    my ($seconds,$retries) = @$options{qw(setup-timeout-seconds setup-timeout-retries)};
+    return unless defined $seconds || defined $retries;
+    die "Expected --setup-timeout-seconds with a positive integer of up to nine digits\n"
+        unless defined $seconds && $seconds =~ /\A[1-9][0-9]{0,8}\z/;
+    $retries //= 0;
+    die "Expected --setup-timeout-retries with a nonnegative integer of up to nine digits\n"
+        unless $retries =~ /\A(?:0|[1-9][0-9]{0,8})\z/;
+    return {attempt_timeout_seconds=>0+$seconds,timeout_retries=>0+$retries};
+}
+
 sub plan {
     my ($root,$bundle,$dir,$options) = @_;
     my $file = path($dir,'init.json');
@@ -126,6 +140,18 @@ sub plan {
         die "Missing $source. Supply --provider $provider --executable PATH to restore it.\n" unless -f $source;
         $plan{$adapter} = {source=>$source,executable=>1};
     }
+    my $deadline = setup_options($options);
+    if ($deadline) {
+        my $name = 'workflows/setup.json';
+        die "Bundle does not supply the read-only Setup design stage\n" unless $plan{$name};
+        unless ($old) {
+            my $artifact = object($plan{$name}{source});
+            my $design = $artifact->{policy}{states}{design};
+            die "Expected a read-only Setup design stage\n" unless ExecutorProfiles::read_only_stage($design);
+            $design->{recovery} = {%{$design->{recovery}},%$deadline};
+            $plan{$name} = {data=>$artifact};
+        }
+    }
     my $route = {provider=>$provider};
     for my $field (qw(model effort)) {
         next unless defined $options->{$field};
@@ -138,7 +164,7 @@ sub plan {
     $receipt->{preset} = $preset if defined $preset;
     $receipt->{subscription} = JSON::PP::true if $subscription;
     $plan{'init.json'} = {data=>$receipt};
-    return (\%plan,$old,$receipt);
+    return (\%plan,$old,$receipt,$deadline);
 }
 
 # Make the staged files visible to the ordinary project readers alongside
@@ -173,9 +199,15 @@ sub validate {
     delete @ENV{qw(SERVITOR_CONTROL_PROJECT SERVITOR_PROVIDER_PROJECT SERVITOR_PROVIDER_WORKSPACE)};
     my $cwd = getcwd();
     chdir $view or die "Enter validation project: $!\n";
+    my $setup;
     my $ok = eval {
         my %instructions;
         my $registry = ProjectWorkflows::configuration(\%instructions);
+        if (my $artifact = $registry->{workflows}{setup}) {
+            my $design = $artifact->{policy}{states}{design};
+            $setup = ExecutorProfiles::read_only_deadline($design)
+                if ExecutorProfiles::read_only_stage($design);
+        }
         ProjectWorkflows::composer_configuration($registry);
         ProjectWorkflows::delivery_selection($registry);
         ProjectWorkflows::exclusive_routes($registry);
@@ -207,6 +239,7 @@ sub validate {
         $error =~ s/\Q$view\E/$project/g;
         die "Staged project validation failed: $error";
     }
+    return $setup;
 }
 
 sub materialize {
@@ -246,7 +279,7 @@ sub install {
     die "Missing git on PATH for this checkout\n" if -e "$project/.git" && !WorkflowCheck::executable('git');
     open my $lock,'<',$project or die "Open project $project: $!\n";
     flock($lock,LOCK_EX) or die "Lock project $project: $!\n";
-    my ($plan,$old,$receipt) = plan($root,$bundle,$dir,$options);
+    my ($plan,$old,$receipt,$requested) = plan($root,$bundle,$dir,$options);
     my %managed = $old ? (map { $_=>1 } (@{$old->{files}},'init.json')) : ();
     my $stage = tempdir('.servitor-init-XXXXXXXX',DIR=>$project,CLEANUP=>1);
     my @names = (sort(grep { $_ ne 'init.json' && $_ ne 'workflows.json' } keys %$plan),
@@ -277,7 +310,11 @@ sub install {
             push @pending,$name;
         }
     }
-    validate($root,$project,$stage,\@pending);
+    my $setup = validate($root,$project,$stage,\@pending);
+    if ($requested) {
+        die "Conflicting Setup recovery. Check $dir/workflows/setup.json and the workflows.json ceiling.\n"
+            unless $json->encode($requested) eq $json->encode($setup);
+    }
     publish($dir,$stage,\@pending) if @pending;
     push @warnings,'Install at and start atd before scheduling provider calls.'
         unless WorkflowCheck::executable('at');
@@ -285,7 +322,7 @@ sub install {
         unless WorkflowCheck::executable('node');
     return {project=>$project,bundle=>$receipt->{bundle},provider=>$receipt->{provider},
         (defined $receipt->{preset} ? (preset=>$receipt->{preset}) : ()),installed=>\@pending,
-        preserved=>\@kept,warnings=>\@warnings};
+        preserved=>\@kept,warnings=>\@warnings,($setup ? (setup_recovery=>$setup) : ())};
 }
 
 1;

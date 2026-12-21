@@ -34,7 +34,7 @@ my @source = qw(workspace telos --name lab --id payouts);
 my $draft = one(@source,'Help with receipts');
 my @from = qw(--workspace lab --from payouts);
 my @route = qw(--provider writer --executable writer --subscription);
-my @init = ('Ledger',@from,@route);
+my @init = ('Ledger',@from,@route,qw(--setup-timeout-seconds 150 --setup-timeout-retries 1));
 reject(qr/Save the Workspace brief/,@init);
 ok(!-e 'Ledger' && !-e 'Ledger.Specification.git','no output for unsaved draft');
 my $saved = one(@source,'--expected',$draft->{sequence},'--save');
@@ -60,8 +60,10 @@ for my $cut (['telos.sqlite3','INSERT INTO specification_targets'],['workflow.sq
     ok(!-e 'Ledger/.git/servitor-created.json','creation has no final receipt');
 }
 reject(qr/conflicts/,'Ledger',@from,qw(--preset codex));
+reject(qr/conflicts/,'Ledger',@from,@route,qw(--setup-timeout-seconds 150 --setup-timeout-retries 2));
 my @results = concurrent(qw(project init),@init);
 my $r = $results[0];
+is_deeply($r->{setup_recovery},{attempt_timeout_seconds=>150,timeout_retries=>1},'recovered Setup settings');
 is_deeply($r,$results[1],'one Project, draft, brief and Run');
 isnt($r->{authorization_id},$saved->{authorization_id},'distinct Project Run');
 is($r->{specification}{state},'draft','no automatic approval');
@@ -107,15 +109,17 @@ chdir $dir or die $!;
 reject(qr/destination changed/,@init);
 # Recreate the state after the first directory was published but the
 # embedded bare repository has yet to move into place.
-my $split = one(qw(project init Separate),@from,qw(--preset codex));
+my @separate = ('Separate',@from,qw(--preset codex --setup-timeout-seconds 30));
+my $split = one(qw(project init),@separate);
+is_deeply($split->{setup_recovery},{attempt_timeout_seconds=>30,timeout_retries=>0},'preset accepts deadline');
 rename 'Separate.Specification.git','Separate/.git/servitor-specification' or die $!;
 unlink 'Separate/.git/servitor-created.json' or die $!;
 mkdir 'Separate.Specification.git' or die $!;
-reject(qr/already exists/,'Separate',@from,qw(--preset codex));
+reject(qr/already exists/,@separate);
 rmdir 'Separate.Specification.git' or die $!;
 {
     local $ENV{GIT_DIR} = "$dir/Ledger/.git";
-    is_deeply(one(qw(project init Separate),@from,qw(--preset codex)),$split,
+    is_deeply(one(qw(project init),@separate),$split,
         'recover directory move without inheriting Git scope');
 }
 put('resources',{version=>1,providers=>{writer=>'api'},resources=>{api=>{}},reports=>{writer=>['credits']}});
