@@ -91,7 +91,7 @@ servitor telos spec tracking
 servitor start
 ```
 
-For a deadline on the read-only Setup designer, add [Setup recovery options](#recover-a-stalled-read-only-stage) to the `project init` command.
+For a deadline on the read-only Setup designer, add [Setup recovery options](#recover-a-stalled-read-only-stage) to the `project init` command. Use the independent [delivery verification options](#configure-delivery-verification) to bound verification.
 
 The Codex preset authorizes subscription use for new Project Runs. Choose it explicitly even if the Workspace already uses Codex. Project initialization makes no model calls. The controller starts the normal Telos and Spec workflows when you run `servitor start`. Run `servitor web` from a second terminal in `Ledger/` to review the proposal.
 
@@ -389,7 +389,7 @@ servitor project init Ledger --from receipts --preset codex --verification-timeo
 servitor init --verification-timeout-seconds 120 --verification-timeout-retries 0
 ```
 
-Use either initialization command with any of these settings. The result includes the effective `verification` object stored in `.servitor/workflows.json`. Repeating `init` preserves installed settings and edits. Explicit settings must match the installed policy. Repeating `project init` requires the original creation request, including the distinction between an omitted allowance and zero. A completed creation replay reports the original settings and preserves later edits.
+Use either initialization command with any of these settings. The result includes the effective `verification` object stored in `.servitor/workflows.json`. The field is absent when there is no Project verification deadline. Repeating `init` preserves installed settings and edits. Explicit settings must match the installed policy. Repeating `project init` requires the original creation request, including the distinction between an omitted allowance and zero. A completed creation replay reports the original settings and preserves later edits.
 
 The shorter of a workflow deadline and the Project deadline applies. When only one is configured, that deadline applies. The selected workflow pins the deadline and retry allowance, so later configuration edits affect future selections. Inspect current effective settings with `servitor workflow check SELECTION`.
 
@@ -1584,13 +1584,13 @@ For a timed-out attempt with a resource record, inspect `data.usage_state` or th
 
 #### Set a verification budget
 
-To give each eligible read-only delivery check up to fifteen minutes per provider attempt, add `"verification": {"attempt_timeout_seconds": 900}` at the top level of the existing `.servitor/workflows.json`.
+To give each eligible read-only delivery check up to fifteen minutes per provider attempt, use `--verification-timeout-seconds 900` at [initialization](#configure-delivery-verification) or add `"verification": {"attempt_timeout_seconds": 900}` at the top level of the existing `.servitor/workflows.json`. Add `"timeout_retries": 2` inside that object to allow up to two automatic timeout repeats, subject to the workflow follow-up limit. A value of zero disables automatic timeout repeats. Omitting the field preserves the workflow's existing timeout handling.
 
 Setup sees the ceiling in `workflow_catalog.verification`. It applies to newly selected workflows, including revisions and child workflows. The controller pins it with the selected policy. Changing the setting invalidates stale catalog revisions for workflows containing delivery checks. Work already selected retains its budget. The portable workflow artifact and its digest stay unchanged.
 
 A workflow can set its own `delivery_check.attempt_timeout_seconds`. The shorter limit applies. A provider reassignment retains that limit, including across resource admission waits. Both settings take a positive integer of up to nine digits. Omit both for no deadline. Run `servitor workflow check implementation` with your selection name to see the resolved `attempt_timeout_seconds` for each eligible stage. Progress messages and silence have no effect on the deadline. Admission waits and operator decisions are outside the timer.
 
-When the limit expires, Servitor ends the local adapter process group, waits for the adapter to exit and records an incomplete check. It ignores any premature result and accounts for the invocation. The workflow's follow-up allowance, transition and Run grants determine whether another visit can start. A repeat uses a fresh session. The delivery report retains the gap and candidate. An explicit operator stop still requires an explicit retry.
+When the limit expires, Servitor ends the local adapter process group, waits for the adapter to exit and records an incomplete check. It ignores any premature result and accounts for the invocation. Only the matching supervisor deadline receipt establishes a timeout. The Project timeout retry allowance, workflow follow-up allowance, transition and Run grants determine whether another visit can start. A repeat uses a fresh session. The delivery report retains the gap, candidate, test report and timeout disposition. Exhaustion leaves verification unresolved. An explicit operator stop still requires an explicit retry.
 
 Choose a Project ceiling only if all affected adapters keep their work within the local process group. Detached processes and remote jobs can outlive that group. Checks owning a task workspace or specifying a recovery verifier do not inherit the ceiling. Declaring an explicit timeout on such a check is an error.
 

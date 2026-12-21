@@ -357,6 +357,12 @@ ok(!grep({ $_->{stage} eq 'write' && exists $_->{attempt_timeout_seconds} } @{$t
 my $created = install({selection=>'writing',operation_id=>'delivery',expected=>$timed->{expected},artifact=>$doc},1);
 is(review_budget(one(qw(workflow check writing))),30,'installed workflow resolves the same deadline');
 is_deeply(catalog()->{workflows}{writing}{artifact},$doc,'no deadline written into original');
+my $before_retry = catalog()->{workflows}{writing}{revision};
+change(sub { $_[0]{verification}{timeout_retries}=0 });
+isnt(catalog()->{workflows}{writing}{revision},$before_retry,'explicit zero changes the selection revision');
+my ($zero) = grep { $_->{stage} eq 'review' } @{one(qw(workflow check writing))->{stages}};
+is($zero->{timeout_retries},0,'workflow inspection reports explicit zero');
+change(sub { delete $_[0]{verification}{timeout_retries} });
 change(sub { $_[0]{verification}{attempt_timeout_seconds} = 20 });
 my $update = {selection=>'writing',operation_id=>'update-budget',expected=>$created->{revision},artifact=>$doc};
 like(install($update,0)->{error},qr/conflict/,'a stale delivery revision cannot overwrite changed policy');
@@ -393,7 +399,9 @@ change(sub { $_[0]{read_only}{timeout_retries} = 4 });
 ok(system($cli,qw(workflow catalog)) != 0,'Project cannot grant retries');
 change(sub { delete $_[0]{read_only} });
 for my $bad (undef,{},[],{attempt_timeout_seconds=>0},{attempt_timeout_seconds=>'2'},
-        {attempt_timeout_seconds=>3,followups=>5}) {
+        {attempt_timeout_seconds=>3,followups=>5},{timeout_retries=>0},
+        map { {attempt_timeout_seconds=>3,timeout_retries=>$_} }
+            (undef,-1,1.5,'0',1000000000,JSON::PP::true)) {
     change(sub { $_[0]{verification} = $bad });
     ok(system($cli,qw(workflow catalog)) != 0,'reject malformed Project verification policy');
 }

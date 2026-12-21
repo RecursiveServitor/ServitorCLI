@@ -49,6 +49,10 @@ put("$dir/at","#!/bin/sh\nsh || :\necho 'job 1 at now' >&2\n",1);
 
 sub setup {
     my ($kind) = @_;
+    my $mode = $ENV{BOUNDED_VERIFICATION_TEST};
+    my $bounded = defined $mode;
+    my $retry_limit = !$bounded || $mode eq 'omitted' ? undef :
+        $mode eq 'ordinary' ? 0 : $mode eq 'stop' ? 4 : 0+$mode;
     make_path("$dir/$kind/.servitor/roles","$dir/$kind/.servitor/providers");
     chdir "$dir/$kind" or die $!;
     if ($kind eq 'software') {
@@ -62,14 +66,12 @@ sub setup {
         copy("$root/workflows/$role.md",".servitor/roles/$name.md") or die $!;
     }
     put('.servitor/workflows.json',{version=>1,entry_points=>{brief=>'telos'},
-        (defined $ENV{BOUNDED_VERIFICATION_TEST} ? (verification=>{attempt_timeout_seconds=>2,
-            ($ENV{BOUNDED_VERIFICATION_TEST} eq 'omitted' ? () :
-                (timeout_retries=>0+$ENV{BOUNDED_VERIFICATION_TEST}))}) : ()),
+        ($bounded ? (verification=>{attempt_timeout_seconds=>$mode eq 'stop' ? 20 : 2,
+            (defined $retry_limit ? (timeout_retries=>$retry_limit) : ())}) : ()),
         workflows=>{telos=>'builtin:telos',spec=>'builtin:spec',designer=>'builtin:setup',
             ($kind eq 'feedback' ? (improvement=>'builtin:improvement') : ())},
         installation=>{map { $_=>{executor_profiles=>['default']} } qw(implementation supplement improvement)}});
     put('.servitor/executors.json',{version=>1,executors=>{default=>{providers=>[{provider=>'scripted'}]}}});
-    my $bounded = defined $ENV{BOUNDED_VERIFICATION_TEST};
     put('.servitor/resources.json',{version=>1,providers=>{scripted=>'plan'},resources=>{plan=>{}},
         ($bounded ? (reports=>{scripted=>['credits']}) : ())});
     put('.servitor/run-defaults.json',{version=>1,grants=>{plan=>$bounded
@@ -109,6 +111,7 @@ if ($r->{definition} =~ /^telos-/) {
 }
 result('propose',draft=>$brief) if $visit eq 'draft';
 if ($visit eq 'design') {
+    die "Delivery verification must not time Setup" if $r->{read_only_deadline} || $r->{delivery_check};
     my $catalog = $r->{workflow_catalog};
     if (my $policy = $catalog->{workflows}{improvement}) {
         if ($policy->{artifact}{id} eq 'improvement') {
@@ -123,7 +126,8 @@ if ($visit eq 'design') {
         $artifact->{id} = 'custom';
         if ($kind eq 'software') {
             $artifact->{policy}{states}{review}{delivery_check}{attempt_timeout_seconds} =
-                defined $ENV{BOUNDED_VERIFICATION_TEST} ? 3 : 2;
+                !defined $ENV{BOUNDED_VERIFICATION_TEST} ? 2 :
+                $ENV{BOUNDED_VERIFICATION_TEST} eq 'stop' ? 30 : 3;
         }
         if ($brief eq 'Preview the guide before delivery.') {
             my $def = $artifact->{definition};
@@ -225,6 +229,17 @@ my $pass = $kind eq 'software' ? $proof eq "hello\n" : $proof =~ /Look north/;
 my $report = {version=>1,candidate=>$candidate,spec=>$r->{initial_refs}{spec},
     observations=>[{obligations=>$r->{delivery_check}{obligations},
         outcome=>$pass ? 'pass' : 'fail',detail=>"Observed $proof"}]};
+if ($visit eq 'review' && ($ENV{BOUNDED_VERIFICATION_TEST}//'') eq 'stop') {
+    open my $marker,'>','review-started' or die $!;
+    print {$marker} $ENV{SERVITOR_RUN_ID};
+    close $marker or die $!;
+    sleep 60;
+    die "operator stop missed";
+}
+if ($visit eq 'review' && ($ENV{BOUNDED_VERIFICATION_TEST}//'') eq 'ordinary') {
+    exit 124 unless grep { $_->{source} eq 'review' } @{$r->{history}};
+    result('verified',verification=>encode_json($report));
+}
 if ($visit eq 'review' && $r->{delivery_check}{attempt_timeout_seconds}
         && (defined $ENV{BOUNDED_VERIFICATION_TEST} ||
             !grep { $_->{source} eq 'review' } @{$r->{history}})) {
@@ -276,6 +291,18 @@ sub approve {
 if (defined $ENV{BOUNDED_VERIFICATION_TEST}) {
     my $limit = $ENV{BOUNDED_VERIFICATION_TEST};
     local $ENV{KIND}='software';
+    if ($limit eq 'stop') {
+        put("$dir/at",<<'AT',1);
+#!/bin/sh
+set -eu
+file=$(mktemp "$PWD/job.XXXXXX")
+cat > "$file"
+(sh "$file"; rm -f "$file") </dev/null >>"$PWD/jobs.log" 2>&1 &
+echo 'job 1 at now' >&2
+AT
+        put("$dir/atq","#!/bin/sh\nexit 0\n",1);
+        put("$dir/atrm","#!/bin/sh\nexit 0\n",1);
+    }
     setup('software');
     my ($spec,$child,$run) = approve('bounded','Make ./greet print hello.');
     # Selection is complete. Change both settings before any verification.
@@ -284,10 +311,48 @@ if (defined $ENV{BOUNDED_VERIFICATION_TEST}) {
     close $reader;
     $registry->{verification} = {attempt_timeout_seconds=>60,timeout_retries=>($limit eq '0' ? 8 : 0)};
     put('.servitor/workflows.json',$registry);
+    if ($limit eq 'stop') {
+        for (1..180) {
+            last if -s 'review-started';
+            my $step = one('step');
+            die encode_json($step) if ($step->{event}//'') =~ /failed|blocked|recovery/;
+            sleep .02 if $step->{status};
+        }
+        open my $marker,'<','review-started' or die "No live review: $!";
+        my $launch = do { local $/; <$marker> };
+        close $marker;
+        is(system($cli,'stop','--run-id',$launch),0,'operator stops a live timed delivery review');
+        my $failed = until_event('attempt_failed');
+        my $action = one(qw(action show),$failed->{action});
+        is($action->{state},'failed','operator stop remains an ordinary failed action');
+        is(one(qw(run show),$launch)->{state},'stopped','scheduler records operator stop');
+        ok(!exists $action->{data}{failure}{timed_out_after_seconds},'no confirmed timeout on stop');
+        my $session = one(qw(run sessions),$launch);
+        ok(!exists $session->{timed_out_after_seconds},'no supervisor timeout receipt');
+        one('step') for 1..3;
+        my @reviews = grep { $_->{data}{visit} eq 'review' } rows(qw(action list --instance),$child);
+        is(scalar @reviews,1,'no automatic repeat after stop');
+        diag encode_json({launch=>$launch,session=>$session,failure=>$action->{data}{failure}});
+        done_testing;
+        exit;
+    }
     until_event('idle');
     my $item = one(qw(project deliveries --spec),$spec)->{workflows}[0];
     my @checks = @{$item->{checks}};
     my @reviews = grep { $_->{visit} eq 'review' } @checks;
+    if ($limit eq 'ordinary') {
+        is_deeply([map { $_->{status} } @reviews],[qw(incomplete verified)],
+            'ordinary failure follows existing workflow handling despite zero timeout allowance');
+        my $first = one(qw(action show),$reviews[0]{action})->{data};
+        my $session = one(qw(run sessions),$first->{launch_id});
+        is($session->{exit_status},124,'provider returned the same exit status as supervisor');
+        ok(!exists $session->{timed_out_after_seconds},'ordinary provider exit has no supervisor evidence');
+        ok(!grep({ exists $_->{timeout} } @reviews),'no timeout receipt for ordinary failure');
+        is(one(qw(workflow instance show --id),$child)->{outcome},'succeeded','ordinary replay can succeed');
+        diag encode_json({session=>$session,checks=>\@reviews});
+        done_testing;
+        exit;
+    }
     my $repeats = $limit eq 'omitted' || $limit > 2 ? 2 : 0+$limit;
     is(scalar @reviews,1+$repeats,'initial review plus bounded timeout repeats');
     is_deeply([map { $_->{status} } @reviews],[('incomplete') x $repeats,'unresolved'],'exhaustion unresolved');
@@ -306,6 +371,7 @@ if (defined $ENV{BOUNDED_VERIFICATION_TEST}) {
         is($receipt->{timeout}{disposition},$i == $#reviews ? 'exhausted' : 'repeat','timeout disposition');
         is($receipt->{timeout}{repeats_used},$i,'correct repeat count');
         is($receipt->{timeout}{retry_limit},$limit eq 'omitted' ? undef : 0+$limit,'pinned retry policy');
+        is($receipt->{timeout}{workflow_followup_limit},2,'pinned workflow limit');
         is($receipt->{candidate},$checks[1]{candidate},'same candidate as prior check');
         is_deeply($receipt->{test_run},$checks[1]{test_run},'same retained test report');
         ok(!$receipt->{verification},'premature result cannot become verified');

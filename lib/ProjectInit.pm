@@ -134,8 +134,12 @@ sub plan {
         add_source(\%plan,$name,path("$root/workflows",$assets->{$name}));
     }
     die "Bundle must supply workflows.json\n" unless exists $plan{'workflows.json'};
-    if (my $verification = verification_options($options)) {
-        unless ($old && -e path($dir,'workflows.json')) {
+    my $verification = verification_options($options);
+    unless ($old && -e path($dir,'workflows.json')) {
+        # The receipt is published before the registry. Recover its policy
+        # even if the acknowledgement was lost and the flags are omitted.
+        $verification = $old->{verification} if $old && exists $old->{verification};
+        if ($verification) {
             my $registry = object($plan{'workflows.json'}{source});
             $registry->{verification} = $verification;
             $plan{'workflows.json'} = {data=>$registry};
@@ -208,6 +212,7 @@ sub plan {
     my $receipt = {version=>1,bundle=>$id,provider=>$provider,files=>[sort keys %plan]};
     $receipt->{preset} = $preset if defined $preset;
     $receipt->{subscription} = JSON::PP::true if $subscription;
+    $receipt->{verification} = $verification if $verification;
     $plan{'init.json'} = {data=>$receipt};
     return (\%plan,$old,$receipt,$deadline,$route);
 }

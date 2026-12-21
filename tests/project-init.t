@@ -373,4 +373,22 @@ for my $retries (undef,0,999999999) {
     is_deeply(run_cli('init',@args)->{installed},[],'matching initialization replay');
     reject(qr/Conflicting verification/,qw(init --verification-timeout-seconds 1));
 }
+fresh('interrupted-verification');
+make_path('.servitor');
+{
+    my $publish = \&ProjectInit::publish;
+    no warnings 'redefine';
+    local *ProjectInit::publish = sub {
+        my ($dest,$stage,$names) = @_;
+        $publish->($dest,$stage,[grep { $_ ne 'workflows.json' } @$names]);
+        die "interrupted\n";
+    };
+    eval { ProjectInit::install($root,$bundle,{'verification-timeout-seconds'=>120,'verification-timeout-retries'=>0}) };
+    is($@,"interrupted\n",'verification installation interrupted before registry publication');
+}
+ok(-f '.servitor/init.json' && !-e '.servitor/workflows.json','only registry pending');
+reject(qr/Conflicting verification/,qw(init --verification-timeout-seconds 120));
+ok(!-e '.servitor/workflows.json','conflicting replay publishes nothing');
+is_deeply(run_cli('init')->{verification},{attempt_timeout_seconds=>120,timeout_retries=>0},
+    'omitted flags recover recorded policy after interrupted publication');
 done_testing;

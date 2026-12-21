@@ -61,6 +61,14 @@ for my $retries (undef,0,999999999) {
     is_deeply(one(qw(project init),@args),$created,'matching creation replay');
     reject(qr/conflicts/,$name,@from,@route,qw(--verification-timeout-seconds 999999999),
         (defined $retries ? () : qw(--verification-timeout-retries 0)));
+    if (defined $retries && $retries == 0) {
+        my $file = "$name/.servitor/workflows.json";
+        my $registry = ResourceConfig::read_object($file);
+        $registry->{verification} = {attempt_timeout_seconds=>30,timeout_retries=>2};
+        put($file,$registry);
+        is_deeply(one(qw(project init),@args),$created,'completed replay reports original verification policy');
+        is_deeply(ResourceConfig::read_object($file),$registry,'completed replay preserves edited verification policy');
+    }
 }
 reject(qr/Usage/,'Ledger',@from);
 reject(qr/Invalid Project name/,'../outside',@from,@route);

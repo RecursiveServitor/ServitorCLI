@@ -417,14 +417,11 @@ sub assess {
             ++$used if ref($prior) eq 'HASH' && ($prior->{timeout}{disposition}//'') eq 'repeat';
         }
         my $limit = $rule->{timeout_retries};
-        if (defined $limit) {
-            $outcome = $used >= $limit ? 'unresolved' : 'incomplete';
-            $gap = $data->{failure}{reason};
-        }
+        $outcome = 'unresolved' if defined $limit && $used >= $limit;
         $outcome = WorkflowRecovery::delivery_outcome($outcome,$count,$rule->{followups});
         $timeout = {seconds=>$data->{failure}{timed_out_after_seconds},
             launch_id=>$data->{launch_id},attempt_id=>$data->{attempt_id},
-            repeats_used=>$used,workflow_followups_used=>$count,
+            repeats_used=>$used,workflow_followups_used=>$count,workflow_followup_limit=>$rule->{followups},
             (defined $limit ? (retry_limit=>$limit) : ()),
             disposition=>$outcome eq 'unresolved' ? 'exhausted' : $outcome eq 'incomplete' ? 'repeat' : $outcome};
     }
