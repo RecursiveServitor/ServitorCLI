@@ -218,7 +218,25 @@ Omit `--to` to compare with the current publication. Servitor selects that revis
 servitor telos spec diff --from 3 --json | jq -r '.changes.contracts[].id'
 ```
 
-The [same change fields](#compare-a-saved-discussion-with-the-specification) apply to all three comparisons. The direct command reads the bound Project’s local publication history. It needs no Workspace, saved brief or provider. A portable checkout alone cannot supply that history to this command.
+The [same change fields](#compare-a-saved-discussion-with-the-specification) apply to each comparison. Comparing by number reads the bound Project’s local publication history. It needs no Workspace, saved brief or provider.
+
+### Compare specification snapshots in Git
+
+With just a clone or a bare repository, choose two commits that contain the specification. For example, to review the last three commits on Harbour’s current branch, run
+
+```sh
+servitor telos spec diff --repository ./Harbour.Specification --from HEAD~3
+```
+
+The target defaults to `HEAD`. Git counts commits, so an implementation-only commit can leave the Spec revision unchanged. To compare two particular snapshots, select their tags or commit IDs. For example, if you tagged the releases `v1` and `v3`, run
+
+```sh
+servitor telos spec diff --repository ./Harbour.Specification --from v1 --to v3 --json
+```
+
+Use the repository root even when the specification lives in `specification/`. For a linked implementation, point the command at the specification repository itself. Servitor reads committed files directly and leaves staged and unstaged edits alone.
+
+Both snapshots must pass the digest and identity checks. **Approval remains unverified.** Anyone who can edit a repository can also recalculate a digest. The [Git comparison](cli-reference.md#compare-git-snapshots) reports the net changes between the selected commits. It does not consult the publisher’s records or establish that one commit descends from the other.
 
 ### Revisit a saved brief
 

@@ -41,6 +41,7 @@ Usage: servitor telos COMMAND [options]
   event list [--after SEQUENCE]
   spec show --id SPEC [--revision REV]
   spec diff --from REV [--to REV] [--json]  Compare publications. The target defaults to the current revision.
+  spec diff --repository PATH --from REF [--to REF] [--json]  Compare local Git snapshots. Defaults to HEAD. Approval is unverified.
   spec export --root PATH [--revision REV]  Export the bound Project specification.
   spec read [--root PATH] [--expect-digest SHA256]  Check a portable snapshot offline.
   spec inspect [--root PATH]  Rebuild the content index and check local approval.
@@ -76,7 +77,7 @@ my %options = (
     'spec receipt' => [qw(operation-id=s)],
     'spec revise-technical' => [qw(id=s expected=s operation-id=s source-instance=s source-visit=s candidate=s)],
     'spec list' => [],
-    'spec diff' => [qw(from=s@ to=s@ json)],
+    'spec diff' => [qw(from=s@ to=s@ repository=s@ json)],
     'spec export' => [qw(root=s revision=s)],
     'spec inspect' => [qw(root=s)],
     'spec read' => [qw(root=s expect-digest=s)],
@@ -183,19 +184,9 @@ if ($command eq 'spec read' || $command eq 'spec inspect') {
     print $json->encode($inspect ? SpecificationReview::inspect($snapshot) : $snapshot), "\n";
     exit;
 }
-my $project = qsql(ProjectScope::key());
-my $db = "$Runs::dir/telos.sqlite3";
 
-sub spec_row { ProjectSpecification::spec_row($project,$_[0]) }
-
-if ($command eq 'spec diff') {
+sub published_comparison {
     require SpecificationComparison;
-    require SpecificationDiff;
-    for my $side (qw(from to)) {
-        next unless exists $opt{$side};
-        die "Specify --$side only once\n" unless @{$opt{$side}} == 1;
-        $opt{$side} = $opt{$side}[0];
-    }
     my $from = number('from',1);
     my $to = exists $opt{to} ? number('to',1) : undef;
     my $binding = ProjectSpecification::inspect();
@@ -209,10 +200,31 @@ if ($command eq 'spec diff') {
             or die "No published revision $_\n";
         PortableSpecification::from_publication($binding->{project_id},$row);
     } ($from,$to);
-    my $result = SpecificationComparison::publications(@docs);
+    return SpecificationComparison::publications(@docs);
+}
+
+if ($command eq 'spec diff') {
+    require SpecificationDiff;
+    for my $side (qw(from to repository)) {
+        next unless exists $opt{$side};
+        die "Specify --$side only once\n" unless @{$opt{$side}} == 1;
+        $opt{$side} = $opt{$side}[0];
+    }
+    my $result;
+    if (exists $opt{repository}) {
+        require SpecificationGit;
+        $result = SpecificationGit::compare_commits(required('repository'),required('from'),$opt{to}//'HEAD');
+    } else {
+        $result = published_comparison();
+    }
     print $opt{json} ? $json->encode($result)."\n" : encode_utf8(SpecificationDiff::render($result));
     exit;
 }
+
+my $project = qsql(ProjectScope::key());
+my $db = "$Runs::dir/telos.sqlite3";
+
+sub spec_row { ProjectSpecification::spec_row($project,$_[0]) }
 
 if ($command eq 'spec export') {
     my $path = required('root');

@@ -114,6 +114,59 @@ sub read_document {
     return PortableSpecification::read_root("$dir");
 }
 
+sub resolve_commit {
+    my ($target,$name,$side) = @_;
+    my ($status,$oid,$err) = command($target,'','-c','core.warnAmbiguousRefs=true',
+        'rev-parse','--verify','--end-of-options',"$name^{commit}");
+    chomp $oid;
+    die "Expected an unambiguous local commit for --$side\n"
+        if $status || length($err) || !TelosObligations::object_id($oid);
+    return $oid;
+}
+
+sub snapshot_at {
+    my ($repo,$oid) = @_;
+    my $roots = git($repo,'','ls-tree','-z','--name-only',$oid,'--',
+        'specification.json','specification/specification.json','.servitor/specification.json');
+    my @names = split /\0/,$roots;
+    die "Conflicting specification roots at $oid\n" if @names > 1;
+    die "No portable specification at $oid. Compare commits in the specification repository itself.\n"
+        unless @names && $names[0] ne '.servitor/specification.json';
+    my $target = {%$repo,prefix=>$names[0] eq 'specification.json' ? '' : 'specification/'};
+    return read_document($target,tree_files($target,$oid));
+}
+
+# Read only local Git objects. Keep the per-worktree Git directory so
+# HEAD belongs to the selected checkout, not the primary worktree.
+sub compare_commits {
+    my ($path,$from,$to) = @_;
+    require SpecificationComparison;
+    local %ENV = %ENV;
+    delete @ENV{grep { /^GIT_/ } keys %ENV};
+    @ENV{qw(GIT_NO_LAZY_FETCH GIT_ALLOW_PROTOCOL GIT_OPTIONAL_LOCKS GIT_LITERAL_PATHSPECS)} = (1,'',0,1);
+    die "Expected a local Git repository directory\n" unless -d $path;
+    my $dir = git({},'','-C',$path,'rev-parse','--show-prefix','--absolute-git-dir');
+    die "Use the repository root for --repository\n" unless $dir =~ s/\A\n//;
+    my $repo = {repository=>SpecificationRoot::path_text($dir)};
+    # Resolve a shared base once so HEAD~2 and HEAD still agree if
+    # another process advances the branch between reads.
+    my (%bases,@commits);
+    for my $side (qw(from to)) {
+        my $ref = $side eq 'from' ? $from : $to;
+        # Permit ref names and numeric ancestry, excluding ranges, reflogs,
+        # object searches, paths and revision options.
+        my ($base,$suffix) = $ref =~ /\A(?!-)([^~^:\s{}]+)((?:[~^][0-9]*)*)\z/
+            or die "Invalid Git reference for --$side\n";
+        die "Invalid Git reference for --$side\n" if $base =~ /\.\./;
+        my $oid = $bases{$base} //= resolve_commit($repo,$base,$side);
+        push @commits,length($suffix) ? resolve_commit($repo,$oid.$suffix,$side) : $oid;
+    }
+    my %snapshots;
+    my @docs = map { $snapshots{$_} //= snapshot_at($repo,$_) } @commits;
+    my $result = SpecificationComparison::publications(@docs);
+    return {%$result,approval=>'unverified',from_commit=>$commits[0],to_commit=>$commits[1]};
+}
+
 sub base_files {
     my ($target,$head,$prior) = @_;
     my $prefix = $target->{prefix};

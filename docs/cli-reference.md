@@ -182,6 +182,18 @@ Run in the publishing Project. Both revisions must exist locally and satisfy `1 
 
 The default text view uses Linux `diff` for narrative changes. JSON includes `project_id`, `spec_id`, `title`, `from_revision`, `from_digest`, `to_revision`, `to_digest` and the [shared changes object](servitor.md#compare-a-saved-discussion-with-the-specification). The digests identify the portable snapshots. No Workspace, model invocation or new Run is required.
 
+### Compare Git snapshots
+
+```sh
+servitor telos spec diff --repository PATH --from REF [--to REF] [--json]
+```
+
+`PATH` selects a local checkout root, linked worktree root or bare repository. Both refs must resolve to commits in that repository. Use an unambiguous commit ID, branch or tag, optionally followed by numeric ancestry selectors such as `~3` or `^2`. The default target is the selected repository’s `HEAD`. Servitor resolves a shared base once. It rejects ranges, reflog selectors and file paths.
+
+Each commit must contain one portable specification at the root or under `specification/`. The layout can change between commits. The reader uses local Git objects, ignores replacement refs and never follows an implementation link. It checks both digests, requires matching Project and Spec IDs, and rejects an older target revision or different contents at the same revision. Equal snapshots are valid.
+
+The [publication comparison](#compare-two-published-revisions) fields and exit behavior apply. JSON also includes the full `from_commit` and `to_commit` IDs and `"approval":"unverified"`. Text includes both IDs and the same approval warning. [Examples](servitor.md#compare-specification-snapshots-in-git) show how to select endpoints without a Workspace or a local publication ledger.
+
 ### Export and read one specification revision
 
 Run these commands from a Project with a published, bound specification. Check the binding with `servitor project specification` first. Choose one of the [two layouts](project-specification.md#where-the-specification-lives). Both commands take the exact directory that will contain `project.md`.

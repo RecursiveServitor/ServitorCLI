@@ -52,8 +52,9 @@ See the [implementation plan](docs/plans/project-specification.md) for the first
 
 ## Portable specifications and multi-repository Projects
 
-- [ ] Compare two portable specification snapshots from Git without the publisher’s local state. Match the publisher’s changes for the same endpoints, reject conflicting identities and keep approval unverified.
+- [ ] Find specification revisions in a local Git history. On a branch with intervening code changes, identify the commits that introduced each snapshot and use them to reproduce a comparison. Flag conflicting copies of a revision and keep approval unverified.
 
+- [x] [Compare Git snapshots](docs/servitor.md#compare-specification-snapshots-in-git) without the publisher’s local state. All [13 Harbour and LastCall pairs](docs/reviews/git-specification-diff-2026-12-21.md) matched the publisher in fresh clones and bare repositories. Conflicting identities fail and approval stays unverified.
 - [x] [Export and read a published revision](docs/cli-reference.md#export-and-read-one-specification-revision) in a dedicated `<Project>.Specification` repository or an embedded `specification/` directory.
 - [x] [Resolve one Project identity](docs/cli-reference.md#find-or-link-a-specification) across dedicated, embedded and linked checkouts. [Tests](tests/specification-root.t) cover moves, conflicting roots and read-only clones.
 - [x] [Check decision authority](docs/cli-reference.md#inspect-an-edited-specification) across external edits, merges and delegated technical amendments. Rebuild the content index from Git alone.

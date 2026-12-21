@@ -199,4 +199,26 @@ for my $rev (1..3) {
     is($copy,$snapshots[$rev],"migrated revision $rev reads identically to the independent export");
 }
 ok(!-e "$dir/offline",'historical commits work without the ledger');
+
+my $ledger = get($db);
+for my $from (1..3) {
+    for my $to ($from..3) {
+        my @local = (qw(telos spec diff --from),$from,'--to',$to);
+        my $expected = one(@local,'--json');
+        my $published = run($cli,@local);
+        my ($a,$b) = map { $result->{history}[$_-1]{commit} } ($from,$to);
+        local $ENV{XDG_STATE_HOME} = "$dir/offline";
+        local $ENV{XDG_CONFIG_HOME} = "$dir/unconfigured";
+        my @git = (qw(telos spec diff --repository),"$dir/migrated",'--from',$a,'--to',$b);
+        is_deeply(one(@git,'--json'),{%$expected,from_commit=>$a,to_commit=>$b,approval=>'unverified'},
+            "Git reproduces publication data for $from to $to");
+        my $text = run($cli,@git);
+        like($text,qr/approval unverified\n\Q$a\E .* \Q$b\E\n/,"Git identifies both commits for $from to $to");
+        is($text =~ s/\A[^\n]*\n[^\n]*\n//r,$published =~ s/\A[^\n]*\n//r,
+            "Git reproduces publication changes for $from to $to");
+    }
+}
+ok(!-e "$dir/offline" && !-e "$dir/unconfigured",'Git comparisons need no local state');
+is(get($db),$ledger,'comparisons leave the publication ledger unchanged');
+reject(qr/No portable specification/,qw(diff --repository),"$dir/migrated",qw(--from HEAD~3));
 done_testing;

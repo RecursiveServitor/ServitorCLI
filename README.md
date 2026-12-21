@@ -64,6 +64,8 @@ To [see what changed](docs/servitor.md#compare-a-saved-discussion-with-the-speci
 
 Without a saved conversation, [compare two publications](docs/servitor.md#compare-published-revisions) from the publishing Project with `servitor telos spec diff --from 1 --to 3`. Omit `--to` for the current revision or add `--json` for structured changes.
 
+With only a [local Git clone](docs/servitor.md#compare-specification-snapshots-in-git), run `servitor telos spec diff --repository ./Ledger.Specification --from HEAD~1` to compare the last two commits. Git comparisons show both commit IDs and leave approval unverified.
+
 The publishing Project uses its own Run and [approval workflow](docs/servitor.md#submit-a-saved-change-to-the-publishing-project).
 
 If the brief conflicts with the newer revision, reopen the Project and [revisit the saved brief](docs/servitor.md#revisit-a-saved-brief) with `servitor workspace telos --name review --from "$conversation_id"`. The new discussion keeps the original conversation intact.

@@ -85,7 +85,10 @@ sub render {
     my $to = $preview->{to_revision} // $preview->{opened_revision} // $preview->{current_revision};
     my $label = exists $preview->{opened_revision} ? 'last opened' : 'published';
     $title //= $preview->{title} // $preview->{current}{title};
-    my $out = "$title · $source revision $from → $label revision $to\n";
+    my $out = exists $preview->{from_commit}
+        ? "$title · Spec revision $from → $to · Git · approval unverified\n"
+            . "$preview->{from_commit} → $preview->{to_commit}\n"
+        : "$title · $source revision $from → $label revision $to\n";
     $out .= "Already submitted against revision $preview->{target_revision}.\n" if ($preview->{status}//'') eq 'recorded';
     my $body = '';
     $body .= "\n".narrative($changes->{narrative},$from,$to) if $changes->{narrative};
