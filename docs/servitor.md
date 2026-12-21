@@ -1306,6 +1306,42 @@ A report starts as `incomplete`. It becomes `verified` when every selected workf
 
 To see which earlier results still have the same contract scope, run `servitor project reconcile` or select a target with `--revision N`. The [reconciliation report](telos-workflow.md#reconcile-a-changed-specification) includes in-flight Work and late evidence. Historical verification stays attached to the original revision.
 
+### Open or export a verified deliverable
+
+Run these commands from the Project checkout. They work even when its default branch has no commits.
+
+```sh
+servitor project deliverable
+servitor project deliverable --open ../review
+servitor project deliverable --export ../release
+```
+
+The first command prints a receipt. The other two create independent copies of the checked commit. `--open` creates a shallow Git repository with a detached HEAD and no remote. `--export` writes only the tracked files. For a stored artifact, use `--export ../guide.md` to save a single file with its digest checked. No command starts the delivered program or publishes a branch.
+
+The default requires one Spec and one verified result on its latest reported revision. An incomplete revision stops the command even if an earlier revision succeeded. Use `--spec REF` for a particular revision. To choose among several outputs or retrieve one verified workflow from an incomplete publication, copy its `instance` from `servitor project deliveries`.
+
+```sh
+servitor project deliverable --spec "$spec" --instance "$instance" --open ../earlier
+```
+
+The receipt reports the selected workflow's `status` and the publication's `delivery_status` separately. Reading a result leaves every outstanding obligation in place. For a verified repository set, inspect `repositories` and add `--repository NAME` to copy one member. The whole set must still match verification.
+
+Choose a new path in an existing directory outside Git and Servitor metadata. Servitor stages the copy privately and installs it using Linux no-replace rename. Git copies preserve the raw blob contents and executable bits, including files marked `export-ignore`. Checkout filters and archive substitutions do not run. Trees containing symlinks or submodules are refused.
+
+#### Map the checked branch in a Workspace
+
+`git.retained_by` lists local branches and tags containing the commit. A newer branch can contain the commit but show different files. Only branches pointing directly at the commit and supported by Project mappings appear in `git.workspace_mappings`. Each entry's `options` is an argument array for `servitor project open`. For a single Git output the suggested name is `app`. Use the declared name if your Project requires a different one. Repository sets use their configured names.
+
+For example, from the [LastCall checkout](reviews/deliverable-access-2026-12-21.md) the operator can save this mapping in a Workspace.
+
+```sh
+servitor project open ../LastCall.Specification.git \
+  --repository app=. --branch app=private/lastcall-rev2-ab5ec13e \
+  --expect-commit app=249bcaf0962e0453f322c2c01f81c70f1f4621b1
+```
+
+If the branch has moved, the guard rejects the mapping before saving it. The mapping changes only the Workspace. Later opens follow the branch unless you repeat the guard. Use `project deliverable --open` when you need an independent copy at the verified commit.
+
 ### When an accepted correction covers an earlier delivery
 
 A Project can report `verified` even though the original repository delivery still shows `incomplete`. In the [payout repair](reviews/live-payout-repair-2026-12-20.md#project-status-after-acceptance), a new commit restored the correct client behavior. The original delivery still refers to the previous client commit. Its `covered_by` link identifies the correction's Work, workflow instance, verifier action, candidate and acceptance evidence. The newer workflow holds the current deliverable.

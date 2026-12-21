@@ -31,6 +31,8 @@ Use `servitor init` to [initialize the project](servitor.md#initialize-and-start
 foreground. The controller composes Workflow, the queue, Telos, and execution through
 scheduled providers or local executables. See the [Servitor guide](servitor.md) for the policy,
 executor protocol, inspection commands, and recovery behavior.
+Use `servitor project deliverable [--spec REF] [--instance ID] [--repository NAME]` to [inspect a verified result](servitor.md#open-or-export-a-verified-deliverable). Add `--open DIR` for a detached Git checkout or `--export PATH` for tracked files or a stored artifact. For a suggested Workspace mapping, `servitor project open` accepts `--expect-commit NAME=OID` to check the branch before saving.
+
 Both Project initialization commands accept `--setup-timeout-seconds N` and an optional `--setup-timeout-retries N` for [read-only Setup design](servitor.md#recover-a-stalled-read-only-stage). Inspect `setup_recovery` in the installation receipt and `servitor workflow check setup` for current settings.
 
 For a failed visit, copy `retry.command` from `servitor action list --state failed`. Use the same command after a lost acknowledgement.

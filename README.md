@@ -103,7 +103,9 @@ To keep the specification in Git from its first publication, [configure a local 
 servitor project deliveries
 ```
 
-Each report links the approved revision to the selected workflows, verification attempts, remaining gaps and outputs. Retrieve a stored document with `servitor executor get REF > guide.md`, using its `deliverable.ref`. A Git deliverable can instead identify a verified commit. Publishing to a branch requires [explicit project configuration](docs/servitor.md#choose-an-execution-example).
+Each report links the approved revision to its workflows, checks, remaining gaps and outputs. For the guide above, save the verified document with `servitor project deliverable --export ../guide.md`.
+
+For Git delivery, [open the verified commit](docs/servitor.md#open-or-export-a-verified-deliverable) with `servitor project deliverable --open ../review` or copy its files with `servitor project deliverable --export ../release`. Both work on an empty default branch. Publishing to a branch requires [explicit project configuration](docs/servitor.md#choose-an-execution-example).
 
 ## Operating a project
 

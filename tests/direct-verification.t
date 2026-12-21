@@ -7,6 +7,7 @@ use File::Temp qw(tempdir);
 use FindBin;
 use lib "$FindBin::Bin/../lib";
 use GitWorkspace qw(git);
+use WorkflowCheck ();
 use JSON::PP;
 use Test::More;
 use Time::HiRes qw(sleep);
@@ -196,13 +197,61 @@ print {$fh} encode_json({result=>{$result->{outcome}=>{refs=>$result->{refs},ext
 CODEX
 }
 
+sub delivery_access {
+    my ($dir,$report,$oid) = @_;
+    my $member = $report->{workflows}[0];
+    my $git = $member->{deliverable}{git};
+    is($git->{commit},$oid,'report names exact verified commit');
+    is_deeply($git->{retained_by},['refs/heads/retain'],'report names retaining branch');
+    is_deeply($git->{workspace_mappings},[{branch=>'retain',options=>['--repository',"app=$dir",
+        '--branch','app=retain','--expect-commit',"app=$oid"]}],'explicit guarded mapping');
+    my @get = qw(project deliverable);
+    my $initial = git('show-ref');
+    my $index = git('write-tree');
+    my $registrations = git('worktree','list','--porcelain');
+    my $selected = one(@get);
+    is($selected->{instance},$member->{instance},'unique latest result');
+    is($selected->{status},'verified','selected workflow is verified');
+    is($selected->{delivery_status},$report->{status},'overall delivery status is separate');
+    my $checkout = one(@get,'--open','my view');
+    is($checkout->{opened},"$dir/my view",'opened into a path with spaces');
+    is(git('-C','my view','rev-parse','HEAD'),$oid,'exact commit');
+    is(git('-C','my view','branch','--show-current'),'','detached');
+    is(git('-C','my view','remote'),'','no remote configured');
+    is(git('-C','my view','status','--porcelain'),'','clean checkout');
+    is(git('symbolic-ref','HEAD'),'refs/heads/main','default branch still unborn');
+    is(git('show-ref'),$initial,'all original refs unchanged');
+    is(git('write-tree'),$index,'same source index');
+    is(git('worktree','list','--porcelain'),$registrations,'no worktree registration');
+    my $new = git('commit-tree',git('write-tree'),'-p',$oid,'-m','later work');
+    git('update-ref','refs/heads/retain',$new,$oid);
+    git('tag','checked',$oid);
+    my $after = one(@get,'--instance',$member->{instance});
+    is_deeply($after->{git}{retained_by},[qw(refs/heads/retain refs/tags/checked)],'advanced branch and tag retain output');
+    is_deeply($after->{git}{workspace_mappings},[],'no mapping for a descendant or tag');
+    is(one(@get,'--spec',$report->{spec},'--export','files')->{ref},$oid,'export ignores newer branch tip');
+    is(read_file('files/source'),"hello\n",'export reads committed bytes');
+    ok(!-e 'files/.git' && !-e 'files/.servitor','plain verified tree');
+    is(read_file('source'),"local change\n",'uncommitted source intact');
+    symlink 'files','link' or die $!;
+    mkdir 'empty' or die $!;
+    for my $args ([qw(--export files)],[qw(--open empty)],[qw(--export link)],
+            [qw(--open .git/other)],['--instance','unknown','--export','bad'],
+            ['--instance',$member->{instance},'--spec','wrong','--export','bad'],
+            [qw(--repository app --open bad)],[qw(--open bad --export bad)]) {
+        my ($status,$out) = WorkflowCheck::command('',$cli,@get,@$args);
+        ok($status && !$out,"reject @$args");
+    }
+    ok(!-e 'bad' && !-e '.git/other' && -l 'link','no partial or overwritten destination');
+}
+
 sub exercise {
     my ($mode) = @_;
     my $dir = tempdir(CLEANUP=>1);
     local %ENV = (HOME=>$dir,PATH=>"$dir:/usr/bin:/bin",XDG_STATE_HOME=>"$dir/state",FIXTURE=>$dir,MODE=>$mode);
     chdir $dir or die $!;
     make_path('.servitor/providers');
-    git('init','-q');
+    git('init','-q','-b','main');
     git('config','user.name','trial');
     git('config','user.email','trial@example.org');
     put('source',"hello\n");
@@ -217,15 +266,20 @@ esac
 echo passed
 CHECK
     git('add','source','check');
-    git('commit','-qm','base');
+    git('commit','-qm','base') unless $mode eq 'access';
     if ($mode eq 'repair') {
         put('source',"wrong\n");
         git('add','source');
     }
-    my $oid = $mode eq 'inline' ? git('rev-parse','HEAD') :
+    my $oid = $mode eq 'access' ? git('commit-tree',git('write-tree'),'-m','first') :
+        $mode eq 'inline' ? git('rev-parse','HEAD') :
         git('commit-tree',git('write-tree'),'-p','HEAD','-m','candidate');
     git('restore','--staged','--worktree','source') if $mode eq 'repair';
     git('update-ref','refs/heads/retain',$oid);
+    if ($mode eq 'access') {
+        put('source',"local change\n");
+        git('add','source');
+    }
     $ENV{CANDIDATE}=$oid;
     configure($mode);
     ok(one(qw(workflow check implementation --file flow.json))->{ok},'permitted generated policy');
@@ -291,6 +345,7 @@ CHECK
         ok($writer->{actual_executor_route}{git_write},'opt-in reaches implementation');
         ok(!action('review')->{data}{actual_executor_route}{git_write},'verifier has no added grant');
     }
+    delivery_access($dir,$report,$oid) if $mode eq 'access';
     if ($mode eq 'direct') {
         my $suite = action('suite')->{id};
         is_deeply([map { $_->{job_basis} } @{$report->{workflows}[0]{checks}}],
@@ -328,7 +383,7 @@ CHECK
     chdir '/' or die $!;
 }
 
-for my $mode (@ARGV ? @ARGV : qw(capability direct callback inline repair failed incomplete paused stale reported mismatch missing)) {
+for my $mode (@ARGV ? @ARGV : qw(access capability direct callback inline repair failed incomplete paused stale reported mismatch missing)) {
     subtest $mode => sub { exercise($mode) };
 }
 done_testing;

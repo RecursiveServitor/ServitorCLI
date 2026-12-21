@@ -318,6 +318,11 @@ for my $kind (qw(document software)) {
         open my $file,'-|',$cli,'executor','get',$item->{deliverable}{ref} or die $!;
         is(do { local $/; <$file> },"# Field guide\n\nLook north.\n",'finished document retrievable');
         close $file or die;
+        my $export = one(qw(project deliverable --instance),$child,qw(--export guide.md));
+        is($export->{ref},$delivery->{candidate},'export uses the verified artifact');
+        open my $saved,'<:raw','guide.md' or die $!;
+        is(do { local $/; <$saved> },"# Field guide\n\nLook north.\n",'exact document bytes');
+        close $saved or die $!;
         like($item->{checks}[0]{gap},qr/Missing verification/,'settled omission triggered checking again');
         open my $reader,'<','.servitor/workflows.json' or die $!;
         my $registry = decode_json(do { local $/; <$reader> });

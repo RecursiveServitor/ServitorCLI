@@ -134,6 +134,12 @@ is($mapped->{repositories}{client}{branch},'review','local branch');
 is($mapped->{repositories}{service}{commit},$owner->{repositories}{service}{commit},'independent clone, identical commit');
 my $index = "$dir/config/servitor/workspaces/independent/.servitor/projects.json";
 my $inode = (stat $index)[1];
+is_deeply(open_project(@retry,'--expect-commit',"client=$mapped->{repositories}{client}{commit}"),$mapped,
+    'exact tip guard accepts existing mapping');
+reject(qr/expected commit/,@retry,qw(--branch client=main --expect-commit), 'client='.('0' x 40));
+reject(qr/Expected distinct/,@retry,qw(--expect-commit client=bad --expect-commit client=bad));
+reject(qr/Undeclared/,@retry,qw(--expect-commit service2=bad));
+is((stat $index)[1],$inode,'rejected guard does not change saved bindings');
 chdir 'api' or die $!;
 is_deeply(open_project(@retry),$mapped,'reopen by ID from another directory');
 is((stat $index)[1],$inode,'unchanged replay leaves the registry intact');

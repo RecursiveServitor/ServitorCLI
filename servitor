@@ -69,6 +69,7 @@ Usage: servitor COMMAND [options]
   project composer [--file PATH]
   project subscriptions
   project deliveries [--spec REF | --spec-id UUID]
+  project deliverable [--spec REF] [--instance ID] [--repository NAME] [--open DIR | --export PATH]
   project snapshot --ref snapshot:DIGEST
   project reflections
   project followups
@@ -117,6 +118,7 @@ my %options = (
     'project submit' => [qw(help|h from=s workspace=s preview diff accept-revision=s@)],
     'project composer' => [qw(file=s json)],
     'project deliveries' => [qw(spec=s spec-id=s@ json)],
+    'project deliverable' => [qw(help|h spec=s instance=s repository=s open=s export=s json)],
     'project subscriptions' => [], 'project snapshot' => [qw(ref=s json)], 'project reflections' => [qw(json)],
     'project assess' => [qw(id=s assessment=s grant=s)], 'project assessments' => [qw(id=s assessment=s json)],
     'project compare' => [qw(id=s case=s grant=s)], 'project comparison' => [qw(id=s case=s json)],
@@ -129,6 +131,20 @@ my %options = (
 my %opt;
 die $help unless exists $options{$command}
     && GetOptionsFromArray(\@ARGV, \%opt, @{$options{$command}});
+if ($command eq 'project deliverable' && $opt{help}) {
+    print <<'DELIVERABLE';
+Usage: servitor project deliverable [--spec REF] [--instance ID] [--repository NAME]
+          [--open DIR | --export PATH]
+
+Inspect the single verified result of the latest approved revision. Use
+project deliveries to choose an explicit workflow instance for other results.
+For a repository set, choose a member with --repository NAME before copying.
+--open creates an independent detached Git checkout. --export writes the
+tracked files without Git metadata or saves a verified artifact as one file.
+Use a new destination. Nothing is executed or published.
+DELIVERABLE
+    exit;
+}
 if ($command eq 'project submit' && $opt{help}) {
     print <<'SUBMIT';
 Usage: servitor project submit --from CONVERSATION [--workspace NAME] [--preview | --diff | --accept-revision N]
@@ -2571,10 +2587,16 @@ if ($command eq 'workflow catalog') {
     line($_) for Reflection::records($db,$project);
 } elsif ($command eq 'project snapshot') {
     line(Quiescence::snapshot($db,$project,$opt{ref}));
+} elsif ($command eq 'project deliverable') {
+    require ProjectDeliverable;
+    line(ProjectDeliverable::resolve($db,$project,\%opt));
 } elsif ($command eq 'project deliveries') {
     require ProjectDeliveries;
+    require ProjectDeliverable;
+    local @ENV{qw(GIT_NO_LAZY_FETCH GIT_ALLOW_PROTOCOL GIT_OPTIONAL_LOCKS GIT_NO_REPLACE_OBJECTS)} = (1,'',0,1);
     for my $report (ProjectDeliveries::reports($db,$project,$opt{spec})) {
         next if defined($delivery_spec_prefix) && index($report->{spec},$delivery_spec_prefix) != 0;
+        ProjectDeliverable::describe($_) for @{$report->{workflows}};
         line($report);
     }
 } elsif ($command eq 'project repositories') {

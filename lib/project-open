@@ -23,19 +23,20 @@ use Workspace ();
 my $help = <<'HELP';
 Usage: servitor project open [PATH | --id PROJECT_ID] [--workspace NAME]
           [--repository NAME=PATH ...] [--branch NAME=BRANCH ...]
-          [--profile NAME] [--show] [--replace]
+          [--expect-commit NAME=OID ...] [--profile NAME] [--show] [--replace]
        servitor project open --list [--workspace NAME]
 
 Open a specification checkout, linked implementation, dedicated bare
 repository or tracked publisher. PATH defaults to the current directory.
 --show includes the document. --list shows the last opened revision.
-Map logical names to local Git roots. Branches default to main. The profile
-defaults to the Workspace's telos profile. Use --replace to change the source
-or reset the local mappings and profile. Opening grants no execution or
+Map logical names to local Git roots. Branches default to main.
+--expect-commit checks a branch tip before saving. Later opens follow the branch.
+The profile defaults to the Workspace's telos profile. Use --replace to switch
+sources or reset local mappings and profile. Opening grants no execution or
 publication authority. No provider, network operation or checkout is started.
 HELP
 my %o;
-die $help unless GetOptions(\%o,qw(help|h workspace=s id=s repository=s@ branch=s@ profile=s list show replace));
+die $help unless GetOptions(\%o,qw(help|h workspace=s id=s repository=s@ branch=s@ expect-commit=s@ profile=s list show replace));
 if ($o{help}) { print $help; exit }
 my $workspace = delete($o{workspace}) // 'default';
 die $help if @ARGV > 1 || (@ARGV && defined $o{id}) || ($o{list} && (@ARGV || keys(%o)>1));
@@ -157,7 +158,8 @@ sub repositories {
     my ($members,$saved) = @_;
     my $paths = mappings($o{repository});
     my $branches = mappings($o{branch});
-    my %names = map { $_=>1 } (keys %$saved,keys %$paths,keys %$branches);
+    my $expected = mappings($o{'expect-commit'});
+    my %names = map { $_=>1 } (keys %$saved,keys %$paths,keys %$branches,keys %$expected);
     my (%bindings,%pins,%seen);
     for my $name (sort keys %names) {
         die "Undeclared repository '$name'\n" if $members && !$members->{$name};
@@ -167,6 +169,8 @@ sub repositories {
         my $branch = $branches->{$name} // $prior->{branch} // 'main';
         my $target = SpecificationGit::target(encode_utf8($path),$branch,0);
         my $commit = RepositoryEvidence::commit($target,$name,\%seen);
+        die "Branch '$branch' for '$name' does not point to the expected commit. Check the delivery again.\n"
+            if exists $expected->{$name} && $expected->{$name} ne $commit;
         $bindings{$name} = {path=>$path,branch=>$branch};
         $pins{$name} = {%{$bindings{$name}},commit=>$commit};
     }
