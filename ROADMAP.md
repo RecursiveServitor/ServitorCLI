@@ -4,7 +4,7 @@
 
 ## Workspace and Project setup
 
-- [ ] Exercise the large-report handoff in a fresh operator-led installation with generated Setup and a bounded read-only review. Confirm the same report survives a verification timeout.
+- [x] [Verify large reports across live timeouts and automatic retries](docs/reviews/cratesplit-live-timeout-2026-12-22.md). Two clean installations retained all 8,388,742 bytes. One exhausted its retry allowance and refused export. The other verified the same commit and report in a fresh review session. The [receipt and byte audit](docs/reviews/report-handoff/audit.mjs) checks both outcomes.
 
 - [x] [Use Servitor to develop its own verification controls](docs/reviews/servitor-self-development-2026-12-22.md). The first review caught a custom workflow that could change the candidate during a timeout retry. Servitor repaired it and passed all eight obligations. Both initialization paths now accept [verification deadlines and retry limits](docs/servitor.md#configure-delivery-verification).
 

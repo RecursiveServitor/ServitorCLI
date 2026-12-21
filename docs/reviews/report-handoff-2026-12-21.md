@@ -26,7 +26,7 @@ The first live reviewer ran its checks and then stopped reporting progress. Afte
 
 The second reviewer returned a verdict in 26 seconds. It independently ran the example, checked the exact stdout bytes and exit status, compared SHA-256 and length against a new fixture run and inspected the binary sequence. All three observations passed, covering both behavior and retention. I drained the controller, confirmed no pending reservations and repeated the read-only byte comparison. The interrupted attempt did not provide final token usage.
 
-The approval and Setup in this trial were scripted. The next acceptance case is a clean installation with generated Setup and a bounded review.
+The approval and Setup in this trial were scripted. The [follow-up trial](cratesplit-live-timeout-2026-12-22.md) used clean installations with live Setup, supervisor timeouts and automatic review retries.
 
 ## Regression checks
 
