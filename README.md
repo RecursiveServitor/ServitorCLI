@@ -115,6 +115,8 @@ Each report links the approved revision to its workflows, checks, remaining gaps
 
 For Git delivery, [open the verified commit](docs/servitor.md#open-or-export-a-verified-deliverable) with `servitor project deliverable --open ../review` or copy its files with `servitor project deliverable --export ../release`. Both work on an empty default branch. Publishing to a branch requires [explicit project configuration](docs/servitor.md#choose-an-execution-example).
 
+When a Git delivery includes a test report, the receipt's `test_run.ref` lets you [retrieve the implementation log](docs/servitor.md#retrieve-a-test-report) after scratch cleanup. The reviewer's findings remain in `servitor project deliveries`.
+
 If a later workflow verified the result but the publication remains incomplete, inspect each blocked selection in `servitor project deliveries`. [Review the later evidence](docs/servitor.md#resolve-a-selection-blocked-before-verification) before deciding whether it covers an earlier gap.
 
 ## Operating a project

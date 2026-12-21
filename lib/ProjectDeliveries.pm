@@ -51,6 +51,8 @@ sub member {
     } elsif ($item->{repository_review} && $item->{repository_review}{applicability} eq 'recheck') {
         $item->{gap_code} = 'repository_inputs';
         $item->{gap} = 'The verified repository inputs changed or are unavailable.';
+    } elsif (!$historical && $last->{test_run} && !DeliveryEvidence::report_available($last->{test_run},$last->{candidate})) {
+        $item->{gap} = 'The implementation test report is missing or corrupt.';
     } elsif (!$historical && !$item->{repository_review} && !DeliveryEvidence::available($last->{kind},$last->{candidate})) {
         $item->{gap} = 'The verified output is no longer available.';
     } else {

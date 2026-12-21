@@ -1022,7 +1022,7 @@ a separate diagnosis route if needed. Avoid mixing `reported` with the split
 outcomes. The two-outcome form still returns every normal exit for inspection.
 
 The verifier uses the most recent submission in transition history. Inline
-submissions carry `test_run`. A direct transition supplies a JSON string in
+submissions carry [a retained `test_run` report](#retrieve-a-test-report). A direct transition supplies a JSON string in
 `job_result` with the exit status, check name, command output summary and
 candidate. Earlier submissions can leave old values in the combined refs.
 Check the current receipt against the committed source and independently
@@ -1407,6 +1407,23 @@ servitor project deliverable --spec "$spec" --instance "$instance" --open ../ear
 The receipt reports the selected workflow's `status` and the publication's `delivery_status` separately. Reading a result leaves every outstanding obligation in place. For a verified repository set, inspect `repositories` and add `--repository NAME` to copy one member. The whole set must still match verification.
 
 Choose a new path in an existing directory outside Git and Servitor metadata. Servitor stages the copy privately and installs it using Linux no-replace rename. Git copies preserve the raw blob contents and executable bits, including files marked `export-ignore`. Checkout filters and archive substitutions do not run. Trees containing symlinks or submodules are refused.
+
+#### Retrieve a test report
+
+For a verified Git commit with a submitted implementation report, use the same Project and Servitor state directory. This example uses `jq` to select the report.
+
+```sh
+ref=$(servitor project deliverable | jq -er '.test_run.ref') &&
+  servitor executor get "$ref" > report.log
+```
+
+The receipt's `test_run` records the submitting action, full candidate ID, SHA-256 reference and byte count. `verification_action` identifies the separate check. For earlier attempts, inspect `workflows[].checks[]` in `servitor project deliveries`. Each check retains its own `verification` and validated `observations`. A timeout can retain the submission even when there are no completed findings.
+
+**For implementers**, run `servitor executor put < report.log` before cleaning up. Use the returned `ref` string as `test_run` alongside `candidate`. This preserves arbitrary bytes. If the executor cannot write to the artifact store, return the report text inline. Servitor stores that text as UTF-8. Include the commit ID, commands, exit statuses, results and gaps. Never submit just a filename. The controller does not open executor-supplied paths.
+
+**For reviewers**, read `delivery_check.test_run.ref` with `servitor executor get`. Compare the contents to the submitted commit and independently probe the requirements. The binding identifies who submitted which bytes for a commit. It cannot certify what commands actually ran. A fresh submission starts a new binding even if the commit is unchanged. Direct named checks continue to supply `job_result`.
+
+The Project's local artifact store survives removal of the test scratch directory. Keep Servitor state outside that directory. A Git clone or source export alone does not carry the reports. Missing or corrupt evidence triggers repair during verification and makes a previously verified result appear incomplete on inspection. Earlier path-only receipts remain unchanged.
 
 #### Map the checked branch in a Workspace
 

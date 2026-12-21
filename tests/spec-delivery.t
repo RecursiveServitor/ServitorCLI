@@ -175,8 +175,21 @@ if ($visit eq 'implement') {
     system(qw(git commit -qm candidate)) == 0 or die;
     chomp(my $oid = read_cmd(qw(git rev-parse HEAD)));
     my $output = read_cmd('./greet');
-    result('submitted',candidate=>$oid,test_run=>encode_json({
-        candidate=>$oid,command=>'./greet',status=>0,stdout=>$output}));
+    my $report = encode_json({candidate=>$oid,command=>'./greet',status=>0,stdout=>$output});
+    result('submitted',candidate=>$oid,test_run=>'/tmp/obsolete-report')
+        if !$repair && $brief eq 'Publish the repaired executable to preview.';
+    result('submitted',candidate=>$oid,test_run=>$report) unless $repair;
+    my $scratch = File::Temp::tempdir(CLEANUP=>1);
+    open my $log,'>:raw',"$scratch/report" or die $!;
+    print {$log} $report;
+    close $log or die $!;
+    open STDIN,'<:raw',"$scratch/report" or die $!;
+    my $stored = decode_json(read_cmd($cli,qw(executor put)));
+    open STDIN,'<','/dev/null' or die $!;
+    unlink "$scratch/report" or die $!;
+    rmdir $scratch or die $!;
+    die if -e $scratch;
+    result('submitted',candidate=>$oid,test_run=>$stored->{ref});
 }
 die unless $ENV{SERVITOR_READ_ONLY};
 my $candidate = $r->{refs}{candidate};
@@ -188,7 +201,11 @@ if ($kind eq 'document') {
     die unless read_cmd(qw(git rev-parse HEAD)) eq "$candidate\n";
     $proof = read_cmd('./greet');
     my ($submission) = reverse grep { $_->{source} eq 'implement' } @{$r->{history}};
-    my $run = decode_json($submission->{refs}{test_run});
+    my $pin = $r->{delivery_check}{test_run};
+    die unless $pin->{action} eq $submission->{operation_id} && $pin->{candidate} eq $candidate;
+    my $bytes = read_cmd($cli,qw(executor get),$pin->{ref});
+    die unless length($bytes) == $pin->{bytes};
+    my $run = decode_json($bytes);
     die "Run does not match the candidate" unless $run->{candidate} eq $candidate
         && $run->{command} eq './greet' && $run->{status} == 0 && $run->{stdout} eq $proof;
 }
@@ -416,6 +433,18 @@ for my $kind (qw(document software)) {
     } else {
         isnt($history->[0]{refs}{candidate},$delivery->{candidate},'defect repaired on fresh commit');
         is($item->{checks}[1]{candidate},$item->{checks}[2]{candidate},'test and review cover the same revision');
+        my ($first,$fixed,$timeout,$final) = map { $_->{test_run} } @{$item->{checks}};
+        is($first->{action},$history->[0]{operation_id},'inline evidence cites original submission');
+        is($fixed->{action},$history->[2]{operation_id},'file evidence cites repaired submission');
+        isnt($first->{ref},$fixed->{ref},'repair has fresh evidence');
+        is_deeply($timeout,$fixed,'deadline preserves the submission');
+        is_deeply($final,$fixed,'review retry preserves the submission');
+        is_deeply(one(qw(executor get),$final->{ref}),
+            {candidate=>$delivery->{candidate},command=>'./greet',status=>0,stdout=>"hello\n"},
+            'can reopen the report after scratch removal in a new process');
+        is_deeply(one(qw(project deliverable --instance),$child)->{test_run},$final,
+            'operator receipt identifies the same retained report');
+        is($delivery->{observations}[0]{detail},"Observed hello\n",'independent observation retained');
         my $late = $item->{checks}[2];
         like($late->{gap},qr/Read-only check reached its 2s attempt limit/,'workflow receives an explicit deadline gap');
         is($late->{candidate},$item->{checks}[3]{candidate},'fresh check covers the same commit');
@@ -460,6 +489,10 @@ for my $kind (qw(document software)) {
         is($published->{status},'verified','verified branch delivery');
         is_deeply([map { $_->{status} } @{$published->{workflows}[0]{checks}}],
             [qw(repair verified verified)],'untimed project checks continue normally');
+        my $refused = $published->{workflows}[0]{checks}[0];
+        like($refused->{gap},qr/servitor executor put/,'scratch path leads to actionable repair');
+        ok(!$refused->{verification} && !one(qw(action show),$refused->{action})->{data}{attempt_id},
+            'no verifier invocation for unusable report');
         my $output = $published->{workflows}[0]{deliverable};
         is($output->{target},'refs/heads/preview','delivery report identifies the authorized target');
         is(qx(git rev-parse preview),"$output->{ref}\n",'checked revision actually published');

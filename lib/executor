@@ -3,12 +3,7 @@ use strict;
 use warnings;
 use FindBin;
 use lib $FindBin::Bin;
-use Digest::SHA ();
 use ExecutorArtifact ();
-use Errno qw(EEXIST);
-use File::Path qw(make_path);
-use File::Temp qw(tempfile);
-use IO::Handle;
 use JSON::PP;
 use ProjectScope ();
 use Runs ();
@@ -145,34 +140,6 @@ sub trace {
         (@routes ? (executor_routes=>\@routes) : ())};
 }
 
-sub put {
-    my $dir = ExecutorArtifact::directory();
-    make_path($dir,{mode=>0700});
-    my ($fh,$tmp) = tempfile(DIR=>$dir,UNLINK=>1);
-    my $sha = Digest::SHA->new(256);
-    my $bytes = 0;
-    while (1) {
-        my $n = read STDIN, my $chunk, 65536;
-        die "Read input: $!\n" unless defined $n;
-        last unless $n;
-        $sha->add($chunk);
-        print {$fh} $chunk or die "Write artifact: $!\n";
-        $bytes += $n;
-    }
-    $fh->sync or die "Sync artifact: $!\n";
-    close $fh or die "Close artifact: $!\n";
-    my $digest = $sha->hexdigest;
-    # Publish only complete bytes. Concurrent identical submissions share a ref.
-    unless (link $tmp,"$dir/$digest") {
-        die "Publish artifact: $!\n" unless $! == EEXIST;
-        ExecutorArtifact::artifact($digest);
-    }
-    unlink $tmp or die "Remove temporary file: $!\n";
-    open my $directory,'<',$dir or die "Open artifact directory: $!\n";
-    $directory->sync or die "Sync artifact directory: $!\n";
-    return {ref=>"sha256:$digest",bytes=>$bytes};
-}
-
 if ($cmd eq 'context') {
     my $path = $ENV{SERVITOR_EXECUTOR_REQUEST} // die "No workflow dispatch in this environment\n";
     open my $fh,'<:raw',$path or die "Open dispatch request: $!\n";
@@ -181,7 +148,7 @@ if ($cmd eq 'context') {
 } elsif ($cmd eq 'trace') {
     print encode_json(trace($ARGV[0])),"\n";
 } elsif ($cmd eq 'put') {
-    print encode_json(put()),"\n";
+    print encode_json(ExecutorArtifact::put(\*STDIN)),"\n";
 } else {
     my ($digest) = $ARGV[0] =~ /\Asha256:([a-f0-9]{64})\z/ or die "Expected sha256:DIGEST\n";
     my $fh = ExecutorArtifact::artifact($digest);

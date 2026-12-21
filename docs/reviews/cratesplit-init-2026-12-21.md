@@ -95,4 +95,4 @@ Both Runs ended with zero pending provider attempts. The obligation breakdown wa
 
 The regression run passed 747 tests in 11 suites. A separate [capability scenario](../../tests/direct-verification.t) passed all 25 assertions, including a blocked implementation without a suitable route, recovery under the original Run and a read-only verifier.
 
-The next acceptance case should check whether test evidence can be recovered after the original scratch directory disappears. Preserve the link to the exact candidate and keep the reviewer’s own observations separate from implementation reports.
+The [evidence retention replay](cratesplit-evidence-2026-12-21.md) recovered the original report bytes after removing the replay's scratch directory. It checked the candidate binding and compared the reviewer’s observations separately.

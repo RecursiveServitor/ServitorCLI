@@ -113,6 +113,8 @@ sub resolve {
     my $receipt = {spec=>$report->{spec},delivery_status=>$report->{status},status=>$item->{status},
         instance=>$item->{instance},
         selection=>$item->{selection},verification_action=>$item->{checks}[-1]{action},%$output};
+    my $run = $item->{checks}[-1]{test_run};
+    $receipt->{test_run} = $run if $run;
     my $name = $opts->{repository};
     my ($root,$commit);
     if ($output->{kind} eq 'git_repositories') {

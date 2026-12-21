@@ -4,7 +4,9 @@
 
 ## Workspace and Project setup
 
-- [ ] Exercise test evidence retention after the original scratch directory disappears. Bind the implementation report to the checked candidate and preserve the separate verification findings.
+- [ ] Repeat clean installation with a live executor and confirm the generated workflow hands off a readable test report under the normal sandbox. Retrieve the evidence after scratch cleanup.
+
+- [x] [Retain implementation reports after scratch cleanup](docs/reviews/cratesplit-evidence-2026-12-21.md). A scripted CrateSplit replay recovered all 59,338 bytes and kept the eight review observations separate. [Controller tests](tests/spec-delivery.t) cover resubmission and interrupted review. [Integrity tests](tests/test-run-evidence.t) cover provenance, corruption and missing artifacts.
 
 - [x] [Repeat CrateSplit without editing provider JSON](docs/reviews/cratesplit-init-2026-12-21.md). Only implementation received Git write permission. The first candidate passed all eight obligations and 324 independent export checks.
 - [x] [Choose model, effort and Git write permission during Project initialization](docs/servitor.md#choose-the-initial-project-route). [Creation tests](tests/project-create.t) cover replay after edits and [installation tests](tests/project-init.t) check that read-only stages receive no Git grant.

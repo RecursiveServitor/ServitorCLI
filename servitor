@@ -849,6 +849,9 @@ sub prepare {
         my $edges = component('workflow','transition','list','--id',$instance->{id});
         my $submission = $work ? ($stage->{candidate_transition} // 'submit_candidate') : undef;
         @{$data}{qw(contracts result_contract)} = ExecutionResult::contracts($edges,$data->{outcomes},$submission);
+        if (grep { grep { $_ eq 'test_run' } @$_ } values %{$data->{result_contract}}) {
+            $data->{prompt} .= ' For test_run return the ref from servitor executor put < report before scratch cleanup, or include the report text inline. Never submit a path. Identify the exact commit, commands, statuses, results and gaps.';
+        }
         if ($stage->{delivery_check}) {
             require DeliveryEvidence;
             DeliveryEvidence::bind($data,$stage,$edges,$config->{states},sub {
@@ -1872,6 +1875,10 @@ sub advance {
 
     if ($state eq 'prepared') {
         return if $d->{previous_attempts} && !delivery_available($instance);
+        if ($d->{test_run_gap}) {
+            return if paused();
+            return record($action,'delivered','test_run_unavailable',$d->{test_run_gap});
+        }
         if ($d->{repository_gap}) {
             # No verifier can certify an already stale submission. Let the
             # pinned check's ordinary repair limit govern resubmission.
