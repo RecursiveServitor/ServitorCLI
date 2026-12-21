@@ -89,6 +89,15 @@ ok(!WorkflowRecovery::timed_out($data,'stopped',$expired),'operator stop takes p
 for my $mismatch ({ended_at=>undef},{attempt_id=>'two'},{run_id=>'other'},{timed_out_after_seconds=>5}) {
     ok(!WorkflowRecovery::timed_out($data,'failed',{%$expired,%$mismatch}),'mismatched timeout cannot trigger retry');
 }
+{
+    my $review = {%$data,delivery_check=>{attempt_timeout_seconds=>4,timeout_retries=>1}};
+    delete $review->{read_only_deadline};
+    is(WorkflowRecovery::timed_out($review,'failed',$expired),4,'confirmed verification timeout');
+    ok(!WorkflowRecovery::timed_out($review,'stopped',$expired),'a stopped review cannot consume a repeat');
+    my %exit_only = %$expired;
+    delete $exit_only{timed_out_after_seconds};
+    ok(!WorkflowRecovery::timed_out($review,'failed',\%exit_only),'exit 124 alone is insufficient');
+}
 $data->{source_attempt} = 'interrupted';
 $data->{failure} = {timed_out_after_seconds=>4};
 WorkflowDispatch::restart($data,'fresh');

@@ -84,6 +84,19 @@ my $path = ExecutorArtifact::directory()."/$digest";
 open my $out,'>:raw',$path or die $!;
 print {$out} 'altered';
 close $out or die $!;
+{
+    local $bound->{delivery_check}{timeout_retries} = 1;
+    local $bound->{failure} = {timed_out_after_seconds=>3,reason=>'Review timed out'};
+    local $bound->{result} = {outcome=>'incomplete',refs=>{gap=>'Missing verification result. Review timed out'}};
+    my $lost = DeliveryEvidence::assess($bound)->{delivery_receipt};
+    is($lost->{status},'unresolved','a timeout cannot authorize a repeat against a corrupt report');
+    like($lost->{gap},qr/missing or corrupt/,'preserve the repair reason');
+    is($lost->{timeout}{repeats_used},0,'no timeout repeat consumed');
+    local $bound->{delivery_check}{timeout_retries} = 0;
+    my $exhausted = DeliveryEvidence::assess($bound)->{delivery_receipt};
+    is($exhausted->{status},'unresolved','exhaustion still stops the delivery');
+    like($exhausted->{gap},qr/missing or corrupt/,'exhaustion preserves the integrity finding');
+}
 my $changed = DeliveryEvidence::assess($bound)->{delivery_receipt};
 is($changed->{status},'repair','alteration during review prevents verification');
 is_deeply($changed->{observations},$receipt->{observations},'independent findings survive');

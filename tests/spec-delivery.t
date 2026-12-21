@@ -343,7 +343,7 @@ AT
         one('step') for 1..3;
         my @reviews = grep { $_->{data}{visit} eq 'review' } rows(qw(action list --instance),$child);
         is(scalar @reviews,1,'no automatic repeat after stop');
-        diag encode_json({launch=>$launch,session=>$session,failure=>$action->{data}{failure}});
+        note encode_json({launch=>$launch,session=>$session,failure=>$action->{data}{failure}});
         done_testing;
         exit;
     }
@@ -363,7 +363,7 @@ AT
         is($session->{exit_status},124,'actual scheduler exit 124');
         is($session->{timed_out_after_seconds},$limit eq 'omitted' ? 2 : undef,'authoritative timeout distinction');
         is(one(qw(workflow instance show --id),$child)->{outcome},'succeeded','normal custom workflow completes');
-        diag encode_json({session=>$session,checks=>\@reviews,history=>\@history});
+        note encode_json({session=>$session,checks=>\@reviews,history=>\@history});
         done_testing;
         exit;
     }
@@ -376,7 +376,7 @@ AT
         ok(!exists $session->{timed_out_after_seconds},'ordinary provider exit has no supervisor evidence');
         ok(!grep({ exists $_->{timeout} } @reviews),'no timeout receipt for ordinary failure');
         is(one(qw(workflow instance show --id),$child)->{outcome},'succeeded','ordinary replay can succeed');
-        diag encode_json({session=>$session,checks=>\@reviews});
+        note encode_json({session=>$session,checks=>\@reviews});
         done_testing;
         exit;
     }
@@ -391,7 +391,7 @@ AT
             'confirmed timeout repeats remain on the checking stage');
         is(scalar(grep { $_->{source} eq 'implement' } @history),2,'custom implementation never reruns after timeout');
         ok(!grep({ $_->{name} eq 'repeat' } @edges),'ordinary incomplete transition is bypassed only for timeout recovery');
-        diag encode_json({review_transitions=>\@edges});
+        note encode_json({review_transitions=>\@edges});
     }
     my %attempts;
     for my $i (0..$#reviews) {
@@ -410,13 +410,13 @@ AT
         is($receipt->{candidate},$checks[1]{candidate},'same candidate as prior check');
         is_deeply($receipt->{test_run},$checks[1]{test_run},'same retained test report');
         ok(!$receipt->{verification},'premature result cannot become verified');
-        diag encode_json({timeout=>$receipt->{timeout},session=>$session,
+        note encode_json({timeout=>$receipt->{timeout},session=>$session,
             candidate=>$receipt->{candidate},test_run=>$receipt->{test_run},usage_state=>$action->{usage_state}});
     }
     my $balance = one(qw(authorization balance --id),$run)->{resources}{plan};
     is($balance->{units}{credits}{reported},$balance->{attempts},'usage accumulated for every attempt');
     is($balance->{pending},0,'reservations released');
-    diag encode_json({balance=>$balance,disposition=>'blocked',prior=>[@checks[0,1]]});
+    note encode_json({balance=>$balance,disposition=>'blocked',prior=>[@checks[0,1]]});
     done_testing;
     exit;
 }
