@@ -8,11 +8,14 @@ use AttemptProgress ();
 use Cwd qw(getcwd);
 use CodexUsage ();
 use Encode qw(encode_utf8);
-use File::Basename qw(basename);
+use File::Basename qw(basename dirname);
+use Fcntl qw(O_RDONLY O_DIRECTORY O_NOFOLLOW);
+use ExecutorArtifact ();
 use File::Temp;
 use IO::Handle;
 use JSON::PP qw(decode_json);
 
+delete $ENV{SERVITOR_TEST_RUN_DIR};
 my $attempt = $ENV{SERVITOR_ATTEMPT_ID};
 my $recorder = $ENV{SERVITOR_RECORDER};
 unless (defined($attempt) && length($attempt) && defined($recorder) && length($recorder)) {
@@ -37,7 +40,8 @@ if (my $encoded = $ENV{SERVITOR_EXECUTOR_ROUTE}) {
         splice @ARGV, $exec+1, 0, '--config', "model_reasoning_effort=$value";
     }
 }
-if (grep { ($ENV{$_} // '') eq '1' } qw(SERVITOR_RECOVERY SERVITOR_READ_ONLY)) {
+my $read_only = grep { ($ENV{$_} // '') eq '1' } qw(SERVITOR_RECOVERY SERVITOR_READ_ONLY);
+if ($read_only) {
     splice @ARGV, $exec+1, 0, "--sandbox", "read-only", "-c", 'approval_policy="never"';
 } elsif ($git_write) {
     my $git = getcwd().'/.git';
@@ -45,11 +49,25 @@ if (grep { ($ENV{$_} // '') eq '1' } qw(SERVITOR_RECOVERY SERVITOR_READ_ONLY)) {
         unless -d $git && !-l $git;
     splice @ARGV, $exec+1, 0, '--sandbox', 'workspace-write', '--add-dir', $git;
 }
-my ($schema, $wire, $contract);
+sub requires_report {
+    my ($refs) = @_;
+    return scalar grep { $_ eq 'test_run' } @$refs;
+}
+
+my ($schema, $wire, $contract, $stage, $directory);
 my $result_file = $ENV{SERVITOR_RESULT_FILE};
 if (my $path = $result_file) {
     if (my $contract_file = $ENV{SERVITOR_RESULT_CONTRACT}) {
         $contract = ExecutionResult::read_contract($contract_file);
+        # Authorize one empty directory alongside the attempt result. Never
+        # add the spool itself, the artifact store or the controller database.
+        if ($git_write && !$read_only && length($ENV{SERVITOR_EXECUTOR_SCOPE}//'')
+                && grep { requires_report($_) } values %$contract) {
+            $stage = File::Temp->newdir('test-run-XXXXXXXX',DIR=>dirname($result_file));
+            sysopen $directory,"$stage",O_RDONLY|O_DIRECTORY|O_NOFOLLOW or die "Open report directory: $!\n";
+            $ENV{SERVITOR_TEST_RUN_DIR} = "$stage";
+            splice @ARGV, $exec+1, 0, '--add-dir', "$stage";
+        }
         $schema = File::Temp->new;
         print {$schema} JSON::PP->new->canonical->utf8->encode(StructuredResult::schema($contract)) or die $!;
         $schema->flush or die $!;
@@ -188,6 +206,10 @@ if ($resume) {
 }
 if ($closed && $contract) {
     my $result = StructuredResult::decode_result($contract, ExecutionResult::read_json($wire->filename));
+    if ($directory && requires_report($contract->{$result->{outcome}})) {
+        local $ENV{SERVITOR_CONTROL_PROJECT} = $ENV{SERVITOR_EXECUTOR_SCOPE};
+        ExecutorArtifact::import_report($directory,$result->{refs}{test_run});
+    }
     open my $fh, '>:raw', $result_file or die "Write result: $!\n";
     print {$fh} JSON::PP::encode_json($result) or die $!;
     close $fh or die $!;

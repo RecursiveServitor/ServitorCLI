@@ -53,4 +53,4 @@ In a separate copy of state I withheld only the artifact. The current delivery b
 
 The independent [Node harness](cratesplit/verify.mjs) exercised the committed blob before cleanup and the export afterward. Each run passed 109 valid cases and 53 invalid cases on each of Node 22.24.0 and 24.23.0. The export, detached checkout and committed blob matched. Neither trial repository was pushed.
 
-**Remaining limitation.** This establishes recovery from local Project state after temporary files disappear. Large logs that cannot fit inline still need a file handoff that works with a read-only artifact store in the executor sandbox. A source clone alone does not carry the execution evidence.
+**Follow-up.** The [large-report trial](report-handoff-2026-12-21.md) exercised a private staging directory with the artifact store outside the executor's writable roots. A source clone alone still does not carry the execution evidence.

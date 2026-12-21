@@ -6,7 +6,7 @@ tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
 cd "$tmp"
 export XDG_STATE_HOME="$tmp/state" PATH="$tmp:$PATH" FIXTURE="$tmp"
-export SERVITOR_EXECUTOR_REQUEST="$tmp/parent/request.json" SERVITOR_EXECUTOR_SCOPE=dir:parent
+export SERVITOR_EXECUTOR_REQUEST="$tmp/parent/request.json" SERVITOR_EXECUTOR_SCOPE=dir:parent SERVITOR_TEST_RUN_DIR="$tmp/parent/stage"
 key=c7a7c0d8-e69b-4b42-9fea-3ea8c3a526a5
 cat > at <<'SH'
 #!/bin/sh
@@ -24,7 +24,7 @@ SH
 cat > copilot <<'SH'
 #!/bin/sh
 cat >/dev/null
-[ -z "${SERVITOR_EXECUTOR_REQUEST:-}${SERVITOR_EXECUTOR_SCOPE:-}" ] || exit 3
+[ -z "${SERVITOR_EXECUTOR_REQUEST:-}${SERVITOR_EXECUTOR_SCOPE:-}${SERVITOR_TEST_RUN_DIR:-}" ] || exit 3
 test "$1" = --output-format && test "$2" = json || exit 2
 echo diagnostic >&2
 echo invocation >> "$FIXTURE/calls"

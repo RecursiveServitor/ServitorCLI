@@ -4,7 +4,9 @@
 
 ## Workspace and Project setup
 
-- [ ] Support large file reports when the executor cannot write to Project state. Exercise the handoff under the normal Codex sandbox with state outside writable roots. Keep the controller database and existing artifacts protected.
+- [ ] Exercise the large-report handoff in a fresh operator-led installation with generated Setup and a bounded read-only review. Confirm the same report survives a verification timeout.
+
+- [x] [Hand off large binary reports under the Codex sandbox](docs/reviews/report-handoff-2026-12-21.md). A live implementation submitted 8,388,742 bytes by reference. A read-only process retrieved identical bytes after staging cleanup. The [sandbox probe](docs/reviews/report-handoff/probe.sh) checked that protected files remained unchanged.
 
 - [x] [Verify live CrateSplit evidence after scratch cleanup](docs/reviews/cratesplit-live-evidence-2026-12-21.md). A second clean CLI clone recovered the 11,083-byte implementation report and seven findings covering all eleven obligations. The executor used the inline fallback when direct artifact storage was read-only.
 

@@ -18,7 +18,8 @@ Usage: servitor executor COMMAND
   recheck         Refresh outages from recorded evidence and show active ones
   context         Print this dispatch's request as JSON
   trace INSTANCE  Print the instance, its pinned definition and transition history as JSON
-  put             Store bytes from stdin in this project and print {ref,bytes} as JSON
+  put             Read stdin and print {ref,bytes}. In a staged visit, submit ref as test_run.
+                  Otherwise store the bytes directly in this project.
   get REF         Write stored bytes to stdout
 HELP
 my $cmd = shift // '';
@@ -140,6 +141,7 @@ sub trace {
         (@routes ? (executor_routes=>\@routes) : ())};
 }
 
+my $stage = $ENV{SERVITOR_TEST_RUN_DIR};
 if ($cmd eq 'context') {
     my $path = $ENV{SERVITOR_EXECUTOR_REQUEST} // die "No workflow dispatch in this environment\n";
     open my $fh,'<:raw',$path or die "Open dispatch request: $!\n";
@@ -148,10 +150,11 @@ if ($cmd eq 'context') {
 } elsif ($cmd eq 'trace') {
     print encode_json(trace($ARGV[0])),"\n";
 } elsif ($cmd eq 'put') {
-    print encode_json(ExecutorArtifact::put(\*STDIN)),"\n";
+    print encode_json(ExecutorArtifact::put(\*STDIN,$stage)),"\n";
 } else {
     my ($digest) = $ARGV[0] =~ /\Asha256:([a-f0-9]{64})\z/ or die "Expected sha256:DIGEST\n";
-    my $fh = ExecutorArtifact::artifact($digest);
+    my $fh = ExecutorArtifact::artifact($digest,
+        defined $stage && -e "$stage/$digest" ? $stage : undef);
     while (1) {
         my $n = read $fh, my $chunk, 65536;
         die "Read artifact: $!\n" unless defined $n;

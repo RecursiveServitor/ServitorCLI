@@ -226,7 +226,7 @@ SERVITOR_COUNTDOWN=$countdown
 cli=${scheduler%/*}/bin/servitor
 profile_plan=
 # A delegated or independent launch must not inherit the caller's profile.
-unset SERVITOR_EXECUTOR_ROUTE
+unset SERVITOR_EXECUTOR_ROUTE SERVITOR_TEST_RUN_DIR
 launch_key=${options[--launch-key]-}
 if [[ -n $launch_key && ${SERVITOR_EXECUTOR_REQUEST:-} == */"$launch_key"/request.json ]]; then
   route=$(perl -I"${scheduler%/*}/lib" -MExecutorProfiles -e \
