@@ -122,7 +122,7 @@ sub resolve {
         $receipt->{git} = $output->{repositories}{$name};
         $commit = $receipt->{git}{commit};
         my $target = RepositoryEvidence::target(RepositoryEvidence::registry(),$name);
-        die "Repository changed since verification\n" unless SpecificationGit::head($target) eq $commit;
+        die "Repository changed since verification\n" unless SpecificationGit::head($target,$name) eq $commit;
         $root = encode_utf8($target->{repository});
     } else {
         die "--repository requires a verified repository set\n" if defined $name;

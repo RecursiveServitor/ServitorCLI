@@ -4,6 +4,9 @@
 
 ## Workspace and Project setup
 
+- [ ] Repeat live delivery without editing the Project provider JSON. Offer explicit model, effort and Git write choices during initialization. Preserve existing settings on replay and verify that read-only stages receive no Git grant.
+
+- [x] [Deliver from a clean installation with the bundled Git grant](docs/reviews/cratesplit-2026-12-21.md). The first CrateSplit candidate passed all seven obligations. Its export passed 324 independent sandboxed executions on Node 22 and 24. A failed implementation mapping now identifies the affected repository.
 - [x] [Initialize a Workspace and interview with Telos](docs/servitor.md#talk-to-telos-before-creating-a-project) before choosing a Project. A [live Sol interview](docs/reviews/live-workspace-telos-2026-12-20.md) resumed in another checkout and saved a brief under the original Run. [Scripted tests](tests/workspace-telos.t) cover isolation, revision, replay and retry.
 - [x] [Create a Project from a saved brief](docs/servitor.md#create-a-project-from-a-saved-brief). The [payout trial](docs/reviews/workspace-project-2026-12-20.md) retained the saved Markdown in a fresh Project Run. [Recovery tests](tests/project-create.t) cover interrupted creation, concurrent replay and the first approved publication to `<Project>.Specification.git`.
 - [x] [Open a portable Project in another Workspace](docs/servitor.md#open-an-existing-project-in-a-workspace). [Two independent Workspaces](docs/reviews/project-open-2026-12-21.md) resolved the same specification with different providers, paths and branches. [Tests](tests/project-open.t) cover replay, concurrent updates, authority separation and conflicting revisions.
@@ -51,8 +54,6 @@ Telos maintains the [living Project specification](docs/project-specification.md
 See the [implementation plan](docs/plans/project-specification.md) for the first acceptance case, decomposition into Systems and Features, and how changes affect Work.
 
 ## Portable specifications and multi-repository Projects
-
-- [ ] Exercise a clean install through live delivery with the bundled Git capability check. Compare the approved text to the discovered Git snapshot and independently test the exported candidate.
 
 - [x] [Find specification revisions on a branch](docs/servitor.md#find-specification-revisions-in-git). The [mixed-history replay](docs/reviews/git-specification-diff-2026-12-21.md#discovering-revisions-on-a-mixed-branch) found six introductions across 46 commits. All 13 pairs reproduced the original comparisons.
 - [x] [Compare Git snapshots](docs/servitor.md#compare-specification-snapshots-in-git) without the publisher’s local state. All [13 Harbour and LastCall pairs](docs/reviews/git-specification-diff-2026-12-21.md) matched the publisher in fresh clones and bare repositories. Conflicting identities fail and approval stays unverified.

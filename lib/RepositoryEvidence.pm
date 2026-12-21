@@ -108,7 +108,7 @@ sub implementation {
 sub commit {
     my ($target,$name,$seen) = @_;
     die "Duplicate repository '$name'\n" if $seen->{$target->{repository}}++;
-    my $head = SpecificationGit::head($target);
+    my $head = SpecificationGit::head($target,$name);
     die "Missing local commit for '$name'\n" unless length($head)
         && SpecificationGit::git($target,'','cat-file','-t',$head) eq 'commit';
     return $head;

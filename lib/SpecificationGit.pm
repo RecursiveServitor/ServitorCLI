@@ -48,14 +48,15 @@ sub writable {
 }
 
 sub head {
-    my ($target) = @_;
+    my ($target,$member) = @_;
     my $ref = $target->{branch};
+    my $label = defined($member) ? "branch $ref for implementation repository '$member'" : "specification branch $ref";
     my ($status) = command($target,'','symbolic-ref','-q',$ref);
-    die "Specification branch must be a direct ref\n" unless $status == 256;
+    die "\u$label must be a direct ref\n" unless $status == 256;
     my ($code,$oid) = command($target,'','rev-parse','--verify','-q',$ref);
     return '' if $code == 256 && !length git($target,'','for-each-ref','--count=1','refs/heads');
     chomp $oid;
-    die "Cannot resolve specification branch $ref\n" if $code || !TelosObligations::object_id($oid);
+    die "Cannot resolve $label\n" if $code || !TelosObligations::object_id($oid);
     return $oid;
 }
 

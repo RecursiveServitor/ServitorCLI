@@ -1246,6 +1246,8 @@ If you trust the implementation workflow to write the checkout **and its Git met
 
 This requests `workspace-write` with the checkout's `.git` added only for stages that need to retain commits. Read-only and recovery calls keep their restrictions. A dedicated implementation profile limits which workflows can request the grant. Granting write access carries the authority to change local branches and configuration. Publishing remains a separate workflow operation.
 
+In the [CrateSplit trial](reviews/cratesplit-2026-12-21.md), this route let the implementation retain its first commit. The separate review route stayed read-only. The [delivery receipt](#map-the-checked-branch-in-a-workspace) supplied the branch and exact commit for opening the result in a Workspace when the implementation had no `main` branch.
+
 For a new workflow, add `"requires_capabilities":["git_commit"]` to the executor profile stage that creates the commit. Servitor also follows candidate transitions back from Git delivery checks and retained jobs to identify producers in existing workflows. Mark additional writers explicitly, particularly in cycles. Passing a commit ID to the next verifier needs no write grant.
 
 For browser tests, prefer a [named check on the retained commit](#grant-setup-a-check-on-a-retained-commit). The report shows its `named_check` after the Project binds the grant. The command runs only once a candidate is submitted. The grant establishes permission, while the actual job result supplies evidence. The read-only verifier still evaluates that evidence.
