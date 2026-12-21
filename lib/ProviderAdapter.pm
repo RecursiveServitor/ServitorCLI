@@ -2,16 +2,14 @@ package ProviderAdapter;
 use strict;
 use warnings;
 use Cwd qw(abs_path);
+use Runs ();
 use File::Basename qw(dirname);
 
 my $lookup = dirname(abs_path(__FILE__)) . '/provider-adapters';
 
 sub project_root {
-    open my $reader, '-|', $lookup, '--project-root' or die "Provider project lookup: $!";
-    local $/ = "\0";
-    my $root = <$reader>;
-    close $reader or die "Could not resolve the provider project\n";
-    chomp $root;
+    my $root = Runs::project();
+    return $ENV{SERVITOR_PROVIDER_PROJECT} || $root if ($ENV{SERVITOR_PROVIDER_WORKSPACE}//'') eq $root;
     return $root;
 }
 

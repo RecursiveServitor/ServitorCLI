@@ -41,6 +41,8 @@ for scripted use. Saving leaves Project submission to project submit.
 A message starts a conversation. Supply --expected with the sequence returned
 by Telos to answer or revise. Use --file - for stdin. --save finishes a draft
 without creating a Project. --list and --show inspect without dispatching.
+If pending_decision is present, run its resume command before replying.
+The recorded question or draft stays on the same Run and sequence.
 To use a saved brief, see servitor project init --help.
 Use --id SAVED_ID --diff to compare with the last opened revision offline.
 Use --preview for the comparison in JSON. Neither starts a conversation.
@@ -118,10 +120,33 @@ sub start {
     die "Missing Workspace Run\n" unless $receipt->{authorization_id};
 }
 
+# A provider transition and the next operator request are separate commits.
+# Expose the recorded turn without making it look ready to answer or save.
+sub pending_decision {
+    my ($i,$last) = @_;
+    my $kind = {review=>'draft',clarify=>'question'}->{$i->{state}} or return;
+    my $pending = {kind=>$kind,sequence=>$i->{sequence},
+        resume=>"servitor workspace telos --name $name --id $i->{id}"};
+    if ($last && $last->{sequence} == $i->{sequence} && $last->{destination} eq $i->{state}
+        && $last->{name} eq ($kind eq 'draft' ? 'draft' : 'ask')) {
+        $pending->{text} = $last->{refs}{$kind};
+    }
+    return $pending;
+}
+
+sub resume_hint {
+    my ($pending) = @_;
+    return ucfirst($pending->{kind})." recorded at sequence $pending->{sequence}. "
+        ."The decision has not opened yet. Resume with $pending->{resume}\n";
+}
+
 sub respond {
     my ($id,$seq,$message,$save) = @_;
-    instance($id);
+    my $i = instance($id);
     my ($q) = grep { $_->{visit} == $seq } rows(qw(workflow decision list --id),$id);
+    if (!$q && $seq == $i->{sequence} && (my $pending = pending_decision($i))) {
+        die resume_hint($pending);
+    }
     die "No question or draft at sequence $seq\n" unless $q;
     my $choice = $save ? 'save' : exists $q->{request}{preview} ? 'revise' : 'answer';
     call({operation_id=>"workspace-$id-$seq",expected=>0+$seq,choice=>$choice,
@@ -166,6 +191,9 @@ sub snapshot {
         if (exists $request->{preview}) { $result->{draft} = $request->{preview} }
         else { $result->{question} = $request->{prompt} }
     } else {
+        if (my $pending = pending_decision($i,$history[-1])) {
+            $result->{pending_decision} = $pending;
+        }
         my ($a) = grep { $_->{sequence} == $i->{sequence} } rows(qw(action list --instance),$id);
         if ($a) {
             $result->{action_state} = $a->{state};
@@ -186,10 +214,18 @@ sub drive {
         my $view = snapshot($id);
         return $view if exists $view->{question} || exists $view->{draft} || $view->{retry};
         return $view if $view->{blocker} && $view->{action_state} !~ /\A(?:admission_wait|preparation_blocked)\z/;
-        my $step = one('step');
-        die "$step->{blocker}\n" if $step->{blocker};
+        my $step = eval { one('step') };
+        if (my $error = $@ || ($step->{blocker} && "$step->{blocker}\n")) {
+            die $error . ($view->{pending_decision} ? resume_hint($view->{pending_decision}) : '');
+        }
+        if (($step->{state}//'') eq 'preparation_blocked' && $view->{pending_decision}) {
+            my $current = snapshot($id);
+            if ($current->{pending_decision} && ($current->{action}//'') eq $step->{action}) {
+                die join("\n",$current->{blocker}//'Decision request failed.',resume_hint($current->{pending_decision}));
+            }
+        }
         if (my $status = $step->{status}) {
-            return snapshot($id) if $status ne 'waiting' || $view->{blocker};
+            return snapshot($id) if $status ne 'waiting' || ($view->{blocker} && !$view->{pending_decision});
             sleep .5;
         }
     }
@@ -220,6 +256,10 @@ sub interactive {
             if (my $p = $view->{project}) {
                 print "Revisiting $view->{from}{id} from revision $view->{from}{revision}\n" if $view->{from};
                 print "$p->{title} / revision $p->{revision} / $p->{profile} / approval unverified\n";
+            }
+            if ($view->{pending_decision}) {
+                print resume_hint($view->{pending_decision});
+                last;
             }
             if ($view->{blocker}) {
                 print "$view->{blocker}\n";
@@ -310,8 +350,17 @@ sub telos {
     return comparison($id) if $o{diff} || $o{preview};
     if ($o{list}) {
         die $help if defined $id;
-        return [map { +{id=>$_->{id},sequence=>$_->{sequence},state=>$_->{state},brief=>$_->{refs}{brief},project_fields($_)} }
-            grep { conversation($_) } rows(qw(workflow instance list))];
+        my @items = grep { conversation($_) } rows(qw(workflow instance list));
+        my %open = map { $_->{instance}=>$_->{visit} } rows(qw(workflow decision list --open));
+        my @list;
+        for my $i (@items) {
+            my $entry = {id=>$i->{id},sequence=>$i->{sequence},state=>$i->{state},brief=>$i->{refs}{brief},project_fields($i)};
+            if (($open{$i->{id}}//-1) != $i->{sequence} && (my $pending = pending_decision($i))) {
+                $entry->{pending_decision} = $pending;
+            }
+            push @list,$entry;
+        }
+        return \@list;
     }
     return snapshot($id,1) if $o{show};
     if ($o{retry}) {

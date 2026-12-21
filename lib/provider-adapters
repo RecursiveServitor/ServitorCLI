@@ -1,21 +1,10 @@
 #!/bin/bash
 
 provider_project_root() {
-  local checkout cwd
-  cwd=$(pwd -P)
-  checkout=$cwd
-  # Match Runs::project. Ignore empty sandbox placeholders on ancestors.
-  if [[ ! -e $cwd/.git ]]; then
-    while [[ ! -f $checkout/.git && ! -f $checkout/.git/HEAD ]]; do
-      if [[ $checkout == / ]]; then checkout=$cwd; break; fi
-      checkout=${checkout%/*}
-      checkout=${checkout:-/}
-    done
-  fi
-  if [[ ${SERVITOR_PROVIDER_WORKSPACE:-} == "$checkout" ]]; then
-    checkout=${SERVITOR_PROVIDER_PROJECT:-$checkout}
-  fi
-  printf '%s\0' "$checkout"
+  # A minimal scheduler PATH can omit Perl during prerequisite checks.
+  local interpreter
+  interpreter=$(command -v perl) || interpreter=/usr/bin/perl
+  "$interpreter" -I"${BASH_SOURCE[0]%/*}" -MProviderAdapter -e 'print ProviderAdapter::project_root(), "\0"'
 }
 
 provider_name() {
@@ -26,7 +15,7 @@ provider_adapters() {
   local bundled=$1 wanted=${2-} project dir adapter name
   local LC_ALL=C
   local -A seen=()
-  IFS= read -r -d '' project < <(provider_project_root)
+  IFS= read -r -d '' project < <(provider_project_root) || return 1
   for dir in "$project/.servitor/providers" "$bundled"; do
     for adapter in "$dir"/*; do
       name=${adapter##*/}

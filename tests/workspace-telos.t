@@ -60,7 +60,8 @@ my $req = do {open my $fh,'<',$ENV{SERVITOR_EXECUTOR_REQUEST} or die $!;local $/
 my $prompt = do {local $/;<STDIN>};
 open my $log,'>>',"$ENV{FIXTURE}/calls" or die $!;
 print {$log} encode_json({cwd=>getcwd(),read_only=>$ENV{SERVITOR_READ_ONLY},
-    role=>($prompt =~ /Workspace Telos/ ? 1 : 0),history=>$req->{history},initial=>$req->{initial_refs}}),"\n";
+    role=>($prompt =~ /Workspace Telos/ ? 1 : 0),
+    status_guidance=>($prompt =~ /Keep live delivery status out of change briefs/ ? 1 : 0),history=>$req->{history},initial=>$req->{initial_refs}}),"\n";
 close $log or die $!;
 exit 5 if $req->{initial_refs}{brief} eq 'Retry' && !-e "$ENV{FIXTURE}/repaired";
 my $history = $req->{history};
@@ -91,7 +92,62 @@ rejected('conflicting route rejected','init',@name,qw(--model other));
 rejected('empty message rejected',@telos,' ');
 ok(!-e "$dir/calls",'no inference during setup or invalid input');
 my $idea = 'Kvittering til caféen';
-my $q = run(@telos,encode_utf8($idea));
+# Interrupt the actual controller between the committed transition and
+# decision creation. No synthetic change to workflow or action history.
+my ($sqlite) = grep { -x $_ } map { "$_/sqlite3" } split /:/,$ENV{PATH};
+mkdir "$dir/cut" or die $!;
+put("$dir/cut/sqlite3",<<'CUT',1);
+#!/bin/bash
+set -eu
+if [[ "$*" == *workflow.sqlite3* && "$*" != *-readonly* ]]; then
+    input=$(mktemp)
+    trap 'rm -f "$input"' EXIT
+    cat > "$input"
+    if grep -Fq 'INSERT INTO operator_decisions(' "$input" && mkdir "$CUT_ONCE" 2>/dev/null; then
+        echo 'interrupted decision insert' >&2
+        exit 1
+    fi
+    "$SQLITE" "$@" < "$input"
+else
+    exec "$SQLITE" "$@"
+fi
+CUT
+sub interrupt {
+    my ($kind,$sequence,@args) = @_;
+    my ($status,$out,$err);
+    {
+        local $ENV{SQLITE} = $sqlite;
+        local $ENV{CUT_ONCE} = "$dir/cut/$kind";
+        local $ENV{PATH} = "$dir/cut:$ENV{PATH}";
+        ($status,$out,$err) = WorkflowCheck::command('',$cli,'workspace',@telos,@args);
+    }
+    my $command = 'servitor workspace telos --name personal --id receipt';
+    ok($status && !$out && -d "$dir/cut/$kind" && $err =~ /\Q$command\E/,
+        "interrupted $kind reports the resume command") or diag $err,$out;
+    my $view = run(@telos,'--show');
+    my $pending = $view->{pending_decision};
+    ok(!exists $view->{$kind},'no premature reply offered');
+    is($pending->{sequence},$sequence,'current recorded turn');
+    is($pending->{kind},$kind,'kind of missing decision');
+    is($pending->{resume},$command,'specific Workspace and conversation');
+    my $list = run('telos',@name,'--list');
+    is_deeply($list->[0]{pending_decision},{kind=>$kind,sequence=>$sequence,resume=>$command},
+        'listing identifies pending turn without copying its contents');
+    my @reply = $kind eq 'question' ? ('Premature') : ('--save');
+    ($status,$out,$err) = WorkflowCheck::command('',$cli,'workspace',@telos,'--expected',$sequence,@reply);
+    ok($status && $err =~ /\Q$command\E/,"premature $kind response suggests resume") or diag $err;
+    is_deeply(run(@telos,'--show'),$view,'inspection and premature reply leave the visit intact');
+    my $calls = scalar @{calls()};
+    my $ready = run(@telos);
+    is($ready->{$kind},$pending->{text},"resume presents exact $kind");
+    is($ready->{authorization_id},$view->{authorization_id},'same Run');
+    is($ready->{sequence},$sequence,'same visit');
+    ok(!exists $ready->{pending_decision},'decision is now open');
+    is_deeply(run(@telos),$ready,'repeated resume is idempotent');
+    is(scalar @{calls()},$calls,'no new provider call');
+    return $ready;
+}
+my $q = interrupt('question',1,encode_utf8($idea));
 is($q->{question},'Which amount?','first turn from empty directory');
 is($q->{sequence},1,'question sequence');
 ok($q->{authorization_id},'interview has a Run');
@@ -99,13 +155,14 @@ is_deeply([glob("$dir/empty/{*,.[!.]*}")],[],'caller remains empty');
 is_deeply(run(qw(telos --list)),[],'default has independent history');
 my $first = calls()->[0];
 ok($first->{read_only} && $first->{role},'read-only launch with Workspace role');
+ok($first->{status_guidance},'Workspace brief guidance reaches the provider');
 is($first->{initial}{brief},$idea,'Unicode idea reached the executor');
 is($first->{cwd},$ws->{directory},'provider runs in the Workspace');
 chdir "$dir/repo" or die $!;
 is(run(@telos,'--show')->{question},$q->{question},'resume from a Git checkout');
 is(run('telos',@name,'--list')->[0]{brief},$idea,'listing retains original idea');
 put('answer','Afregnet €19.90');
-my $draft = run(@telos,qw(--expected 1 --file answer));
+my $draft = interrupt('draft',3,qw(--expected 1 --file answer));
 is($draft->{draft},'# Receipt: Afregnet €19.90','relative file, Unicode answer and history');
 is_deeply(run(@telos,qw(--expected 1 --file answer)),$draft,'reply replay returns same draft');
 rejected('conflicting reply rejected',@telos,qw(--expected 1 different));

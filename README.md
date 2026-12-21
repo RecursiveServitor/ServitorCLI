@@ -42,6 +42,8 @@ servitor workspace telos
 
 Describe your idea. Telos can ask questions and revise a Markdown brief. Type `/quit` to leave or `/save` to finish a draft. [Resume a conversation or change providers](docs/servitor.md#talk-to-telos-before-creating-a-project).
 
+If a conversation stops after recording a draft or question, `servitor workspace telos --list` shows the [resume command](docs/servitor.md#resume-a-recorded-turn-before-its-decision-opens) for that turn.
+
 Initialization makes no model calls. Conversations use the Workspace's Codex subscription grant. Saving leaves your current directory untouched and creates no Project, specification or Work. Project setup is a separate step.
 
 To [create a Project from the saved brief](docs/servitor.md#create-a-project-from-a-saved-brief), choose a name and a Project grant. For example, if the conversation ID is `receipts` and you want to authorize Codex subscription use for the Project, run

@@ -28,6 +28,8 @@ Describe the idea in the terminal. Answer questions or request changes to the dr
 
 The default name is `default`. Supply `--name NAME` on each command for a different Workspace. The directory is `$XDG_CONFIG_HOME/servitor/workspaces/NAME` or `~/.config/servitor/workspaces/NAME`. Keep it private and outside Git checkouts. Servitor scopes the normal controller and Run databases under the XDG state directory by this path. Keep the same configuration and state locations when resuming.
 
+Servitor asks Git to validate ancestor markers. A stray `.git` file pointing nowhere or a directory containing only `HEAD` cannot claim the Workspace. Discovery continues past those markers, so a real enclosing checkout or linked worktree still blocks Workspace initialization. If the Workspace directory itself contains a `.git` entry, choose a private location outside the checkout.
+
 ```sh
 servitor workspace init --name lab --provider writer --executable ./my-adapter --subscription
 servitor workspace show --name lab
@@ -56,6 +58,25 @@ servitor workspace telos --id receipts --expected 3 --save
 To revise, supply feedback in place of `--save`. Replaying an identical reply at the same sequence is safe. A conflicting reply fails. After interruption, run `workspace telos --id ID` to continue. Controller steps can also advance previously authorized pending conversations in the same Workspace. If a failed launch reports a `retry` value, use `workspace telos --id ID --retry LAUNCH` with that exact value. The retry keeps the original Run. [Read-only deadlines](#recover-a-stalled-read-only-stage) are optional.
 
 The older `workspace list`, `open`, `checkpoint` and `remove` commands still manage [task checkouts](#task-workspaces) inside a Project.
+
+### Resume a recorded turn before its decision opens
+
+If the controller stops between recording a draft or question and opening the operator decision, the text is already in history. Inspect the conversation from any directory using the same Workspace.
+
+```sh
+servitor workspace telos --name lab --list
+servitor workspace telos --name lab --id market --show
+```
+
+Look for `pending_decision`. The list gives its `kind`, `sequence` and `resume` command. The detailed view also shows the recorded `text`. Neither command starts an executor. A premature save or reply at that sequence reports the resume command and leaves the turn intact.
+
+```sh
+servitor workspace telos --name lab --id market
+```
+
+Once the decision opens, the terminal shows the question or draft. For scripts, wait for the top-level `question` or `draft` field before answering with `--expected`. Opening the decision reuses the recorded turn, sequence, Project snapshot and Run. If a blocker persists, address it and repeat the same resume command. Use `--retry` only for an actual failed provider launch.
+
+The [Market replay](reviews/workspace-resume-2026-12-21.md) recovered a revision 1 draft after the Workspace reopened revision 2 and the publisher went offline.
 
 ## Create a Project from a saved brief
 

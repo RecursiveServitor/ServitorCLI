@@ -18,7 +18,7 @@
 - [x] [Configure Setup recovery at initialization](docs/servitor.md#recover-a-stalled-read-only-stage). The [two-brief trial](docs/reviews/setup-recovery-2026-12-21.md) advanced a second interview during a stall, retried the first under its original approval and preserved both missing usage reports.
 - [x] [Open or export a verified deliverable](docs/servitor.md#open-or-export-a-verified-deliverable). The [LastCall replay](docs/reviews/deliverable-access-2026-12-21.md) retrieved both revisions from an empty default branch, checked their Workspace mappings and left shared refs unchanged.
 - [x] [Resolve a selection blocked before verification](docs/servitor.md#resolve-a-selection-blocked-before-verification). The [LastCall replay](docs/reviews/delivery-resolution-2026-12-21.md) checked two separate decisions against one accepted investigation. [Tests](tests/delivery-resolution.t) cover replay, conflicting decisions, missing evidence and withdrawn Work.
-- [ ] Next acceptance case — resume an interrupted Workspace conversation after a draft is recorded but before its decision exists. Check Git roots with Git, keep genuine enclosing checkouts protected and show the resume command. Keep live delivery status out of lasting requirements.
+- [x] [Resume a recorded Workspace turn](docs/servitor.md#resume-a-recorded-turn-before-its-decision-opens). The [Market replay](docs/reviews/workspace-resume-2026-12-21.md) recovered the original draft offline after a newer publication. [Git root tests](tests/project-root.t) distinguish broken markers from enclosing checkouts. Starter roles separate delivery status from lasting requirements.
 
 ## One specification per Project
 

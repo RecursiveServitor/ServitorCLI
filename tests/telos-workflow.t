@@ -281,6 +281,8 @@ is($writer_context->{authorization_id},$run,'Spec writer inherits the interview 
 is($writer_context->{read_only},1,'writer receives read-only request');
 my $writer_role = read_file('.servitor/roles/spec-writer.md');
 like($writer_context->{prompt},qr/\Q$writer_role\E/,'writer role reaches executor');
+like($plain->{prompt},qr/current delivery status.*operational evidence/,'interpreter separates status from commitments');
+like($writer_context->{prompt},qr/live delivery status.*out of the proposed specification/,'writer keeps status out of the Spec');
 is($review->{request}{subject},'sha256:'.sha256_hex(Encode::encode_utf8($review->{request}{preview})),
    'review binds the exact Markdown');
 my $feedback = 'Give an example with three identical files.';

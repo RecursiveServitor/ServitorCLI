@@ -84,14 +84,37 @@ sub reopen_queue {
     return $receipt->{reopened};
 }
 
+# Inherited Git paths (for example from a parent hook) describe the
+# caller, not the checkout currently being inspected.
+our @git_location = qw(GIT_DIR GIT_COMMON_DIR GIT_WORK_TREE GIT_OBJECT_DIRECTORY
+    GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_NAMESPACE GIT_INDEX_FILE GIT_PREFIX);
+
+# Probe the marker itself. A normal discovery command at a placeholder
+# can walk past it to an enclosing checkout and report a false match.
+sub git_marker {
+    my ($marker) = @_;
+    return 0 unless -f $marker || -f "$marker/HEAD";
+    my $pid = fork() // die "Cannot check Git root: $!\n";
+    if (!$pid) {
+        require POSIX;
+        delete @ENV{@git_location};
+        open STDOUT,'>','/dev/null' or POSIX::_exit(126);
+        open STDERR,'>&',\*STDOUT or POSIX::_exit(126);
+        exec 'git','rev-parse','--resolve-git-dir',$marker or POSIX::_exit(127);
+    }
+    waitpid($pid,0) == $pid or die "Cannot wait for Git root check: $!\n";
+    return 1 if $? == 0;
+    return 0 if $? == (128 << 8);
+    die "Cannot validate Git marker $marker\n";
+}
+
 sub project {
     my $path = abs_path('.');
     my $p = $path;
     while (1) {
-        # A Codex sandbox can temporarily create an empty /tmp/.git.
-        # Keep local markers (including damaged ones) for explicit validation.
-        # For ancestors, recognize checkouts and linked worktrees.
-        return $p if ($p eq $path && -e "$p/.git") || -f "$p/.git" || -f "$p/.git/HEAD";
+        # Leave a damaged local checkout for explicit validation. A broken
+        # ancestor marker must neither capture this directory nor hide Git above it.
+        return $p if ($p eq $path && -e "$p/.git") || git_marker("$p/.git");
         last if $p eq '/';
         $p =~ s{/[^/]+$}{};
         $p ||= '/';

@@ -16,6 +16,8 @@ Use `servitor project open PATH --workspace NAME` to [open a portable Project](s
 
 Use `servitor workspace telos --name NAME --project PROJECT_ID` to [discuss the last opened revision](servitor.md#discuss-the-opened-revision-with-telos). Resume with `--id CONVERSATION_ID`. Add `--show` to inspect the pinned specification and history without dispatch.
 
+If `--list` or `--show` returns `pending_decision`, run its [resume command](servitor.md#resume-a-recorded-turn-before-its-decision-opens) before saving or replying. The recorded turn stays on its original Run.
+
 After reopening a newer revision, use `servitor workspace telos --name NAME --from SAVED_ID [--id NEW_ID]` to [revisit a saved Project brief](servitor.md#revisit-a-saved-brief). Supply a new ID for replayable scripts. Subsequent answers and saves use that ID alone.
 
 Use `servitor workspace telos --id SAVED_ID [--name NAME] --diff` to [compare a saved discussion](servitor.md#compare-a-saved-discussion-with-the-specification) with the last opened revision. In the publishing checkout, use `servitor project submit --from SAVED_ID [--workspace NAME] --diff` to compare with the current publication. Replace `--diff` with `--preview` for structured JSON. Both inspection modes exit successfully when revisions differ.
