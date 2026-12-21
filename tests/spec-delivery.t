@@ -52,7 +52,7 @@ sub setup {
     my $mode = $ENV{BOUNDED_VERIFICATION_TEST};
     my $bounded = defined $mode;
     my $retry_limit = !$bounded || $mode eq 'omitted' ? undef :
-        $mode eq 'ordinary' ? 0 : $mode eq 'stop' ? 4 : 0+$mode;
+        $mode eq 'ordinary' ? ($ENV{BOUNDED_CUSTOM_ROUTE} ? 1 : 0) : $mode eq 'stop' ? 4 : 0+$mode;
     make_path("$dir/$kind/.servitor/roles","$dir/$kind/.servitor/providers");
     chdir "$dir/$kind" or die $!;
     if ($kind eq 'software') {
@@ -128,6 +128,11 @@ if ($visit eq 'design') {
             $artifact->{policy}{states}{review}{delivery_check}{attempt_timeout_seconds} =
                 !defined $ENV{BOUNDED_VERIFICATION_TEST} ? 2 :
                 $ENV{BOUNDED_VERIFICATION_TEST} eq 'stop' ? 30 : 3;
+            if ($ENV{BOUNDED_CUSTOM_ROUTE}) {
+                my ($repeat) = grep { $_->{from} eq 'review' && $_->{name} eq 'repeat' }
+                    @{$artifact->{definition}{transitions}};
+                $repeat->{to} = 'implement';
+            }
         }
         if ($brief eq 'Preview the guide before delivery.') {
             my $def = $artifact->{definition};
@@ -185,6 +190,8 @@ if ($visit eq 'implement') {
     my $repair = @{$r->{history}} && $r->{history}[-1]{refs}{gap};
     open my $f,'>','greet' or die $!;
     print {$f} "#!/bin/sh\n", $repair ? "echo hello\n" : "echo incorrect\n";
+    print {$f} "# New submission after incomplete review\n"
+        if $ENV{BOUNDED_CUSTOM_ROUTE} && grep { $_->{source} eq 'review' } @{$r->{history}};
     close $f;
     chmod 0755,'greet' or die $!;
     system(qw(git add greet)) == 0 or die;
@@ -238,6 +245,10 @@ if ($visit eq 'review' && ($ENV{BOUNDED_VERIFICATION_TEST}//'') eq 'stop') {
 }
 if ($visit eq 'review' && ($ENV{BOUNDED_VERIFICATION_TEST}//'') eq 'ordinary') {
     exit 124 unless grep { $_->{source} eq 'review' } @{$r->{history}};
+    result('verified',verification=>encode_json($report));
+}
+if ($visit eq 'review' && $ENV{BOUNDED_CUSTOM_ROUTE} && $ENV{BOUNDED_VERIFICATION_TEST} eq 'omitted'
+        && grep { $_->{source} eq 'review' } @{$r->{history}}) {
     result('verified',verification=>encode_json($report));
 }
 if ($visit eq 'review' && $r->{delivery_check}{attempt_timeout_seconds}
@@ -340,6 +351,22 @@ AT
     my $item = one(qw(project deliveries --spec),$spec)->{workflows}[0];
     my @checks = @{$item->{checks}};
     my @reviews = grep { $_->{visit} eq 'review' } @checks;
+    my @history = rows(qw(workflow transition history --id),$child);
+    if ($ENV{BOUNDED_CUSTOM_ROUTE} && ($limit eq 'ordinary' || $limit eq 'omitted')) {
+        is_deeply([map { $_->{status} } @reviews],[qw(incomplete verified)],'custom ordinary or omitted path completes');
+        my ($first) = grep { $_->{source} eq 'review' } @history;
+        is($first->{destination},'implement','original custom incomplete routing preserved');
+        isnt($reviews[0]{candidate},$reviews[1]{candidate},'custom route submits a new candidate');
+        isnt($reviews[0]{test_run}{ref},$reviews[1]{test_run}{ref},'custom route submits a new report');
+        my $action = one(qw(action show),$reviews[0]{action})->{data};
+        my $session = one(qw(run sessions),$action->{launch_id});
+        is($session->{exit_status},124,'actual scheduler exit 124');
+        is($session->{timed_out_after_seconds},$limit eq 'omitted' ? 2 : undef,'authoritative timeout distinction');
+        is(one(qw(workflow instance show --id),$child)->{outcome},'succeeded','normal custom workflow completes');
+        diag encode_json({session=>$session,checks=>\@reviews,history=>\@history});
+        done_testing;
+        exit;
+    }
     if ($limit eq 'ordinary') {
         is_deeply([map { $_->{status} } @reviews],[qw(incomplete verified)],
             'ordinary failure follows existing workflow handling despite zero timeout allowance');
@@ -358,6 +385,14 @@ AT
     is_deeply([map { $_->{status} } @reviews],[('incomplete') x $repeats,'unresolved'],'exhaustion unresolved');
     is(one(qw(workflow instance show --id),$child)->{outcome},'blocked','delivery blocked on exhaustion');
     is_deeply([map { $_->{status} } @checks[0,1]],[qw(repair verified)],'prior findings retained');
+    if ($ENV{BOUNDED_CUSTOM_ROUTE}) {
+        my @edges = grep { $_->{source} eq 'review' } @history;
+        is_deeply([map { $_->{destination} } @edges],[('review') x $repeats,'unresolved'],
+            'confirmed timeout repeats remain on the checking stage');
+        is(scalar(grep { $_->{source} eq 'implement' } @history),2,'custom implementation never reruns after timeout');
+        ok(!grep({ $_->{name} eq 'repeat' } @edges),'ordinary incomplete transition is bypassed only for timeout recovery');
+        diag encode_json({review_transitions=>\@edges});
+    }
     my %attempts;
     for my $i (0..$#reviews) {
         my $receipt = $reviews[$i];

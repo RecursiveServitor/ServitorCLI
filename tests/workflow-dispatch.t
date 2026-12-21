@@ -100,6 +100,9 @@ for my $case (
 }
 ok(!WorkflowDispatch::source_attempt($visit,[prior(1),prior(2,delivery_check=>{},failure=>{settled=>1})]),
     'an interrupted check starts fresh even after a previous compatible session');
+ok(!WorkflowDispatch::source_attempt({%$visit,sequence=>3},[prior(1),prior(2,
+    actual_provider=>'fallback',delivery_receipt=>{timeout=>{retry_limit=>1,disposition=>'repeat'}})]),
+    'explicit timeout repeat starts fresh even after a fallback provider');
 my $bound = {%$visit,role_binding=>$role};
 ok(!WorkflowDispatch::source_attempt($bound,[prior(1)]),'new role cannot resume an unbound session');
 ok(!WorkflowDispatch::source_attempt($bound,[prior(1,role_binding=>{digest=>'other'})]),'role changes require fresh context');

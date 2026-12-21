@@ -72,6 +72,12 @@ sub source_attempt {
     my $candidate = $data->{refs}{candidate} // return;
     my $best;
     for my $old (@$prior) {
+        # The immediately preceding timeout repeat requires a new session
+        # even when the expired invocation selected a different provider.
+        my $timeout = ($old->{data}{delivery_receipt} // {})->{timeout};
+        return if defined $data->{sequence} && $old->{sequence}+1 == $data->{sequence}
+            && $old->{data}{visit} eq $data->{visit}
+            && $timeout && exists $timeout->{retry_limit} && $timeout->{disposition} eq 'repeat';
         next if $best && $old->{sequence} <= $best->{sequence};
         my $p = $old->{data};
         next unless $p->{visit} eq $data->{visit} && $p->{attempt_id}

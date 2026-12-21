@@ -60,6 +60,22 @@ sub validate {
     }
 }
 
+# A custom incomplete transition can go to implementation or another check.
+# Pin a controller-only self-loop for timeout repeats without changing that
+# transition for ordinary incomplete results (or omitted retry allowances).
+sub pin_timeout_repeat {
+    my ($definition,$visit,$stage) = @_;
+    my $transitions = $definition->{transitions};
+    return unless ref($transitions) eq 'ARRAY';
+    my %edges = map { $_->{name}=>$_ } grep { ref($_) eq 'HASH' && ($_->{from}//'') eq $visit } @$transitions;
+    my $incomplete = $edges{$stage->{outcomes}{incomplete}//''} or return;
+    return if ($incomplete->{to}//'') eq $visit;
+    my $name = 'verification-timeout-repeat';
+    $name .= '-' while exists $edges{$name};
+    push @$transitions,{name=>$name,from=>$visit,to=>$visit,requires=>[qw(candidate delivery gap)]};
+    $stage->{project_timeout_repeat_edge} = $name;
+}
+
 sub edges {
     my ($stage,$edges,$terminal) = @_;
     my %edges = map { $_->{name}=>$_ } @$edges;
@@ -73,6 +89,13 @@ sub edges {
         die "Delivery follow-up must continue the workflow\n" if $end && $outcome =~ /^(repair|incomplete)$/;
         die "Unresolved delivery must close with a non-success outcome\n"
             if $outcome eq 'unresolved' && (!$end || $end eq 'succeeded');
+    }
+    if ($stage->{project_timeout_retries} && !$stage->{recovery}{verify}) {
+        my $name = $stage->{project_timeout_repeat_edge} // $stage->{outcomes}{incomplete};
+        my $edge = $edges{$name};
+        die "Verification timeout repeats require a pinned self-loop\n"
+            unless $edge && ($edge->{from}//$edge->{source}) eq ($edge->{to}//$edge->{destination})
+                && !grep { $_ ne 'candidate' && $_ ne 'delivery' && $_ ne 'gap' } @{$edge->{requires} // []};
     }
 }
 
@@ -209,6 +232,8 @@ sub effective_check {
         if !exists $rule->{attempt_timeout_seconds} || $ceiling < $rule->{attempt_timeout_seconds};
     $effective{timeout_retries} = $stage->{project_timeout_retries}
         if exists $stage->{project_timeout_retries};
+    $effective{timeout_repeat_edge} = $stage->{project_timeout_repeat_edge}
+        if exists $stage->{project_timeout_repeat_edge};
     return \%effective;
 }
 
@@ -407,17 +432,21 @@ sub assess {
     # Count follow-ups, not successful passes through an earlier check
     # when a later stage sent the candidate back for repair.
     my %again = map { $data->{outcomes}{$_}=>1 } qw(incomplete repair);
+    my $repeat_edge = $rule->{timeout_repeat_edge} // $data->{outcomes}{incomplete};
+    $again{$repeat_edge} = 1;
     my $count = grep { $_->{source} eq $data->{visit} && $again{$_->{name}} } @{$data->{history}};
     my $timeout;
     if ($data->{failure} && $data->{failure}{timed_out_after_seconds}) {
         my $used = 0;
         for my $edge (@{$data->{history}}) {
-            next unless $edge->{source} eq $data->{visit} && $edge->{name} eq $data->{outcomes}{incomplete};
+            next unless $edge->{source} eq $data->{visit} && $edge->{name} eq $repeat_edge;
             my $prior = eval { $json->decode($edge->{refs}{delivery} // '') };
             ++$used if ref($prior) eq 'HASH' && ($prior->{timeout}{disposition}//'') eq 'repeat';
         }
         my $limit = $rule->{timeout_retries};
-        $outcome = 'unresolved' if defined $limit && $used >= $limit;
+        # A missing or changed input cannot be retried against the same
+        # submission. Close the timed-out verification rather than revise it.
+        $outcome = 'unresolved' if defined $limit && ($used >= $limit || $outcome ne 'incomplete');
         $outcome = WorkflowRecovery::delivery_outcome($outcome,$count,$rule->{followups});
         $timeout = {seconds=>$data->{failure}{timed_out_after_seconds},
             launch_id=>$data->{launch_id},attempt_id=>$data->{attempt_id},
@@ -441,7 +470,9 @@ sub assess {
     };
     my $refs = {candidate=>$candidate,delivery=>$json->encode($receipt),
         ($outcome eq 'verified' ? (verification=>$raw) : (gap=>$gap))};
-    return {edge=>$data->{outcomes}{$outcome},delivery_receipt=>$receipt,
+    my $edge = $timeout && defined($rule->{timeout_retries}) && $outcome eq 'incomplete'
+        ? $repeat_edge : $data->{outcomes}{$outcome};
+    return {edge=>$edge,delivery_receipt=>$receipt,
         ($skipped ? () : (provider_result=>$result)),result=>{outcome=>$outcome,refs=>$refs}};
 }
 

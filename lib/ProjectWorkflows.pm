@@ -118,16 +118,22 @@ sub normalize_artifact {
                 && !(grep { !TelosObligations::token($_) } keys %{$t->{inputs}});
     }
     $artifact->{policy}{definition} = $artifact->{id};
-    for my $stage (values %{$artifact->{policy}{states}}) {
+    for my $visit (sort keys %{$artifact->{policy}{states}}) {
+        my $stage = $artifact->{policy}{states}{$visit};
         die "Invalid workflow stage for '$name'\n" unless ref($stage) eq 'HASH';
         # Keep the Project ceiling separate from an explicit stage deadline.
         # Workspace ownership is known only when binding the actual visit.
         delete $stage->{project_attempt_timeout_seconds};
         delete $stage->{project_timeout_retries};
+        delete $stage->{project_timeout_repeat_edge};
         if ($verification && $stage->{delivery_check}) {
             $stage->{project_attempt_timeout_seconds} = $verification->{attempt_timeout_seconds};
             $stage->{project_timeout_retries} = $verification->{timeout_retries}
                 if exists $verification->{timeout_retries};
+            if ($verification->{timeout_retries} && !$stage->{recovery}{verify}) {
+                require DeliveryEvidence;
+                DeliveryEvidence::pin_timeout_repeat($artifact->{definition},$visit,$stage);
+            }
         } elsif ($read_only && ExecutorProfiles::read_only_stage($stage)) {
             $stage->{project_attempt_timeout_seconds} = $read_only->{attempt_timeout_seconds};
         }
