@@ -1,0 +1,142 @@
+{"case":1,"args":["23","10"],"stdout":"full=2 loose=3 crates=3\n","stderr":"","exit":0}
+{"case":2,"args":["20","10"],"stdout":"full=2 loose=0 crates=2\n","stderr":"","exit":0}
+{"case":3,"args":["3","10"],"stdout":"full=0 loose=3 crates=1\n","stderr":"","exit":0}
+{"case":4,"args":["0","10"],"stdout":"full=0 loose=0 crates=0\n","stderr":"","exit":0}
+{"case":5,"args":["1000000","1"],"stdout":"full=1000000 loose=0 crates=1000000\n","stderr":"","exit":0}
+{"case":6,"args":["1000000","1000000"],"stdout":"full=1 loose=0 crates=1\n","stderr":"","exit":0}
+{"case":7,"args":["0","1"],"stdout":"full=0 loose=0 crates=0\n","stderr":"","exit":0}
+{"case":8,"args":["0","1000000"],"stdout":"full=0 loose=0 crates=0\n","stderr":"","exit":0}
+{"case":9,"args":["1","1"],"stdout":"full=1 loose=0 crates=1\n","stderr":"","exit":0}
+{"case":10,"args":["1","1000000"],"stdout":"full=0 loose=1 crates=1\n","stderr":"","exit":0}
+{"case":11,"args":["999999","1000000"],"stdout":"full=0 loose=999999 crates=1\n","stderr":"","exit":0}
+{"case":12,"args":["1000000","999999"],"stdout":"full=1 loose=1 crates=2\n","stderr":"","exit":0}
+{"case":13,"args":["999999","3"],"stdout":"full=333333 loose=0 crates=333333\n","stderr":"","exit":0}
+{"case":14,"args":["999999","17"],"stdout":"full=58823 loose=8 crates=58824\n","stderr":"","exit":0}
+{"case":15,"args":["1000000","3"],"stdout":"full=333333 loose=1 crates=333334\n","stderr":"","exit":0}
+{"case":16,"args":["42","7"],"stdout":"full=6 loose=0 crates=6\n","stderr":"","exit":0}
+{"case":17,"args":["42","8"],"stdout":"full=5 loose=2 crates=6\n","stderr":"","exit":0}
+{"case":18,"args":["765432","12345"],"stdout":"full=62 loose=42 crates=63\n","stderr":"","exit":0}
+{"case":19,"args":["7","2"],"stdout":"full=3 loose=1 crates=4\n","stderr":"","exit":0}
+{"case":20,"args":["1000001","10"],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":21,"args":["10","1000001"],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":22,"args":["9999999","10"],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":23,"args":["10","9999999"],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":24,"args":["9007199254740993","10"],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":25,"args":["10","9007199254740993"],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":26,"args":["9999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999","10"],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":27,"args":["10","9999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999"],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":28,"args":["-1","10"],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":29,"args":["10","-1"],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":30,"args":["-1000001","10"],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":31,"args":["10","-1000001"],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":32,"args":["10","0"],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":33,"args":["0","0"],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":34,"args":["","10"],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":35,"args":["10",""],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":36,"args":["00","10"],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":37,"args":["10","00"],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":38,"args":["01","10"],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":39,"args":["10","01"],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":40,"args":["0001","10"],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":41,"args":["10","0001"],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":42,"args":["01000000","10"],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":43,"args":["10","01000000"],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":44,"args":["+0","10"],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":45,"args":["10","+0"],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":46,"args":["+1","10"],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":47,"args":["10","+1"],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":48,"args":["-0","10"],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":49,"args":["10","-0"],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":50,"args":["-1","10"],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":51,"args":["10","-1"],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":52,"args":[" 1","10"],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":53,"args":["10"," 1"],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":54,"args":["1 ","10"],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":55,"args":["10","1 "],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":56,"args":[" ","10"],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":57,"args":["10"," "],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":58,"args":["\t1","10"],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":59,"args":["10","\t1"],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":60,"args":["1\t","10"],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":61,"args":["10","1\t"],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":62,"args":["1\n","10"],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":63,"args":["10","1\n"],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":64,"args":["1\r\n","10"],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":65,"args":["10","1\r\n"],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":66,"args":["1\r","10"],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":67,"args":["10","1\r"],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":68,"args":["\n1","10"],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":69,"args":["10","\n1"],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":70,"args":["1\n2","10"],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":71,"args":["10","1\n2"],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":72,"args":["1 ","10"],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":73,"args":["10","1 "],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":74,"args":["1 ","10"],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":75,"args":["10","1 "],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":76,"args":["1 ","10"],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":77,"args":["10","1 "],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":78,"args":[" 1","10"],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":79,"args":["10"," 1"],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":80,"args":["١","10"],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":81,"args":["10","١"],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":82,"args":["１２","10"],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":83,"args":["10","１２"],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":84,"args":["１","10"],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":85,"args":["10","１"],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":86,"args":["1٢","10"],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":87,"args":["10","1٢"],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":88,"args":["1.0","10"],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":89,"args":["10","1.0"],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":90,"args":["0.5","10"],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":91,"args":["10","0.5"],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":92,"args":[".5","10"],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":93,"args":["10",".5"],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":94,"args":["1.","10"],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":95,"args":["10","1."],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":96,"args":["1e0","10"],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":97,"args":["10","1e0"],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":98,"args":["1E+1","10"],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":99,"args":["10","1E+1"],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":100,"args":["1e-1","10"],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":101,"args":["10","1e-1"],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":102,"args":["0x10","10"],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":103,"args":["10","0x10"],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":104,"args":["0b10","10"],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":105,"args":["10","0b10"],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":106,"args":["0o10","10"],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":107,"args":["10","0o10"],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":108,"args":["1_000","10"],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":109,"args":["10","1_000"],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":110,"args":["1,000","10"],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":111,"args":["10","1,000"],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":112,"args":["NaN","10"],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":113,"args":["10","NaN"],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":114,"args":["Infinity","10"],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":115,"args":["10","Infinity"],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":116,"args":["abc","10"],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":117,"args":["10","abc"],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":118,"args":["1a","10"],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":119,"args":["10","1a"],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":120,"args":["a1","10"],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":121,"args":["10","a1"],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":122,"args":["1/2","10"],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":123,"args":["10","1/2"],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":124,"args":["1-2","10"],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":125,"args":["10","1-2"],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":126,"args":["1+2","10"],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":127,"args":["10","1+2"],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":128,"args":["1​","10"],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":129,"args":["10","1​"],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":130,"args":["1﻿","10"],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":131,"args":["10","1﻿"],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":132,"args":["1\u000b","10"],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":133,"args":["10","1\u000b"],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":134,"args":["1\f","10"],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":135,"args":["10","1\f"],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":136,"args":["😀","10"],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":137,"args":["10","😀"],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":138,"args":[],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":139,"args":["10"],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":140,"args":["10","2","3"],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":141,"args":["10","2",""],"stdout":"","stderr":"Invalid input\n","exit":2}
+{"case":142,"args":["10","2","3","4"],"stdout":"","stderr":"Invalid input\n","exit":2}

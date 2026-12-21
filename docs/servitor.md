@@ -116,6 +116,8 @@ For an existing checkout, use `servitor init --model gpt-6.2-sol --effort medium
 
 Only the bundled Codex adapter accepts the Git switches. `--git-write` grants stages that must retain commits write access to the checkout and its Git metadata. Read-only stages, recovery and ordinary visits receive no Git grant. Publishing requires separate authority. Omit the switch or specify `--no-git-write` to withhold the grant. [Check the installed workflow](#check-delivery-capabilities) to see which stages qualify.
 
+The [CrateSplit repeat](reviews/cratesplit-init-2026-12-21.md) used these flags without editing JSON. All six Project launches used the requested model and effort. Only implementation received Git write permission.
+
 The first installation reports `initial_route`. A completed `project init` replay with the same arguments returns the original creation settings and Run, even if the route has since changed. A different creation request fails. Plain `servitor init` preserves existing edits and rejects explicit settings that conflict with the current route. To change or revoke a setting after installation, edit the Project profile. Rerunning initialization never reinstates a removed grant.
 
 ### Choose Project resources

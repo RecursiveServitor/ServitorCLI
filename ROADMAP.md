@@ -4,7 +4,9 @@
 
 ## Workspace and Project setup
 
-- [ ] Repeat live delivery without editing the Project provider JSON. Verify the initial route, replay, stage grants and exported program against the first CrateSplit trial.
+- [ ] Exercise test evidence retention after the original scratch directory disappears. Bind the implementation report to the checked candidate and preserve the separate verification findings.
+
+- [x] [Repeat CrateSplit without editing provider JSON](docs/reviews/cratesplit-init-2026-12-21.md). Only implementation received Git write permission. The first candidate passed all eight obligations and 324 independent export checks.
 - [x] [Choose model, effort and Git write permission during Project initialization](docs/servitor.md#choose-the-initial-project-route). [Creation tests](tests/project-create.t) cover replay after edits and [installation tests](tests/project-init.t) check that read-only stages receive no Git grant.
 
 - [x] [Deliver from a clean installation with the bundled Git grant](docs/reviews/cratesplit-2026-12-21.md). The first CrateSplit candidate passed all seven obligations. Its export passed 324 independent sandboxed executions on Node 22 and 24. A failed implementation mapping now identifies the affected repository.
