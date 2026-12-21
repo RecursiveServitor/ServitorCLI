@@ -38,6 +38,7 @@ Usage: servitor telos COMMAND [options]
   spec receipt --operation-id ID
   spec publish [--title TITLE [--draft-id ID] | --id SPEC --expected REV] --body-file PATH [--operation-id ID]
   spec list
+  spec history --repository PATH [--ref REF] [--json]  List first-parent snapshots through REF (default HEAD). Approval is unverified.
   event list [--after SEQUENCE]
   spec show --id SPEC [--revision REV]
   spec diff --from REV [--to REV] [--json]  Compare publications. The target defaults to the current revision.
@@ -77,6 +78,7 @@ my %options = (
     'spec receipt' => [qw(operation-id=s)],
     'spec revise-technical' => [qw(id=s expected=s operation-id=s source-instance=s source-visit=s candidate=s)],
     'spec list' => [],
+    'spec history' => [qw(repository=s@ ref=s@ json)],
     'spec diff' => [qw(from=s@ to=s@ repository=s@ json)],
     'spec export' => [qw(root=s revision=s)],
     'spec inspect' => [qw(root=s)],
@@ -203,13 +205,24 @@ sub published_comparison {
     return SpecificationComparison::publications(@docs);
 }
 
-if ($command eq 'spec diff') {
-    require SpecificationDiff;
-    for my $side (qw(from to repository)) {
+if ($command eq 'spec diff' || $command eq 'spec history') {
+    for my $side (qw(from to repository ref)) {
         next unless exists $opt{$side};
         die "Specify --$side only once\n" unless @{$opt{$side}} == 1;
         $opt{$side} = $opt{$side}[0];
     }
+    if ($command eq 'spec history') {
+        require SpecificationGit;
+        my $result = SpecificationGit::history(required('repository'),$opt{ref}//'HEAD');
+        if ($opt{json}) {
+            print $json->encode($result),"\n";
+        } else {
+            print "First-parent history through $result->{tip_commit} (approval unverified)\n";
+            print "Revision $_->{revision}  $_->{commit}  $_->{digest}\n" for @{$result->{history}};
+        }
+        exit;
+    }
+    require SpecificationDiff;
     my $result;
     if (exists $opt{repository}) {
         require SpecificationGit;

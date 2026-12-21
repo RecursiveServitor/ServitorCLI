@@ -52,8 +52,9 @@ See the [implementation plan](docs/plans/project-specification.md) for the first
 
 ## Portable specifications and multi-repository Projects
 
-- [ ] Find specification revisions in a local Git history. On a branch with intervening code changes, identify the commits that introduced each snapshot and use them to reproduce a comparison. Flag conflicting copies of a revision and keep approval unverified.
+- [ ] Exercise a clean install through live delivery with the bundled Git capability check. Compare the approved text to the discovered Git snapshot and independently test the exported candidate.
 
+- [x] [Find specification revisions on a branch](docs/servitor.md#find-specification-revisions-in-git). The [mixed-history replay](docs/reviews/git-specification-diff-2026-12-21.md#discovering-revisions-on-a-mixed-branch) found six introductions across 46 commits. All 13 pairs reproduced the original comparisons.
 - [x] [Compare Git snapshots](docs/servitor.md#compare-specification-snapshots-in-git) without the publisher’s local state. All [13 Harbour and LastCall pairs](docs/reviews/git-specification-diff-2026-12-21.md) matched the publisher in fresh clones and bare repositories. Conflicting identities fail and approval stays unverified.
 - [x] [Export and read a published revision](docs/cli-reference.md#export-and-read-one-specification-revision) in a dedicated `<Project>.Specification` repository or an embedded `specification/` directory.
 - [x] [Resolve one Project identity](docs/cli-reference.md#find-or-link-a-specification) across dedicated, embedded and linked checkouts. [Tests](tests/specification-root.t) cover moves, conflicting roots and read-only clones.

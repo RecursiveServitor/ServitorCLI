@@ -182,6 +182,16 @@ Run in the publishing Project. Both revisions must exist locally and satisfy `1 
 
 The default text view uses Linux `diff` for narrative changes. JSON includes `project_id`, `spec_id`, `title`, `from_revision`, `from_digest`, `to_revision`, `to_digest` and the [shared changes object](servitor.md#compare-a-saved-discussion-with-the-specification). The digests identify the portable snapshots. No Workspace, model invocation or new Run is required.
 
+### Find Git snapshots
+
+```sh
+servitor telos spec history --repository PATH [--ref REF] [--json]
+```
+
+[Choose a repository and ref](#compare-git-snapshots) as for `spec diff`. The default ref is `HEAD`. Servitor resolves it once and walks its first-parent history from oldest to newest. JSON contains `project_id`, `spec_id`, `tip_commit`, `approval` (always `unverified`) and `history`. Each entry gives the observed `revision`, portable `digest` and full `commit` that first introduced that snapshot on this branch. Identical snapshots are collapsed, including layout moves. A merge can introduce a revision. Side branches can be inspected separately with `--ref`.
+
+Commits before the first snapshot are skipped. A shallow repository, missing snapshot after adoption, malformed document, change of identity, inconsistent contract history, revision rollback or conflicting copy fails the whole command with empty standard output. Revision gaps are allowed. The command neither fetches missing objects nor infers approvals or missing publications. See the [operator example](servitor.md#find-specification-revisions-in-git).
+
 ### Compare Git snapshots
 
 ```sh

@@ -200,6 +200,13 @@ for my $rev (1..3) {
 }
 ok(!-e "$dir/offline",'historical commits work without the ledger');
 
+{
+    local $ENV{XDG_STATE_HOME} = "$dir/offline";
+    my $history = one(qw(telos spec history --json --repository),"$dir/migrated");
+    is_deeply([map { [$_->{commit},$_->{digest}] } @{$history->{history}}],
+        [map { [$_->{commit},$_->{digest}] } @{$result->{history}}],
+        'discover the migrated publications and their digests from Git alone');
+}
 my $ledger = get($db);
 for my $from (1..3) {
     for my $to ($from..3) {

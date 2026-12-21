@@ -220,6 +220,28 @@ servitor telos spec diff --from 3 --json | jq -r '.changes.contracts[].id'
 
 The [same change fields](#compare-a-saved-discussion-with-the-specification) apply to each comparison. Comparing by number reads the bound Project’s local publication history. It needs no Workspace, saved brief or provider.
 
+### Find specification revisions in Git
+
+When code and specification changes share a branch, find the commits that introduced the snapshots before comparing them. Run this from anywhere with a local copy of the repository.
+
+```sh
+repo=./Harbour
+servitor telos spec history --repository "$repo"
+```
+
+The list starts with the oldest observed revision and skips unchanged snapshots. A merge appears when it brings a new snapshot onto the branch. To inspect another branch or stop at a tag, add `--ref NAME`. A digest checks the content. Approval remains unverified.
+
+For a script, select the two revisions by number and use the exact commit IDs. This example stops if either revision is absent.
+
+```sh
+history=$(servitor telos spec history --repository "$repo" --json) &&
+from=$(printf '%s' "$history" | jq -er '.history[] | select(.revision == 1) | .commit') &&
+to=$(printf '%s' "$history" | jq -er '.history[] | select(.revision == 3) | .commit') &&
+servitor telos spec diff --repository "$repo" --from "$from" --to "$to"
+```
+
+The [history checks](cli-reference.md#find-git-snapshots) apply to the whole selected branch. A broken snapshot between two valid releases prevents listing history. If the two commits are already known, you can still check those endpoints directly.
+
 ### Compare specification snapshots in Git
 
 With just a clone or a bare repository, choose two commits that contain the specification. For example, to review the last three commits on Harbour’s current branch, run

@@ -52,6 +52,23 @@ sub reject {
     ok($status && !length($out) && $err =~ $reason,"refuse @args ($reason)") or diag $out,$err;
 }
 
+sub history {
+    my ($path,@args) = @_;
+    my ($status,$out,$err) = WorkflowCheck::command('',$cli,qw(telos spec history --json --repository),$path,@args);
+    die "@args: $err" if $status;
+    return decode_json($out);
+}
+sub reject_history {
+    my ($reason,@args) = @_;
+    my ($status,$out,$err) = WorkflowCheck::command('',$cli,qw(telos spec history --json),@args);
+    ok($status && !length($out) && $err =~ $reason,"no partial history for @args ($reason)") or diag $out,$err;
+}
+my @here = ('--repository',$repo);
+put('project.md','Notes before adoption');
+my $before = commit('Notes');
+reject_history(qr/No portable specification/,@here);
+reject_history(qr/Missing --repository/);
+
 my $one = publish('',1,'First');
 git(qw(tag -a opening -m Opening));
 git(qw(rm -q project.md specification.json .gitattributes));
@@ -72,6 +89,55 @@ git(qw(worktree add -q --detach),$linked,$two);
 is_deeply(compare($bare,qw(--from HEAD~2 --to HEAD^1)),$pair,'bare Git snapshot comparison');
 is_deeply(compare($linked,qw(--from HEAD^)),$pair,'linked worktree uses its own HEAD');
 
+my $found = history($repo);
+is_deeply($found,{approval=>'unverified',project_id=>'project',spec_id=>'spec',tip_commit=>$three,
+    history=>[{revision=>1,commit=>$one,digest=>$pair->{from_digest}},
+              {revision=>2,commit=>$two,digest=>$pair->{to_digest}}]},
+    'skip pre-adoption and code-only commits, keep the first commit in each layout');
+is_deeply(history($bare),$found,'same history in bare repository');
+is_deeply(history($linked),{%$found,tip_commit=>$two},'worktree HEAD selects its own history');
+is_deeply(history($repo,qw(--ref opening))->{history},[$found->{history}[0]],'stop at annotated tag');
+is_deeply(compare($repo,'--from',$found->{history}[0]{commit},'--to',$found->{history}[1]{commit}),
+    $pair,'discovered endpoints reproduce the comparison');
+my ($code,$text) = WorkflowCheck::command('',$cli,qw(telos spec history),@here);
+like($text,qr/approval unverified.*Revision 1  $one .*Revision 2  $two /s,'readable history gives both commits and trust boundary');
+reject_history(qr/only once/,@here,qw(--ref HEAD --ref main));
+reject_history(qr/Invalid Git reference/,@here,qw(--ref HEAD..main));
+reject_history(qr/No portable specification/,@here,'--ref',$before);
+WorkflowCheck::git(qw(clone -q --depth=1 --no-local),$repo,"$dir/shallow");
+reject_history(qr/complete repository/,'--repository',"$dir/shallow");
+
+git(qw(switch -qc proposal));
+my $side = publish('specification/',4,'Fourth');
+git(qw(switch -qc integration main));
+put('code','branch work');
+commit('Implementation');
+git(qw(merge -q --no-ff proposal -m Adopt));
+my $merge = git(qw(rev-parse HEAD));
+put('specification/.gitattributes','/project.md -text'."\n");
+commit('Metadata only');
+is_deeply([map { [$_->{revision},$_->{commit}] } @{history($repo)->{history}}],
+    [[1,$one],[2,$two],[4,$merge]],'first-parent adoption at merge, no invented revisions or duplicate digests');
+is(history($repo,qw(--ref HEAD~1^2))->{history}[-1]{commit},$side,'inspect the side branch independently');
+git(qw(switch -qc broken main));
+put('specification/project.md','Unsealed');
+my $bad = commit('Edit');
+git(qw(restore --source=main -- specification/project.md));
+commit('Restore');
+reject_history(qr/$bad.*digest mismatch/s,@here);
+git(qw(switch -qc removed main));
+git(qw(rm -qr specification));
+commit('Remove');
+reject_history(qr/No portable specification/,@here);
+git(qw(switch -qc conflicting main));
+my $conflict = publish('specification/',2,'Changed');
+publish('specification/',3,'Newer');
+reject_history(qr/$two.*$conflict.*conflicting copies/s,@here);
+git(qw(switch -qc wrong main));
+publish('specification/',3,'Other','other');
+reject_history(qr/different Project specifications/,@here);
+git(qw(switch -q main));
+
 git(qw(replace),$one,$two);
 put('specification/project.md','Staged');
 git(qw(add specification/project.md));
@@ -81,6 +147,7 @@ my $refs = git(qw(show-ref));
 {
     local $ENV{GIT_DIR} = "$dir/missing";
     local $ENV{GIT_INDEX_FILE} = "$dir/not-an-index";
+    is_deeply(history($repo),$found,'read original commits despite replacement refs and checkout edits');
     is_deeply(compare($repo,'--from',$one,'--to',$two),$pair,
         'ignore checkout edits, staged files, replacement refs and inherited Git settings');
 }
@@ -90,6 +157,7 @@ is(PortableSpecification::load_file("$repo/specification/project.md"),'Unsaved',
 git(qw(replace -d),$one);
 git(qw(branch opening));
 reject(qr/unambiguous/,$repo,qw(--from opening));
+reject_history(qr/unambiguous/,@here,qw(--ref opening));
 is_deeply(compare($repo,qw(--from refs/tags/opening --to HEAD^)),$pair,'fully qualified tag disambiguates');
 reject(qr/unambiguous/,$repo,qw(--from absent));
 reject(qr/Missing --from/,$repo);

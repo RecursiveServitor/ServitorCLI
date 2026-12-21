@@ -125,11 +125,12 @@ sub resolve_commit {
 }
 
 sub snapshot_at {
-    my ($repo,$oid) = @_;
+    my ($repo,$oid,$allow_absent) = @_;
     my $roots = git($repo,'','ls-tree','-z','--name-only',$oid,'--',
         'specification.json','specification/specification.json','.servitor/specification.json');
     my @names = split /\0/,$roots;
     die "Conflicting specification roots at $oid\n" if @names > 1;
+    return undef if $allow_absent && (!@names || $names[0] eq '.servitor/specification.json');
     die "No portable specification at $oid. Compare commits in the specification repository itself.\n"
         unless @names && $names[0] ne '.servitor/specification.json';
     my $target = {%$repo,prefix=>$names[0] eq 'specification.json' ? '' : 'specification/'};
@@ -138,29 +139,70 @@ sub snapshot_at {
 
 # Read only local Git objects. Keep the per-worktree Git directory so
 # HEAD belongs to the selected checkout, not the primary worktree.
-sub compare_commits {
-    my ($path,$from,$to) = @_;
-    require SpecificationComparison;
-    local %ENV = %ENV;
-    delete @ENV{grep { /^GIT_/ } keys %ENV};
-    @ENV{qw(GIT_NO_LAZY_FETCH GIT_ALLOW_PROTOCOL GIT_OPTIONAL_LOCKS GIT_LITERAL_PATHSPECS)} = (1,'',0,1);
+sub reader_environment {
+    my %env = %ENV;
+    delete @env{grep { /^GIT_/ } keys %env};
+    @env{qw(GIT_NO_LAZY_FETCH GIT_ALLOW_PROTOCOL GIT_OPTIONAL_LOCKS GIT_LITERAL_PATHSPECS)} = (1,'',0,1);
+    return %env;
+}
+
+sub local_repository {
+    my ($path) = @_;
     die "Expected a local Git repository directory\n" unless -d $path;
     my $dir = git({},'','-C',$path,'rev-parse','--show-prefix','--absolute-git-dir');
     die "Use the repository root for --repository\n" unless $dir =~ s/\A\n//;
-    my $repo = {repository=>SpecificationRoot::path_text($dir)};
-    # Resolve a shared base once so HEAD~2 and HEAD still agree if
-    # another process advances the branch between reads.
-    my (%bases,@commits);
-    for my $side (qw(from to)) {
-        my $ref = $side eq 'from' ? $from : $to;
-        # Permit ref names and numeric ancestry, excluding ranges, reflogs,
-        # object searches, paths and revision options.
-        my ($base,$suffix) = $ref =~ /\A(?!-)([^~^:\s{}]+)((?:[~^][0-9]*)*)\z/
-            or die "Invalid Git reference for --$side\n";
-        die "Invalid Git reference for --$side\n" if $base =~ /\.\./;
-        my $oid = $bases{$base} //= resolve_commit($repo,$base,$side);
-        push @commits,length($suffix) ? resolve_commit($repo,$oid.$suffix,$side) : $oid;
+    return {repository=>SpecificationRoot::path_text($dir)};
+}
+
+sub selected_commit {
+    my ($repo,$bases,$side,$ref) = @_;
+    # Permit ref names and numeric ancestry, excluding ranges, reflogs,
+    # object searches, paths and revision options.
+    my ($base,$suffix) = $ref =~ /\A(?!-)([^~^:\s{}]+)((?:[~^][0-9]*)*)\z/
+        or die "Invalid Git reference for --$side\n";
+    die "Invalid Git reference for --$side\n" if $base =~ /\.\./;
+    my $oid = $bases->{$base} //= resolve_commit($repo,$base,$side);
+    return length($suffix) ? resolve_commit($repo,$oid.$suffix,$side) : $oid;
+}
+
+# Restrict the walk to paths that can affect snapshot validation. Include
+# prose and contracts so an unsealed edit between two good copies fails.
+sub history {
+    my ($path,$ref) = @_;
+    require SpecificationComparison;
+    local %ENV = reader_environment();
+    my $repo = local_repository($path);
+    my $tip = selected_commit($repo,{},'ref',$ref);
+    die "Specification history requires a complete repository. Fetch the missing history first.\n"
+        if git($repo,'','rev-parse','--is-shallow-repository') eq 'true';
+    my $commits = git($repo,'',qw(rev-list --first-parent --reverse),$tip,'--',
+        qw(specification.json project.md .gitattributes systems features specification .servitor/specification.json));
+    my ($previous,@entries);
+    for my $oid (split /\n/,$commits) {
+        my $doc = eval { snapshot_at($repo,$oid,!defined($previous)) };
+        die "Invalid specification at $oid: $@" if $@;
+        next unless $doc;
+        if ($previous) {
+            next if $previous->{digest} eq $doc->{digest};
+            eval { SpecificationComparison::compare($previous,$doc) };
+            die "Invalid specification history at $entries[-1]{commit} and $oid: $@" if $@;
+        }
+        push @entries,{revision=>$doc->{revision},digest=>$doc->{digest},commit=>$oid};
+        $previous = $doc;
     }
+    die "No portable specification at $tip. Select the specification repository itself.\n" unless $previous;
+    return {project_id=>$previous->{project_id},spec_id=>$previous->{spec_id},tip_commit=>$tip,
+        approval=>'unverified',history=>\@entries};
+}
+
+sub compare_commits {
+    my ($path,$from,$to) = @_;
+    require SpecificationComparison;
+    local %ENV = reader_environment();
+    my $repo = local_repository($path);
+    # Resolve a shared base once even if HEAD advances between reads.
+    my %bases;
+    my @commits = (selected_commit($repo,\%bases,'from',$from),selected_commit($repo,\%bases,'to',$to));
     my %snapshots;
     my @docs = map { $snapshots{$_} //= snapshot_at($repo,$_) } @commits;
     my $result = SpecificationComparison::publications(@docs);

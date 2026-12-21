@@ -31,3 +31,18 @@ The clone indexes, Git refs and checksums of the copied SQLite databases stayed 
 The two regression runs passed 2,617 checks across 38 suites covering specification publication, comparison, Workspace and Project operations, Telos, controllers, delivery and repository verification.
 
 The comparison checks the endpoints. It cannot establish approval, ancestry or what happened in intervening commits. Git ancestry selectors count implementation commits too. The next acceptance case is to locate the commits that introduced each distinct revision on a mixed branch and compare those snapshots directly.
+
+## Discovering revisions on a mixed branch
+
+I replayed both bare repositories into new implementation repositories. I embedded each committed tree in `specification/` unchanged, with five separate implementation commits before the first snapshot and five after every snapshot. I recorded each introduction with `git rev-parse HEAD` as it happened. The [history command](../servitor.md#find-specification-revisions-in-git) found exactly those commits.
+
+| Branch | Commits | Introductions | Comparisons |
+| --- | ---: | ---: | ---: |
+| Harbour | 29 | 4 | 10 |
+| LastCall | 17 | 2 | 3 |
+
+The IDs, revision numbers, digests and unverified approval matched the originals. I fed the discovered commit IDs from each repository back to `spec diff`. All 13 JSON results matched after removing only the two commit IDs. No state or configuration directory appeared.
+
+The [Git tests](../../tests/git-specification-diff.t) also exercise adoption at a merge, inspection of its second parent, unchanged copies, damaged intermediate files, conflicts and shallow history. The [migration fixture](../../tests/portable-specification.t) recovered the original three commit and digest pairs. The regression run passed 682 checks in eight suites.
+
+A first-parent walk describes when a snapshot reached this branch. A squashed merge can skip earlier revisions. A shallow clone cannot establish where the first visible copy originated, so discovery rejects it. A known pair of locally available endpoints can still be compared directly.
