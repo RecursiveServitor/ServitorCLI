@@ -175,3 +175,7 @@ servitor resource reconcile "$ATTEMPT_ID" --file usage.json
 ```
 
 Reconciliation records supplied counters as operator input. It cannot replace existing values or release a pending reservation while the scheduler process is alive. If a counter is still unknown, leave it unresolved. The [resource tests](../tests/resources.t) use scripted providers and a simulated scheduler.
+
+For a measured Run, reconcile each missing **limited** counter for which you have reliable evidence. If you supply only one of two missing counters, the other still blocks the waiting attempt. Inspect `servitor authorization balance --id UUID` and `servitor action show ID` to see what remains. With a running controller, the existing retry resumes automatically once the limits are known, sufficient budget remains and all other admission checks pass. No manual retry or new grant is required.
+
+The [live Antigravity trial](reviews/cratesplit-agy-2026-12-22.md#reconciliation-before-final-usage) used a controlled pause between model calls to establish the charge independently. An arbitrary interrupted stream can omit in-flight usage. Do not treat partial step totals as a final receipt.

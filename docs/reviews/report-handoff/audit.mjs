@@ -80,18 +80,40 @@ assert.ok(!b.source_attempt_id);
 assert.ok(a.ended_at <= b.started_at);
 
 // In the metered replay the two reviewers have a dedicated resource.
-// Compare each attempt with the original CLI event, then check the Run sum.
+// Compare each attempt with the observed counters, then check the Run sum.
+// For the pre-result trial the first file is the operator's reconciliation
+// record. A step update on its own cannot establish a full attempt's cost.
 if (process.argv.length > 3) {
-  assert.equal(process.argv[3], '--agy-usage');
-  assert.equal(process.argv.length, 6, 'Pass the first and retry event files in order');
+  const reconciled = process.argv[3] === '--agy-reconciliation';
+  assert.ok(reconciled || process.argv[3] === '--agy-usage');
+  assert.equal(process.argv.length, 6, 'Pass first-attempt evidence and the retry event in order');
   const balance = one('authorization', 'balance', '--id', a.authorization_id);
   assert.equal(balance.mode, 'measured');
   const resource = balance.resources.subscription;
   assert.equal(resource.attempts, 2);
   assert.equal(resource.pending, 0);
+  assert.equal(resource.reconciled, reconciled ? 1 : 0);
+  if (reconciled) {
+    const transitions = rows('action', 'history', retry.action)
+      .filter(row => ['admission_suspended', 'admission_changed', 'admission_resuming'].includes(row.event));
+    assert.deepEqual(transitions.map(row => row.event),
+      ['admission_suspended', 'admission_changed', 'admission_resuming']);
+    const [blocked, partial, resumed] = transitions;
+    assert.equal(blocked.detail.split(' ')[0], resumed.detail);
+    assert.equal(partial.detail.split(' ')[0], resumed.detail);
+    assert.match(blocked.detail, /run_unknown input_tokens/);
+    assert.match(blocked.detail, /run_unknown output_tokens/);
+    assert.doesNotMatch(partial.detail, /run_unknown input_tokens/);
+    assert.match(partial.detail, /run_unknown output_tokens/);
+  }
   const totals = { input_tokens: 0, output_tokens: 0 };
   for (const [i, session] of [a, b].entries()) {
-    const native = JSON.parse(readFileSync(process.argv[i + 4], 'utf8'));
+    const evidence = JSON.parse(readFileSync(process.argv[i + 4], 'utf8'));
+    const manual = reconciled && i === 0;
+    if (manual) {
+      assert.equal(evidence.attempt, session.attempt_id);
+      assert.equal(evidence.session, session.session_handle);
+    }
     assert.equal(session.provider, 'agy');
     assert.equal(session.executor_route.model, 'gemini-4-neon-medium');
     const { entries } = one('resource', 'usage', '--run', session.run_id);
@@ -100,9 +122,9 @@ if (process.argv.length > 3) {
     assert.equal(entry.attempt, session.attempt_id);
     assert.equal(entry.authorization_id, balance.authorization_id);
     assert.equal(entry.resource, 'subscription');
-    assert.equal(entry.state, 'reported');
+    assert.equal(entry.state, manual ? 'reconciled' : 'reported');
     for (const key of Object.keys(totals)) {
-      const expected = native.usage[key];
+      const expected = evidence.usage[key];
       assert.ok(Number.isSafeInteger(expected) && expected >= 0);
       assert.equal(entry.metrics[key], expected, session.attempt_id + ' ' + key);
       totals[key] += expected;

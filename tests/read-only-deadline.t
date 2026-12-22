@@ -78,9 +78,10 @@ my $artifact = {version=>1,id=>'example',
 sub start {
     my ($name,$credits,$unit) = @_;
     $unit //= 'credits';
+    my $limits = ref($credits) ? $credits : {$unit=>$credits};
     put('.servitor/workflows.json',$registry);
     put('setup.json',$artifact);
-    put('.servitor/run-defaults.json',{version=>1,grants=>{trial=>{access=>'metered',limits=>{$unit=>$credits}}}});
+    put('.servitor/run-defaults.json',{version=>1,grants=>{trial=>{access=>'metered',limits=>$limits}}});
     put('brief',{id=>$name,title=>$name,brief=>'Plan'});
     return one(qw(project brief --file brief))->{authorization_id};
 }
@@ -149,7 +150,7 @@ ok(!exists one(qw(run sessions),$exit->{data}{launch_id})->{timed_out_after_seco
 is(balance($ordinary)->{attempts},1,'provider error is not retried');
 
 SKIP: {
-    skip 'requires setpriv with Landlock',11
+    skip 'requires setpriv with Landlock',25
         if system('setpriv','--no-new-privs','--landlock-access','fs:write-file,truncate','true');
     local $ENV{HOME} = $dir;
     mkdir '.gemini' or die $!;
@@ -159,13 +160,14 @@ use strict;
 use warnings;
 use JSON::PP;
 my $first = !-f "$ENV{HOME}/.gemini/observed";
+my $interrupt = $first && -e "$ENV{HOME}/.gemini/before-result";
 my $id = $first ? '11111111-2222-4333-8444-555555555555' : 'aaaaaaaa-2222-4333-8444-555555555555';
 $| = 1;
 print encode_json({event=>'init',conversation_id=>$id}),"\n";
 print encode_json({event=>'step_update',step_update=>{usage=>{input_tokens=>999}}}),"\n";
 print encode_json({event=>'result',result=>{status=>'SUCCESS',
     usage=>{input_tokens=>($first ? 12 : 7),output_tokens=>($first ? 4 : 2)},
-    structured_output=>{result=>{ready=>{refs=>{plan=>($first ? 'premature' : 'complete')},extra_refs=>[]}}}}}),"\n";
+    structured_output=>{result=>{ready=>{refs=>{plan=>($first ? 'premature' : 'complete')},extra_refs=>[]}}}}}),"\n" unless $interrupt;
 exit 0 unless $first;
 open my $out,'>',"$ENV{HOME}/.gemini/observed" or die $!;
 print {$out} $ENV{TMPDIR};
@@ -194,5 +196,38 @@ AGY
     is($settled->{attempts},2,'two measured attempts without manual reconciliation');
     is($settled->{units}{input_tokens}{reported},19,'each attempt counted once');
     is($settled->{units}{output_tokens}{reported},6,'output counted once across both attempts');
+
+    # This time the supervisor interrupts the CLI before the final event.
+    # An intermediate usage update is not a receipt for the whole call.
+    unlink '.gemini/observed' or die $!;
+    put('.gemini/before-result','1');
+    my $metered = start('agyearly',{input_tokens=>20,output_tokens=>10});
+    my $pending = advance('timeout_retry');
+    my $miss = $pending->{data}{previous_attempts}[0];
+    is($miss->{usage_state},'missing','pre-result timeout records missing usage');
+    is(one(qw(run sessions),$miss->{launch_id})->{exit_status},124,'pre-result deadline enforced');
+    my $blocked = advance('admission_suspended');
+    my $before = balance($metered);
+    is($before->{attempts},1,'retry has not entered provider');
+    is($before->{units}{input_tokens}{unknown},1,'step update does not establish input usage');
+    is($before->{units}{output_tokens}{unknown},1,'output usage missing too');
+    put('input-charge',{input_tokens=>12});
+    one(qw(resource reconcile),$miss->{attempt_id},qw(--file input-charge));
+    my $change = advance('admission_changed');
+    like($change->{blocker},qr/output_tokens/,'remaining counter identified');
+    unlike($change->{blocker},qr/input_tokens/,'reconciled counter no longer blocks admission');
+    is(one('step')->{status},'waiting','one unresolved limit keeps automatic retry suspended');
+    my $partial = balance($metered);
+    is($partial->{attempts},1,'partial reconciliation starts no model call');
+    is($partial->{units}{input_tokens}{remaining},8,'first counter charged once');
+    is($partial->{units}{output_tokens}{unknown},1,'missing counter stays unknown');
+    put('output-charge',{output_tokens=>4});
+    one(qw(resource reconcile),$miss->{attempt_id},qw(--file output-charge));
+    my $resumed = advance('transition_receipt');
+    is($resumed->{data}{launch_id},$blocked->{data}{launch_id},'same suspended retry automatically admitted');
+    my $after = balance($metered);
+    is_deeply([@$after{qw(attempts pending reconciled)}],[2,0,1],'exactly two attempts with one reconciliation');
+    is_deeply([map { $after->{units}{$_}{reported} } qw(input_tokens output_tokens)],[19,6],
+        'manual and automatic counters each contribute once');
 }
 done_testing;

@@ -83,3 +83,48 @@ node "$HOST/docs/reviews/report-handoff/audit.mjs" verified --agy-usage \
 | Measured Run | `781e1c4c-6b63-4edb-abb1-e5ba21dd9ce8` |
 | Timed-out attempt | `61a8d3c4-6ecf-478a-bf71-0f24bd5b634c` |
 | Retry attempt | `e5b1550d-c61e-41af-8cd5-3d37e51b98c5` |
+
+## Reconciliation before final usage
+
+On 22 December 2026 a [fresh clone at dc76e67](https://github.com/RecursiveServitor/ServitorCLI/commit/dc76e6751f97d88244ce700082614c03d01f8a92) repeated the metered replay with the same private candidate, 8,388,742-byte report, limits and one permitted repeat. Local fixtures selected the workflow and submitted the candidate. Both reviews used Gemini Neon Medium through agy 1.6.1.
+
+**The original retry resumed automatically when the last missing counter was reconciled.** The controller ran continuously. The test required no manual retry, quota increase or effective change to the implementation.
+
+### Establishing the first charge
+
+A trial-only launcher asked the first reviewer to check a readiness gate before examining the application. After the first model response completed and the terminal tool entered the gate, the launcher suspended its own agy child with `SIGSTOP`. The external observer checked the process state and released the terminal gate. The CLI stayed stopped until Servitor's supervisor killed the group at 150 seconds with exit 124.
+
+The redacted trace contained a session start, one user input, one completed model response with 20,150 input and 301 output tokens, and an active tool. No other model call began. The observer checked that the trace stayed unchanged and no terminal result, usage file or answer appeared before termination. The session identifier matched the interrupted scheduler attempt. The completed response counters supplied the operator's reconciliation evidence in this controlled case. In a separate control and the successful retry, completed response counts agreed with the respective CLI totals. An arbitrary mid-generation timeout can leave unobserved consumption. Servitor continues to treat such usage as unknown.
+
+### Admission and settlement
+
+| Intervention | Observed behavior |
+| --- | --- |
+| Supply input usage while active | Rejected because the attempt was still active. |
+| Wait for deadline | Both limited counters were unknown. The automatic retry entered `admission_wait` with no provider attempt. |
+| Reconcile input only | Input balance became 129,850. Output remained unknown. The waiting action recorded `admission_changed`. |
+| Submit input a second time | Rejected as already reported. No additional charge. |
+| Reconcile output | The same admission entry recorded `admission_resuming`. A fresh live session verified the delivery in 57 seconds. |
+
+| Review | Input tokens | Output tokens | Evidence |
+| --- | ---: | ---: | --- |
+| Interrupted | 20,150 | 301 | Operator reconciliation |
+| Retry | 27,328 | 7,686 | Final agy result |
+| Total | 47,478 | 7,987 | Two attempts, one reconciled, none pending or unknown |
+| Remaining | 102,522 | 32,013 | Original allocation unchanged |
+
+Export was blocked while usage was missing, partially supplied and during retry. Both scratch directories and their parent spools were removed automatically. The retry passed all three obligations, including 51 CLI cases. The report's file identity, timestamps and contents remained unchanged through reconciliation and drain. The export matched the committed application. Changing the expected reconciled input by one token in a separate evidence copy made the audit fail.
+
+The [regression test](../../tests/read-only-deadline.t) covers the partial and complete reconciliation paths. From the retained Project with its XDG state, run the [audit](report-handoff/audit.mjs) with the operator record and the captured retry counters. It checks the admission history, attempt identities, charge sources, Run balance and delivery evidence.
+
+```sh
+node "$HOST/docs/reviews/report-handoff/audit.mjs" verified \
+  --agy-reconciliation ../first.reconciled ../gate/retry.native
+```
+
+| Record | Identifier |
+| --- | --- |
+| Measured Run | `57535427-297e-4e11-aeb3-e54724073dc4` |
+| Timed-out attempt | `a998d339-b4ea-464a-8108-d769ad2c052b` |
+| Suspended and resumed action | `1883d16e-8002-4525-8635-e140ff9f5ab6` |
+| Retry attempt | `ba16ad9d-8529-491c-b1e4-2600edda547c` |
