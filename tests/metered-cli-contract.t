@@ -377,14 +377,14 @@ subtest 'bad syntax and invalid requests exit 2' => sub {
     unlink "$repo/.servitor/run-defaults.json" or die $!;
 
     # Observe invalid inputs
-    my $valid_obs = encode_json({ version => 1, state => 'available', observed_at => time() - 5 });
+    my $valid_obs = encode_json({ version => 1, state => 'available', observed_at => int(time()) - 5 });
     assert_fail(run_cli({ stdin => $valid_obs }, qw(resource observe unmapped)),
         2, 'resource observe unmapped provider');
     assert_fail(run_cli(qw(resource observe alpha)),
         2, 'resource observe closed stdin');
     assert_fail(run_cli({ stdin => '{bad' }, qw(resource observe alpha)),
         2, 'resource observe malformed json');
-    assert_fail(run_cli({ stdin => encode_json({ version => 1, state => 'bogus', observed_at => time() - 5 }) },
+    assert_fail(run_cli({ stdin => encode_json({ version => 1, state => 'bogus', observed_at => int(time()) - 5 }) },
         qw(resource observe alpha)),
         2, 'resource observe invalid quota state');
 
@@ -400,6 +400,12 @@ subtest 'bad syntax and invalid requests exit 2' => sub {
 my $run_auth_id;
 my $create_file;
 subtest 'combined authorization and resource lifecycle' => sub {
+    write_json("$repo/.servitor/resources.json", {
+        version => 1,
+        resources => { pool => { max_parallel => 2 } },
+        providers => { alpha => 'pool', beta => 'pool' },
+        reports => { alpha => ['credits', 'tokens'], beta => ['credits'] },
+    });
     write_json("$repo/.servitor/run-defaults.json", {
         version => 1,
         grants => { pool => { access => 'subscription' } },
@@ -557,7 +563,26 @@ subtest 'combined authorization and resource lifecycle' => sub {
     }));
     my $now = int(time());
 
+    make_path($state_dir);
     sqlite_exec(<<"SQL");
+CREATE TABLE IF NOT EXISTS quota_reports(
+    project TEXT NOT NULL, resource TEXT NOT NULL, provider TEXT NOT NULL,
+    attempt TEXT UNIQUE, observed_at INTEGER NOT NULL, state TEXT NOT NULL, report TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS quota_by_resource ON quota_reports(project,resource,observed_at);
+CREATE INDEX IF NOT EXISTS quota_known ON quota_reports(project,resource,observed_at) WHERE state<>'unknown';
+CREATE TABLE IF NOT EXISTS resource_usage(
+    attempt TEXT PRIMARY KEY, project TEXT NOT NULL, resource TEXT NOT NULL,
+    run TEXT NOT NULL, provider TEXT NOT NULL, started INTEGER NOT NULL,
+    state TEXT NOT NULL, metrics TEXT NOT NULL, pid INTEGER, identity TEXT);
+CREATE INDEX IF NOT EXISTS resource_project ON resource_usage(project,resource);
+CREATE INDEX IF NOT EXISTS resource_by_launch ON resource_usage(run);
+CREATE TABLE IF NOT EXISTS measured_entries(
+    attempt TEXT PRIMARY KEY, authorization_id TEXT NOT NULL, revision INTEGER NOT NULL, units TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS resource_refusals(
+    entry TEXT PRIMARY KEY, project TEXT NOT NULL, resource TEXT NOT NULL,
+    run TEXT NOT NULL, provider TEXT NOT NULL, refused INTEGER NOT NULL,
+    previous_attempt TEXT, reasons TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS refusal_by_launch ON resource_refusals(project,run);
 CREATE TABLE IF NOT EXISTS runs(
     id TEXT PRIMARY KEY, parent TEXT, root TEXT NOT NULL, project TEXT NOT NULL,
     generation INTEGER NOT NULL, state TEXT NOT NULL, detail TEXT,
