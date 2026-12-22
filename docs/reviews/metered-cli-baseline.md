@@ -1,12 +1,18 @@
 # Metered Run CLI Contract — Baseline & Consumer Risk Audit
 
-**Base commit:** `a930c57`  
-**Acceptance suite:** `tests/metered-cli-contract.t`  
-**Scope:** Black-box CLI contract for `servitor authorization` and `servitor resource` (ordinary CLI mode without `SERVITOR_API_ERRORS`, plus compatibility checks for `SERVITOR_API_ERRORS=1`).
+The [acceptance suite](../../tests/metered-cli-contract.t) exercises ordinary CLI calls and web API compatibility for `servitor authorization` and `servitor resource`.
+
+## Verification on 22 December 2026
+
+At `77bb85e`, all 1,457 checks across 13 Perl suites passed, along with eight web authorization tests. All seven acceptance groups passed. A valid provider name without a resource mapping returns 44. Invalid provider syntax returns 2.
+
+Independent review of `bbeaa7b` identified a race between reading usage entries and computing totals. In a separate replay, reconciliation supplied three credits between those reads. Both `resource list` and `resource usage --run` reported missing usage alongside the three credits. After the [snapshot fix](../../tests/resource-snapshot.t), each command reported the earlier state consistently and the next invocation showed the three credits.
+
+The findings below describe the original baseline.
 
 ## Baseline Acceptance Run (`a930c57`)
 
-Executed with `/home/debian/servitor-p2.m0W0Joed/p2-test focused` (isolated `HOME`/`XDG_*` under `TMPDIR`, stubbed `at`/`agy`/`codex`, closed stdin by default, no live providers or jobs). Existing unit tests (`tests/authorization.t` and `tests/resources.t`) pass (187/187 checks, 9s).
+The baseline run used isolated `HOME`/`XDG_*` under `TMPDIR`, stubbed `at`/`agy`/`codex`, closed stdin by default, no live providers or jobs. Existing unit tests (`tests/authorization.t` and `tests/resources.t`) pass (187/187 checks, 9s).
 
 `tests/metered-cli-contract.t` ran in 23s with **2/7 subtests passing** and **5/7 failing** on expected baseline contract gaps:
 

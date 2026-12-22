@@ -83,6 +83,7 @@ See the [implementation plan](docs/plans/project-specification.md) for the first
 
 | Capability | Evidence |
 | --- | --- |
+| [Metered Run CLI errors](docs/reviews/metered-cli-baseline.md) | Authorization and resource commands distinguish invalid requests, missing records and conflicts. [Snapshot tests](tests/resource-snapshot.t) cover reconciliation during usage reads. |
 | [Basic autonomous usage, U01–U18](docs/plans/basic-usage.md) | [Two scripted deliveries](docs/reviews/basic-usage-2026-12-15.md) exercised Setup, repair and Improvement. [Sol independently diagnosed a defect](docs/reviews/basic-usage-2026-12-15.md#independent-recovery-with-sol). |
 | [Prototype feedback](docs/telos-workflow.md#ask-for-prototype-feedback) | The [live departure board trial](docs/reviews/live-prototype-feedback-2026-12-15.md) preserved an open review across a restart, rejected a stale selection and delivered the chosen revision byte for byte. |
 | Amending a delivered Spec | [Setup adapted the installed workflow](docs/reviews/live-spec-amendment-2026-12-15.md) for a narrower screen and a replacement timetable. Both revisions retained separate artifacts, evidence and Run balances. |
@@ -110,7 +111,7 @@ See the [implementation plan](docs/plans/project-specification.md) for the first
 
 | Work | What to investigate |
 | --- | --- |
-| [Predictable CLI errors](docs/plans/agent-ergonomics.md#p2--predictable-machine-invocation) | Exercise help, empty queries, malformed input, missing records, conflicts, stale state and busy storage with stdin closed. Preserve JSON output and check the controller, web API and executor helpers. |
+| [Predictable CLI errors](docs/plans/agent-ergonomics.md#p2--predictable-machine-invocation) | Extend the contract to remaining command families. Check SQLite contention in quota reads and observations, and bound waits on the usage lock without changing settlement semantics. |
 | Cross-project budgets | R6 uses a single project. Sharing a resource across projects will require separate admission and accounting checks. |
 | I1 · Prior decisions | After a retained choice, a refused edit or a grant change, which evidence can the executor reuse? Replay the same input and check each write against current authority. |
 | I2 · Observation cost | Can an incremental view reproduce a full history after a cold start or changed instructions? Measure processes, artifact reads and model calls before adding a shared API. |
