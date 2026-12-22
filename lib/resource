@@ -153,8 +153,8 @@ if ($op eq 'list') {
     my $cfg = load_config($root);
     my @ids = sort keys %{$cfg->{resources}};
     exit 0 unless @ids;
-    my $has_usage = (-f $Runs::db && @{read_sql("SELECT 1 FROM sqlite_master WHERE type='table' AND name='resource_usage'")}) ? 1 : 0;
-    my @rows = map { summary($_, $cfg, $project, \&read_sql, $has_usage) } @ids;
+    my $snapshot = list_snapshot($project, @ids);
+    my @rows = map { summary_from_totals($_, $cfg->{resources}{$_}, $snapshot->{$_}) } @ids;
     print $json->encode($_),"\n" for @rows;
     exit 0;
 }
@@ -168,47 +168,12 @@ if ($op eq 'usage') {
     my $project = quote($root);
     my $where = "project=$project";
     $where .= ' AND run='.quote($run_id) if defined $run_id;
-    my %tables = -f $Runs::db ? map { $_->{name} => 1 }
-        @{read_sql("SELECT name FROM sqlite_master WHERE type='table'
-            AND name IN ('resource_usage','measured_entries','quota_reports','resource_refusals')")} : ();
-    my $rows = [];
-    if ($tables{resource_usage}) {
-        my $quota_col = $tables{quota_reports}
-            ? "(SELECT report FROM quota_reports q WHERE q.attempt=u.attempt) AS quota"
-            : "NULL AS quota";
-        my $measured_cols = $tables{measured_entries}
-            ? "m.authorization_id,m.revision AS authorization_revision,m.units"
-            : "NULL AS authorization_id,NULL AS authorization_revision,NULL AS units";
-        my $measured_join = $tables{measured_entries}
-            ? "LEFT JOIN measured_entries m ON m.attempt=u.attempt"
-            : "";
-        $rows = read_sql("SELECT u.attempt,resource,run,provider,started,state,metrics,
-                $quota_col,
-                $measured_cols
-            FROM resource_usage u $measured_join WHERE $where ORDER BY u.rowid");
-        for my $row (@$rows) {
-            $row->{metrics} = decode_json($row->{metrics});
-            if (defined $row->{quota}) { $row->{quota} = decode_json($row->{quota}) }
-            else { delete $row->{quota} }
-            if (defined $row->{units}) { $row->{units} = decode_json($row->{units}) }
-            else { delete @$row{qw(authorization_id authorization_revision units)} }
-        }
-    }
-    my $refusals = [];
-    if ($tables{resource_refusals}) {
-        $refusals = read_sql("SELECT entry,nullif(resource,'') AS resource,run,provider,refused,previous_attempt,reasons
-            FROM resource_refusals WHERE $where ORDER BY rowid");
-        $_->{reasons} = decode_json($_->{reasons}) for @$refusals;
-    }
+    my ($rows, $refusals) = usage_snapshot($where);
     if (!defined $run_id) {
         print $json->encode({entries=>$rows,refusals=>$refusals}),"\n";
     } else {
-        my %by_resource;
-        for my $row (@$rows) {
-            my $id = $row->{resource};
-            $by_resource{$id} //= totals("$where AND resource=".quote($id), \&read_sql);
-        }
-        print $json->encode({run=>$run_id,entries=>$rows,refusals=>$refusals,resources=>\%by_resource}),"\n";
+        print $json->encode({run=>$run_id,entries=>$rows,refusals=>$refusals,
+            resources=>totals_from_rows($rows)}),"\n";
     }
     exit 0;
 }
@@ -279,6 +244,158 @@ sql(ProviderQuota::schema()."CREATE TABLE IF NOT EXISTS resource_usage(
         previous_attempt TEXT, reasons TEXT NOT NULL);
     CREATE INDEX IF NOT EXISTS refusal_by_launch ON resource_refusals(project,run);");
 
+sub list_snapshot {
+    my ($project, @ids) = @_;
+    my %by_id = map {
+        $_ => {attempts=>0,pending=>0,unknown=>0,used=>{},reports=>{},interrupted=>0}
+    } @ids;
+    return \%by_id unless -f $Runs::db;
+    my $has_usage = @{read_sql("SELECT 1 FROM sqlite_master WHERE type='table' AND name='resource_usage'")} ? 1 : 0;
+    return \%by_id unless $has_usage;
+    my $in_ids = join ',', map { quote($_) } @ids;
+    my $rows = read_sql("SELECT 'counts' AS kind, resource,
+            count(*) AS attempts,
+            count(*) FILTER(WHERE state='pending') AS pending,
+            count(*) FILTER(WHERE state IN ('missing','invalid')) AS unknown,
+            NULL AS metric, NULL AS used, NULL AS reports,
+            NULL AS pid, NULL AS identity
+        FROM resource_usage
+        WHERE project=$project AND resource IN ($in_ids)
+        GROUP BY resource
+        UNION ALL
+        SELECT 'metrics' AS kind, u.resource,
+            NULL, NULL, NULL,
+            j.key AS metric, sum(j.value) AS used, count(*) AS reports,
+            NULL, NULL
+        FROM resource_usage u, json_each(u.metrics) j
+        WHERE u.project=$project AND u.resource IN ($in_ids)
+        GROUP BY u.resource, j.key
+        UNION ALL
+        SELECT 'pending' AS kind, resource,
+            NULL, NULL, NULL,
+            NULL, NULL, NULL,
+            pid, identity
+        FROM resource_usage
+        WHERE project=$project AND resource IN ($in_ids) AND state='pending'");
+    for my $row (@$rows) {
+        my $t = $by_id{$row->{resource}} or next;
+        if ($row->{kind} eq 'counts') {
+            @$t{qw(attempts pending unknown)} = @$row{qw(attempts pending unknown)};
+        } elsif ($row->{kind} eq 'metrics') {
+            $t->{used}{$row->{metric}} = $row->{used};
+            $t->{reports}{$row->{metric}} = $row->{reports};
+        } elsif ($row->{kind} eq 'pending') {
+            $t->{interrupted}++ if !length($row->{identity} // '')
+                || Runs::identity($row->{pid}) ne $row->{identity};
+        }
+    }
+    return \%by_id;
+}
+sub usage_snapshot {
+    my ($where) = @_;
+    return ([], []) unless -f $Runs::db;
+    for (1..3) {
+        my $schema = read_sql("SELECT schema_version,
+                EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='resource_usage') AS resource_usage,
+                EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='measured_entries') AS measured_entries,
+                EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='quota_reports') AS quota_reports,
+                EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='resource_refusals') AS resource_refusals
+            FROM pragma_schema_version")->[0];
+        return ([], []) unless $schema->{resource_usage} || $schema->{resource_refusals};
+        my @branches;
+        if ($schema->{resource_usage}) {
+            my $quota_col = $schema->{quota_reports}
+                ? "(SELECT report FROM quota_reports q WHERE q.attempt=u.attempt) AS quota"
+                : "NULL AS quota";
+            my $measured_cols = $schema->{measured_entries}
+                ? "m.authorization_id AS authorization_id,m.revision AS authorization_revision,m.units AS units"
+                : "NULL AS authorization_id,NULL AS authorization_revision,NULL AS units";
+            my $measured_join = $schema->{measured_entries}
+                ? "LEFT JOIN measured_entries m ON m.attempt=u.attempt"
+                : "";
+            push @branches, "SELECT 'entry' AS kind, u.rowid AS ord,
+                    u.attempt AS attempt, u.resource AS resource, u.run AS run,
+                    u.provider AS provider, u.started AS started, u.state AS state,
+                    u.metrics AS metrics, $quota_col, $measured_cols,
+                    NULL AS entry, NULL AS refused, NULL AS previous_attempt, NULL AS reasons
+                FROM resource_usage u $measured_join
+                WHERE $where";
+        }
+        if ($schema->{resource_refusals}) {
+            push @branches, "SELECT 'refusal' AS kind, rowid AS ord,
+                    NULL AS attempt, nullif(resource,'') AS resource, run AS run,
+                    provider AS provider, NULL AS started, NULL AS state,
+                    NULL AS metrics, NULL AS quota,
+                    NULL AS authorization_id, NULL AS authorization_revision, NULL AS units,
+                    entry AS entry, refused AS refused,
+                    previous_attempt AS previous_attempt, reasons AS reasons
+                FROM resource_refusals
+                WHERE $where";
+        }
+        push @branches, "SELECT 'stale' AS kind, NULL AS ord,
+                NULL AS attempt, NULL AS resource, NULL AS run,
+                NULL AS provider, NULL AS started, NULL AS state,
+                NULL AS metrics, NULL AS quota,
+                NULL AS authorization_id, NULL AS authorization_revision, NULL AS units,
+                NULL AS entry, NULL AS refused,
+                NULL AS previous_attempt, NULL AS reasons
+            FROM pragma_schema_version
+            WHERE schema_version <> $schema->{schema_version}";
+        my $sql = join("\nUNION ALL\n", @branches) . "\nORDER BY kind, ord";
+        my $raw = read_sql($sql);
+        next if grep { $_->{kind} eq 'stale' } @$raw;
+        my ($rows, $refusals) = ([], []);
+        for my $r (@$raw) {
+            if ($r->{kind} eq 'entry') {
+                my %entry = map { $_ => $r->{$_} } qw(attempt resource run provider started state);
+                $entry{metrics} = decode_json($r->{metrics});
+                $entry{quota} = decode_json($r->{quota}) if defined $r->{quota};
+                if (defined $r->{units}) {
+                    $entry{authorization_id} = $r->{authorization_id};
+                    $entry{authorization_revision} = $r->{authorization_revision};
+                    $entry{units} = decode_json($r->{units});
+                }
+                push @$rows, \%entry;
+            } elsif ($r->{kind} eq 'refusal') {
+                my %ref = map { $_ => $r->{$_} } qw(entry resource run provider refused previous_attempt);
+                $ref{reasons} = decode_json($r->{reasons});
+                push @$refusals, \%ref;
+            }
+        }
+        return ($rows, $refusals);
+    }
+    fail(75, "$Runs::db: database schema is busy\n");
+}
+sub totals_from_rows {
+    my ($rows) = @_;
+    my %by_resource;
+    for my $row (@$rows) {
+        my $t = $by_resource{$row->{resource}} //= {
+            attempts => 0, pending => 0, unknown => 0, used => {}, reports => {},
+        };
+        $t->{attempts}++;
+        $t->{pending}++ if $row->{state} eq 'pending';
+        $t->{unknown}++ if $row->{state} eq 'missing' || $row->{state} eq 'invalid';
+        for my $metric (keys %{$row->{metrics}}) {
+            $t->{used}{$metric} += $row->{metrics}{$metric};
+            $t->{reports}{$metric}++;
+        }
+    }
+    return \%by_resource;
+}
+sub summary_from_totals {
+    my ($id, $r, $t) = @_;
+    my @blocked;
+    push @blocked,{code=>'interrupted'} if $t->{interrupted} && keys %{$r->{limits}//{}};
+    push @blocked,{code=>'paused'} if $r->{paused};
+    push @blocked,{code=>'max_parallel'} if defined $r->{max_parallel} && $t->{pending} >= $r->{max_parallel};
+    push @blocked,{code=>'max_attempts'} if defined $r->{max_attempts} && $t->{attempts} >= $r->{max_attempts};
+    for my $key (sort keys %{$r->{limits}//{}}) {
+        push @blocked,{code=>'unknown',unit=>$key} if ($t->{reports}{$key}//0) < $t->{attempts} - $t->{pending};
+        push @blocked,{code=>'limit',unit=>$key} if ($t->{used}{$key}//0) >= $r->{limits}{$key};
+    }
+    return {resource=>$id,controls=>$r,%$t,blocked=>labels(\@blocked),reasons=>\@blocked};
+}
 sub totals {
     my ($where, $query) = @_;
     $query //= \&sql;
@@ -305,16 +422,7 @@ sub summary {
     } else {
         $t = {attempts=>0,pending=>0,unknown=>0,used=>{},reports=>{},interrupted=>0};
     }
-    my @blocked;
-    push @blocked,{code=>'interrupted'} if $t->{interrupted} && keys %{$r->{limits}//{}};
-    push @blocked,{code=>'paused'} if $r->{paused};
-    push @blocked,{code=>'max_parallel'} if defined $r->{max_parallel} && $t->{pending} >= $r->{max_parallel};
-    push @blocked,{code=>'max_attempts'} if defined $r->{max_attempts} && $t->{attempts} >= $r->{max_attempts};
-    for my $key (sort keys %{$r->{limits}//{}}) {
-        push @blocked,{code=>'unknown',unit=>$key} if ($t->{reports}{$key}//0) < $t->{attempts} - $t->{pending};
-        push @blocked,{code=>'limit',unit=>$key} if ($t->{used}{$key}//0) >= $r->{limits}{$key};
-    }
-    return {resource=>$id,controls=>$r,%$t,blocked=>labels(\@blocked),reasons=>\@blocked};
+    return summary_from_totals($id, $r, $t);
 }
 sub labels {
     return [map {
