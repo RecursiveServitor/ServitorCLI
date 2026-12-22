@@ -29,11 +29,20 @@ my $text = $event->{message}{content};
 my %args;
 while (@ARGV) {
     my $name = shift;
-    $args{$name} = $name =~ /^--(sandbox|no-server|disable-slash-commands)$/ ? 1 : shift;
+    $args{$name} = $name =~ /^--(sandbox|no-server|disable-slash-commands|dangerously-skip-permissions)$/ ? 1 : shift;
 }
 die "flags" unless $args{'--sandbox'} && $args{'--no-server'} && $args{'--disable-slash-commands'}
     && $args{'--input-format'} eq 'stream-json' && $args{'--output-format'} eq 'stream-json'
-    && $args{'--print'} eq '' && !exists $args{'--dangerously-skip-permissions'};
+    && $args{'--print'} eq '';
+if ($text =~ /^implement/) {
+    die "missing tool approval" unless $args{'--dangerously-skip-permissions'};
+    die "unexpected allow-list" if exists $args{'--settings'};
+    open my $inside,'>','implemented' or die "checkout: $!";
+    close $inside or die $!;
+    die "write outside checkout" if open my $outside,'>','../outside';
+} else {
+    die "unexpected tool approval" if exists $args{'--dangerously-skip-permissions'};
+}
 if (!$args{'--json-schema'}) {
     die "default model" unless $args{'--model'} eq 'gemini-4-neon-medium';
     print encode_json({event=>'result',result=>{status=>'SUCCESS',response=>$text}}),"\n";
@@ -103,7 +112,7 @@ unlink 'usage' or die $!;
 is_deeply(ExecutionResult::read_json('usage'),{input_tokens=>12},'do not invent missing token counts');
 SKIP: {
     my ($check) = WorkflowCheck::command('','setpriv','--no-new-privs','--landlock-access','fs:write-file,truncate','true');
-    skip 'requires setpriv with Landlock',6 if $check;
+    skip 'requires setpriv with Landlock',8 if $check;
     local $ENV{SERVITOR_EXECUTOR_ROUTE} = encode_json({model=>'chosen',effort=>'high',git_write=>JSON::PP::true});
     local $ENV{SERVITOR_EXECUTOR_REQUEST} = "$dir/visit";
     local $ENV{SERVITOR_TEST_RUN_DIR} = "$dir/inherited";
@@ -121,6 +130,21 @@ SKIP: {
         ok(!$status && !-e 'forbidden',"$fixture->[0] command policy and write restrictions") or diag $err;
     }
     delete $ENV{SERVITOR_EXECUTOR_REQUEST};
+    {
+        mkdir 'checkout' or die $!;
+        mkdir 'checkout/.git' or die $!;
+        chdir 'checkout' or die $!;
+        ($status,$out,$err) = invoke('implement');
+        ok(!$status && -f 'implemented' && !-e '../outside',
+            'Git implementation auto-approves tools inside the write sandbox') or diag $err;
+        unlink 'implemented' or die $!;
+        local $ENV{SERVITOR_RESULT_CONTRACT};
+        local $ENV{SERVITOR_EXECUTOR_ROUTE} = '{"git_write":true}';
+        ($status,$out,$err) = invoke('implement');
+        ok(!$status && -f 'implemented' && !-e '../outside',
+            'scheduled Git implementation keeps the same sandbox without a result contract') or diag $err;
+        chdir $dir or die $!;
+    }
     for my $mode (qw(SERVITOR_READ_ONLY SERVITOR_RECOVERY)) {
         local $ENV{$mode} = 1;
         ($status,$out,$err) = invoke('probe');
