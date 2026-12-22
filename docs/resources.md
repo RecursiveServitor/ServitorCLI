@@ -82,7 +82,21 @@ servitor resource usage --run "$RUN_ID"
 
 `catalog` reads the current configuration without initializing the meter. Each JSON line contains `resource`, `controls` and a `providers` array. Each provider has a `provider` name and its declared `reports` array. An empty array indicates no declaration. Two providers on the same resource may support different units. An unconfigured project produces no rows. The web server returns these rows as an array at `GET /api/resources`.
 
-`list` emits one JSON line per configured resource with its controls, attempts, pending reservations, reported totals, report counts by metric and reasons for blocking. `unknown` counts missing or invalid reports. Compare each metric's report count with completed attempts to detect partial coverage. `usage` shows admitted attempts in `entries` and denied entries in `refusals`. Each refusal records the candidate `entry` ID, launch (`run`), provider, resource, time (`refused`), and `previous_attempt` within this launch (null before first entry). For project controls, the `reasons` array uses the same codes as `list` — `paused`, `max_parallel`, `max_attempts`, `interrupted`, `unknown` or `limit`. The last two include `unit`. Refusals consume no slots or attempts and survive configuration changes. Configuration errors produce no refusal receipt. With `--wait-resource`, a missing route gives `unmapped` with a null resource. Measured entries include the `authorization_id`, the `authorization_revision` in effect at admission and the `units` checked then. Filtering by run also returns totals grouped by resource, so unrelated units stay separate. Use the attempt IDs to correlate entries with `servitor run sessions`.
+`list` emits one JSON line per configured resource with its controls, attempts, pending reservations, reported totals, report counts by metric and reasons for blocking. `unknown` counts missing or invalid reports. Compare each metric's report count with completed attempts to detect partial coverage. `usage` shows admitted attempts in `entries` and denied entries in `refusals`. Each refusal records the candidate `entry` ID, launch (`run`), provider, resource, time (`refused`), and `previous_attempt` within this launch (null before first entry). For project controls, the `reasons` array uses the same codes as `list` — `paused`, `max_parallel`, `max_attempts`, `interrupted`, `unknown` or `limit`. The last two include `unit`. Refusals consume no slots or attempts and survive configuration changes. Configuration errors produce no refusal receipt. With `--wait-resource`, a missing route gives `unmapped` with a null resource. Measured entries include the `authorization_id`, the `authorization_revision` in effect at admission and the `units` checked then. Filtering by run also returns totals grouped by resource, so unrelated units stay separate; a valid `--run` filter with no matching records in this project succeeds with empty `entries`, `refusals` and `resources`. Use the attempt IDs to correlate entries with `servitor run sessions`.
+
+### Machine invocation and exit status
+
+`servitor resource` and each public subcommand (`catalog`, `defaults`, `list`, `quota`, `observe`, `usage`, `reconcile`, `resume`) accept `-h` or `--help` and exit 0 without touching state. Read commands (`catalog`, `defaults`, `list`, `quota`, `usage`) work with stdin closed and do not create the accounting database when no state exists yet. `observe` explicitly reads one JSON object from stdin.
+
+On failure, ordinary CLI calls write diagnostics to stderr, leave stdout empty and exit with a stable status:
+
+| Exit | Meaning |
+| --- | --- |
+| `0` | Success, including empty collections (`catalog`, `list`, `quota` with no configured resources, `defaults` as `{}`, `usage` / `usage --run ID` with empty arrays). |
+| `2` | Invalid CLI syntax, malformed or invalid configuration, invalid `--file` or counter payload, or invalid/empty/closed stdin on `observe`. |
+| `44` | Valid target not found: unknown attempt in `reconcile`, or unmapped provider in `observe`. |
+| `49` | Conflict in `reconcile`: attempt is still active (`pending` with a live owner) or a supplied counter was already reported. |
+| `75` | Bounded SQLite contention (`runs.sqlite3` remained locked past the timeout) on `list`, `usage` or `reconcile`. |
 
 ## Observe provider quota
 

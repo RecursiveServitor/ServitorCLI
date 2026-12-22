@@ -4,6 +4,7 @@ use warnings;
 use FindBin;
 use lib $FindBin::Bin;
 use Runs;
+use StateDB ();
 use ResourceConfig ();
 use ProviderQuota ();
 use ProfileAdmission ();
@@ -12,61 +13,120 @@ use MIME::Base64 qw(encode_base64);
 use AdmissionWait ();
 use RunAccounting ();
 use ProviderAdapter;
+use Getopt::Long qw(GetOptionsFromArray :config no_auto_abbrev no_ignore_case);
 use JSON::PP;
 
 my $json = JSON::PP->new->canonical->ascii;
 sub sql { Runs::query(0,$_[0]) }
+sub read_sql { StateDB::query($Runs::db,$_[0],1) }
+sub write_sql { StateDB::query($Runs::db,$_[0],0) }
 sub quote { Runs::quote_sql($_[0]) }
-my $help = "Usage: servitor resource catalog | defaults | list | quota | observe PROVIDER < FILE | usage [--run ID] | reconcile ATTEMPT --file FILE | resume ENTRY\n";
-my $op = shift // '';
-if ($op eq '--help') { print $help; exit }
-if ($op eq '_prepare') { AdmissionWait::prepare(@ARGV); exit }
-if ($op eq 'resume' && @ARGV==1) { AdmissionWait::resume(ProviderAdapter::project_root(),$ARGV[0]); exit }
-my $internal = $op eq '_begin' || $op eq '_finish';
-my $root = $internal ? shift : ProviderAdapter::project_root();
-my $project = quote($root);
-if ($op eq 'quota' && !@ARGV) {
-    my $cfg = ResourceConfig::config("$root/.servitor/resources.json");
-    my $snapshot = ProviderQuota::snapshot($root,time,keys %{$cfg->{resources}});
-    for my $id (sort keys %{$cfg->{resources}}) {
-        print $json->encode({resource=>$id,%{$snapshot->{$id} // ProviderQuota::view()}}),"\n";
-    }
-    exit;
+my $help = <<'HELP';
+Usage: servitor resource catalog | defaults | list | quota | observe PROVIDER < FILE | usage [--run ID] | reconcile ATTEMPT --file FILE | resume ENTRY
+
+  catalog                        List configured resources and provider reporting declarations
+  defaults                       Show effective Run grant defaults from .servitor/run-defaults.json
+  list                           Summarize usage, pending reservations and blocking reasons per resource
+  quota                          Show latest quota view per configured resource
+  observe PROVIDER               Record a JSON quota observation from stdin (up to 64 KiB)
+  usage [--run ID]               Show admitted attempts and refusals (optionally filtered by launch)
+  reconcile ATTEMPT --file FILE  Supply missing counters for an inactive attempt
+  resume ENTRY                   Resume a standalone admission wait in the foreground
+HELP
+my %sub_help = (
+    catalog   => "Usage: servitor resource catalog\n\nList configured resources and provider reporting declarations as JSON lines.\n",
+    defaults  => "Usage: servitor resource defaults\n\nPrint effective Run grant defaults as JSON, or {} when unconfigured.\n",
+    list      => "Usage: servitor resource list\n\nEmit one JSON line per configured resource with usage, pending slots and blocking reasons.\n",
+    quota     => "Usage: servitor resource quota\n\nEmit one JSON line per configured resource with its latest quota view.\n",
+    observe   => "Usage: servitor resource observe PROVIDER < FILE\n\nRead one JSON quota observation (up to 64 KiB) from stdin for a mapped provider.\n",
+    usage     => "Usage: servitor resource usage [--run ID]\n\nPrint admitted attempts and refusals as JSON, optionally filtered by launch ID.\n",
+    reconcile => "Usage: servitor resource reconcile ATTEMPT --file FILE\n\nRecord missing counter values from a JSON object file for an inactive attempt.\n",
+    resume    => "Usage: servitor resource resume ENTRY\n\nResume a standalone admission wait in the foreground.\n",
+);
+sub fail {
+    my ($code, $message) = @_;
+    $message .= "\n" unless $message =~ /\n\z/;
+    print STDERR $message;
+    exit $code;
 }
-if ($op eq 'observe' && @ARGV==1) {
-    # Never hold the usage lock while waiting for an external observer.
-    my $cfg = ResourceConfig::config("$root/.servitor/resources.json");
+sub invalid_usage {
+    my ($cmd) = @_;
+    fail(2, defined($cmd) && exists($sub_help{$cmd}) ? $sub_help{$cmd} : $help);
+}
+sub load_config {
+    my ($root, $api_code) = @_;
+    my $cfg = eval { ResourceConfig::config("$root/.servitor/resources.json") };
+    if (my $err = $@) {
+        exit $api_code if defined($api_code) && $ENV{SERVITOR_API_ERRORS};
+        fail(2, "$err") if ref($err) eq 'ResourceConfig::Error' && $err->{code} eq 'invalid';
+        die $err;
+    }
+    return $cfg;
+}
+
+my $op = shift // '';
+if (($op eq '-h' || $op eq '--help') && !@ARGV) { print $help; exit 0 }
+if (exists $sub_help{$op} && @ARGV == 1 && ($ARGV[0] eq '-h' || $ARGV[0] eq '--help')) {
+    print $sub_help{$op};
+    exit 0;
+}
+if ($op eq '_prepare') { AdmissionWait::prepare(@ARGV); exit }
+if ($op eq 'resume') {
+    invalid_usage($op) unless @ARGV == 1 && length($ARGV[0]) && $ARGV[0] !~ /\A-/;
+    AdmissionWait::resume(ProviderAdapter::project_root(), $ARGV[0]);
+    exit 0;
+}
+if ($op eq 'quota') {
+    invalid_usage($op) if @ARGV;
+    my $root = ProviderAdapter::project_root();
+    my $cfg = load_config($root);
+    my $snapshot = ProviderQuota::snapshot($root,time,keys %{$cfg->{resources}});
+    my @rows = map {
+        +{resource=>$_,%{$snapshot->{$_} // ProviderQuota::view()}}
+    } sort keys %{$cfg->{resources}};
+    print $json->encode($_),"\n" for @rows;
+    exit 0;
+}
+if ($op eq 'observe') {
+    invalid_usage($op) unless @ARGV == 1 && $ARGV[0] =~ /\A[a-z0-9]+(?:[-_][a-z0-9]+)*\z/;
     my $provider = shift;
-    my $resource = $cfg->{providers}{$provider} // die "Unmapped quota provider\n";
+    my $root = ProviderAdapter::project_root();
+    # Never hold the usage lock while waiting for an external observer.
+    my $cfg = load_config($root);
+    my $resource = $cfg->{providers}{$provider} // fail(44, "Unmapped quota provider\n");
     my $length = read STDIN,my $bytes,65537;
-    die "Invalid quota input\n" unless defined($length) && $length <= 65536;
+    fail(2, "Invalid quota input\n") unless defined($length) && $length <= 65536;
     my $input = eval { decode_json($bytes) };
-    die "Malformed quota JSON\n" if $@;
+    fail(2, "Malformed quota JSON\n") if $@;
+    my $now = time;
+    eval { ProviderQuota::parse($input,$now) };
+    fail(2, "$@") if $@;
     umask 0077;
     my $lock = RunAccounting::usage_lock();
-    my $report = ProviderQuota::observe($root,$provider,$resource,$input,time);
+    my $report = ProviderQuota::observe($root,$provider,$resource,$input,$now);
     ExecutorAvailability::reconcile($root,$cfg);
     print $json->encode($report),"\n";
-    exit;
+    exit 0;
 }
 # Discovery reads only the configured routes. Opening the composer should
 # neither initialize the accounting database nor contend with settlement.
-if ($op eq 'defaults' && !@ARGV) {
+if ($op eq 'defaults') {
+    invalid_usage($op) if @ARGV;
+    my $root = ProviderAdapter::project_root();
     require RunGrants;
     my $plan = eval { RunGrants::resolve($root,{}) };
-    if ($@) {
+    if (my $err = $@) {
         exit 79 if $ENV{SERVITOR_API_ERRORS};
-        die $@;
+        fail(2, "$err") if ref($err) eq 'ResourceConfig::Error' && $err->{code} eq 'invalid';
+        die $err;
     }
     print $json->encode($plan ? {grants=>$plan->{grants}} : {}),"\n";
-    exit;
+    exit 0;
 }
-if ($op eq 'catalog' && !@ARGV) {
-    my $cfg = eval { ResourceConfig::config("$root/.servitor/resources.json") };
-    if (!$cfg) {
-        exit 76 if $ENV{SERVITOR_API_ERRORS};
-        die $@;
-    }
+if ($op eq 'catalog') {
+    invalid_usage($op) if @ARGV;
+    my $root = ProviderAdapter::project_root();
+    my $cfg = load_config($root, 76);
     my %routes;
     for my $name (sort keys %{$cfg->{providers}}) {
         push @{$routes{$cfg->{providers}{$name}}}, {
@@ -77,14 +137,115 @@ if ($op eq 'catalog' && !@ARGV) {
         print $json->encode({resource=>$id,controls=>$cfg->{resources}{$id},
             providers=>$routes{$id} // []}),"\n";
     }
-    exit;
+    exit 0;
 }
+if ($op eq 'list') {
+    invalid_usage($op) if @ARGV;
+    my $root = ProviderAdapter::project_root();
+    my $project = quote($root);
+    my $cfg = load_config($root);
+    my @ids = sort keys %{$cfg->{resources}};
+    exit 0 unless @ids;
+    my $has_usage = (-f $Runs::db && @{read_sql("SELECT 1 FROM sqlite_master WHERE type='table' AND name='resource_usage'")}) ? 1 : 0;
+    my @rows = map { summary($_, $cfg, $project, \&read_sql, $has_usage) } @ids;
+    print $json->encode($_),"\n" for @rows;
+    exit 0;
+}
+if ($op eq 'usage') {
+    my @runs;
+    invalid_usage($op) unless GetOptionsFromArray(\@ARGV, 'run=s@' => \@runs)
+        && !@ARGV && @runs <= 1;
+    my $run_id = $runs[0];
+    invalid_usage($op) if defined($run_id) && (!length($run_id) || $run_id =~ /[\x00-\x1f\x7f]/);
+    my $root = ProviderAdapter::project_root();
+    my $project = quote($root);
+    my $where = "project=$project";
+    $where .= ' AND run='.quote($run_id) if defined $run_id;
+    my %tables = -f $Runs::db ? map { $_->{name} => 1 }
+        @{read_sql("SELECT name FROM sqlite_master WHERE type='table'
+            AND name IN ('resource_usage','measured_entries','quota_reports','resource_refusals')")} : ();
+    my $rows = [];
+    if ($tables{resource_usage}) {
+        my $quota_col = $tables{quota_reports}
+            ? "(SELECT report FROM quota_reports q WHERE q.attempt=u.attempt) AS quota"
+            : "NULL AS quota";
+        my $measured_cols = $tables{measured_entries}
+            ? "m.authorization_id,m.revision AS authorization_revision,m.units"
+            : "NULL AS authorization_id,NULL AS authorization_revision,NULL AS units";
+        my $measured_join = $tables{measured_entries}
+            ? "LEFT JOIN measured_entries m ON m.attempt=u.attempt"
+            : "";
+        $rows = read_sql("SELECT u.attempt,resource,run,provider,started,state,metrics,
+                $quota_col,
+                $measured_cols
+            FROM resource_usage u $measured_join WHERE $where ORDER BY u.rowid");
+        for my $row (@$rows) {
+            $row->{metrics} = decode_json($row->{metrics});
+            if (defined $row->{quota}) { $row->{quota} = decode_json($row->{quota}) }
+            else { delete $row->{quota} }
+            if (defined $row->{units}) { $row->{units} = decode_json($row->{units}) }
+            else { delete @$row{qw(authorization_id authorization_revision units)} }
+        }
+    }
+    my $refusals = [];
+    if ($tables{resource_refusals}) {
+        $refusals = read_sql("SELECT entry,nullif(resource,'') AS resource,run,provider,refused,previous_attempt,reasons
+            FROM resource_refusals WHERE $where ORDER BY rowid");
+        $_->{reasons} = decode_json($_->{reasons}) for @$refusals;
+    }
+    if (!defined $run_id) {
+        print $json->encode({entries=>$rows,refusals=>$refusals}),"\n";
+    } else {
+        my %by_resource;
+        for my $row (@$rows) {
+            my $id = $row->{resource};
+            $by_resource{$id} //= totals("$where AND resource=".quote($id), \&read_sql);
+        }
+        print $json->encode({run=>$run_id,entries=>$rows,refusals=>$refusals,resources=>\%by_resource}),"\n";
+    }
+    exit 0;
+}
+if ($op eq 'reconcile') {
+    my @files;
+    invalid_usage($op) unless GetOptionsFromArray(\@ARGV, 'file=s@' => \@files)
+        && @ARGV == 1 && @files == 1 && length($ARGV[0]) && length($files[0]);
+    my ($attempt, $file) = ($ARGV[0], $files[0]);
+    my $extra = eval { ResourceConfig::counters(ResourceConfig::read_object($file)) };
+    if (my $err = $@) {
+        fail(2, "$err") if ref($err) eq 'ResourceConfig::Error' && $err->{code} eq 'invalid';
+        die $err;
+    }
+    fail(2, "No metrics supplied\n") unless keys %$extra;
+    fail(44, "Unknown attempt\n") unless -f $Runs::db;
+    my $root = ProviderAdapter::project_root();
+    my $project = quote($root);
+    umask 0077;
+    my $lock = RunAccounting::usage_lock();
+    my $has_usage = @{read_sql("SELECT 1 FROM sqlite_master WHERE type='table' AND name='resource_usage'")};
+    fail(44, "Unknown attempt\n") unless $has_usage;
+    my $where = "project=$project AND attempt=".quote($attempt);
+    my $old = read_sql("SELECT state,pid,identity,metrics FROM resource_usage WHERE $where")->[0]
+        or fail(44, "Unknown attempt\n");
+    fail(49, "Attempt still active\n") if $old->{state} eq 'pending'
+        && length($old->{identity} // '') && Runs::identity($old->{pid}) eq $old->{identity};
+    my $metrics = decode_json($old->{metrics});
+    for my $key (sort keys %$extra) {
+        fail(49, "Already reported: $key\n") if exists $metrics->{$key};
+        $metrics->{$key} = $extra->{$key};
+    }
+    write_sql("UPDATE resource_usage SET state='reconciled',metrics=".quote($json->encode($metrics))." WHERE $where");
+    print $json->encode({attempt=>$attempt,metrics=>$metrics}),"\n";
+    exit 0;
+}
+invalid_usage() unless $op =~ /\A_(?:begin|finish|policy|probe)\z/;
+my $internal = $op eq '_begin' || $op eq '_finish';
+my $root = $internal ? shift : ProviderAdapter::project_root();
+my $project = quote($root);
 umask 0077;
 # Read the frozen visit outside the meter lock. _begin takes provider, launch, attempt.
 my $render = $op eq '_begin' ? AdmissionWait::catalog_renderer(@ARGV[1,2]) : undef;
 my $lock = RunAccounting::usage_lock();
-my $cfg = $op eq '_finish' || $op eq 'usage' || $op eq 'reconcile'
-    ? undef : ResourceConfig::config("$root/.servitor/resources.json");
+my $cfg = $op eq '_finish' ? undef : ResourceConfig::config("$root/.servitor/resources.json");
 if ($op eq '_policy') {
     print $json->encode({wait=>$cfg->{wait_on_refusal} // JSON::PP::false});
     exit;
@@ -112,23 +273,31 @@ sql(ProviderQuota::schema()."CREATE TABLE IF NOT EXISTS resource_usage(
     CREATE INDEX IF NOT EXISTS refusal_by_launch ON resource_refusals(project,run);");
 
 sub totals {
-    my ($where) = @_;
-    my $row = sql("SELECT count(*) attempts,count(*) FILTER(WHERE state='pending') pending,
+    my ($where, $query) = @_;
+    $query //= \&sql;
+    my $row = $query->("SELECT count(*) attempts,count(*) FILTER(WHERE state='pending') pending,
         count(*) FILTER(WHERE state IN ('missing','invalid')) unknown
         FROM resource_usage WHERE $where")->[0];
-    my $values = sql("SELECT j.key metric,sum(j.value) used,count(*) reports
+    my $values = $query->("SELECT j.key metric,sum(j.value) used,count(*) reports
         FROM resource_usage u,json_each(u.metrics) j WHERE $where GROUP BY j.key");
     $row->{used} = {map { $_->{metric}=>$_->{used} } @$values};
     $row->{reports} = {map { $_->{metric}=>$_->{reports} } @$values};
     return $row;
 }
 sub summary {
-    my ($id) = @_;
-    my $r = $cfg->{resources}{$id};
-    my $where = "project=$project AND resource=".quote($id);
-    my $t = totals($where);
-    my $pending = sql("SELECT pid,identity FROM resource_usage WHERE $where AND state='pending'");
-    $t->{interrupted} = scalar grep { !length($_->{identity}) || Runs::identity($_->{pid}) ne $_->{identity} } @$pending;
+    my ($id, $cfg_ref, $proj, $query, $has_usage) = @_;
+    $query //= \&sql;
+    $has_usage = 1 unless defined $has_usage;
+    my $r = $cfg_ref->{resources}{$id};
+    my $where = "project=$proj AND resource=".quote($id);
+    my $t;
+    if ($has_usage) {
+        $t = totals($where, $query);
+        my $pending = $query->("SELECT pid,identity FROM resource_usage WHERE $where AND state='pending'");
+        $t->{interrupted} = scalar grep { !length($_->{identity} // '') || Runs::identity($_->{pid}) ne $_->{identity} } @$pending;
+    } else {
+        $t = {attempts=>0,pending=>0,unknown=>0,used=>{},reports=>{},interrupted=>0};
+    }
     my @blocked;
     push @blocked,{code=>'interrupted'} if $t->{interrupted} && keys %{$r->{limits}//{}};
     push @blocked,{code=>'paused'} if $r->{paused};
@@ -149,7 +318,7 @@ sub labels {
 
 sub decision {
     my ($run,$provider,$id) = @_;
-    my $pool = defined($id) && length($id) ? summary($id) : {reasons=>[{code=>'unmapped'}]};
+    my $pool = defined($id) && length($id) ? summary($id,$cfg,$project,\&sql,1) : {reasons=>[{code=>'unmapped'}]};
     my $grant = RunAccounting::admission($run,$root,$id,$cfg->{reports}{$provider} // [],$provider);
     if ($grant) {
         $pool->{grant} = $grant;
@@ -238,46 +407,4 @@ if ($op eq '_begin') {
         my $fresh = ProviderQuota::view($report,$report,time)->{state} eq 'exhausted';
         print $safe && $fresh && $receipt->[0]{settled} ? 'quota_retry' : 'quota_uncertain';
     }
-} elsif ($op eq 'list' && !@ARGV) {
-    print $json->encode(summary($_)),"\n" for sort keys %{$cfg->{resources}};
-} elsif ($op eq 'usage' && (!@ARGV || (@ARGV==2 && $ARGV[0] eq '--run'))) {
-    my $where = "project=$project";
-    $where .= ' AND run='.quote($ARGV[1]) if @ARGV;
-    my $rows = sql("SELECT u.attempt,resource,run,provider,started,state,metrics,
-            (SELECT report FROM quota_reports q WHERE q.attempt=u.attempt) AS quota,
-            m.authorization_id,m.revision AS authorization_revision,m.units
-        FROM resource_usage u LEFT JOIN measured_entries m ON m.attempt=u.attempt WHERE $where ORDER BY u.rowid");
-    for my $row (@$rows) {
-        $row->{metrics} = decode_json($row->{metrics});
-        if (defined $row->{quota}) { $row->{quota} = decode_json($row->{quota}) }
-        else { delete $row->{quota} }
-        if (defined $row->{units}) { $row->{units} = decode_json($row->{units}) }
-        else { delete @$row{qw(authorization_id authorization_revision units)} }
-    }
-    my $refusals = sql("SELECT entry,nullif(resource,'') AS resource,run,provider,refused,previous_attempt,reasons
-        FROM resource_refusals WHERE $where ORDER BY rowid");
-    $_->{reasons} = decode_json($_->{reasons}) for @$refusals;
-    print $json->encode({entries=>$rows,refusals=>$refusals}),"\n" unless @ARGV;
-    if (@ARGV) {
-        my %by_resource;
-        for my $row (@$rows) {
-            my $id = $row->{resource};
-            $by_resource{$id} //= totals("$where AND resource=".quote($id));
-        }
-        print $json->encode({run=>$ARGV[1],entries=>$rows,refusals=>$refusals,resources=>\%by_resource}),"\n";
-    }
-} elsif ($op eq 'reconcile' && @ARGV==3 && $ARGV[1] eq '--file') {
-    my $where = "project=$project AND attempt=".quote($ARGV[0]);
-    my $old = sql("SELECT state,pid,identity,metrics FROM resource_usage WHERE $where")->[0] or die "Unknown attempt\n";
-    die "Attempt still active\n" if $old->{state} eq 'pending'
-        && Runs::identity($old->{pid}) eq $old->{identity};
-    my $metrics = decode_json($old->{metrics});
-    my $extra = ResourceConfig::counters(ResourceConfig::read_object($ARGV[2]));
-    die "No metrics supplied\n" unless keys %$extra;
-    for my $key (keys %$extra) {
-        die "Already reported: $key\n" if exists $metrics->{$key};
-        $metrics->{$key} = $extra->{$key};
-    }
-    sql("UPDATE resource_usage SET state='reconciled',metrics=".quote($json->encode($metrics))." WHERE $where");
-    print $json->encode({attempt=>$ARGV[0],metrics=>$metrics}),"\n";
-} else { die $help }
+} else { invalid_usage() }
