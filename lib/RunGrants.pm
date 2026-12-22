@@ -8,18 +8,18 @@ use ResourceConfig ();
 # whole resource grant, so dropping a counter requires an explicit choice.
 sub parse {
     my ($input,$overrides) = @_;
-    die "Expected resource grants object\n" unless ref($input) eq 'HASH';
+    ResourceConfig::invalid("Expected resource grants object\n") unless ref($input) eq 'HASH';
     for my $resource (sort keys %$input) {
-        die "Invalid grant resource\n" unless $resource =~ /\A[a-z0-9][a-z0-9_.-]*\z/;
+        ResourceConfig::invalid("Invalid grant resource\n") unless $resource =~ /\A[a-z0-9][a-z0-9_.-]*\z/;
         my $grant = $input->{$resource};
         next if $overrides && !defined $grant;
-        die "Expected subscription or metered access for $resource\n"
+        ResourceConfig::invalid("Expected subscription or metered access for $resource\n")
             unless ref($grant) eq 'HASH' && ($grant->{access}//'') =~ /\A(?:subscription|metered)\z/
                 && !grep { $_ ne 'access' && $_ ne 'limits' } keys %$grant;
         my $limits = exists $grant->{limits} ? $grant->{limits} : {};
         ResourceConfig::counters($limits);
-        die "Expected positive limits for $resource\n" if grep { !$_ } values %$limits;
-        die "Metered access requires limits for $resource\n"
+        ResourceConfig::invalid("Expected positive limits for $resource\n") if grep { !$_ } values %$limits;
+        ResourceConfig::invalid("Metered access requires limits for $resource\n")
             if $grant->{access} eq 'metered' && !keys %$limits;
     }
     return $input;
@@ -31,7 +31,7 @@ sub resolve {
     my $defaults = {};
     if (-e $path || -l $path) {
         my $file = ResourceConfig::read_object($path);
-        die "Expected run-defaults.json version 1 with grants\n"
+        ResourceConfig::invalid("Expected run-defaults.json version 1 with grants\n")
             unless encode_json($file->{version}) eq '1' && keys(%$file)==2 && exists $file->{grants};
         $defaults = parse($file->{grants},0);
     } elsif (!exists $request->{run_overrides}) {
@@ -44,7 +44,7 @@ sub resolve {
     for my $id (sort keys %effective) {
         my $grant = $effective{$id} // next;
         my @providers = sort grep { $config->{providers}{$_} eq $id } keys %{$config->{providers}};
-        die "No provider mapped to grant resource $id\n" unless @providers;
+        ResourceConfig::invalid("No provider mapped to grant resource $id\n") unless @providers;
         $grants{$id} = {%$grant,origin=>exists($overrides->{$id}) ? 'run' : 'project',providers=>\@providers};
         my $limits = $grant->{limits} // {};
         push @allocations,map { +{resource=>$id,unit=>$_,amount=>$limits->{$_}} } sort keys %$limits;

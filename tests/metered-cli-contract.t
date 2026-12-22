@@ -376,10 +376,10 @@ subtest 'bad syntax and invalid requests exit 2' => sub {
     assert_fail(run_cli(qw(resource defaults)), 2, 'resource defaults invalid run-defaults.json');
     unlink "$repo/.servitor/run-defaults.json" or die $!;
 
-    # Observe invalid inputs
+    # Observe invalid inputs and unmapped provider
     my $valid_obs = encode_json({ version => 1, state => 'available', observed_at => int(time()) - 5 });
     assert_fail(run_cli({ stdin => $valid_obs }, qw(resource observe unmapped)),
-        2, 'resource observe unmapped provider');
+        44, 'resource observe unmapped provider');
     assert_fail(run_cli(qw(resource observe alpha)),
         2, 'resource observe closed stdin');
     assert_fail(run_cli({ stdin => '{bad' }, qw(resource observe alpha)),

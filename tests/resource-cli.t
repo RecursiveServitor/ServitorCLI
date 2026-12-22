@@ -2,6 +2,7 @@
 use strict;
 use warnings;
 use FindBin;
+use lib "$FindBin::Bin/../lib";
 use File::Temp qw(tempdir);
 use Cwd qw(abs_path);
 use IO::Handle ();
@@ -105,7 +106,10 @@ expect_fail(2, 'unknown subcommand', {}, 'bogus');
 expect_fail(2, 'unknown subcommand --help', {}, 'bogus', '--help');
 expect_fail(2, 'family help with extra arg', {}, '--help', 'extra');
 expect_fail(2, 'subcommand help with extra arg', {}, 'list', '--help', 'extra');
-expect_fail(2, 'private op blocked by CLI', { allow_empty_err => 1 }, '_begin');
+my $priv_begin_err = expect_fail(2, 'private _begin blocked by CLI', {}, '_begin');
+like($priv_begin_err, qr/Unknown resource subcommand/, 'private _begin diagnostic');
+my $priv_policy_err = expect_fail(2, 'private _policy blocked by CLI', {}, '_policy');
+like($priv_policy_err, qr/Unknown resource subcommand/, 'private _policy diagnostic');
 expect_fail(2, 'catalog extra arg', {}, 'catalog', 'extra');
 expect_fail(2, 'defaults extra arg', {}, 'defaults', 'extra');
 expect_fail(2, 'list extra arg', {}, 'list', 'extra');
@@ -182,13 +186,37 @@ expect_fail(2, 'defaults malformed run-defaults.json', {}, 'defaults');
 expect_fail(79, 'defaults API mode malformed run-defaults.json', { env => { SERVITOR_API_ERRORS => 1 }, allow_empty_err => 1 }, 'defaults');
 unlink '.servitor/run-defaults.json' or die $!;
 
-# Valid config, still no database.
+# Valid resources.json, still no database.
 put('.servitor/resources.json', encode_json({
     version => 1,
     resources => { plan => { limits => { credits => 10 } } },
     providers => { alpha => 'plan' },
     reports => { alpha => ['credits'] },
 }));
+
+# Invalid run-defaults.json schemas -> typed ResourceConfig::Error (CLI 2, API 79).
+require RunGrants;
+for my $case (
+    ['wrong version', { version => 2, grants => {} }, qr/version 1 with grants/],
+    ['extra top-level field', { version => 1, grants => {}, extra => 1 }, qr/version 1 with grants/],
+    ['non-object grants', { version => 1, grants => [] }, qr/Expected resource grants object/],
+    ['invalid grant resource', { version => 1, grants => { 'BAD!' => { access => 'subscription' } } }, qr/Invalid grant resource/],
+    ['invalid access mode', { version => 1, grants => { plan => { access => 'unlimited' } } }, qr/subscription or metered/],
+    ['non-positive limit', { version => 1, grants => { plan => { access => 'metered', limits => { credits => 0 } } } }, qr/positive limits/],
+    ['metered without limits', { version => 1, grants => { plan => { access => 'metered' } } }, qr/requires limits/],
+    ['unmapped grant resource', { version => 1, grants => { unmapped => { access => 'subscription' } } }, qr/No provider mapped/],
+) {
+    my ($label, $data, $pattern) = @$case;
+    put('.servitor/run-defaults.json', encode_json($data));
+    eval { RunGrants::resolve($work, {}) };
+    my $typed = $@;
+    isa_ok($typed, 'ResourceConfig::Error', "RunGrants::resolve $label error");
+    is($typed->{code}, 'invalid', "RunGrants::resolve $label code is invalid");
+    my $cli_err = expect_fail(2, "defaults $label", {}, 'defaults');
+    like($cli_err, $pattern, "defaults $label stderr diagnostic");
+    expect_fail(79, "defaults API mode $label", { env => { SERVITOR_API_ERRORS => 1 }, allow_empty_err => 1 }, 'defaults');
+}
+unlink '.servitor/run-defaults.json' or die $!;
 {
     my ($code, $out, $err) = invoke({}, 'catalog');
     is($code, 0, 'configured catalog exits 0');
@@ -228,8 +256,13 @@ like($miss_err, qr/Unknown attempt/, 'missing attempt diagnostic');
 ok(!-e $state, 'reconcile missing attempt without DB does not create state directory');
 
 # 6. Observe protocol: unmapped provider (44), closed/empty/oversized/malformed/invalid stdin (2), valid stdin (0).
+my $now = time();
+put('valid-obs.json', encode_json({ version => 1, state => 'available', observed_at => $now }));
 my $unmapped_err = expect_fail(44, 'observe unmapped provider', {}, 'observe', 'gamma');
 like($unmapped_err, qr/Unmapped quota provider/, 'unmapped provider diagnostic');
+my $unmapped_valid_err = expect_fail(44, 'observe unmapped provider with valid payload', { stdin_file => 'valid-obs.json' }, 'observe', 'gamma');
+like($unmapped_valid_err, qr/Unmapped quota provider/, 'unmapped provider with valid payload diagnostic');
+expect_fail(2, 'observe invalid provider name with valid payload', { stdin_file => 'valid-obs.json' }, 'observe', 'bad/name');
 expect_fail(2, 'observe closed stdin', {}, 'observe', 'alpha');
 expect_fail(2, 'observe empty stdin', { devnull_stdin => 1 }, 'observe', 'alpha');
 put('oversize.json', ' ' x 65537);
@@ -244,8 +277,6 @@ put('outcome-obs.json', encode_json({ version => 1, outcome => 'quota_exhausted'
 expect_fail(2, 'observe external outcome rejected', { stdin_file => 'outcome-obs.json' }, 'observe', 'alpha');
 ok(!-e $db, 'rejected observe inputs do not initialize DB');
 
-my $now = time();
-put('valid-obs.json', encode_json({ version => 1, state => 'available', observed_at => $now }));
 {
     my ($code, $out, $err) = invoke({ stdin_file => 'valid-obs.json' }, 'observe', 'alpha');
     is($code, 0, 'observe valid JSON exits 0') or diag($err);

@@ -52,7 +52,11 @@ HELP
   authorization) shift; exec perl "$root/lib/authorization" "$@" ;;
   resource)
     shift
-    case ${1:-} in _*) exit 2 ;; esac
+    case ${1:-} in
+      _*)
+        echo 'Unknown resource subcommand (see servitor resource --help)' >&2
+        exit 2 ;;
+    esac
     exec perl "$root/lib/resource" "$@" ;;
   executor) shift; exec perl "$root/lib/executor" "$@" ;;
   web) shift; exec node "$root/web/server.mjs" "$@" ;;
