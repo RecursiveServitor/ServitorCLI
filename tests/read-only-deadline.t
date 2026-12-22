@@ -146,4 +146,38 @@ my $ordinary = start('ordinary',2);
 my $exit = advance('attempt_failed');
 ok(!exists one(qw(run sessions),$exit->{data}{launch_id})->{timed_out_after_seconds},'exit 124 alone has no receipt');
 is(balance($ordinary)->{attempts},1,'provider error is not retried');
+
+SKIP: {
+    skip 'requires setpriv with Landlock',5
+        if system('setpriv','--no-new-privs','--landlock-access','fs:write-file,truncate','true');
+    local $ENV{HOME} = $dir;
+    mkdir '.gemini' or die $!;
+    put('agy',<<'AGY',1);
+#!/usr/bin/env perl
+use strict;
+use warnings;
+use JSON::PP;
+my $id = '11111111-2222-4333-8444-555555555555';
+$| = 1;
+print encode_json({event=>'init',conversation_id=>$id}),"\n";
+open my $out,'>',"$ENV{HOME}/.gemini/observed" or die $!;
+print {$out} $ENV{TMPDIR};
+close $out or die $!;
+sleep 15;
+AGY
+    put('.servitor/resources.json',{version=>1,providers=>{agy=>'trial'},resources=>{trial=>{}},
+        reports=>{agy=>['credits']}});
+    put('.servitor/executors.json',{version=>1,executors=>{default=>{providers=>[{provider=>'agy'}]}}});
+    start('agyscratch',2);
+    my $timed = advance('timeout_retry')->{data}{previous_attempts}[0];
+    my $session = one(qw(run sessions),$timed->{launch_id});
+    is($session->{exit_status},124,'agy interrupted by supervisor');
+    is($session->{session_handle},'11111111-2222-4333-8444-555555555555','retain interrupted agy session');
+    open my $signal,'<','.gemini/observed' or die $!;
+    my $scratch = <$signal>;
+    like($scratch,qr{/servitor\.\w+/servitor-agy-\w+$},'managed scratch belongs to scheduler');
+    ok(!-e $scratch,'scheduler removed interrupted agy prompt and scratch');
+    $scratch =~ s{/[^/]+$}{};
+    ok(!-e $scratch,'scheduler removed attempt directory');
+}
 done_testing;

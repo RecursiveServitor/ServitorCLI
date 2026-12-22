@@ -5,6 +5,7 @@ use FindBin;
 use lib "$FindBin::RealBin/../lib";
 use Encode qw(decode encode_utf8 FB_CROAK);
 use File::Temp;
+use File::Basename qw(dirname);
 use JSON::PP qw(decode_json encode_json);
 use ResourceConfig ();
 use AgySandbox ();
@@ -22,7 +23,11 @@ sub write_file {
 my $route = decode_json($ENV{SERVITOR_EXECUTOR_ROUTE} || '{}');
 my $raw = @ARGV ? $ARGV[0] : do { local $/; <STDIN> };
 my $prompt = decode('UTF-8',$raw,FB_CROAK);
-my $temp = File::Temp->newdir('servitor-agy-XXXXXXXX',DIR=>'/tmp');
+# A supervisor may SIGKILL the entire verifier group. Put managed scratch
+# inside the scheduler's private spool so its EXIT trap still cleans it.
+my $parent = $ENV{SERVITOR_RESULT_FILE} && $ENV{SERVITOR_ATTEMPT_ID}
+    ? dirname($ENV{SERVITOR_RESULT_FILE}) : '/tmp';
+my $temp = File::Temp->newdir('servitor-agy-XXXXXXXX',DIR=>$parent);
 delete $ENV{SERVITOR_TEST_RUN_DIR};
 my $contract = $ENV{SERVITOR_RESULT_CONTRACT}
     ? ExecutionResult::read_contract($ENV{SERVITOR_RESULT_CONTRACT}) : undef;
@@ -52,8 +57,7 @@ if ($write || $review) {
     $prompt .= "\nFor terminal work use bash -c with a quoted script. Use the existing environment. ";
     $prompt .= $write ? "Create files via bash in this checkout. Use mktemp under TMPDIR for scratch.\n"
                       : "The checkout is read-only. Use pipelines for checks.\n";
-}
-elsif ($planning) {
+} elsif ($planning) {
     push @command,'--settings',encode_json({permissions=>{allow=>['command(servitor)']}});
     $prompt .= "\nThis is a read-only planning visit. The visit JSON and role are already in your input. "
         . "For a new Project use the supplied evidence directly. Do not execute the proposed implementation "

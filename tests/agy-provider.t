@@ -43,6 +43,12 @@ die "route" unless $args{'--model'} eq 'chosen' && $args{'--effort'} eq 'high';
 die "schema" unless -s $args{'--json-schema'};
 if ($ENV{SERVITOR_READ_ONLY} || $ENV{SERVITOR_RECOVERY}) {
     die "write allowed" if open my $fh,'>','forbidden';
+    my $permissions = decode_json($args{'--settings'} // '{}')->{permissions}{allow} // [];
+    my $actual = join ' ',@$permissions;
+    my $expected = $text =~ /^planning/ ? 'command(servitor)'
+        : $text =~ /^review/ ? 'command(bash) command(git) command(node) command(servitor)' : '';
+    die "unexpected terminal settings: $actual" unless $actual eq $expected;
+    die "staging grant" if defined $ENV{SERVITOR_TEST_RUN_DIR};
 }
 my $refs = $text =~ /^invalid/ ? {} : {draft=>'ready'};
 my $final = {status=>($text =~ /^error/ ? 'ERROR' : 'SUCCESS'),response=>'discarded text',
@@ -76,7 +82,24 @@ for my $case (qw(error invalid failed)) {
 }
 SKIP: {
     my ($check) = WorkflowCheck::command('','setpriv','--no-new-privs','--landlock-access','fs:write-file,truncate','true');
-    skip 'requires setpriv with Landlock',2 if $check;
+    skip 'requires setpriv with Landlock',6 if $check;
+    local $ENV{SERVITOR_EXECUTOR_ROUTE} = encode_json({model=>'chosen',effort=>'high',git_write=>JSON::PP::true});
+    local $ENV{SERVITOR_EXECUTOR_REQUEST} = "$dir/visit";
+    local $ENV{SERVITOR_TEST_RUN_DIR} = "$dir/inherited";
+    for my $fixture (
+        ['workspace',{initial_refs=>{brief=>'prompt'}}],
+        ['planning',{initial_refs=>{project_id=>'local'}}],
+        ['planning',{workflow_catalog=>{}}],
+        ['review',{delivery_check=>{kind=>'git_commit'}}],
+    ) {
+        local $ENV{SERVITOR_READ_ONLY} = 1;
+        open my $visit,'>','visit' or die $!;
+        print {$visit} encode_json($fixture->[1]);
+        close $visit or die $!;
+        ($status,$out,$err) = invoke($fixture->[0]);
+        ok(!$status && !-e 'forbidden',"$fixture->[0] command policy and write restrictions") or diag $err;
+    }
+    delete $ENV{SERVITOR_EXECUTOR_REQUEST};
     for my $mode (qw(SERVITOR_READ_ONLY SERVITOR_RECOVERY)) {
         local $ENV{$mode} = 1;
         ($status,$out,$err) = invoke('probe');
