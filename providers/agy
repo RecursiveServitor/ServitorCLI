@@ -27,9 +27,10 @@ delete $ENV{SERVITOR_TEST_RUN_DIR};
 my $contract = $ENV{SERVITOR_RESULT_CONTRACT}
     ? ExecutionResult::read_contract($ENV{SERVITOR_RESULT_CONTRACT}) : undef;
 my $write = $route->{git_write} && !$ENV{SERVITOR_READ_ONLY} && !$ENV{SERVITOR_RECOVERY};
-my $review = $ENV{SERVITOR_READ_ONLY} && !$ENV{SERVITOR_RECOVERY}
-    && $ENV{SERVITOR_EXECUTOR_REQUEST}
-    && ExecutionResult::read_json($ENV{SERVITOR_EXECUTOR_REQUEST})->{delivery_check};
+my $visit = $ENV{SERVITOR_READ_ONLY} && !$ENV{SERVITOR_RECOVERY} && $ENV{SERVITOR_EXECUTOR_REQUEST}
+    ? ExecutionResult::read_json($ENV{SERVITOR_EXECUTOR_REQUEST}) : {};
+my $review = $visit->{delivery_check};
+my $planning = $visit->{workflow_catalog} || $visit->{initial_refs}{project_id};
 my ($stage,@writable);
 if ($write) {
     die "agy Git delivery needs a Project checkout with its own .git directory\n"
@@ -38,7 +39,7 @@ if ($write) {
     $stage = ExecutorArtifact::stage_report($contract,$ENV{SERVITOR_RESULT_FILE}) if $contract;
     push @writable,$ENV{SERVITOR_TEST_RUN_DIR} if $stage;
 }
-my @command = AgySandbox::command("$temp",$write || $review,@writable);
+my @command = AgySandbox::command("$temp",$write || $review || $planning,@writable);
 $ENV{TMPDIR} = "$temp";
 push @command, 'agy','--no-server','--sandbox','--disable-slash-commands',
     '--model',encode_utf8($route->{model} // 'gemini-4-neon-medium'),
@@ -51,6 +52,12 @@ if ($write || $review) {
     $prompt .= "\nFor terminal work use bash -c with a quoted script. Use the existing environment. ";
     $prompt .= $write ? "Create files via bash in this checkout. Use mktemp under TMPDIR for scratch.\n"
                       : "The checkout is read-only. Use pipelines for checks.\n";
+}
+elsif ($planning) {
+    push @command,'--settings',encode_json({permissions=>{allow=>['command(servitor)']}});
+    $prompt .= "\nThis is a read-only planning visit. The visit JSON and role are already in your input. "
+        . "For a new Project use the supplied evidence directly. Do not execute the proposed implementation "
+        . "or inspect the fixture. If additional pinned context is required, use servitor executor context.\n";
 }
 if ($contract) {
     write_file("$temp/schema.json",encode_json(StructuredResult::schema($contract)));
@@ -88,6 +95,8 @@ if ($ENV{SERVITOR_USAGE_FILE} && ref($final->{usage}) eq 'HASH') {
 }
 exit(($status & 127) ? 128+($status & 127) : ($status >> 8 || 1)) unless $ok;
 die "Missing or failed agy result\n" unless ($final->{status}//'') eq 'SUCCESS';
+die "agy denied a tool permission and returned no structured result\n"
+    if $contract && !$final->{structured_output} && @{$final->{denied_actions} // []};
 # response can include discarded generations before schema validation.
 my $answer;
 if ($contract) {
