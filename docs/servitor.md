@@ -1286,6 +1286,8 @@ On a new Project, choose [`--git-write` during initialization](#choose-the-initi
 
 For Antigravity, use `servitor project init Ledger --from receipts --preset agy --git-write`. The adapter uses `setpriv` with Landlock for every session. Commit stages can write the checkout including Git metadata. For a required `test_run`, Servitor adds a private staging directory and copies only the selected, rehashed report into the Project store. Commit stages and independent delivery checks enable terminal commands through session-local permissions for Bash, Git, Node and Servitor. Bash can launch other programs. Landlock limits filesystem writes, without isolating reads or network access. The Git probe tests local writes, leaving CLI authentication and terminal availability for live execution.
 
+See the [live agy delivery trial](reviews/cratesplit-agy-2026-12-22.md) for a large binary report recovered after a verification timeout and automatic retry.
+
 For Codex, the example requests `workspace-write` with the checkout's `.git` added only for stages that need to retain commits. Read-only and recovery calls keep their restrictions. A dedicated implementation profile limits which workflows can request the grant. Granting write access carries the authority to change local branches and configuration. Publishing remains a separate workflow operation.
 
 In the [CrateSplit trial](reviews/cratesplit-2026-12-21.md), this route let the implementation retain its first commit. The separate review route stayed read-only. The [delivery receipt](#map-the-checked-branch-in-a-workspace) supplied the branch and exact commit for opening the result in a Workspace when the implementation had no `main` branch.
