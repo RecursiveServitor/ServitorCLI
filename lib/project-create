@@ -25,12 +25,12 @@ Usage: servitor project init NAME --from ID [--workspace NAME]
           [--model MODEL] [--effort EFFORT] [--git-write | --no-git-write]
           [--setup-timeout-seconds N [--setup-timeout-retries N]]
           [--verification-timeout-seconds N [--verification-timeout-retries N]]
-          (--preset codex | --provider NAME [--executable PATH]
+          (--preset codex|agy | --provider NAME [--executable PATH]
             (--subscription | --resources PATH --run-defaults PATH))
 
 Create NAME/ and NAME.Specification.git/ in the current directory from a
 saved Workspace brief. The default Workspace is "default". Choose Project
-grants explicitly. The Codex preset authorizes subscription use for new Runs.
+grants explicitly. Both presets authorize subscription use for new Runs.
 The brief gets its own Project Run. No providers run and nothing is approved.
 
   --model MODEL      Set the initial Project provider model
@@ -60,7 +60,7 @@ my $workspace = delete($o{workspace}) // 'default';
 my $preset = defined $o{preset};
 my $files = defined $o{resources} || defined $o{'run-defaults'};
 if ($preset) {
-    die $help unless $o{preset} eq 'codex' && !grep { defined $o{$_} } qw(provider executable subscription resources run-defaults);
+    die $help unless $o{preset} =~ /\A(?:codex|agy)\z/ && !grep { defined $o{$_} } qw(provider executable subscription resources run-defaults);
 } else {
     die $help unless defined $o{provider} && ($files xor $o{subscription});
     die $help if $files && !(defined $o{resources} && defined $o{'run-defaults'});
@@ -105,7 +105,7 @@ sub directory {
 sub settings {
     my @paths = qw(executors.json resources.json run-defaults.json workflows.json workflows/telos.json);
     push @paths,'workflows/setup.json' if defined $o{'setup-timeout-seconds'};
-    my $adapter = 'providers/' . ($o{provider} // 'codex');
+    my $adapter = 'providers/' . ($o{provider} // $o{preset});
     push @paths,$adapter if defined $o{executable} || -e ProjectInit::path('.servitor',$adapter);
     return {map { $_=>digest(ProjectInit::path('.servitor',$_)) } @paths};
 }

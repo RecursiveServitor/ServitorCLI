@@ -139,6 +139,9 @@ is_deeply(one(qw(resource defaults))->{grants},{},'replay leaves edited grants a
 one(qw(telos spec untrack));
 chdir $dir or die $!;
 reject(qr/destination changed/,@init);
+put('agy',"#!/bin/sh\nexit 1\n",1);
+my $agy = one(qw(project init Neon),@from,qw(--preset agy));
+is_deeply($agy->{initial_route},{provider=>'agy',model=>'gemini-4-neon-medium'},'agy Project pins Neon Medium');
 # Recreate the state after the first directory was published but the
 # embedded bare repository has yet to move into place.
 my @base = ('Separate',@from,qw(--preset codex --setup-timeout-seconds 30));

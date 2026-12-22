@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "providers": {"agy": "subscription"},
+  "resources": {"subscription": {}},
+  "reports": {"agy": ["input_tokens", "output_tokens"]}
+}

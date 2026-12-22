@@ -40,11 +40,13 @@ servitor workspace init
 servitor workspace telos
 ```
 
+To use Antigravity for a new Workspace, run `servitor workspace init --preset agy` instead of plain initialization. The preset uses Gemini Neon Medium (`gemini-4-neon-medium`) unless you specify `--model`. It requires an authenticated `agy` CLI and Linux `setpriv` with Landlock support for read-only visits. Use the same `--preset agy` option with `servitor project init` or `servitor init` to choose it separately for a Project. The preset grants subscription access and reports input and output tokens. The `--git-write` option remains specific to Codex.
+
 Describe your idea. Telos can ask questions and revise a Markdown brief. Type `/quit` to leave or `/save` to finish a draft. [Resume a conversation or change providers](docs/servitor.md#talk-to-telos-before-creating-a-project).
 
 If a conversation stops after recording a draft or question, `servitor workspace telos --list` shows the [resume command](docs/servitor.md#resume-a-recorded-turn-before-its-decision-opens) for that turn.
 
-Initialization makes no model calls. Conversations use the Workspace's Codex subscription grant. Saving leaves your current directory untouched and creates no Project, specification or Work. Project setup is a separate step.
+Initialization makes no model calls. Conversations use the Workspace's selected subscription grant. Saving leaves your current directory untouched and creates no Project, specification or Work. Project setup is a separate step.
 
 To [create a Project from the saved brief](docs/servitor.md#create-a-project-from-a-saved-brief), choose a name and a Project grant. For example, if the conversation ID is `receipts` and you want to authorize Codex subscription use for the Project, run
 

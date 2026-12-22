@@ -12,7 +12,7 @@ Use `servitor run` without `--policy` for the bundled Telos workflows. The contr
 
 ## Talk to Telos before creating a Project
 
-A Workspace gives Telos a provider and a place to keep conversations before you choose a repository. Start with Git, Perl, SQLite, a running `atd` and an authenticated `codex` on PATH. The terminal interview drives the controller itself.
+A Workspace gives Telos a provider and a place to keep conversations before you choose a repository. Start with Git, Perl, SQLite, a running `atd` and an authenticated `codex` or `agy` on PATH. The terminal interview drives the controller itself.
 
 ```sh
 servitor workspace init --model gpt-6.2-sol --effort medium
@@ -20,7 +20,9 @@ servitor workspace show
 servitor workspace telos
 ```
 
-Omit the model and effort to use the provider's defaults. Initialization validates the bundled workflow, installs a `telos` executor profile and configures subscription access for Workspace interviews. Neither initialization nor inspection contacts a model. Each new conversation gets its own Run. Project grants and provider settings are independent.
+The example uses the default Codex preset. To use Antigravity for a fresh Workspace, run `servitor workspace init --preset agy`. This selects Gemini Neon Medium and permits subscription use. The adapter sends one turn over stdin and validates the final structured output against the workflow contract. Read-only and recovery visits require Linux `setpriv` with Landlock support. The adapter allows writes to the CLI's `~/.gemini` state and private temporary directory during those visits. Keep checkouts outside that state directory.
+
+Omit the model and effort to use the selected preset's defaults. Initialization validates the bundled workflow, installs a `telos` executor profile and configures subscription access for Workspace interviews. Neither initialization nor inspection contacts a model. Each new conversation gets its own Run. Project grants and provider settings are independent.
 
 Describe the idea in the terminal. Answer questions or request changes to the draft. Type `/quit` to leave and resume later with `servitor workspace telos --id ID`. Use `/save` to finish the conversation and keep the latest brief. The draft stays in Workspace history. Saving creates no repository, Project, published specification or Work. Use [Project initialization](#create-a-project-from-a-saved-brief) when you are ready to carry a saved brief forward.
 
@@ -93,7 +95,7 @@ servitor start
 
 For a deadline on the read-only Setup designer, add [Setup recovery options](#recover-a-stalled-read-only-stage) to the `project init` command. Use the independent [delivery verification options](#configure-delivery-verification) to bound verification.
 
-The Codex preset authorizes subscription use for new Project Runs. Choose it explicitly even if the Workspace already uses Codex. Project initialization makes no model calls. The controller starts the normal Telos and Spec workflows when you run `servitor start`. Run `servitor web` from a second terminal in `Ledger/` to review the proposal.
+Choose `--preset codex` or `--preset agy` explicitly to authorize subscription use for new Project Runs. Workspace settings do not carry over. Project initialization makes no model calls. The controller starts the normal Telos and Spec workflows when you run `servitor start`. Run `servitor web` from a second terminal in `Ledger/` to review the proposal.
 
 | Created locally | Purpose |
 | --- | --- |
@@ -371,6 +373,7 @@ Choose one form of initialization for a new project.
 | Command | Result |
 | --- | --- |
 | `servitor init` or `servitor init --preset codex` | Select the bundled Codex adapter, map it to one resource and allow new Runs to use its available subscription quota. |
+| `servitor init --preset agy` | Use Antigravity with Gemini Neon Medium and allow new Runs to use the subscription. Supply `--model` to override the model. |
 | `servitor init --provider writer --subscription` | Give the existing project or bundled provider named `writer` its own subscription resource and matching Run default. |
 | `servitor init --provider writer --executable ./my-adapter --subscription` | Copy the [provider executable](../README.md#executable-interface) to `.servitor/providers/writer` and configure subscription access. |
 | `servitor init --provider writer` | Use an existing provider with no new grants. You can also supply `--executable PATH` without `--subscription`. |

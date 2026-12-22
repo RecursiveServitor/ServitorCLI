@@ -20,14 +20,14 @@ my $root = abs_path("$FindBin::Bin/..");
 my $json = JSON::PP->new->canonical->utf8;
 my $help = <<'HELP';
 Usage: servitor workspace init [--name NAME] [--model MODEL] [--effort EFFORT]
-          [--preset codex | --provider NAME [--executable PATH] [--subscription]]
+          [--preset codex|agy | --provider NAME [--executable PATH] [--subscription]]
        servitor workspace show [--name NAME]
        servitor workspace telos [--name NAME] [--project PROJECT_ID] [--id ID] [MESSAGE | --file PATH]
        servitor workspace telos [--name NAME] --from SAVED_ID [--id NEW_ID]
        servitor workspace telos [--name NAME] --id ID --expected SEQ (MESSAGE | --file PATH | --save)
        servitor workspace telos [--name NAME] (--list | --id ID [--show | --diff | --preview | --retry LAUNCH])
 The default Workspace is "default". Init configures Telos outside the current
-directory. The Codex preset grants subscription access for Workspace interviews
+directory. Both presets grant subscription access for Workspace interviews
 only. A custom provider needs --subscription or configured metered Run defaults.
 Init and show never launch a provider.
 

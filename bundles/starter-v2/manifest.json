@@ -20,6 +20,12 @@
   "profile": "default",
   "default_preset": "codex",
   "presets": {
+    "agy": {
+      "provider": "agy",
+      "model": "gemini-4-neon-medium",
+      "requires": ["agy", "setpriv"],
+      "files": ["resources.json", "run-defaults.json"]
+    },
     "codex": {
       "provider": "codex",
       "requires": ["codex"],

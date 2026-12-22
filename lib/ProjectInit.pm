@@ -198,6 +198,10 @@ sub plan {
         if exists $options->{git_write} && ($provider ne 'codex' || exists $plan{$adapter} || -e "$dir/$adapter");
     my @explicit = grep { exists $options->{$_} } qw(model effort git_write);
     my $route = {provider=>$provider, map { $_=>$options->{$_} } @explicit};
+    if (defined $preset && defined $presets->{$preset}{model}) {
+        $route->{model} //= $presets->{$preset}{model};
+        ExecutorProfiles::validate_settings("preset $preset",$route);
+    }
     if ($old && @explicit) {
         my $record = object(path($dir,'executors.json'));
         my $current = ExecutorProfiles::parse($record)->{$profile}[0];

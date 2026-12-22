@@ -18,7 +18,7 @@ The default preset uses Codex and grants new Runs available subscription quota.
 Use --provider to select another adapter. For metered services, set Run limits
 before submitting a brief. Initialization never invokes a provider.
 
-  --preset codex     Configure the bundled adapter and subscription Run grants
+  --preset codex|agy Configure a bundled adapter and subscription Run grants
   --provider NAME    Select a project or bundled provider. No grants by default
   --executable PATH  Copy a standalone executable to .servitor/providers/NAME
   --subscription     Allow Runs to use the selected provider's available subscription quota
