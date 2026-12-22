@@ -76,10 +76,11 @@ my $artifact = {version=>1,id=>'example',
     policy=>{states=>{design=>{executor_profile=>'default',recovery=>$policy,
         workflow_catalog=>JSON::PP::true,outcomes=>{ready=>'finish'}}}}};
 sub start {
-    my ($name,$credits) = @_;
+    my ($name,$credits,$unit) = @_;
+    $unit //= 'credits';
     put('.servitor/workflows.json',$registry);
     put('setup.json',$artifact);
-    put('.servitor/run-defaults.json',{version=>1,grants=>{trial=>{access=>'metered',limits=>{credits=>$credits}}}});
+    put('.servitor/run-defaults.json',{version=>1,grants=>{trial=>{access=>'metered',limits=>{$unit=>$credits}}}});
     put('brief',{id=>$name,title=>$name,brief=>'Plan'});
     return one(qw(project brief --file brief))->{authorization_id};
 }
@@ -148,7 +149,7 @@ ok(!exists one(qw(run sessions),$exit->{data}{launch_id})->{timed_out_after_seco
 is(balance($ordinary)->{attempts},1,'provider error is not retried');
 
 SKIP: {
-    skip 'requires setpriv with Landlock',5
+    skip 'requires setpriv with Landlock',11
         if system('setpriv','--no-new-privs','--landlock-access','fs:write-file,truncate','true');
     local $ENV{HOME} = $dir;
     mkdir '.gemini' or die $!;
@@ -157,18 +158,24 @@ SKIP: {
 use strict;
 use warnings;
 use JSON::PP;
-my $id = '11111111-2222-4333-8444-555555555555';
+my $first = !-f "$ENV{HOME}/.gemini/observed";
+my $id = $first ? '11111111-2222-4333-8444-555555555555' : 'aaaaaaaa-2222-4333-8444-555555555555';
 $| = 1;
 print encode_json({event=>'init',conversation_id=>$id}),"\n";
+print encode_json({event=>'step_update',step_update=>{usage=>{input_tokens=>999}}}),"\n";
+print encode_json({event=>'result',result=>{status=>'SUCCESS',
+    usage=>{input_tokens=>($first ? 12 : 7),output_tokens=>($first ? 4 : 2)},
+    structured_output=>{result=>{ready=>{refs=>{plan=>($first ? 'premature' : 'complete')},extra_refs=>[]}}}}}),"\n";
+exit 0 unless $first;
 open my $out,'>',"$ENV{HOME}/.gemini/observed" or die $!;
 print {$out} $ENV{TMPDIR};
 close $out or die $!;
 sleep 15;
 AGY
     put('.servitor/resources.json',{version=>1,providers=>{agy=>'trial'},resources=>{trial=>{}},
-        reports=>{agy=>['credits']}});
+        reports=>{agy=>[qw(input_tokens output_tokens)]}});
     put('.servitor/executors.json',{version=>1,executors=>{default=>{providers=>[{provider=>'agy'}]}}});
-    start('agyscratch',2);
+    my $agy = start('agyscratch',20,'input_tokens');
     my $timed = advance('timeout_retry')->{data}{previous_attempts}[0];
     my $session = one(qw(run sessions),$timed->{launch_id});
     is($session->{exit_status},124,'agy interrupted by supervisor');
@@ -179,5 +186,13 @@ AGY
     ok(!-e $scratch,'scheduler removed interrupted agy prompt and scratch');
     $scratch =~ s{/[^/]+$}{};
     ok(!-e $scratch,'scheduler removed attempt directory');
+    is($timed->{usage_state},'reported','final usage survived interruption before EOF');
+    is(balance($agy)->{units}{input_tokens}{reported},12,'only final counters settled before retry');
+    my $accepted = advance('transition_receipt');
+    is($accepted->{data}{result}{refs}{plan},'complete','only successful retry contributes the result');
+    my $settled = balance($agy);
+    is($settled->{attempts},2,'two measured attempts without manual reconciliation');
+    is($settled->{units}{input_tokens}{reported},19,'each attempt counted once');
+    is($settled->{units}{output_tokens}{reported},6,'output counted once across both attempts');
 }
 done_testing;

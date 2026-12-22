@@ -20,6 +20,21 @@ sub write_file {
     close $fh or die "Close $path: $!\n";
 }
 
+# The supervisor can kill the entire process group after a final event but
+# before EOF. Publish a complete usage receipt at the event boundary. Only
+# the scheduler settles it, and only a successful exit can publish the answer.
+sub report_usage {
+    my ($path,$usage) = @_;
+    return unless $path && ref($usage) eq 'HASH';
+    my %counts = map { $_=>$usage->{$_} } grep { exists $usage->{$_} } qw(input_tokens output_tokens);
+    return unless keys %counts;
+    my $bytes = encode_json(ResourceConfig::counters(\%counts));
+    my $tmp = File::Temp->new(DIR=>dirname($path));
+    print {$tmp} $bytes or die "Write agy usage: $!\n";
+    close $tmp or die "Close agy usage: $!\n";
+    rename $tmp->filename,$path or die "Publish agy usage: $!\n";
+}
+
 my $route = decode_json($ENV{SERVITOR_EXECUTOR_ROUTE} || '{}');
 my $raw = @ARGV ? $ARGV[0] : do { local $/; <STDIN> };
 my $prompt = decode('UTF-8',$raw,FB_CROAK);
@@ -89,14 +104,11 @@ while (my $line = <$stream>) {
     next unless ($event->{event}//'') eq 'result';
     die "Multiple agy results\n" if defined $final;
     $final = $event->{result};
+    die "Invalid agy result event\n" unless ref($final) eq 'HASH';
+    report_usage($ENV{SERVITOR_USAGE_FILE},$final->{usage});
 }
 my $ok = close $stream;
 my $status = $?;
-if ($ENV{SERVITOR_USAGE_FILE} && ref($final->{usage}) eq 'HASH') {
-    my $usage = $final->{usage};
-    my %counts = map { $_=>$usage->{$_} } grep { exists $usage->{$_} } qw(input_tokens output_tokens);
-    write_file($ENV{SERVITOR_USAGE_FILE},encode_json(ResourceConfig::counters(\%counts))) if keys %counts;
-}
 exit(($status & 127) ? 128+($status & 127) : ($status >> 8 || 1)) unless $ok;
 die "Missing or failed agy result\n" unless ($final->{status}//'') eq 'SUCCESS';
 die "agy denied a tool permission and returned no structured result\n"

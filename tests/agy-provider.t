@@ -54,7 +54,15 @@ my $refs = $text =~ /^invalid/ ? {} : {draft=>'ready'};
 my $final = {status=>($text =~ /^error/ ? 'ERROR' : 'SUCCESS'),response=>'discarded text',
     structured_output=>{result=>{draft=>{refs=>$refs,extra_refs=>[]}}},
     usage=>{input_tokens=>12,output_tokens=>5,thinking_tokens=>3}};
-print encode_json({event=>'step_update'}),"\n",encode_json({event=>'result',result=>$final}),"\n";
+print encode_json({event=>'step_update',step_update=>{usage=>{input_tokens=>999}}}),"\n";
+exit 7 if $text =~ /^nofinal/;
+$final->{usage}{output_tokens} = -1 if $text =~ /^badcount/;
+delete $final->{usage}{output_tokens} if $text =~ /^partial/;
+print encode_json({event=>'result',result=>$final}),"\n";
+if ($text =~ /^duplicate/) {
+    $final->{usage}{input_tokens} = 100;
+    print encode_json({event=>'result',result=>$final}),"\n";
+}
 exit 7 if $text =~ /^failed/;
 SCRIPT
 close $mock or die $!;
@@ -76,10 +84,23 @@ is_deeply(ExecutionResult::read_json('result'),{outcome=>'draft',refs=>{draft=>'
 is_deeply(ExecutionResult::read_json('usage'),{input_tokens=>12,output_tokens=>5},'reported counters');
 unlink 'result' or die $!;
 for my $case (qw(error invalid failed)) {
+    unlink 'usage' or die $!;
     ($status,$out,$err) = invoke($case);
     ok($status && !-e 'result' && !length $out,"$case produces no result");
     is($status,7<<8,'preserve provider failure') if $case eq 'failed';
 }
+is_deeply(ExecutionResult::read_json('usage'),{input_tokens=>12,output_tokens=>5},'failed exit retains reported usage');
+unlink 'usage' or die $!;
+for my $case (qw(nofinal badcount)) {
+    ($status,$out,$err) = invoke($case);
+    ok($status && !-e 'usage' && !-e 'result',"$case leaves no speculative counts or answer");
+}
+($status,$out,$err) = invoke('duplicate');
+ok($status && !-e 'result','reject duplicate final events');
+is_deeply(ExecutionResult::read_json('usage'),{input_tokens=>12,output_tokens=>5},'duplicate cannot overwrite first receipt');
+unlink 'usage' or die $!;
+($status,$out,$err) = invoke('partial');
+is_deeply(ExecutionResult::read_json('usage'),{input_tokens=>12},'do not invent missing token counts');
 SKIP: {
     my ($check) = WorkflowCheck::command('','setpriv','--no-new-privs','--landlock-access','fs:write-file,truncate','true');
     skip 'requires setpriv with Landlock',6 if $check;
