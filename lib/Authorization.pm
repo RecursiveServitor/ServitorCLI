@@ -352,11 +352,18 @@ sub create {
         my ($id,$rev) = ($1,$2);
         # A replay returns its original receipt even after Telos advances.
         unless ($prior) {
-            open my $pipe,'-|',dirname(__FILE__)."/../telos",qw(spec show --id),$id,'--revision',$rev or die $!;
-            local $/;
-            my $body = <$pipe>;
-            unless (close $pipe) {
-                exit 44 if $ENV{SERVITOR_API_ERRORS} && $? == (44 << 8);
+            my ($body,$ok,$status);
+            {
+                local $ENV{SERVITOR_API_ERRORS} = 1;
+                open my $pipe,'-|',dirname(__FILE__)."/../telos",qw(spec show --id),$id,'--revision',$rev or die $!;
+                local $/;
+                $body = <$pipe>;
+                $ok = close $pipe;
+                $status = $? >> 8;
+            }
+            unless ($ok) {
+                exit 75 if $status == 75;
+                RunAccounting::request_error("Spec revision unavailable in this project\n",44) if $status == 44;
                 die "Spec revision unavailable in this project\n";
             }
             my $spec = decode_json($body);
@@ -409,6 +416,14 @@ sub append_event {
     $sql .= "INSERT INTO authorization_events(project,authorization_id,revision,operation_id,action,state,at,source,provider_root,allocations)
         SELECT $project,$id,$revision,$op,'$action',$target,unixepoch(),$source,$root,$grants WHERE $fresh;";
     $sql .= select_rows($project,"e.operation_id=$op",1);
-    return receipts(StateDB::transaction($Runs::db,$sql));
+    my $rows = eval { StateDB::transaction($Runs::db,$sql) };
+    if (my $err = $@) {
+        if ($err =~ /CHECK constraint failed: authorization_(missing|operation_conflict|revision_conflict)\b/) {
+            my $code = $1 eq 'missing' ? 44 : $1 eq 'operation_conflict' ? 73 : 49;
+            RunAccounting::request_error($err,$code);
+        }
+        die $err;
+    }
+    return receipts($rows);
 }
 1;

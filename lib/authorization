@@ -23,33 +23,62 @@ reports in .servitor/resources.json and bind work with --authorization-id.
 Running calls can exceed the remaining amount. Pause and close block new entries.
 HELP
 umask 0077;
+sub fail {
+    my ($message,$code) = @_;
+    print STDERR $message;
+    exit $code;
+}
 my $action = shift // '';
-if ($action eq '--help' || $action eq '-h') { print $help; exit }
+if ($action =~ /\A(?:-h|--help)\z/ && !@ARGV) { print $help; exit 0 }
 my %options = (create=>[qw(file=s)],list=>[],show=>[qw(id=s)],history=>[qw(id=s)],launches=>[qw(id=s)],balance=>[qw(id=s)],
     increase=>[qw(id=s expected=s operation-id=s resource=s unit=s amount=s)],
     map { $_=>[qw(id=s expected=s operation-id=s)] } qw(pause resume close));
+if (exists $options{$action} && @ARGV == 1 && $ARGV[0] =~ /\A(?:-h|--help)\z/) {
+    print $help;
+    exit 0;
+}
 my %opt;
-die $help unless exists $options{$action}
+fail($help,2) unless exists $options{$action}
     && GetOptionsFromArray(\@ARGV,\%opt,@{$options{$action}}) && !@ARGV;
 my $rows;
-if ($action eq 'create') {
-    my $path = $opt{file} // die $help;
-    my $fh = \*STDIN;
-    open $fh,'<:raw',$path or die "$path: $!\n" unless $path eq '-';
-    my $request = decode_json(do { local $/; <$fh> });
-    $rows = Authorization::create($request);
-} elsif ($action eq 'balance') {
-    $rows = Authorization::balance($opt{id});
-} elsif ($action eq 'increase') {
-    die $help unless ($opt{amount}//'') =~ /\A[1-9][0-9]{0,14}\z/;
-    my $delta = RunAccounting::allocations([{resource=>$opt{resource},unit=>$opt{unit},amount=>0+$opt{amount}}]);
-    $rows = Authorization::transition($action,@opt{qw(id expected operation-id)},$delta);
-} elsif ($action eq 'launches') {
-    $rows = Authorization::launches($opt{id});
-} elsif ($action =~ /\A(?:list|show|history)\z/) {
-    $rows = Authorization::inspect($action,$opt{id});
-} else {
-    $rows = Authorization::transition($action,@opt{qw(id expected operation-id)});
+my $ok = eval {
+    no warnings 'redefine';
+    local *RunAccounting::request_error = sub {
+        my ($message,$code) = @_;
+        die bless {message=>$message,code=>$code // 2},'Authorization::CLIError';
+    } unless $ENV{SERVITOR_API_ERRORS};
+    if ($action eq 'create') {
+        fail($help,2) unless defined $opt{file};
+        my $path = $opt{file};
+        my $fh = \*STDIN;
+        unless ($path eq '-') {
+            open $fh,'<:raw',$path or RunAccounting::request_error("$path: $!\n");
+        }
+        my $raw = do { local $/; no warnings 'io'; <$fh> };
+        RunAccounting::request_error("$path: $!\n") if !defined($raw) && $path ne '-' && $!;
+        my $request = eval { decode_json($raw // '') };
+        RunAccounting::request_error("Invalid JSON input\n") if $@;
+        $rows = Authorization::create($request);
+    } elsif ($action eq 'balance') {
+        $rows = Authorization::balance($opt{id});
+    } elsif ($action eq 'increase') {
+        RunAccounting::request_error("Expected a positive integer amount of up to 15 digits\n")
+            unless ($opt{amount}//'') =~ /\A[1-9][0-9]{0,14}\z/;
+        my $delta = RunAccounting::allocations([{resource=>$opt{resource},unit=>$opt{unit},amount=>0+$opt{amount}}]);
+        $rows = Authorization::transition($action,@opt{qw(id expected operation-id)},$delta);
+    } elsif ($action eq 'launches') {
+        $rows = Authorization::launches($opt{id});
+    } elsif ($action =~ /\A(?:list|show|history)\z/) {
+        $rows = Authorization::inspect($action,$opt{id});
+    } else {
+        $rows = Authorization::transition($action,@opt{qw(id expected operation-id)});
+    }
+    1;
+};
+if (!$ok) {
+    my $err = $@;
+    fail($err->{message},$err->{code}) if ref($err) eq 'Authorization::CLIError';
+    die $err;
 }
 my $json = JSON::PP->new->canonical->ascii;
 print $json->encode($_),"\n" for @$rows;

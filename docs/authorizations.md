@@ -213,6 +213,23 @@ The CLI prints one JSON receipt per line. Each receipt contains the original sou
 - A different request using the same key conflicts. A new operation against a stale revision also conflicts. Read the current state before deciding whether to issue another change.
 - Linked Git worktrees share the ledger. The original provider checkout stays recorded on replay. A separate clone has its own scope.
 
+## Machine invocation and exit codes
+
+`servitor authorization` and each supported subcommand (`create`, `list`, `show`, `history`, `launches`, `balance`, `increase`, `pause`, `resume`, `close`) accept `-h` and `--help`, exiting `0` without initializing or modifying state. All commands work with closed stdin; `create --file -` with empty or closed stdin fails as invalid input.
+
+Empty collections (`list` with no Runs, `launches` with no recorded launches) exit `0` with empty stdout, and `list` does not create the database. Failures write diagnostics to stderr and leave stdout empty:
+
+| Exit code | Meaning |
+| --- | --- |
+| `0` | Success (including empty collections and idempotent replays). |
+| `2` | Bad CLI syntax, unreadable `--file`, malformed JSON or invalid request fields. |
+| `44` | Valid Run UUID or pinned Spec revision does not exist in this project. |
+| `49` | Stale `--expected` revision or state incompatible with the requested action. |
+| `73` | Operation ID already used in this project with different request data. |
+| `75` | SQLite storage remained busy through the retry timeout. |
+
+Unexpected internal or storage errors exit nonzero outside these request codes without masking the underlying failure.
+
 The ledger shares the local scheduler database and its filesystem trust boundary. Anyone with equivalent local access can edit project state. The ID is for correlation. It is not a credential. The existing `servitor run` controller and `servitor run show` scheduled launch IDs keep their current meanings.
 
 See the [implementation sequence](plans/budgeted-runs.md) and [lifecycle tests](../tests/authorization.t).
