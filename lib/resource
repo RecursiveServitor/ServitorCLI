@@ -72,8 +72,15 @@ if (exists $sub_help{$op} && @ARGV == 1 && ($ARGV[0] eq '-h' || $ARGV[0] eq '--h
 }
 if ($op eq '_prepare') { AdmissionWait::prepare(@ARGV); exit }
 if ($op eq 'resume') {
-    invalid_usage($op) unless @ARGV == 1 && length($ARGV[0]) && $ARGV[0] !~ /\A-/;
-    AdmissionWait::resume(ProviderAdapter::project_root(), $ARGV[0]);
+    invalid_usage($op) unless @ARGV == 1 && length($ARGV[0]) && $ARGV[0] !~ /\A-/ && $ARGV[0] !~ /[\x00-\x1f\x7f]/;
+    eval { AdmissionWait::resume(ProviderAdapter::project_root(), $ARGV[0]) };
+    if (my $err = $@) {
+        if (ref($err) eq 'AdmissionWait::Error') {
+            fail(44, "$err") if $err->{code} eq 'missing';
+            fail(49, "$err") if $err->{code} eq 'conflict';
+        }
+        die $err;
+    }
     exit 0;
 }
 if ($op eq 'quota') {

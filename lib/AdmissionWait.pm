@@ -9,6 +9,28 @@ use JSON::PP;
 use Digest::SHA;
 use MIME::Base64 qw(decode_base64);
 use Runs ();
+use StateDB ();
+
+{
+    package AdmissionWait::Error;
+    use overload '""' => sub { $_[0]{message} }, fallback => 1;
+    sub new {
+        my ($class, $code, $message) = @_;
+        $message .= "\n" unless $message =~ /\n\z/;
+        return bless { code => $code, message => $message }, $class;
+    }
+}
+{
+    package AdmissionWait::DispatchGuard;
+    sub DESTROY {
+        my ($self) = @_;
+        my $fh = delete $self->{fh} or return;
+        print {$fh} "Admission dispatch exited ($?)\n";
+        close $fh;
+    }
+}
+sub missing { die AdmissionWait::Error->new('missing', $_[0]) }
+sub conflict { die AdmissionWait::Error->new('conflict', $_[0]) }
 
 # Only restore scheduler context. Provider credentials and ordinary process
 # environment come from the resuming caller.
@@ -22,7 +44,7 @@ sub quote { Runs::quote_sql($_[0]) }
 sub stamp {
     my ($path) = @_;
     my @s = lstat($path);
-    die "Missing admission directory\n" unless @s && -d _;
+    conflict("Missing admission directory\n") unless @s && -d _;
     return "$s[0]:$s[1]";
 }
 
@@ -34,7 +56,7 @@ sub fingerprint {
     for my $name (qw(prompt manifest footer structured result-contract guard plan dispatch)) {
         my $file = "$dir/$name";
         next unless -e $file;
-        die "Invalid admission input\n" unless -f $file && !-l $file;
+        conflict("Invalid admission input\n") unless -f $file && !-l $file;
         open my $fh,'<:raw',$file or die "Cannot open admission input: $!";
         $sha->add($name,Digest::SHA->new(256)->addfile($fh)->digest);
     }
@@ -157,31 +179,53 @@ sub decide {
 }
 sub resume {
     my ($root,$entry,$controller_run) = @_;
+    missing("No matching admission checkpoint\n") unless -f $Runs::db;
+    my $tables = StateDB::query($Runs::db,
+        "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('admission_checkpoints','runs','run_resources')",
+        1);
+    missing("No matching admission checkpoint\n") unless @$tables == 3;
     my $key = quote($entry);
     my $project = quote($root);
-    my $row = Runs::query(1,"SELECT c.run,c.payload,r.pid,r.identity,r.state,x.workdir,x.stamp
+    my $row = StateDB::query($Runs::db,
+        "SELECT c.run,c.payload,r.pid,r.identity,r.state,x.workdir,x.stamp
         FROM admission_checkpoints c JOIN runs r ON r.id=c.run JOIN run_resources x ON x.run=c.run
-        WHERE c.project=$project AND c.entry=$key AND r.state IN ('admission_wait','admitting')")->[0]
-        or die "No matching admission checkpoint\n";
+        WHERE c.project=$project AND c.entry=$key", 1)->[0]
+        or missing("No matching admission checkpoint\n");
     my $condition = "state='admission_wait'";
     if ($row->{state} eq 'admitting') {
-        die "Admission still active\n" if Runs::identity($row->{pid}) eq $row->{identity};
+        conflict("Admission still active\n")
+            if length($row->{identity} // '') && Runs::identity($row->{pid}) eq $row->{identity};
         $condition = "state='admitting' AND ".owner(@$row{qw(pid identity)});
+    } elsif ($row->{state} ne 'admission_wait') {
+        conflict("Admission checkpoint is not waiting (state: $row->{state})\n");
     }
     my $data = decode_json($row->{payload});
-    die "Controller admission must resume through its action\n"
-        if $data->{env}{SERVITOR_EXECUTOR_REQUEST} && !$controller_run;
-    die "Wrong controller launch\n" if $controller_run && $controller_run ne $row->{run};
+    die "Corrupt admission checkpoint\n" unless ref($data) eq 'HASH';
+    conflict("Controller admission must resume through its action\n")
+        if ref($data->{env}) eq 'HASH' && $data->{env}{SERVITOR_EXECUTOR_REQUEST} && !$controller_run;
+    conflict("Wrong controller launch\n") if $controller_run && $controller_run ne $row->{run};
     my $dir = $row->{workdir};
-    die "Admission directory changed\n" unless stamp($dir) eq $row->{stamp}
+    conflict("Admission directory changed\n") unless stamp($dir) eq $row->{stamp}
+        && ref($data->{env}) eq 'HASH'
+        && defined($data->{env}{SERVITOR_CALLER_PROMPT})
         && $data->{env}{SERVITOR_CALLER_PROMPT} eq "$dir/prompt"
         && -f "$dir/prompt" && -f "$dir/manifest" && -f "$dir/footer";
-    die "Admission inputs changed\n" unless fingerprint($dir) eq $data->{fingerprint};
-    chdir $data->{cwd} or die "Missing scheduler workspace\n";
-    die "Scheduler workspace changed\n" unless stamp('.') eq $data->{stamp};
+    conflict("Admission inputs changed\n") unless defined($data->{fingerprint})
+        && fingerprint($dir) eq $data->{fingerprint};
+    conflict("Missing scheduler workspace\n") unless defined($data->{cwd}) && chdir $data->{cwd};
+    conflict("Scheduler workspace changed\n") unless defined($data->{stamp}) && stamp('.') eq $data->{stamp};
     my $identity = Runs::identity($$) or die "Missing continuation owner\n";
-    change($row->{run},'admitting',$entry,$$,$identity,
-        "$condition AND EXISTS(SELECT 1 FROM admission_checkpoints WHERE entry=$key AND run=runs.id)",'');
+    my $id = quote($row->{run});
+    my $fields = join ',', map { quote($_) } ('admitting', $entry, $$, $identity);
+    my $claimed = StateDB::query($Runs::db, "BEGIN IMMEDIATE;
+        UPDATE runs SET (state,detail,pid,identity)=($fields),updated=unixepoch()
+            WHERE id=$id AND NOT EXISTS(SELECT 1 FROM stopped WHERE run=$id)
+              AND ($condition)
+              AND EXISTS(SELECT 1 FROM admission_checkpoints WHERE entry=$key AND run=runs.id);
+        INSERT INTO events SELECT id,updated,state,detail FROM runs WHERE id=$id AND changes()>0;
+        SELECT changes() AS claimed;
+        COMMIT;", 0)->[0]{claimed} // 0;
+    conflict("Admission checkpoint is no longer resumable\n") unless $claimed;
     delete @ENV{@context};
     $ENV{$_} = $data->{env}{$_} for keys %{$data->{env}};
     $ENV{PWD} = $data->{cwd};
@@ -198,6 +242,7 @@ sub dispatch {
     if (!$pid) {
         close $reader;
         close $_ for grep { defined } @locks;
+        my $guard = bless { fh => $writer }, 'AdmissionWait::DispatchGuard';
         eval {
             POSIX::setsid() >= 0 or die "Admission session: $!";
             open STDIN,'<','/dev/null' or die $!;
@@ -205,6 +250,7 @@ sub dispatch {
             open STDERR,'>&',\*STDOUT or die $!;
             resume($root,$entry,$run);
         };
+        delete $guard->{fh};
         print {$writer} $@;
         close $writer;
         POSIX::_exit(1);

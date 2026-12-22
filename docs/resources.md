@@ -94,9 +94,9 @@ On failure, ordinary CLI calls write diagnostics to stderr, leave stdout empty a
 | --- | --- |
 | `0` | Success, including empty collections (`catalog`, `list`, `quota` with no configured resources, `defaults` as `{}`, `usage` / `usage --run ID` with empty arrays). |
 | `2` | Invalid CLI syntax, malformed or invalid configuration, invalid `--file` or counter payload, or invalid/empty/closed stdin on `observe`. |
-| `44` | Valid target not found: unknown attempt in `reconcile`, or unmapped provider in `observe`. |
-| `49` | Conflict in `reconcile`: attempt is still active (`pending` with a live owner) or a supplied counter was already reported. |
-| `75` | Bounded SQLite contention (`runs.sqlite3` remained locked past the timeout) on `list`, `usage` or `reconcile`. |
+| `44` | Valid target not found: unknown attempt in `reconcile`, unmapped provider in `observe`, or absent admission checkpoint in `resume` (including missing database or uninitialized admission tables). |
+| `49` | Conflict: in `reconcile`, attempt is still active (`pending` with a live owner) or a supplied counter was already reported; in `resume`, checkpoint is controller-owned, still actively admitting, or in an incompatible/stale state. |
+| `75` | Bounded SQLite contention (`runs.sqlite3` remained locked past the timeout) on `list`, `usage`, `reconcile` or `resume`. |
 
 ## Observe provider quota
 
