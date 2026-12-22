@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 
 const mode = process.argv[2];
 assert.ok(['verified', 'exhausted'].includes(mode), 'Expected verified or exhausted');
@@ -77,6 +78,45 @@ assert.notEqual(a.session_handle, b.session_handle);
 assert.equal(b.session_mode, 'fresh');
 assert.ok(!b.source_attempt_id);
 assert.ok(a.ended_at <= b.started_at);
+
+// In the metered replay the two reviewers have a dedicated resource.
+// Compare each attempt with the original CLI event, then check the Run sum.
+if (process.argv.length > 3) {
+  assert.equal(process.argv[3], '--agy-usage');
+  assert.equal(process.argv.length, 6, 'Pass the first and retry event files in order');
+  const balance = one('authorization', 'balance', '--id', a.authorization_id);
+  assert.equal(balance.mode, 'measured');
+  const resource = balance.resources.subscription;
+  assert.equal(resource.attempts, 2);
+  assert.equal(resource.pending, 0);
+  const totals = { input_tokens: 0, output_tokens: 0 };
+  for (const [i, session] of [a, b].entries()) {
+    const native = JSON.parse(readFileSync(process.argv[i + 4], 'utf8'));
+    assert.equal(session.provider, 'agy');
+    assert.equal(session.executor_route.model, 'gemini-4-neon-medium');
+    const { entries } = one('resource', 'usage', '--run', session.run_id);
+    assert.equal(entries.length, 1);
+    const [entry] = entries;
+    assert.equal(entry.attempt, session.attempt_id);
+    assert.equal(entry.authorization_id, balance.authorization_id);
+    assert.equal(entry.resource, 'subscription');
+    assert.equal(entry.state, 'reported');
+    for (const key of Object.keys(totals)) {
+      const expected = native.usage[key];
+      assert.ok(Number.isSafeInteger(expected) && expected >= 0);
+      assert.equal(entry.metrics[key], expected, session.attempt_id + ' ' + key);
+      totals[key] += expected;
+    }
+  }
+  for (const [key, total] of Object.entries(totals)) {
+    const unit = resource.units[key];
+    assert.equal(unit.reports, 2);
+    assert.equal(unit.unknown, 0);
+    assert.equal(unit.reported, total);
+    assert.equal(unit.remaining, Math.max(0, unit.allocated - total));
+  }
+  console.log(JSON.stringify({ attempts: resource.attempts, totals }));
+}
 
 if (verified) {
   assert.equal(retry.status, 'verified');

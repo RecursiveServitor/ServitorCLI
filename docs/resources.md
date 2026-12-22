@@ -149,7 +149,13 @@ fi
 
 Use a nonempty object of nonnegative integer counters up to 15 digits each. Use lowercase metric names beginning with a letter, followed by letters, digits or underscores, up to 64 characters. Use fixed units such as microcredits for fractional costs. The file limit is 64 KiB. Zero means known zero. Omit unknown metrics.
 
-The bundled Codex adapter reads integer counters ending in `_tokens` from `turn.completed`. Input, cached input and output are separate counters and can overlap. Servitor assigns no exchange rate between them and subscription credits. Other adapters must supply their own usage report. Missing usage leaves the provider's original result intact.
+The bundled Codex adapter reads integer counters ending in `_tokens` from `turn.completed`. Input, cached input and output are separate counters and can overlap. Servitor assigns no exchange rate between them and subscription credits. Missing usage leaves the provider's original result intact.
+
+### Antigravity session accounting
+
+The bundled `agy` adapter takes `input_tokens` and `output_tokens` from the final `result` event. It validates the supplied counters and atomically publishes a single report before waiting for process exit. Intermediate step counts can overlap with the final totals and are ignored. A missing counter remains unknown.
+
+The scheduler settles the attempt when the process exits or the supervisor ends it. If a deadline interrupts the CLI after it sent its final counts, the Run retains the charge and discards the interrupted answer. A retry needs its own admission against the remaining budget. If the deadline arrives before a report is available, a measured Run can still require [reconciliation](#reconcile-a-gap).
 
 ### Codex session accounting
 

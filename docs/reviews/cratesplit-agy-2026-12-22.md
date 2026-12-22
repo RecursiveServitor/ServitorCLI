@@ -52,3 +52,34 @@ Run `node "$HOST/docs/reviews/report-handoff/audit.mjs" verified` from the retai
 | First review | `3a08318a-6047-476b-b7fe-3fb03969cc49` |
 | Retry | `db52f3ee-904f-40d9-85d5-65be2eafc643` |
 | Report SHA-256 | `a231be505ff07c191b32487e5eeb03155cd632b063957d6d7722d16f989974ad` |
+
+## Follow-up · Metered verification after a timeout
+
+A [follow-up trial at 3ceffd6](https://github.com/RecursiveServitor/ServitorCLI/commit/3ceffd6b435f069d8df7fee8cb85b2f87919d451) verified that a final token report survives a deadline even when the answer is discarded. The earlier trial's unknown usage remains unchanged.
+
+A fresh remote clone, empty XDG directories and a local copy of the candidate isolated this trial from the previous Run. Local fixtures selected the existing workflow and submitted the retained commit with a regenerated report matching the original digest. Only the two independent reviews used live Gemini Neon Medium sessions. Both shared a dedicated measured resource with limits of 150,000 input tokens and 40,000 output tokens.
+
+| Attempt | Input tokens | Output tokens | Scheduler outcome |
+| --- | ---: | ---: | --- |
+| First review | 30,367 | 7,485 | Timed out at 150 seconds, exit 124 |
+| Automatic retry | 29,285 | 7,211 | Verified in 76 seconds, exit 0 |
+| Run total | 59,652 | 14,696 | Two reports per counter, no unknowns |
+| Remaining | 90,348 | 25,304 | No pending reservations |
+
+The trial launcher forwarded the live stream and saved the final counters separately for comparison. It held the first process past the deadline and allowed two seconds on retry to record the comparison data. The first proposed answer arrived while the attempt was pending. Servitor had the complete usage receipt, showed no accepted checks and refused export. After the deadline, the Run charged the first attempt once and admitted a fresh review under the original grant without reconciliation or a top-up. The scheduler removed both private scratch directories and their parent spools.
+
+The retry passed all three obligations. The report's identity, timestamps and 8,388,742 bytes stayed unchanged. The exported application matched the retained commit. Increasing the expected input count by one in a separate copy made the audit fail on the first attempt.
+
+The [audit](report-handoff/audit.mjs) can check both raw counter pairs against the individual receipts, total charges, unknown counters and remaining budget. Run it from the retained metered Project with its XDG state. Set `HOST` to a ServitorCLI checkout containing the updated audit.
+
+```sh
+node "$HOST/docs/reviews/report-handoff/audit.mjs" verified --agy-usage \
+  <(echo '{"usage":{"input_tokens":30367,"output_tokens":7485}}') \
+  <(echo '{"usage":{"input_tokens":29285,"output_tokens":7211}}')
+```
+
+| Record | Identifier |
+| --- | --- |
+| Measured Run | `781e1c4c-6b63-4edb-abb1-e5ba21dd9ce8` |
+| Timed-out attempt | `61a8d3c4-6ecf-478a-bf71-0f24bd5b634c` |
+| Retry attempt | `e5b1550d-c61e-41af-8cd5-3d37e51b98c5` |
