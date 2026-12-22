@@ -35,7 +35,7 @@ The brief gets its own Project Run. No providers run and nothing is approved.
 
   --model MODEL      Set the initial Project provider model
   --effort EFFORT    Set the provider's reasoning effort
-  --git-write        Allow bundled Codex commit stages to write the checkout and .git
+  --git-write        Allow bundled Codex or agy commit stages to write the checkout and .git
   --no-git-write     Withhold that grant (default). Read-only stages never receive it.
 
   --setup-timeout-seconds N  Limit each read-only Setup design attempt (default untimed)

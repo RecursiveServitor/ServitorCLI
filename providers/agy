@@ -7,6 +7,9 @@ use Encode qw(decode encode_utf8 FB_CROAK);
 use File::Temp;
 use JSON::PP qw(decode_json encode_json);
 use ResourceConfig ();
+use AgySandbox ();
+use ExecutorArtifact ();
+use Cwd qw(getcwd);
 use StructuredResult ();
 
 sub write_file {
@@ -20,24 +23,36 @@ my $route = decode_json($ENV{SERVITOR_EXECUTOR_ROUTE} || '{}');
 my $raw = @ARGV ? $ARGV[0] : do { local $/; <STDIN> };
 my $prompt = decode('UTF-8',$raw,FB_CROAK);
 my $temp = File::Temp->newdir('servitor-agy-XXXXXXXX',DIR=>'/tmp');
-my @command;
-# Headless approval defaults alone do not enforce a read-only visit.
-# Allow only the CLI's own state and private scratch to receive writes.
-if ($ENV{SERVITOR_READ_ONLY} || $ENV{SERVITOR_RECOVERY}) {
-    my $fs = 'write-file,remove-dir,remove-file,make-char,make-dir,make-reg,make-sock,make-fifo,make-block,make-sym,refer,truncate';
-    @command = ('setpriv','--no-new-privs','--landlock-access',"fs:$fs",
-        '--landlock-rule',"path-beneath:$fs:$ENV{HOME}/.gemini",
-        '--landlock-rule',"path-beneath:$fs:$temp",
-        '--landlock-rule','path-beneath:write-file,truncate:/dev/null');
+delete $ENV{SERVITOR_TEST_RUN_DIR};
+my $contract = $ENV{SERVITOR_RESULT_CONTRACT}
+    ? ExecutionResult::read_contract($ENV{SERVITOR_RESULT_CONTRACT}) : undef;
+my $write = $route->{git_write} && !$ENV{SERVITOR_READ_ONLY} && !$ENV{SERVITOR_RECOVERY};
+my $review = $ENV{SERVITOR_READ_ONLY} && !$ENV{SERVITOR_RECOVERY}
+    && $ENV{SERVITOR_EXECUTOR_REQUEST}
+    && ExecutionResult::read_json($ENV{SERVITOR_EXECUTOR_REQUEST})->{delivery_check};
+my ($stage,@writable);
+if ($write) {
+    die "agy Git delivery needs a Project checkout with its own .git directory\n"
+        unless -d '.git' && !-l '.git';
+    push @writable,getcwd();
+    $stage = ExecutorArtifact::stage_report($contract,$ENV{SERVITOR_RESULT_FILE}) if $contract;
+    push @writable,$ENV{SERVITOR_TEST_RUN_DIR} if $stage;
 }
+my @command = AgySandbox::command("$temp",$write || $review,@writable);
 $ENV{TMPDIR} = "$temp";
 push @command, 'agy','--no-server','--sandbox','--disable-slash-commands',
     '--model',encode_utf8($route->{model} // 'gemini-4-neon-medium'),
     '--input-format','stream-json','--output-format','stream-json';
 push @command, '--effort',encode_utf8($route->{effort}) if exists $route->{effort};
-my $contract;
-if (my $path = $ENV{SERVITOR_RESULT_CONTRACT}) {
-    $contract = ExecutionResult::read_contract($path);
+if ($write || $review) {
+    # Session only. Shell commands still inherit the filesystem restrictions.
+    my @allow = map { "command($_)" } qw(bash git node servitor);
+    push @command,'--settings',encode_json({permissions=>{allow=>\@allow}});
+    $prompt .= "\nFor terminal work use bash -c with a quoted script. Use the existing environment. ";
+    $prompt .= $write ? "Create files via bash in this checkout. Use mktemp under TMPDIR for scratch.\n"
+                      : "The checkout is read-only. Use pipelines for checks.\n";
+}
+if ($contract) {
     write_file("$temp/schema.json",encode_json(StructuredResult::schema($contract)));
     push @command, '--json-schema',"$temp/schema.json";
     $prompt .= qq{\nEncode the chosen outcome as the single key inside result. }
@@ -53,6 +68,13 @@ open my $stream,'-|',@command,'--print','' or die "Start agy: $!\n";
 my $final;
 while (my $line = <$stream>) {
     my $event = decode_json($line);
+    if (($event->{event}//'') eq 'init' && $ENV{SERVITOR_RECORDER} && $ENV{SERVITOR_ATTEMPT_ID}) {
+        my $id = $event->{conversation_id};
+        if (defined $id && !ref($id) && $id =~ /\A[a-f0-9-]{36}\z/) {
+            system $ENV{SERVITOR_RECORDER},'session_handle',$ENV{SERVITOR_ATTEMPT_ID},$id
+                and die "Could not record agy session\n";
+        }
+    }
     next unless ($event->{event}//'') eq 'result';
     die "Multiple agy results\n" if defined $final;
     $final = $event->{result};
@@ -67,9 +89,14 @@ if ($ENV{SERVITOR_USAGE_FILE} && ref($final->{usage}) eq 'HASH') {
 exit(($status & 127) ? 128+($status & 127) : ($status >> 8 || 1)) unless $ok;
 die "Missing or failed agy result\n" unless ($final->{status}//'') eq 'SUCCESS';
 # response can include discarded generations before schema validation.
-my $answer = $contract
-    ? encode_json(StructuredResult::decode_result($contract,$final->{structured_output}))
-    : encode_utf8($final->{response} // '');
+my $answer;
+if ($contract) {
+    my $result = StructuredResult::decode_result($contract,$final->{structured_output});
+    ExecutorArtifact::finish_report($stage,$contract,$result);
+    $answer = encode_json($result);
+} else {
+    $answer = encode_utf8($final->{response} // '');
+}
 die "Empty agy response\n" unless length $answer;
 write_file($ENV{SERVITOR_RESULT_FILE},$answer) if $ENV{SERVITOR_RESULT_FILE};
 print $answer,"\n";

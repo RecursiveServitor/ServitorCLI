@@ -50,10 +50,12 @@ sub annotate {
     }
 }
 
-# Exercise only the local sandbox, never 'codex exec'. Use a private empty
+# Exercise only the local sandbox, with no model calls. Use a private empty
 # repository with no copied content, Git hooks, remotes or inherited index.
 sub probe_git {
-    my ($write) = @_;
+    my ($write,$name) = @_;
+    $name //= 'codex';
+    return 'agy needs an explicit Git grant' if $name eq 'agy' && !$write;
     require WorkflowCheck;
     local %ENV = %ENV;
     delete @ENV{grep { /^GIT_/ } keys %ENV};
@@ -67,17 +69,25 @@ sub probe_git {
         '-c','sandbox_workspace_write.exclude_tmpdir_env_var=true');
     push @mode,'-c','sandbox_mode="workspace-write"','-c',
         'sandbox_workspace_write.writable_roots='.encode_json(["$dir/.git"]) if $write;
+    my @sandbox = ('codex','sandbox',@mode,'--');
+    my $tmp;
+    if ($name eq 'agy') {
+        require AgySandbox;
+        $tmp = File::Temp->newdir();
+        @sandbox = eval { AgySandbox::command("$tmp",1,$dir) };
+        return $@ if $@;
+    }
     my ($status) = WorkflowCheck::command('', 'timeout','-k','1','5','env','-C',$dir,
-        'codex','sandbox',@mode,'--','/bin/sh','-ec',q{
+        @sandbox,'/bin/sh','-ec',q{
             test "$PWD" = "$1"
             printf probe > probe
             git add -- probe
             git -c user.name=Servitor -c user.email=probe@example.invalid commit -qm probe
         },'probe',$dir);
-    return 'Codex sandbox probe timed out' if $status == 124 << 8;
-    return 'Codex could not retain a disposable Git commit' if $status;
+    return "$name sandbox probe timed out" if $status == 124 << 8;
+    return "$name could not retain a disposable Git commit" if $status;
     my ($read,$body) = WorkflowCheck::command('','git','-C',$dir,'show','refs/heads/probe:probe');
-    return $read || $body ne 'probe' ? 'Codex sandbox did not retain the probe commit' : '';
+    return $read || $body ne 'probe' ? "$name sandbox did not retain the probe commit" : '';
 }
 
 sub writable_checkout {
@@ -99,7 +109,7 @@ sub assess {
     for my $candidate (@$routes) {
         my %route = %$candidate;
         my $name = $route{provider};
-        my $bundled = $name eq 'codex' && !-x "$catalog->{root}/.servitor/providers/codex";
+        my $bundled = $name =~ /\A(?:codex|agy)\z/ && !-x "$catalog->{root}/.servitor/providers/$name";
         my $write = delete $route{git_write};
         my $claims = delete $route{capabilities};
         my %claims = map { $_=>1 } @{$claims // []};
@@ -113,9 +123,9 @@ sub assess {
                 unless ($catalog->{writable_checkout} //= writable_checkout($catalog->{root})) {
                     push @errors,'Git delivery needs a writable Project checkout with its own .git directory';
                 } else {
-                    my $failure = $catalog->{git_probes}{0+!!$write} //= probe_git($write);
+                    my $failure = $catalog->{git_probes}{$name}{0+!!$write} //= probe_git($write,$name);
                     if (length $failure) {
-                        push @errors,$failure.($write ? '. Check Git and Codex sandbox support'
+                        push @errors,$failure.($write ? ". Check Git and $name sandbox support"
                             : '. To authorize this Project route set git_write to true in .servitor/executors.json');
                     } else {
                         $route{git_write} = JSON::PP::true if $write;

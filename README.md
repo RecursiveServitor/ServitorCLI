@@ -40,7 +40,7 @@ servitor workspace init
 servitor workspace telos
 ```
 
-To use Antigravity for a new Workspace, run `servitor workspace init --preset agy` instead of plain initialization. The preset uses Gemini Neon Medium (`gemini-4-neon-medium`) unless you specify `--model`. It requires an authenticated `agy` CLI and Linux `setpriv` with Landlock support for read-only visits. Use the same `--preset agy` option with `servitor project init` or `servitor init` to choose it separately for a Project. The preset grants subscription access and reports input and output tokens. The `--git-write` option remains specific to Codex.
+To use Antigravity for a new Workspace, run `servitor workspace init --preset agy` instead of plain initialization. The preset uses Gemini Neon Medium (`gemini-4-neon-medium`) unless you specify `--model`. It requires an authenticated `agy` CLI and Linux `setpriv` with Landlock support for read-only visits. Use the same `--preset agy` option with `servitor project init` or `servitor init` to choose it separately for a Project. The preset grants subscription access and reports input and output tokens. Use `--git-write` on Project initialization to authorize Git delivery.
 
 Describe your idea. Telos can ask questions and revise a Markdown brief. Type `/quit` to leave or `/save` to finish a draft. [Resume a conversation or change providers](docs/servitor.md#talk-to-telos-before-creating-a-project).
 
@@ -56,7 +56,7 @@ cd Ledger
 servitor start
 ```
 
-To choose the Project model and allow Codex implementation stages to retain Git commits, add [`--model gpt-6.2-sol --effort medium --git-write`](docs/servitor.md#choose-the-initial-project-route) to `project init`. The Git grant is optional and applies only to stages that need to create commits.
+To choose the Project model and allow implementation stages to retain Git commits, add [`--model gpt-6.2-sol --effort medium --git-write`](docs/servitor.md#choose-the-initial-project-route) to `project init`. The Git grant is optional and applies only to stages that need to create commits.
 
 This creates a local `Ledger/` checkout and a sibling `Ledger.Specification.git/` repository. The specification branch stays empty until approval. Open `servitor web` in a second terminal in `Ledger/` to review the proposal.
 

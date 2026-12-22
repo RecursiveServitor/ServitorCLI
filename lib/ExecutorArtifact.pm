@@ -6,7 +6,8 @@ use Errno qw(EEXIST ENOENT);
 use File::Path qw(make_path);
 use File::Temp qw(tempfile);
 use IO::Handle;
-use Fcntl qw(O_RDONLY O_NOFOLLOW O_NONBLOCK);
+use Fcntl qw(O_RDONLY O_NOFOLLOW O_NONBLOCK O_DIRECTORY);
+use File::Basename qw(dirname);
 use ProjectScope ();
 use Runs ();
 
@@ -44,6 +45,30 @@ sub put {
     open my $directory,'<',$dir or die "Open artifact directory: $!\n";
     $directory->sync or die "Sync artifact directory: $!\n";
     return {ref=>"sha256:$digest",bytes=>$bytes};
+}
+
+sub requires_report {
+    my ($refs) = @_;
+    return scalar grep { $_ eq 'test_run' } @$refs;
+}
+
+# Hold the handle and the temporary directory until the adapter has
+# validated the outcome. Only the parent publishes to the durable store.
+sub stage_report {
+    my ($contract,$result_file) = @_;
+    return unless $result_file && length($ENV{SERVITOR_EXECUTOR_SCOPE}//'')
+        && grep { requires_report($_) } values %$contract;
+    my $stage = File::Temp->newdir('test-run-XXXXXXXX',DIR=>dirname($result_file));
+    sysopen my $directory,"$stage",O_RDONLY|O_DIRECTORY|O_NOFOLLOW or die "Open report directory: $!\n";
+    $ENV{SERVITOR_TEST_RUN_DIR} = "$stage";
+    return {stage=>$stage,directory=>$directory};
+}
+
+sub finish_report {
+    my ($stage,$contract,$result) = @_;
+    return unless $stage && requires_report($contract->{$result->{outcome}});
+    local $ENV{SERVITOR_CONTROL_PROJECT} = $ENV{SERVITOR_EXECUTOR_SCOPE};
+    import_report($stage->{directory},$result->{refs}{test_run});
 }
 
 # The adapter owns the directory handle. The structured result can select

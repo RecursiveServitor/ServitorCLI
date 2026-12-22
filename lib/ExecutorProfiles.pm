@@ -39,8 +39,8 @@ sub validate_settings {
     my ($where,$route) = @_;
     fields($where,$route,qw(provider model effort git_write));
     if (exists $route->{git_write}) {
-        die "git_write requires a boolean on a Codex route in $where\n"
-            unless ($route->{provider}//'') eq 'codex' && JSON::PP::is_bool($route->{git_write});
+        die "git_write requires a boolean on a Codex or agy route in $where\n"
+            unless ($route->{provider}//'') =~ /\A(?:codex|agy)\z/ && JSON::PP::is_bool($route->{git_write});
     }
     die "Invalid provider in $where\n" unless name($route->{provider});
     for my $key (qw(model effort)) {
@@ -75,8 +75,8 @@ sub parse {
             if (exists $settings{capabilities}) {
                 require ExecutionCapabilities;
                 ExecutionCapabilities::validate(delete $settings{capabilities});
-                die "Codex uses a local Git probe and named browser checks\n"
-                    if ($settings{provider}//'') eq 'codex';
+                die "Codex and agy use a local Git probe and named browser checks\n"
+                    if ($settings{provider}//'') =~ /\A(?:codex|agy)\z/;
             }
             validate_settings($where,\%settings);
             push @{$parsed{$id}}, {%$route};

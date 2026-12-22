@@ -194,8 +194,8 @@ sub plan {
             $plan{$name} = {data=>$artifact};
         }
     }
-    die "--git-write and --no-git-write require the bundled Codex adapter\n"
-        if exists $options->{git_write} && ($provider ne 'codex' || exists $plan{$adapter} || -e "$dir/$adapter");
+    die "--git-write and --no-git-write require the bundled Codex or agy adapter\n"
+        if exists $options->{git_write} && ($provider !~ /\A(?:codex|agy)\z/ || exists $plan{$adapter} || -e "$dir/$adapter");
     my @explicit = grep { exists $options->{$_} } qw(model effort git_write);
     my $route = {provider=>$provider, map { $_=>$options->{$_} } @explicit};
     if (defined $preset && defined $presets->{$preset}{model}) {

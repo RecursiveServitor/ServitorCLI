@@ -117,7 +117,7 @@ for my $invalid (
     {provider=>'codex',capabilities=>['browser']},
 ) {
     routes($invalid);
-    like(check(0)->{error},qr/capabilities|git_write|Codex uses/,'invalid grant rejected');
+    like(check(0)->{error},qr/capabilities|git_write|local Git probe/,'invalid grant rejected');
 }
 put('codex',<<'CODEX');
 #!/bin/sh
@@ -145,4 +145,17 @@ ok(!-e $paths[0],'disposable checkout removed');
 ok(!-e 'probe','no Project probe file');
 is_deeply([ (stat '.git/index')[1,7,9] ],[ @index[1,7,9] ],'Project index untouched');
 ok(!-e 'launched','no adapter or model invocation');
+routes({provider=>'agy'});
+like(check(0)->{error},qr/explicit Git grant/,'agy does not silently enable writes');
+SKIP: {
+    skip 'requires setpriv with Landlock',5
+        if system('setpriv','--no-new-privs','--landlock-access','fs:write-file,truncate','true');
+    mkdir '.gemini' or die $!;
+    routes({provider=>'agy',git_write=>JSON::PP::true});
+    is(producer(check(1))->{capabilities}[0]{checks}{git_commit},'exercised','agy disposable commit');
+    ExecutionCapabilities::annotate($flow->{policy},$flow->{definition});
+    my $plan = ExecutionCapabilities::preflight($flow->{policy},{state=>'implement',sequence=>0});
+    ok($plan->{executor_route}{git_write},'commit producer receives the grant');
+    ok(!ExecutorProfiles::bind('default')->{executor_route}{git_write},'ordinary agy visit omits grant');
+}
 done_testing;

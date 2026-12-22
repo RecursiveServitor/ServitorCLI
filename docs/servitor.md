@@ -116,7 +116,7 @@ servitor project init Ledger --from receipts --preset codex \
 
 For an existing checkout, use `servitor init --model gpt-6.2-sol --effort medium --git-write` on first installation. Both commands set the first route of the starter’s default executor profile in `.servitor/executors.json`. The Workspace keeps its own route. Omitting either value leaves it to the provider. A custom provider may also use `--model` and `--effort`. Use values supported by the selected adapter. Initialization does not call a model to check availability.
 
-Only the bundled Codex adapter accepts the Git switches. `--git-write` grants stages that must retain commits write access to the checkout and its Git metadata. Read-only stages, recovery and ordinary visits receive no Git grant. Publishing requires separate authority. Omit the switch or specify `--no-git-write` to withhold the grant. [Check the installed workflow](#check-delivery-capabilities) to see which stages qualify.
+The bundled Codex and agy adapters accept the Git switches. `--git-write` grants stages that must retain commits write access to the checkout and its Git metadata. Read-only stages, recovery and ordinary visits receive no Git grant. Publishing requires separate authority. Omit the switch or specify `--no-git-write` to withhold the grant. [Check the installed workflow](#check-delivery-capabilities) to see which stages qualify.
 
 The [CrateSplit repeat](reviews/cratesplit-init-2026-12-21.md) used these flags without editing JSON. All six Project launches used the requested model and effort. Only implementation received Git write permission.
 
@@ -1276,7 +1276,7 @@ reports that it did not reach the supported boundary.
 
 Run `servitor workflow check implementation` in the Project, substituting the installed selection name. The controller also checks the workflow before its first visit and checks the current stage again on later visits. A missing capability leaves the action in `preparation_blocked`. Correct the Project profile and leave the controller running. It retries preparation under the same approval and Run. Earlier charges, including Setup, stay on that Run. Already prepared visits keep their pinned routes.
 
-For Git delivery, the bundled `codex` adapter must be able to retain a commit. Servitor exercises the local Codex sandbox with a disposable repository and reads back the committed file. It leaves the Project index, refs and files alone. This requires a regular writable checkout with its own `.git` directory. The probe makes no model call. It cannot establish that authentication, Project hooks or a particular build will work.
+For Git delivery, the bundled `codex` and `agy` adapters must be able to retain a commit. Servitor exercises the local filesystem restrictions with a disposable repository and reads back the committed file. It leaves the Project index, refs and files alone. This requires a regular writable checkout with its own `.git` directory. The probe makes no model call. It cannot establish that authentication, Project hooks or a particular build will work.
 
 On a new Project, choose [`--git-write` during initialization](#choose-the-initial-project-route). On an existing Project, if you trust the implementation workflow to write the checkout **and its Git metadata**, add `"git_write": true` to its provider entry in the Project's `.servitor/executors.json`. Preserve existing model and effort settings. For example, a route can be
 
@@ -1284,7 +1284,9 @@ On a new Project, choose [`--git-write` during initialization](#choose-the-initi
 {"provider":"codex","model":"gpt-6.2-sol","effort":"medium","git_write":true}
 ```
 
-This requests `workspace-write` with the checkout's `.git` added only for stages that need to retain commits. Read-only and recovery calls keep their restrictions. A dedicated implementation profile limits which workflows can request the grant. Granting write access carries the authority to change local branches and configuration. Publishing remains a separate workflow operation.
+For Antigravity, use `servitor project init Ledger --from receipts --preset agy --git-write`. The adapter uses `setpriv` with Landlock for every session. Commit stages can write the checkout including Git metadata. For a required `test_run`, Servitor adds a private staging directory and copies only the selected, rehashed report into the Project store. Commit stages and independent delivery checks enable terminal commands through session-local permissions for Bash, Git, Node and Servitor. Bash can launch other programs. Landlock limits filesystem writes, without isolating reads or network access. The Git probe tests local writes, leaving CLI authentication and terminal availability for live execution.
+
+For Codex, the example requests `workspace-write` with the checkout's `.git` added only for stages that need to retain commits. Read-only and recovery calls keep their restrictions. A dedicated implementation profile limits which workflows can request the grant. Granting write access carries the authority to change local branches and configuration. Publishing remains a separate workflow operation.
 
 In the [CrateSplit trial](reviews/cratesplit-2026-12-21.md), this route let the implementation retain its first commit. The separate review route stayed read-only. The [delivery receipt](#map-the-checked-branch-in-a-workspace) supplied the branch and exact commit for opening the result in a Workspace when the implementation had no `main` branch.
 
