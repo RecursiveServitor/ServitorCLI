@@ -5,6 +5,7 @@ use Digest::SHA;
 use Encode qw(decode encode_utf8);
 use ExecutorProfiles ();
 use Fcntl qw(:flock);
+use Errno qw(EINTR);
 use File::Basename qw(dirname);
 use File::Path qw(make_path);
 use GitWorkspace ();
@@ -203,10 +204,38 @@ sub run {
     return result($dir,{%$receipt,%$details},$job->{split_exit});
 }
 
+# Linux waitid(P_PID, ..., WEXITED | WNOHANG | WNOWAIT) reports exit
+# without freeing the group leader's PID during cancellation or draining.
+sub foreground_exited {
+    my ($pid) = @_;
+    my $info = "\0" x 128; # siginfo_t, first int is si_signo
+    my $ret = syscall(&SYS_waitid,1,$pid,$info,4 | WNOHANG | 0x01000000,0);
+    return 0 if $ret < 0 && $! == EINTR;
+    die "Observe job exit: $!\n" if $ret < 0;
+    return unpack('i',$info) != 0;
+}
+
+# Best effort only. Group membership and ownership of the pipe are
+# independent, and a detached process is outside our cancellation scope.
+sub lingering_pids {
+    my ($leader) = @_;
+    my @live;
+    opendir my $proc,'/proc' or return undef;
+    while (defined(my $pid = readdir $proc)) {
+        next unless $pid =~ /\A[0-9]+\z/ && $pid != $leader;
+        open my $fh,'<',"/proc/$pid/stat" or next;
+        local $/;
+        my $stat = <$fh> // next;
+        push @live,0+$pid if $stat =~ /\A\d+ \(.*\) [^ZX] \d+ $leader /s;
+    }
+    return [sort {$a <=> $b} @live];
+}
+
 # The supervisor owns the slot until the foreground command settles. Keep only
 # a bounded output tail while hashing every byte, including binary output.
 sub execute {
     my ($dir,$argv,$copy) = @_;
+    require 'syscall.ph';
     pipe(my $read,my $write) or die $!;
     # Perl closes this second pipe on successful exec. A startup failure
     # must stay distinguishable from a command that itself exits 126 or 127.
@@ -230,35 +259,45 @@ sub execute {
     close $startup;
     my $output = IO::Select->new($read);
     my $sha = Digest::SHA->new(256);
-    my ($tail,$size,$stop,$status) = ('',0);
-    while (!defined $status) {
-        if (-f "$dir/cancel.json") {
-            $stop //= clock_gettime(CLOCK_MONOTONIC);
-            my $signal = clock_gettime(CLOCK_MONOTONIC)-$stop < 1 ? 'TERM' : 'KILL';
-            kill $signal,-$pid;
+    my ($tail,$size,$stop,$deadline) = ('',0);
+    while (1) {
+        my $now = clock_gettime(CLOCK_MONOTONIC);
+        if (defined $stop || -f "$dir/cancel.json") {
+            $stop //= $now;
+            kill($now-$stop < 1 ? 'TERM' : 'KILL', -$pid);
         }
-        if ($output->count) {
-            if ($output->can_read(.05)) {
-                my $n = sysread($read,my $bytes,16384);
-                die "Read job: $!\n" unless defined $n;
-                $output->remove($read) unless $n;
-                $size += $n;
-                $sha->add($bytes);
-                $tail .= $bytes;
-                $tail = substr($tail,-8192) if length($tail)>8192;
+        $deadline = $now + 1 if !defined($deadline) && foreground_exited($pid);
+        if (defined $deadline) {
+            # A late cancellation must still get its full escalation window.
+            if (defined $stop) {
+                last if $now-$stop >= 1;
+            } else {
+                last if !$output->count || $now >= $deadline;
             }
-        } else { sleep .05 }
-        # Keep the group leader unreaped while a descendant still holds the
-        # pipe. This keeps its process group addressable for cancellation.
-        next if $output->count;
-        my $ended = waitpid($pid,WNOHANG);
-        die "Lost job process\n" if $ended < 0;
-        $status = $? if $ended == $pid;
+        }
+        if (!$output->count) { sleep .05; next }
+        next unless $output->can_read(.05);
+        my $n = sysread($read,my $bytes,16384);
+        next if !defined($n) && $! == EINTR;
+        die "Read job: $!\n" unless defined $n;
+        $output->remove($read) unless $n;
+        $size += $n;
+        $sha->add($bytes);
+        $tail .= $bytes;
+        $tail = substr($tail,-8192) if length($tail)>8192;
     }
+    my $complete = $output->count ? JSON::PP::false : JSON::PP::true;
+    my $lingering = lingering_pids($pid);
+    close $read;
+    my $ended;
+    do { $ended = waitpid($pid,0) } while $ended < 0 && $! == EINTR;
+    die "Lost job process\n" unless $ended == $pid;
+    my $status = $?;
     my $error = do { local $/; <$errors> };
     return {state=>'unavailable',error=>"$error"} if length($error // '');
     return {state=>defined($stop) ? 'cancelled' : ($status & 127) ? 'interrupted' : 'finished',
         ($status & 127 ? (signal=>$status & 127) : (exit_status=>$status >> 8)),
+        output_complete=>$complete,lingering_pids=>$lingering,
         output_bytes=>$size,output_sha256=>$sha->hexdigest,output_tail=>decode('UTF-8',$tail)};
 }
 1;

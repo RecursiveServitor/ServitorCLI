@@ -120,6 +120,7 @@ print {$result} encode_json($request->{sequence} || $ENV{INLINE}
     : {outcome=>'test',refs=>{candidate=>$ENV{CANDIDATE}}});
 close $result or die $!;
 PROVIDER
+    put('inherit','1') if $mode eq 'inherited';
     put('check',<<'CHECK',1);
 #!/bin/sh
 set -eu
@@ -132,7 +133,14 @@ test -z "$(git remote)"
 git tag check-only
 pwd >> "$FIXTURE/checks"
 for i in $(seq 1 300); do
-    if test -f "$FIXTURE/release"; then echo checked; exit 7; fi
+    if test -f "$FIXTURE/release"; then
+        if test -f "$FIXTURE/inherit"; then
+            sleep 30 3>&1 >/dev/null 2>&1 &
+            echo "$!" > "$FIXTURE/worker"
+        fi
+        echo checked
+        exit 7
+    fi
     sleep .1
 done
 exit 9
@@ -252,6 +260,18 @@ CHECK
             my $r = decode_json($calls[1]{refs}{job_result});
             is($r->{exit_status},7,'failure available to callback');
             is($r->{output_tail},"checked\n",'complete command output');
+            if ($mode eq 'inherited') {
+                my $worker = lines('worker')->[0];
+                die "Invalid worker" unless $worker =~ /^\d+$/ && $worker>1;
+                ok(kill(0,$worker),'reusable worker still alive');
+                ok(!$r->{output_complete},'callback sees incomplete capture');
+                ok(grep($_==$worker,@{$r->{lingering_pids}}),'worker recorded in receipt');
+                open my $next,'>>','state/servitor/resources/build-test.lock' or die $!;
+                ok(flock($next,LOCK_EX|LOCK_NB),'next build can acquire slot before worker exits');
+                kill 'TERM',$worker;
+            } else {
+                ok($r->{output_complete},'ordinary capture reached EOF');
+            }
             is_deeply($r,check_action()->{job},'receipt survives controller restart');
             is($r->{check},'unit','receipt identifies the pinned named check') if $named;
             is(balance($id)->{reported},$named ? 4 : 2,'one debit per provider call');
@@ -326,7 +346,7 @@ subtest 'Setup grant boundary' => sub {
     chdir '/' or die $!;
 };
 
-for my $mode (@ARGV ? @ARGV : qw(return cancel lost lost-running lost-late inline named)) {
+for my $mode (@ARGV ? @ARGV : qw(return inherited cancel lost lost-running lost-late inline named)) {
     subtest $mode => sub { exercise($mode) };
 }
 done_testing;

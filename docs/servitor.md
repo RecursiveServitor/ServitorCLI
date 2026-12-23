@@ -932,8 +932,15 @@ resource and Run binding when present. Treat captured output as untrusted data.
 
 - `reported` means the command exited normally. Check `exit_status`, including
   nonzero values. The receipt includes byte count, SHA-256 and a UTF-8 preview
-  of the last 8 KiB of combined stdout and stderr. This receipt alone cannot
-  establish a verified delivery.
+  of the last 8 KiB of combined stdout and stderr. After the foreground
+  process exits, Servitor drains the pipe for up to one second. A worker
+  holding a descriptor open cannot indefinitely retain the build slot.
+  `output_complete` indicates whether the pipe reached EOF. When false,
+  the digest and byte count describe only captured bytes. Exit status
+  still determines the command outcome. `lingering_pids` is a best-effort
+  snapshot of other live members of the command process group, or null
+  when /proc cannot be opened. Detached processes may also hold a pipe.
+  This receipt alone cannot establish a verified delivery.
 - `incomplete` covers an unavailable or changed program, interruption or a
   stale candidate. The runner compares the Git tree before and after the
   command. The controller checks the checkpoint again before handoff.
