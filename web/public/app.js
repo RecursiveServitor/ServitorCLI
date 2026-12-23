@@ -318,6 +318,7 @@ function remember() {
   save(localStorage, "layout", { positions, view });
 }
 function focusNode(k) {
+  cancelLayout();
   stopLayoutMotion(true);
   drawGeometry();
   const p = loc(k);
@@ -334,6 +335,7 @@ function focusNode(k) {
   remember();
 }
 function zoom(f, x = canvas.clientWidth / 2, y = canvas.clientHeight / 2) {
+  cancelLayout();
   stopLayoutMotion(true);
   const z = Math.max(minimumZoom, Math.min(2, view.z * f)),
     r = z / view.z;
@@ -342,6 +344,7 @@ function zoom(f, x = canvas.clientWidth / 2, y = canvas.clientHeight / 2) {
   remember();
 }
 function fit() {
+  cancelLayout();
   let keys = new Set(shown);
   if (selected && shown.has(selected)) {
     keys = new Set([selected]);
@@ -456,7 +459,7 @@ const elkOptions = {
   "elk.randomSeed": "1",
 };
 const layoutTimeout = 20000;
-let layoutRun = 0, layoutRequest = null, layoutWorker = null, userEpoch = 0;
+let layoutRun = 0, layoutRequest = null, layoutWorker = null;
 function measuredSizes() {
   // Fit can switch text sizes. Reserve enough space at either zoom level.
   const overview = world.classList.contains("overview");
@@ -503,9 +506,16 @@ function setLayoutBusy(busy) {
     else $(id).removeAttribute("aria-busy");
   }
 }
-function cancelLayout() {
+function finishLayout() {
+  clearTimeout(layoutRequest?.timer);
   layoutRequest = null;
   setLayoutBusy(false);
+}
+function cancelLayout() {
+  if (!layoutRequest) return;
+  layoutWorker?.terminate();
+  layoutWorker = null;
+  finishLayout();
 }
 function arrangeWith(compute) {
   const from = new Map([...shown].map((key) => [key, { ...displayPosition(key) }]));
@@ -517,9 +527,7 @@ function arrangeWith(compute) {
   drawGeometry();
 }
 function layoutFailed(request, reason) {
-  if (layoutRequest !== request) return;
-  if (layoutWorker) layoutWorker.terminate();
-  layoutWorker = null;
+  if (!request || layoutRequest !== request) return;
   cancelLayout();
   // Recovery: keep the canvas usable with the built-in arrangement, and say how to retry.
   arrangeWith(autoLayout);
@@ -528,8 +536,7 @@ function layoutFailed(request, reason) {
 function layoutReply({ data }) {
   const request = layoutRequest;
   if (!request || data.id !== request.id) return;
-  clearTimeout(request.timer);
-  if (request.project !== project || request.epoch !== userEpoch) return cancelLayout();
+  if (request.project !== project) return cancelLayout();
   // The graph changed while the worker was busy: lay out what is shown now.
   if (request.topology !== renderedTopology) return requestElkLayout();
   const points = new Map((data.nodes ?? []).map(({ id, x, y }) => [id, { x, y }]));
@@ -537,25 +544,25 @@ function layoutReply({ data }) {
     const point = points.get(key);
     return Number.isFinite(point?.x) && Number.isFinite(point?.y);
   })) return layoutFailed(request, data.error ?? "incomplete result");
-  cancelLayout();
+  finishLayout();
   arrangeWith(() => {
     for (const key of shown) positions[positionKey(key)] = points.get(key);
   });
 }
 function requestElkLayout() {
-  clearTimeout(layoutRequest?.timer);
+  cancelLayout();
   const request = layoutRequest = {
-    id: ++layoutRun, topology: renderedTopology, epoch: userEpoch, project, timer: 0,
+    id: ++layoutRun, topology: renderedTopology, project, timer: 0,
   };
   if (!shown.size) return cancelLayout();
   setLayoutBusy(true);
   try {
     if (!layoutWorker) {
-      layoutWorker = new Worker("/layout-worker.js");
+      const worker = layoutWorker = new Worker("/layout-worker.js");
       layoutWorker.onmessage = layoutReply;
       layoutWorker.onerror = (event) => {
         event.preventDefault();
-        layoutFailed(layoutRequest, event.message || "worker error");
+        if (worker === layoutWorker) layoutFailed(layoutRequest, event.message || "worker error");
       };
     }
     layoutWorker.postMessage({ id: request.id, graph: layoutGraph() });
@@ -2636,7 +2643,6 @@ $("auto-layout").onclick = () => {
   if (automaticLayout) draw("always");
   else {
     layoutPending = false;
-    userEpoch++;
     cancelLayout();
   }
 };
@@ -2668,6 +2674,7 @@ canvas.onwheel = (e) => {
 };
 canvas.onpointerdown = (e) => {
   if (e.button !== 0) return;
+  cancelLayout();
   stopLayoutMotion(true);
   const node = e.target.closest(".node");
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -2715,10 +2722,6 @@ canvas.onpointermove = (e) => {
     dy = e.clientY - drag.y;
   if (!drag.moved && Math.hypot(dx, dy) < 4) return;
   drag.moved = true;
-  if (drag.k) {
-    userEpoch++;
-    cancelLayout();
-  }
   drag.x = e.clientX;
   drag.y = e.clientY;
   if (drag.spec || drag.decision) composer.dataset.specDrop = overComposer(e) ? "active" : "ready";
@@ -2871,7 +2874,6 @@ async function refresh() {
       graph = next;
       if (first) {
         stopLayoutMotion();
-        userEpoch++;
         cancelLayout();
         if (project) {
           history.replaceState(null, "", location.pathname);

@@ -2989,3 +2989,34 @@ scenario("elk-layout-failure-falls-back-and-can-be-retried", async ({ ctx, start
   assert.ok(retried["workflow:c"].x > retried["workflow:b"].x);
   await page.close();
 });
+
+scenario("elk-layout-ignores-late-results-and-errors-after-navigation", async ({ ctx, start }) => {
+  const url = await start();
+  const project = "elk-navigation-fixture";
+  await ctx.addInitScript(() => {
+    window.Worker = class {
+      constructor() { window.pendingLayout = this; }
+      postMessage({ id, graph }) {
+        const nodes = graph.children.map((node, i) => ({ id: node.id, x: 9000 + i * 400, y: 9000 }));
+        this.reply = () => this.onmessage({ data: { id, nodes } });
+      }
+      terminate() {}
+    };
+  });
+  const page = await elkPage(ctx, url, project, () => ({
+    nodes: [elkNode("a", "Start"), elkNode("b", "Next")], edges: [],
+  }));
+  await openCanvas(page);
+  const arrange = page.getByRole("button", { name: "Arrange now", exact: true });
+  await arrange.click();
+  const saved = () => page.evaluate(key => localStorage.getItem("telos:" + key + ":layout"), project);
+  await page.evaluate(() => document.getElementById("plus").click());
+  const before = await saved();
+  await page.evaluate(() => window.pendingLayout.reply());
+  assert.equal(await saved(), before);
+  await arrange.click();
+  await page.getByRole("button", { name: "Auto-layout", exact: true }).click();
+  await page.evaluate(() => window.pendingLayout.onerror({ preventDefault() {}, message: "late failure" }));
+  assert.doesNotMatch(await page.evaluate(() => document.getElementById("notice-text")?.textContent ?? ""), /Automatic layout failed/);
+  assert.equal(await saved(), before);
+});
