@@ -1549,6 +1549,7 @@ scenario("prerequisites-and-canvas-controls", async ({ ctx, start }) => {
   assert.deepEqual((await layout())[review], { x: -600, y: 120 });
   const arrange = prerequisitePage.getByRole("button", { name: "Arrange now", exact: true });
   await arrange.press("Enter");
+  await elkIdle(prerequisitePage);
   const arranged = await layout();
   for (const [from, to] of [[batch, azure], [azure, review], [safety, review], [review, publish]])
     assert.ok(arranged[to].x - arranged[from].x >= 208);
@@ -1565,6 +1566,7 @@ scenario("prerequisites-and-canvas-controls", async ({ ctx, start }) => {
   await prerequisitePage.waitForFunction(() => document.querySelectorAll("#edges path").length === 7);
   assert.deepEqual(await layout(), arranged);
   await arrange.click();
+  await elkIdle(prerequisitePage);
   const linked = await layout();
   assert.ok(linked[safety].x - linked[batch].x >= 208);
   assert.equal(await autoLayout.getAttribute("aria-pressed"), "false");
@@ -2826,4 +2828,164 @@ scenario("run-inspector-separates-shared-pools-and-rejects-stale-grants", async 
       return el.scrollWidth <= el.clientWidth;
     })), "no horizontal clipping at " + width);
   }
+});
+
+// ELK Layered automatic layout.
+const elkNode = (id, title, state = "waiting") => ({ key: "workflow:" + id, kind: "workflow", title, state });
+const elkLong = "A deliberately long card title that wraps across several lines so this card is much taller than its neighbours. ".repeat(2);
+async function elkPage(ctx, url, project, graph) {
+  const page = await ctx.newPage();
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.route(graphUrl, (route) => route.fulfill({ json: { project, ...graph() } }));
+  await page.route("**/api/nodes/*", (route) => route.fulfill({ json: { state: "waiting" } }));
+  await page.goto(url);
+  await page.locator(".node").first().waitFor();
+  return page;
+}
+const elkIdle = (page) => page.waitForFunction(() => !document.querySelector("[aria-busy]"));
+const elkLayout = (page, project) => page.evaluate((key) => JSON.parse(localStorage.getItem(key)).positions, "telos:" + project + ":layout");
+const elkSizes = (page) => page.evaluate(() => Object.fromEntries([...document.querySelectorAll(".node")]
+  .map((node) => [node.dataset.key, { w: node.offsetWidth, h: node.offsetHeight }])));
+function assertNoOverlap(positions, sizes, keys) {
+  for (const [i, a] of keys.entries()) for (const b of keys.slice(i + 1)) {
+    const apart = positions[a].x + sizes[a].w <= positions[b].x || positions[b].x + sizes[b].w <= positions[a].x ||
+      positions[a].y + sizes[a].h <= positions[b].y || positions[b].y + sizes[b].h <= positions[a].y;
+    assert.ok(apart, a + " overlaps " + b);
+  }
+}
+
+scenario("elk-layout-ranks-prerequisites-and-ignores-contextual-edges", async ({ ctx, start }) => {
+  const url = await start();
+  const requests = [];
+  ctx.on("request", (request) => requests.push(request.url()));
+  const nodes = [elkNode("a", "Start"), elkNode("b", elkLong), elkNode("c", "Short"), elkNode("d", elkLong),
+    elkNode("e", "End"), elkNode("z", "Side"), elkNode("upstream", "Sorts after its dependent"), elkNode("lonely", "Disconnected " + elkLong)];
+  const prerequisites = [["a", "b"], ["a", "c"], ["b", "d"], ["c", "d"], ["d", "e"], ["a", "z"], ["upstream", "a"]];
+  const edges = [...prerequisites.map(([from, to]) => ({ from: "workflow:" + from, to: "workflow:" + to, relation: "prerequisite" })),
+    // A cross-reference cycle and a contextual edge that would push z to the last rank if it were ranked.
+    { from: "workflow:e", to: "workflow:a", relation: "cites" },
+    { from: "workflow:d", to: "workflow:a", relation: "supports acceptance" },
+    { from: "workflow:d", to: "workflow:z", relation: "cites" }];
+  const project = "elk-ranking-fixture";
+  const page = await elkPage(ctx, url, project, () => ({ nodes, edges }));
+  const auto = page.getByRole("button", { name: "Auto-layout", exact: true });
+  await openCanvas(page);
+  await page.evaluate(() => { // Unequal card sizes: stretch some cards the way long content would.
+    for (const id of ["b", "d", "lonely"])
+      document.querySelector('.node[data-key="workflow:' + id + '"]').style.minHeight = "230px";
+  });
+  await page.getByRole("button", { name: "Arrange now", exact: true }).click();
+  await elkIdle(page);
+  const positions = await elkLayout(page, project);
+  const sizes = await elkSizes(page);
+  const keys = nodes.map((node) => node.key);
+  assert.ok(new Set(keys.map((key) => sizes[key].h)).size > 1, "cards have unequal heights");
+  assertNoOverlap(positions, sizes, keys);
+  for (const [from, to] of prerequisites) {
+    const a = positions["workflow:" + from], b = positions["workflow:" + to];
+    assert.ok(b.x >= a.x + sizes["workflow:" + from].w, from + " precedes " + to + " left to right");
+  }
+  assert.equal(positions["workflow:z"].x, positions["workflow:b"].x, "contextual edges do not affect rank");
+  assert.equal(await auto.getAttribute("aria-pressed"), "true");
+  // Every edge is still drawn, and the cross-reference keeps its real direction (e -> a points left).
+  const paths = await page.locator("#edges path").evaluateAll((list) => list.map((path) => ({
+    title: path.querySelector("title").textContent, d: path.getAttribute("d") })));
+  assert.equal(paths.length, edges.length);
+  assert.equal(paths.filter(({ title }) => title === "cites").length, 2);
+  const back = positions["workflow:a"].x + sizes["workflow:a"].w;
+  const endCard = positions["workflow:e"];
+  const reference = paths.map(({ d }) => d.match(/-?\d+(\.\d+)?/g).map(Number))
+    .find(([x, y]) => Math.abs(x - endCard.x) < 1 && Math.abs(y - (endCard.y + sizes["workflow:e"].h / 2)) < 1);
+  assert.ok(reference, "cross-reference leaves the left side of its true source");
+  assert.ok(reference.at(-2) <= back + 1 && reference.at(-2) < reference[0]);
+  const origin = new URL(url).origin;
+  assert.ok(requests.some((value) => value === origin + "/layout-worker.js"));
+  assert.ok(requests.some((value) => value === origin + "/vendor/elkjs/elk.bundled.js"));
+  assert.deepEqual(requests.filter((value) => !value.startsWith(origin) && !/^(data|blob|about):/.test(value)), []);
+  await page.close();
+});
+
+scenario("elk-layout-keeps-positions-stable-when-a-node-is-added", async ({ ctx, start }) => {
+  const url = await start();
+  const project = "elk-incremental-fixture";
+  const nodes = [elkNode("a", "Start"), elkNode("b", elkLong), elkNode("c", "Short")];
+  let extra = false;
+  const graph = () => ({
+    nodes: [...nodes, ...(extra ? [elkNode("new", "Added later")] : [])],
+    edges: [{ from: "workflow:a", to: "workflow:b", relation: "prerequisite" },
+      { from: "workflow:a", to: "workflow:c", relation: "prerequisite" },
+      ...(extra ? [{ from: "workflow:c", to: "workflow:new", relation: "prerequisite" }] : [])],
+  });
+  const page = await elkPage(ctx, url, project, graph);
+  await elkIdle(page);
+  await openCanvas(page);
+  await page.getByRole("button", { name: "Auto-layout", exact: true }).click();
+  await page.getByRole("button", { name: "Arrange now", exact: true }).click();
+  await elkIdle(page);
+  const before = await elkLayout(page, project);
+  const sizes = await elkSizes(page);
+  assertNoOverlap(before, sizes, Object.keys(before));
+  await page.getByRole("button", { name: "Auto-layout", exact: true }).waitFor();
+  assert.equal(await page.getByRole("button", { name: "Auto-layout", exact: true }).getAttribute("aria-pressed"), "false");
+  extra = true;
+  await page.locator('.node[data-key="workflow:new"]').waitFor({ timeout: 15000 });
+  const after = await elkLayout(page, project);
+  for (const [key, point] of Object.entries(before)) assert.deepEqual(after[key], point, key + " did not move");
+  assert.ok(after["workflow:new"].x > after["workflow:c"].x);
+  await page.close();
+});
+
+scenario("elk-layout-ignores-results-after-a-user-drag", async ({ ctx, start }) => {
+  const url = await start();
+  const project = "elk-stale-fixture";
+  const nodes = [elkNode("a", "Start"), elkNode("b", "Next"), elkNode("c", "Last")];
+  // Hold the engine back so the page is still waiting for it when the user acts.
+  await ctx.route("**/vendor/elkjs/elk.bundled.js", async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 2500));
+    await route.continue();
+  });
+  const page = await elkPage(ctx, url, project, () => ({ nodes, edges: [
+    { from: "workflow:a", to: "workflow:b", relation: "prerequisite" },
+    { from: "workflow:b", to: "workflow:c", relation: "prerequisite" }] }));
+  await openCanvas(page);
+  await page.getByRole("button", { name: "Arrange now", exact: true }).click();
+  await page.waitForFunction(() => document.querySelector("[aria-busy]"));
+  const target = page.locator('.node[data-key="workflow:a"]');
+  const box = await target.boundingBox();
+  await page.mouse.move(box.x + 20, box.y + 20);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 60, box.y + 140, { steps: 4 });
+  await page.mouse.up();
+  const dragged = await elkLayout(page, project);
+  await elkIdle(page);
+  await page.waitForTimeout(300);
+  assert.deepEqual(await elkLayout(page, project), dragged);
+  await page.close();
+});
+
+scenario("elk-layout-failure-falls-back-and-can-be-retried", async ({ ctx, start }) => {
+  const url = await start();
+  const project = "elk-failure-fixture";
+  const nodes = [elkNode("a", "Start"), elkNode("b", elkLong), elkNode("c", "Last")];
+  await ctx.route("**/layout-worker.js", (route) => route.abort());
+  const page = await elkPage(ctx, url, project, () => ({ nodes, edges: [
+    { from: "workflow:a", to: "workflow:b", relation: "prerequisite" },
+    { from: "workflow:b", to: "workflow:c", relation: "prerequisite" }] }));
+  await openCanvas(page);
+  await page.getByRole("button", { name: "Arrange now", exact: true }).click();
+  await page.waitForFunction(() => document.querySelector("#notice-text")?.textContent.includes("Automatic layout failed"));
+  await elkIdle(page);
+  assert.match(await page.locator("#notice-text").textContent(), /press Arrange now to retry/);
+  const positions = await elkLayout(page, project);
+  const sizes = await elkSizes(page);
+  assertNoOverlap(positions, sizes, nodes.map((node) => node.key));
+  assert.ok(positions["workflow:b"].x > positions["workflow:a"].x);
+  await ctx.unroute("**/layout-worker.js");
+  await page.getByRole("button", { name: "Arrange now", exact: true }).click();
+  await elkIdle(page);
+  const retried = await elkLayout(page, project);
+  assertNoOverlap(retried, sizes, nodes.map((node) => node.key));
+  assert.ok(retried["workflow:c"].x > retried["workflow:b"].x);
+  await page.close();
 });

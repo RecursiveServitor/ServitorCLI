@@ -13,6 +13,10 @@ const assets = new Map([
   ["/run-inspector.js", ["run-inspector.js", "text/javascript"]],
   ["/budget.js", ["budget.js", "text/javascript"]],
   ["/execution.js", ["execution.js", "text/javascript"]],
+  ["/layout-worker.js", ["layout-worker.js", "text/javascript"]],
+  ["/vendor/elkjs/elk.bundled.js", ["vendor/elkjs/elk.bundled.js", "text/javascript"]],
+  ["/vendor/elkjs/LICENSE.md", ["vendor/elkjs/LICENSE.md", "text/plain"]],
+  ["/vendor/elkjs/NOTICE.md", ["vendor/elkjs/NOTICE.md", "text/plain"]],
 ]);
 const args = process.argv.slice(2);
 if (args.length === 1 && args[0] === "--help") {

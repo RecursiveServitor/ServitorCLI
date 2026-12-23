@@ -437,6 +437,133 @@ function autoLayout() {
     }
   }
 }
+// ELK Layered layout. Only ranking relations are given to the engine; every other edge is
+// contextual: it is still drawn from its true endpoints but cannot move nodes between ranks.
+const rankingRelations = new Set(["prerequisite", "spec", "work", "derived work", "revised", "revises",
+  "opened", "published", "proposed", "approved as", "planned", "started", "triggered", "retried as",
+  "handed off", "dispatch", "execution", "scheduled", "recorded", "produced"]);
+const elkOptions = {
+  "elk.algorithm": "layered",
+  "elk.direction": "RIGHT",
+  "elk.padding": "[top=0,left=0,bottom=0,right=0]",
+  "elk.spacing.nodeNode": "36",
+  "elk.layered.spacing.nodeNodeBetweenLayers": "84",
+  "elk.layered.spacing.edgeNodeBetweenLayers": "24",
+  "elk.layered.cycleBreaking.strategy": "GREEDY",
+  "elk.layered.considerModelOrder.strategy": "NODES_AND_EDGES",
+  "elk.separateConnectedComponents": "true",
+  "elk.spacing.componentComponent": "60",
+  "elk.randomSeed": "1",
+};
+const layoutTimeout = 20000;
+let layoutRun = 0, layoutRequest = null, layoutWorker = null, userEpoch = 0;
+function measuredSizes() {
+  // Fit can switch text sizes. Reserve enough space at either zoom level.
+  const overview = world.classList.contains("overview");
+  const sizes = new Map();
+  for (const compact of [false, true]) {
+    world.classList.toggle("overview", compact);
+    for (const button of $("nodes").children) {
+      const old = sizes.get(button.dataset.key) ?? { width: 208, height: 100 };
+      sizes.set(button.dataset.key, {
+        width: Math.max(old.width, button.offsetWidth),
+        height: Math.max(old.height, button.offsetHeight),
+      });
+    }
+  }
+  world.classList.toggle("overview", overview);
+  return sizes;
+}
+function layoutGraph() {
+  const keys = [...shown].sort();
+  const sizes = measuredSizes();
+  const edges = [], seen = new Set();
+  const ranking = canvasEdges.filter(({ from, to, relation }) => rankingRelations.has(relation) &&
+    from !== to && shown.has(from) && shown.has(to));
+  // Prerequisites come first and carry a higher direction priority, so cycle breaking reverses other edges first.
+  ranking.sort((a, b) => (b.relation === "prerequisite") - (a.relation === "prerequisite") ||
+    a.from.localeCompare(b.from) || a.to.localeCompare(b.to) || a.relation.localeCompare(b.relation));
+  for (const { from, to, relation } of ranking) {
+    const id = JSON.stringify([from, to]);
+    if (seen.has(id)) continue;
+    seen.add(id);
+    edges.push({
+      id: "e" + edges.length, sources: [from], targets: [to],
+      layoutOptions: { "elk.layered.priority.direction": relation === "prerequisite" ? "10" : "1" },
+    });
+  }
+  return {
+    id: "root", layoutOptions: elkOptions, edges,
+    children: keys.map((key) => ({ id: key, ...(sizes.get(key) ?? { width: 208, height: 100 }) })),
+  };
+}
+function setLayoutBusy(busy) {
+  for (const id of ["arrange-now", "auto-layout"]) {
+    if (busy) $(id).setAttribute("aria-busy", "true");
+    else $(id).removeAttribute("aria-busy");
+  }
+}
+function cancelLayout() {
+  layoutRequest = null;
+  setLayoutBusy(false);
+}
+function arrangeWith(compute) {
+  const from = new Map([...shown].map((key) => [key, { ...displayPosition(key) }]));
+  const startView = layoutMotion?.view ?? view;
+  compute();
+  view = fittedView(shown);
+  moveLayout(from, startView);
+  remember();
+  drawGeometry();
+}
+function layoutFailed(request, reason) {
+  if (layoutRequest !== request) return;
+  if (layoutWorker) layoutWorker.terminate();
+  layoutWorker = null;
+  cancelLayout();
+  // Recovery: keep the canvas usable with the built-in arrangement, and say how to retry.
+  arrangeWith(autoLayout);
+  notice("Automatic layout failed (" + reason + "). Used a basic arrangement instead; press Arrange now to retry.");
+}
+function layoutReply({ data }) {
+  const request = layoutRequest;
+  if (!request || data.id !== request.id) return;
+  clearTimeout(request.timer);
+  if (request.project !== project || request.epoch !== userEpoch) return cancelLayout();
+  // The graph changed while the worker was busy: lay out what is shown now.
+  if (request.topology !== renderedTopology) return requestElkLayout();
+  const points = new Map((data.nodes ?? []).map(({ id, x, y }) => [id, { x, y }]));
+  if (data.error || ![...shown].every((key) => {
+    const point = points.get(key);
+    return Number.isFinite(point?.x) && Number.isFinite(point?.y);
+  })) return layoutFailed(request, data.error ?? "incomplete result");
+  cancelLayout();
+  arrangeWith(() => {
+    for (const key of shown) positions[positionKey(key)] = points.get(key);
+  });
+}
+function requestElkLayout() {
+  clearTimeout(layoutRequest?.timer);
+  const request = layoutRequest = {
+    id: ++layoutRun, topology: renderedTopology, epoch: userEpoch, project, timer: 0,
+  };
+  if (!shown.size) return cancelLayout();
+  setLayoutBusy(true);
+  try {
+    if (!layoutWorker) {
+      layoutWorker = new Worker("/layout-worker.js");
+      layoutWorker.onmessage = layoutReply;
+      layoutWorker.onerror = (event) => {
+        event.preventDefault();
+        layoutFailed(layoutRequest, event.message || "worker error");
+      };
+    }
+    layoutWorker.postMessage({ id: request.id, graph: layoutGraph() });
+    request.timer = setTimeout(() => layoutFailed(request, "timed out"), layoutTimeout);
+  } catch (error) {
+    layoutFailed(request, error.message);
+  }
+}
 function place() {
   for (const key of shown) {
     const node = index.get(key);
@@ -942,7 +1069,9 @@ function draw(arrange) {
   else if (arrange === "update" && automaticLayout && topology !== renderedTopology && !briefAnchor)
     layoutPending = true;
   renderedTopology = topology;
-  const reflow = arrange === "always" || (layoutPending && !pointers.size);
+  // Explicit requests use ELK (asynchronously); refresh-driven reflow keeps the built-in arrangement.
+  const explicit = arrange === "always";
+  const reflow = !explicit && layoutPending && !pointers.size;
   const from = reflow ? new Map([...previous].map((key) => [key, { ...displayPosition(key) }])) : null;
   const startView = layoutMotion?.view ?? view;
   const highlighted = new Set(traces.flatMap(({ source, owners }) =>
@@ -1029,12 +1158,19 @@ function draw(arrange) {
   updateComposer();
   if (reflow) {
     layoutPending = false;
+    cancelLayout();
     autoLayout();
     view = fittedView(shown);
     moveLayout(from, startView);
     remember();
   }
   drawGeometry();
+  if (explicit) {
+    layoutPending = false;
+    requestElkLayout();
+  } else if (layoutRequest && layoutRequest.topology !== renderedTopology) {
+    requestElkLayout();
+  }
 }
 function closePanel() {
   selected = "";
@@ -2498,7 +2634,11 @@ $("auto-layout").onclick = () => {
   $("auto-layout").setAttribute("aria-pressed", String(automaticLayout));
   save(localStorage, "auto-layout", automaticLayout);
   if (automaticLayout) draw("always");
-  else layoutPending = false;
+  else {
+    layoutPending = false;
+    userEpoch++;
+    cancelLayout();
+  }
 };
 canvasMenu.onchange = (event) => {
   const input = event.target;
@@ -2575,6 +2715,10 @@ canvas.onpointermove = (e) => {
     dy = e.clientY - drag.y;
   if (!drag.moved && Math.hypot(dx, dy) < 4) return;
   drag.moved = true;
+  if (drag.k) {
+    userEpoch++;
+    cancelLayout();
+  }
   drag.x = e.clientX;
   drag.y = e.clientY;
   if (drag.spec || drag.decision) composer.dataset.specDrop = overComposer(e) ? "active" : "ready";
@@ -2727,6 +2871,8 @@ async function refresh() {
       graph = next;
       if (first) {
         stopLayoutMotion();
+        userEpoch++;
+        cancelLayout();
         if (project) {
           history.replaceState(null, "", location.pathname);
           selected = "";
