@@ -19,6 +19,14 @@
             <div class="layout-options" role="group" aria-label="Layout">
               <button id="fit" title="Fit selected cluster">Fit</button>
               <button id="arrange-now" title="Arrange the visible graph once">Arrange now</button>
+              <div class="layout-engine">
+                <label for="layout-engine">Layout engine</label>
+                <select id="layout-engine" title="Engine used by Arrange now and Auto-layout">
+                  <option value="elk">ELK Layered</option>
+                  <option value="dagre">Dagre</option>
+                  <option value="d3-dag">d3-dag</option>
+                </select>
+              </div>
               <button id="auto-layout" aria-pressed="true" title="Automatically arrange when the visible graph changes">Auto-layout</button>
             </div>
             <div id="visibility-options" role="group" aria-label="Visible nodes">

@@ -440,26 +440,15 @@ function autoLayout() {
     }
   }
 }
-// ELK Layered layout. Only ranking relations are given to the engine; every other edge is
-// contextual: it is still drawn from its true endpoints but cannot move nodes between ranks.
+// Engine layouts (ELK Layered, Dagre, d3-dag). Only ranking relations are given to the engine; every
+// other edge is contextual: it is still drawn from its true endpoints but cannot move nodes between ranks.
 const rankingRelations = new Set(["prerequisite", "spec", "work", "derived work", "revised", "revises",
   "opened", "published", "proposed", "approved as", "planned", "started", "triggered", "retried as",
   "handed off", "dispatch", "execution", "scheduled", "recorded", "produced"]);
-const elkOptions = {
-  "elk.algorithm": "layered",
-  "elk.direction": "RIGHT",
-  "elk.padding": "[top=0,left=0,bottom=0,right=0]",
-  "elk.spacing.nodeNode": "36",
-  "elk.layered.spacing.nodeNodeBetweenLayers": "84",
-  "elk.layered.spacing.edgeNodeBetweenLayers": "24",
-  "elk.layered.cycleBreaking.strategy": "GREEDY",
-  "elk.layered.considerModelOrder.strategy": "NODES_AND_EDGES",
-  "elk.separateConnectedComponents": "true",
-  "elk.spacing.componentComponent": "60",
-  "elk.randomSeed": "1",
-};
+const layoutEngines = { elk: "ELK Layered", dagre: "Dagre", "d3-dag": "d3-dag" };
 const layoutTimeout = 20000;
-let layoutRun = 0, layoutRequest = null, layoutWorker = null;
+let layoutRun = 0, layoutRequest = null, layoutWorker = null, layoutEngine = "elk";
+const knownEngine = (value) => typeof value === "string" && Object.hasOwn(layoutEngines, value) ? value : "elk";
 function measuredSizes() {
   // Fit can switch text sizes. Reserve enough space at either zoom level.
   const overview = world.classList.contains("overview");
@@ -477,27 +466,24 @@ function measuredSizes() {
   world.classList.toggle("overview", overview);
   return sizes;
 }
+// Engine-neutral input: sorted nodes with measured sizes and the unique ranking edges, prerequisites first.
 function layoutGraph() {
   const keys = [...shown].sort();
   const sizes = measuredSizes();
   const edges = [], seen = new Set();
   const ranking = canvasEdges.filter(({ from, to, relation }) => rankingRelations.has(relation) &&
     from !== to && shown.has(from) && shown.has(to));
-  // Prerequisites come first and carry a higher direction priority, so cycle breaking reverses other edges first.
   ranking.sort((a, b) => (b.relation === "prerequisite") - (a.relation === "prerequisite") ||
     a.from.localeCompare(b.from) || a.to.localeCompare(b.to) || a.relation.localeCompare(b.relation));
   for (const { from, to, relation } of ranking) {
     const id = JSON.stringify([from, to]);
     if (seen.has(id)) continue;
     seen.add(id);
-    edges.push({
-      id: "e" + edges.length, sources: [from], targets: [to],
-      layoutOptions: { "elk.layered.priority.direction": relation === "prerequisite" ? "10" : "1" },
-    });
+    edges.push({ from, to, prerequisite: relation === "prerequisite" });
   }
   return {
-    id: "root", layoutOptions: elkOptions, edges,
-    children: keys.map((key) => ({ id: key, ...(sizes.get(key) ?? { width: 208, height: 100 }) })),
+    nodes: keys.map((key) => ({ id: key, ...(sizes.get(key) ?? { width: 208, height: 100 }) })),
+    edges,
   };
 }
 function setLayoutBusy(busy) {
@@ -526,19 +512,24 @@ function arrangeWith(compute) {
   remember();
   drawGeometry();
 }
+function layoutStatus(engine, source, implementation = "") {
+  Object.assign(canvas.dataset, { layoutEngine: engine, layoutSource: source, layoutImplementation: implementation });
+}
 function layoutFailed(request, reason) {
   if (!request || layoutRequest !== request) return;
   cancelLayout();
   // Recovery: keep the canvas usable with the built-in arrangement, and say how to retry.
   arrangeWith(autoLayout);
-  notice("Automatic layout failed (" + reason + "). Used a basic arrangement instead; press Arrange now to retry.");
+  layoutStatus(request.engine, "fallback");
+  notice("Automatic layout failed (" + layoutEngines[request.engine] + ": " + reason +
+    "). Used a basic arrangement instead; press Arrange now to retry.");
 }
 function layoutReply({ data }) {
   const request = layoutRequest;
-  if (!request || data.id !== request.id) return;
+  if (!request || data?.id !== request.id || data.engine !== request.engine) return;
   if (request.project !== project) return cancelLayout();
   // The graph changed while the worker was busy: lay out what is shown now.
-  if (request.topology !== renderedTopology) return requestElkLayout();
+  if (request.topology !== renderedTopology) return requestLayout();
   const points = new Map((data.nodes ?? []).map(({ id, x, y }) => [id, { x, y }]));
   if (data.error || ![...shown].every((key) => {
     const point = points.get(key);
@@ -548,24 +539,33 @@ function layoutReply({ data }) {
   arrangeWith(() => {
     for (const key of shown) positions[positionKey(key)] = points.get(key);
   });
+  layoutStatus(request.engine, "engine", String(data.implementation ?? ""));
 }
-function requestElkLayout() {
+function requestLayout() {
   cancelLayout();
   const request = layoutRequest = {
-    id: ++layoutRun, topology: renderedTopology, project, timer: 0,
+    id: ++layoutRun, topology: renderedTopology, project, engine: layoutEngine, timer: 0,
   };
   if (!shown.size) return cancelLayout();
   setLayoutBusy(true);
   try {
+    // A worker only ever loads one engine, so a different engine gets a fresh worker.
+    if (layoutWorker && layoutWorker.engine !== request.engine) {
+      layoutWorker.terminate();
+      layoutWorker = null;
+    }
     if (!layoutWorker) {
       const worker = layoutWorker = new Worker("/layout-worker.js");
-      layoutWorker.onmessage = layoutReply;
+      worker.engine = request.engine;
+      layoutWorker.onmessage = (event) => {
+        if (worker === layoutWorker) layoutReply(event);
+      };
       layoutWorker.onerror = (event) => {
         event.preventDefault();
         if (worker === layoutWorker) layoutFailed(layoutRequest, event.message || "worker error");
       };
     }
-    layoutWorker.postMessage({ id: request.id, graph: layoutGraph() });
+    layoutWorker.postMessage({ id: request.id, engine: request.engine, ...layoutGraph() });
     request.timer = setTimeout(() => layoutFailed(request, "timed out"), layoutTimeout);
   } catch (error) {
     layoutFailed(request, error.message);
@@ -1076,7 +1076,7 @@ function draw(arrange) {
   else if (arrange === "update" && automaticLayout && topology !== renderedTopology && !briefAnchor)
     layoutPending = true;
   renderedTopology = topology;
-  // Explicit requests use ELK (asynchronously); refresh-driven reflow keeps the built-in arrangement.
+  // Explicit requests use the selected engine (asynchronously); refresh-driven reflow keeps the built-in arrangement.
   const explicit = arrange === "always";
   const reflow = !explicit && layoutPending && !pointers.size;
   const from = reflow ? new Map([...previous].map((key) => [key, { ...displayPosition(key) }])) : null;
@@ -1174,9 +1174,9 @@ function draw(arrange) {
   drawGeometry();
   if (explicit) {
     layoutPending = false;
-    requestElkLayout();
+    requestLayout();
   } else if (layoutRequest && layoutRequest.topology !== renderedTopology) {
-    requestElkLayout();
+    requestLayout();
   }
 }
 function closePanel() {
@@ -2636,6 +2636,13 @@ $("minus").onclick = () => zoom(0.8);
 $("plus").onclick = () => zoom(1.25);
 $("fit").onclick = fit;
 $("arrange-now").onclick = () => draw("always");
+$("layout-engine").onchange = (event) => {
+  layoutEngine = knownEngine(event.target.value);
+  event.target.value = layoutEngine;
+  save(localStorage, "layout-engine", layoutEngine);
+  // Supersedes any request for the previous engine, then arranges and fits even with Auto-layout off.
+  draw("always");
+};
 $("auto-layout").onclick = () => {
   automaticLayout = !automaticLayout;
   $("auto-layout").setAttribute("aria-pressed", String(automaticLayout));
@@ -2900,6 +2907,9 @@ async function refresh() {
         automaticLayout = read(localStorage, "auto-layout", true);
         layoutPending = false;
         $("auto-layout").setAttribute("aria-pressed", String(automaticLayout));
+        layoutEngine = knownEngine(read(localStorage, "layout-engine", "elk"));
+        $("layout-engine").value = layoutEngine;
+        layoutStatus(layoutEngine, "");
         canvasMenu.open = false;
         noticesMenu.open = false;
         showDecisionList(false);

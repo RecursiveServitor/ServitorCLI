@@ -2977,6 +2977,7 @@ scenario("elk-layout-failure-falls-back-and-can-be-retried", async ({ ctx, start
   await page.waitForFunction(() => document.querySelector("#notice-text")?.textContent.includes("Automatic layout failed"));
   await elkIdle(page);
   assert.match(await page.locator("#notice-text").textContent(), /press Arrange now to retry/);
+  assert.equal(await page.locator("#canvas").getAttribute("data-layout-source"), "fallback");
   const positions = await elkLayout(page, project);
   const sizes = await elkSizes(page);
   assertNoOverlap(positions, sizes, nodes.map((node) => node.key));
@@ -2984,6 +2985,7 @@ scenario("elk-layout-failure-falls-back-and-can-be-retried", async ({ ctx, start
   await ctx.unroute("**/layout-worker.js");
   await page.getByRole("button", { name: "Arrange now", exact: true }).click();
   await elkIdle(page);
+  assert.equal(await page.locator("#canvas").getAttribute("data-layout-source"), "engine");
   const retried = await elkLayout(page, project);
   assertNoOverlap(retried, sizes, nodes.map((node) => node.key));
   assert.ok(retried["workflow:c"].x > retried["workflow:b"].x);
@@ -2996,9 +2998,9 @@ scenario("elk-layout-ignores-late-results-and-errors-after-navigation", async ({
   await ctx.addInitScript(() => {
     window.Worker = class {
       constructor() { window.pendingLayout = this; }
-      postMessage({ id, graph }) {
-        const nodes = graph.children.map((node, i) => ({ id: node.id, x: 9000 + i * 400, y: 9000 }));
-        this.reply = () => this.onmessage({ data: { id, nodes } });
+      postMessage({ id, engine, nodes }) {
+        const points = nodes.map((node, i) => ({ id: node.id, x: 9000 + i * 400, y: 9000 }));
+        this.reply = () => this.onmessage({ data: { id, engine, nodes: points } });
       }
       terminate() {}
     };
@@ -3019,4 +3021,103 @@ scenario("elk-layout-ignores-late-results-and-errors-after-navigation", async ({
   await page.evaluate(() => window.pendingLayout.onerror({ preventDefault() {}, message: "late failure" }));
   assert.doesNotMatch(await page.evaluate(() => document.getElementById("notice-text")?.textContent ?? ""), /Automatic layout failed/);
   assert.equal(await saved(), before);
+  await arrange.click();
+  await page.evaluate(() => { window.oldLayout = window.pendingLayout; });
+  await page.getByLabel("Layout engine", { exact: true }).selectOption("dagre");
+  await page.evaluate(() => {
+    window.oldLayout.reply();
+    window.oldLayout.onerror({ preventDefault() {}, message: "superseded failure" });
+  });
+  assert.equal(await saved(), before);
+  assert.equal(await arrange.getAttribute("aria-busy"), "true");
+  await page.evaluate(() => window.pendingLayout.reply());
+  await elkIdle(page);
+  assert.notEqual(await saved(), before);
+});
+
+scenario("compare-real-layout-engines", async ({ ctx, start }) => {
+  const url = await start();
+  const project = "layout-compare-fixture";
+  const nodes = [elkNode("a", "First"), elkNode("b", elkLong), elkNode("c", "Last"), elkNode("z", "Disconnected")];
+  const edges = [
+    { from: "workflow:a", to: "workflow:b", relation: "prerequisite" },
+    { from: "workflow:b", to: "workflow:c", relation: "prerequisite" },
+    { from: "workflow:c", to: "workflow:a", relation: "work" },
+    { from: "workflow:c", to: "workflow:z", relation: "cites" },
+  ];
+  let extra = false;
+  const requests = [];
+  ctx.on("request", request => requests.push(request.url()));
+  const page = await elkPage(ctx, url, project, () => ({ nodes: extra ? [...nodes, elkNode("new", "New")] : nodes,
+    edges: extra ? [...edges, { from: "workflow:c", to: "workflow:new", relation: "prerequisite" }] : edges }));
+  await openCanvas(page);
+  const selector = page.getByLabel("Layout engine", { exact: true });
+  const auto = page.getByRole("button", { name: "Auto-layout", exact: true });
+  const arrange = page.getByRole("button", { name: "Arrange now", exact: true });
+  assert.equal(await selector.inputValue(), "elk");
+  await auto.click();
+  const implementations = { elk: "elkjs", dagre: "dagre", "d3-dag": "d3-dag" };
+  const bundles = { elk: "/vendor/elkjs/elk.bundled.js", dagre: "/vendor/dagre/dagre.bundle.js", "d3-dag": "/vendor/d3-dag/d3-dag.bundle.js" };
+  for (const engine of Object.keys(implementations)) {
+    await page.evaluate(() => document.querySelector('.node[data-key="workflow:b"]').style.minHeight = "230px");
+    if (engine === "elk") await arrange.click();
+    else await selector.selectOption(engine);
+    await elkIdle(page);
+    assert.equal(await page.locator("#canvas").getAttribute("data-layout-source"), "engine");
+    assert.equal(await page.locator("#canvas").getAttribute("data-layout-implementation"), implementations[engine]);
+    assert.equal(await auto.getAttribute("aria-pressed"), "false");
+    const positions = await elkLayout(page, project), sizes = await elkSizes(page);
+    assertNoOverlap(positions, sizes, nodes.map(node => node.key));
+    for (const [from, to] of [["a", "b"], ["b", "c"]]) {
+      assert.ok(positions["workflow:" + to].x >= positions["workflow:" + from].x + sizes["workflow:" + from].w);
+    }
+    assert.equal(await page.locator("#edges path").count(), edges.length);
+    assert.ok(requests.includes(new URL(url).origin + bundles[engine]));
+    for (const later of Object.keys(implementations).slice(Object.keys(implementations).indexOf(engine) + 1))
+      assert.ok(!requests.some(request => request.endsWith(bundles[later])));
+  }
+  assert.deepEqual(requests.filter(request => !request.startsWith(new URL(url).origin) && !/^(data|blob|about):/.test(request)), []);
+  const before = await elkLayout(page, project);
+  extra = true;
+  await page.locator('.node[data-key="workflow:new"]').waitFor({ timeout: 15000 });
+  const after = await elkLayout(page, project);
+  for (const node of nodes) assert.deepEqual(after[node.key], before[node.key]);
+  assert.ok(after["workflow:new"].x > after["workflow:c"].x);
+  await page.reload();
+  await page.locator(".node").first().waitFor();
+  await openCanvas(page);
+  assert.equal(await selector.inputValue(), "d3-dag");
+  assert.equal(await auto.getAttribute("aria-pressed"), "false");
+  await auto.click();
+  await elkIdle(page);
+  assert.equal(await page.locator("#canvas").getAttribute("data-layout-implementation"), "d3-dag");
+  await page.evaluate(project => localStorage.setItem("telos:" + project + ":layout-engine", JSON.stringify("unknown")), project);
+  await page.reload();
+  await page.locator(".node").first().waitFor();
+  await openCanvas(page);
+  assert.equal(await selector.inputValue(), "elk");
+  // Simulate the server changing projects in the same tab. Preferences are independent,
+  // and a one-card graph still goes through each selected engine.
+  const otherProject = "layout-compare-single";
+  await page.unroute(graphUrl);
+  await page.route(graphUrl, route => route.fulfill({ json: {
+    project: otherProject, nodes: [elkNode("single", "Only card")], edges: [],
+  } }));
+  await page.locator('.node[data-key="workflow:single"]').waitFor({ timeout: 15000 });
+  await openCanvas(page);
+  assert.equal(await selector.inputValue(), "elk");
+  assert.equal(await auto.getAttribute("aria-pressed"), "true");
+  for (const engine of Object.keys(implementations)) {
+    if (engine === "elk") await arrange.click();
+    else await selector.selectOption(engine);
+    await elkIdle(page);
+    assert.equal(await page.locator("#canvas").getAttribute("data-layout-implementation"), implementations[engine]);
+    const point = (await elkLayout(page, otherProject))["workflow:single"];
+    assert.ok(Number.isFinite(point.x) && Number.isFinite(point.y));
+  }
+  await page.unroute(graphUrl);
+  await page.route(graphUrl, route => route.fulfill({ json: { project, nodes, edges } }));
+  await page.locator('.node[data-key="workflow:a"]').waitFor({ timeout: 15000 });
+  await openCanvas(page);
+  assert.equal(await selector.inputValue(), "elk");
 });

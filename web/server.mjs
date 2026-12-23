@@ -17,6 +17,12 @@ const assets = new Map([
   ["/vendor/elkjs/elk.bundled.js", ["vendor/elkjs/elk.bundled.js", "text/javascript"]],
   ["/vendor/elkjs/LICENSE.md", ["vendor/elkjs/LICENSE.md", "text/plain"]],
   ["/vendor/elkjs/NOTICE.md", ["vendor/elkjs/NOTICE.md", "text/plain"]],
+  ["/vendor/dagre/dagre.bundle.js", ["vendor/dagre/dagre.bundle.js", "text/javascript"]],
+  ["/vendor/dagre/LICENSES.md", ["vendor/dagre/LICENSES.md", "text/plain"]],
+  ["/vendor/dagre/NOTICE.md", ["vendor/dagre/NOTICE.md", "text/plain"]],
+  ["/vendor/d3-dag/d3-dag.bundle.js", ["vendor/d3-dag/d3-dag.bundle.js", "text/javascript"]],
+  ["/vendor/d3-dag/LICENSES.md", ["vendor/d3-dag/LICENSES.md", "text/plain"]],
+  ["/vendor/d3-dag/NOTICE.md", ["vendor/d3-dag/NOTICE.md", "text/plain"]],
 ]);
 const args = process.argv.slice(2);
 if (args.length === 1 && args[0] === "--help") {

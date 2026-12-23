@@ -878,6 +878,11 @@ aside {
   border-radius: 0;
   box-shadow: none;
 }
+.layout-options .layout-engine {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
 .layout-options, #visibility-options {
   display: flex;
   flex-wrap: wrap;

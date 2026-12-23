@@ -1,0 +1,15 @@
+{
+  "name": "servitor-canvas-layout-vendor",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Reproducible build of the offline layout engine bundles served by the Servitor canvas.",
+  "type": "module",
+  "scripts": { "build": "node build.mjs" },
+  "dependencies": {
+    "@dagrejs/dagre": "3.1.5",
+    "d3-dag": "2.0.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.12"
+  }
+}
