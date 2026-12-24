@@ -255,7 +255,18 @@ test("duplicate files from intake through two verified revisions", {timeout: 180
   assert.equal(amended, spec.replace(/:1$/, ":2"));
   const two = await verified(amended);
   await drain();
-  assert.deepEqual(call("project", "deliveries", "--spec", spec), [one]);
+  // A containing branch retains the first receipt, but only its current
+  // tip can be offered as a workspace. Every other field must stay fixed.
+  const mappings = report => report.workflows[0].deliverable.git.workspace_mappings;
+  for (const report of [one, two]) {
+    const {ref} = report.workflows[0].deliverable;
+    assert.deepEqual(mappings(report), [{branch: "fixture-build", options: [
+      "--repository", "app=" + cwd, "--branch", "app=fixture-build", "--expect-commit", "app=" + ref
+    ]}]);
+  }
+  const retained = structuredClone(one);
+  retained.workflows[0].deliverable.git.workspace_mappings = [];
+  assert.deepEqual(call("project", "deliveries", "--spec", spec), [retained]);
   assert.deepEqual(call("workflow", "decision", "list").map(d => d.response.choice),
     ["answer", "approve", "approve"]);
   assert.deepEqual(call("project", "subscriptions").filter(s => s.state === "started")
@@ -314,14 +325,14 @@ test("duplicate files from intake through two verified revisions", {timeout: 180
   if (process.env.U18_HISTORY_CLI) {
     const args = ["project", "deliveries", "--spec-id", spec.split(":")[2]];
     const history = lines(execFileSync(process.env.U18_HISTORY_CLI, args, options));
-    assert.deepEqual(history, [one, two]);
-    assert.deepEqual(call("project", "deliveries"), [one, two]);
+    assert.deepEqual(history, [retained, two]);
+    assert.deepEqual(call("project", "deliveries"), [retained, two]);
   }
   if (process.env.U18_EVIDENCE) {
     const journal = events().map(({event, sequence, executor, resources, affected}) =>
       ({event, sequence, executor, resources, affected}));
     fs.writeFileSync(process.env.U18_EVIDENCE, JSON.stringify({
-      installed, specs, deliveries: [one, two], checks, journal, states, receipts
+      installed, specs, deliveries: [retained, two], checks, journal, states, receipts
     }, null, 2) + "\n");
   }
 });
