@@ -160,8 +160,8 @@ sub validate_stages {
             }
         } else {
             if (exists $stage->{executor_profile}) {
-                my $name = $stage->{executor_profile};
                 my $catalog = $context->{profiles} //= ExecutorProfiles::catalog();
+                my $name = ExecutorProfiles::stage_profile($catalog,$stage);
                 my $inspect = $context->{errors} && ($stage->{requires_capabilities} || $stage->{retained_candidate});
                 my ($routes,$blocked) = ExecutorProfiles::inspect($catalog,$name,$inspect);
                 # Validate every declared adapter, including unused fallbacks.

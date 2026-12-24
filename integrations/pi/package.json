@@ -1,0 +1,1 @@
+{"name":"servitor-pi-adapter","private":true,"type":"module","dependencies":{"@earendil-works/pi-agent-core":"1.11.0","@earendil-works/pi-ai":"1.11.0"}}

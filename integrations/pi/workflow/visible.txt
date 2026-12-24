@@ -1,0 +1,13 @@
+await show(response({latest:{at:9990,text:'Compiling'}}));
+check('current activity',line()?.textContent==='Last progress 10s ago · Compiling');
+now+=100;tick();
+check('long attempt and elapsed',line()?.textContent==='Long attempt · Last progress 1m 50s ago · Compiling'&&line()?.classList.contains('long-attempt'));
+now=10000;
+await show(response({latest:null}));
+check('no events',line()?.textContent==='No progress reported');
+await show(response());
+check('legacy',!line());
+await show(response({latest:null},'finished'));
+check('finished',!line());
+check('wrap',/\.attempt-activity[^{]*\{[^}]*overflow-wrap:\s*anywhere/.test(css));
+check('highlight',/\.long-attempt[^{]*\{[^}]*\bcolor:\s*[^;}]+/.test(css));

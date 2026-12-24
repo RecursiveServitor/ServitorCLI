@@ -40,7 +40,9 @@ servitor workspace init
 servitor workspace telos
 ```
 
-To use Antigravity for a new Workspace, run `servitor workspace init --preset agy` instead of plain initialization. The preset uses Gemini Neon Medium (`gemini-4-neon-medium`) unless you specify `--model`. It requires an authenticated `agy` CLI and Linux `setpriv` with Landlock support for every visit. Use the same `--preset agy` option with `servitor project init` or `servitor init` to choose it separately for a Project. The preset grants subscription access and reports input and output tokens. Use `--git-write` on Project initialization to authorize Git delivery. For agy this also [auto-approves tool calls in Git write stages](docs/servitor.md#check-delivery-capabilities) while retaining the sandbox.
+To use Antigravity for a new Workspace, run `servitor workspace init --preset agy` instead of plain initialization. The preset uses Gemini Neon Medium (`gemini-4-neon-medium`) unless you specify `--model`. It requires an authenticated `agy` CLI and Linux `setpriv` with Landlock support for every visit. Use the same `--preset agy` option with `servitor project init` or `servitor init` to choose it separately for a Project. The preset grants subscription access and reports input and output tokens. Use `--git-write` on Project initialization to authorize Git delivery. Sandboxed agy planning visits also auto-approve tools while keeping the checkout read-only. See [delivery capabilities](docs/servitor.md#check-delivery-capabilities).
+
+For metered DeepSeek execution, see the [Verda provider setup, dependency installation and grant defaults](docs/verda-provider.md).
 
 Describe your idea. Telos can ask questions and revise a Markdown brief. Type `/quit` to leave or `/save` to finish a draft. [Resume a conversation or change providers](docs/servitor.md#talk-to-telos-before-creating-a-project).
 

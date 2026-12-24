@@ -25,17 +25,17 @@ Usage: servitor project init NAME --from ID [--workspace NAME]
           [--model MODEL] [--effort EFFORT] [--git-write | --no-git-write]
           [--setup-timeout-seconds N [--setup-timeout-retries N]]
           [--verification-timeout-seconds N [--verification-timeout-retries N]]
-          (--preset codex|agy | --provider NAME [--executable PATH]
+          (--preset codex|agy|verda | --provider NAME [--executable PATH]
             (--subscription | --resources PATH --run-defaults PATH))
 
 Create NAME/ and NAME.Specification.git/ in the current directory from a
 saved Workspace brief. The default Workspace is "default". Choose Project
-grants explicitly. Both presets authorize subscription use for new Runs.
+grants explicitly. Verda requires a metered Run. Codex and agy use subscriptions.
 The brief gets its own Project Run. No providers run and nothing is approved.
 
   --model MODEL      Set the initial Project provider model
   --effort EFFORT    Set the provider's reasoning effort
-  --git-write        Allow bundled Codex or agy commit stages to write the checkout and .git
+  --git-write        Allow bundled Codex, agy or Verda commit stages to write the checkout and .git
   --no-git-write     Withhold that grant (default). Read-only stages never receive it.
 
   --setup-timeout-seconds N  Limit each read-only Setup design attempt (default untimed)
@@ -60,7 +60,7 @@ my $workspace = delete($o{workspace}) // 'default';
 my $preset = defined $o{preset};
 my $files = defined $o{resources} || defined $o{'run-defaults'};
 if ($preset) {
-    die $help unless $o{preset} =~ /\A(?:codex|agy)\z/ && !grep { defined $o{$_} } qw(provider executable subscription resources run-defaults);
+    die $help unless $o{preset} =~ /\A(?:codex|agy|verda)\z/ && !grep { defined $o{$_} } qw(provider executable subscription resources run-defaults);
 } else {
     die $help unless defined $o{provider} && ($files xor $o{subscription});
     die $help if $files && !(defined $o{resources} && defined $o{'run-defaults'});

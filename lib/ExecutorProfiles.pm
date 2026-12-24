@@ -39,8 +39,8 @@ sub validate_settings {
     my ($where,$route) = @_;
     fields($where,$route,qw(provider model effort git_write));
     if (exists $route->{git_write}) {
-        die "git_write requires a boolean on a Codex or agy route in $where\n"
-            unless ($route->{provider}//'') =~ /\A(?:codex|agy)\z/ && JSON::PP::is_bool($route->{git_write});
+        die "git_write requires a boolean on a Codex, agy or Verda route in $where\n"
+            unless ($route->{provider}//'') =~ /\A(?:codex|agy|verda)\z/ && JSON::PP::is_bool($route->{git_write});
     }
     die "Invalid provider in $where\n" unless name($route->{provider});
     for my $key (qw(model effort)) {
@@ -63,7 +63,18 @@ sub parse {
     for my $id (sort keys %$profiles) {
         die "Invalid executor profile '$id'\n" unless name($id);
         my $profile = $profiles->{$id};
-        fields("executor profile '$id'",$profile,'providers');
+        fields("executor profile '$id'",$profile,qw(providers planning_profile repetition_profile));
+        if (exists $profile->{repetition_profile}) {
+            my $to=$profile->{repetition_profile};
+            die "Invalid repetition profile for '$id'\n"
+                unless name($to) && $to ne $id && ref($profiles->{$to}) eq 'HASH';
+        }
+        if (exists $profile->{planning_profile}) {
+            my $target=$profile->{planning_profile};
+            die "Invalid planning profile for '$id'\n"
+                unless name($target) && ref($profiles->{$target}) eq 'HASH'
+                    && !exists $profiles->{$target}{planning_profile};
+        }
         my $routes = $profile->{providers};
         die "Expected ordered providers for executor profile '$id'\n"
             unless ref($routes) eq 'ARRAY' && @$routes;
@@ -75,8 +86,8 @@ sub parse {
             if (exists $settings{capabilities}) {
                 require ExecutionCapabilities;
                 ExecutionCapabilities::validate(delete $settings{capabilities});
-                die "Codex and agy use a local Git probe and named browser checks\n"
-                    if ($settings{provider}//'') =~ /\A(?:codex|agy)\z/;
+                die "Bundled executors use a local Git probe and named browser checks\n"
+                    if ($settings{provider}//'') =~ /\A(?:codex|agy|verda)\z/;
             }
             validate_settings($where,\%settings);
             push @{$parsed{$id}}, {%$route};
@@ -118,9 +129,10 @@ sub catalog {
     my $root = ProviderAdapter::project_root();
     my $path = "$root/.servitor/executors.json";
     die "Missing .servitor/executors.json\n" unless -f $path;
-    my $profiles = parse(ResourceConfig::read_object($path));
+    my $record = ResourceConfig::read_object($path);
+    my $profiles = parse($record);
     my $config = ResourceConfig::config("$root/.servitor/resources.json");
-    return {root=>$root,profiles=>$profiles,config=>$config,installed=>{}};
+    return {root=>$root,profiles=>$profiles,settings=>$record->{executors},config=>$config,installed=>{}};
 }
 
 sub inspect {
@@ -145,6 +157,22 @@ sub inspect {
 
 # Pin settings and order once. Queue metadata needs a preferred provider
 # before admission, even when every route is temporarily blocked.
+# A pinned workflow can share one profile between planning and delivery
+# checks. Only the Project can split those routes before a visit is bound.
+sub stage_profile {
+    my ($catalog,$stage) = @_;
+    my $id = $stage->{executor_profile};
+    return $id unless read_only_stage($stage) && !$stage->{requires_capabilities};
+    return $catalog->{settings}{$id}{planning_profile} // $id;
+}
+
+sub bind_stage {
+    my ($stage) = @_;
+    my $catalog = catalog();
+    my $id = stage_profile($catalog,$stage);
+    return binding($id,inspect($catalog,$id));
+}
+
 sub bind {
     my ($id) = @_;
     my ($routes,$blocked) = inspect(catalog(),$id);

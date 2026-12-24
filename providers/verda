@@ -1,0 +1,16 @@
+#!/bin/sh
+set -eu
+adapter="$(dirname "$(readlink -f "$0")")/../lib/verda-provider.mjs"
+if [ "$#" -eq 0 ] && [ -n "${SERVITOR_AUTHORIZATION_ID:-}${SERVITOR_EXECUTOR_ROUTE:-}" ]; then
+  exec "$(dirname "$adapter")/verda-executor"
+fi
+if [ "${1-}" = --experiment ]; then
+  # The root lock is outside the checkout and keyed by its physical path.
+  # The lock is held by flock, not inherited by model-generated test code.
+  umask 077
+  locks="$HOME/.local/state/servitor/verda/locks"
+  mkdir -p "$locks"
+  rootkey="$(pwd -P | sha256sum | cut -d' ' -f1)"
+  exec flock --nonblock --close "$locks/$rootkey.lock" node "$adapter" "$@"
+fi
+exec node "$adapter" "$@"

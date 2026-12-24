@@ -18,7 +18,7 @@ The default preset uses Codex and grants new Runs available subscription quota.
 Use --provider to select another adapter. For metered services, set Run limits
 before submitting a brief. Initialization never invokes a provider.
 
-  --preset codex|agy Configure a bundled adapter and subscription Run grants
+  --preset codex|agy|verda Configure a bundled adapter and Run grants
   --provider NAME    Select a project or bundled provider. No grants by default
   --executable PATH  Copy a standalone executable to .servitor/providers/NAME
   --subscription     Allow Runs to use the selected provider's available subscription quota
@@ -26,7 +26,7 @@ before submitting a brief. Initialization never invokes a provider.
 
   --model MODEL      Set the initial Project provider model
   --effort EFFORT    Set the provider's reasoning effort
-  --git-write        Allow bundled Codex or agy commit stages to write the checkout and .git
+  --git-write        Allow bundled Codex, agy or Verda commit stages to write the checkout and .git
   --no-git-write     Withhold that grant (default). Read-only stages never receive it.
 
   --setup-timeout-seconds N  Limit each read-only Setup design attempt (default untimed)

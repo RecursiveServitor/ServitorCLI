@@ -1,0 +1,84 @@
+#!/usr/bin/env perl
+use strict;
+use warnings;
+use FindBin;
+use lib "$FindBin::RealBin";
+use Cwd qw(getcwd abs_path);
+use JSON::PP;
+use File::Temp;
+use File::Path qw(make_path remove_tree);
+use File::Basename qw(dirname);
+use Authorization ();
+use ExecutorArtifact ();
+use ExecutionResult ();
+use AgySandbox ();
+
+# Keep the trusted driver outside the tool sandbox. Only it can settle
+# inference, publish a result or import a staged report.
+my $id = $ENV{SERVITOR_AUTHORIZATION_ID} // die "Verda requires a measured Run\n";
+local $ENV{SERVITOR_CONTROL_PROJECT} = $ENV{SERVITOR_EXECUTOR_SCOPE} || $ENV{SERVITOR_CONTROL_PROJECT};
+my $balance = Authorization::balance($id)->[0];
+my @pools = grep { grep { $_ eq 'verda' } @{$_->{grant}{providers} // []} } values %{$balance->{resources}};
+die "Expected active metered Verda allocation\n" unless @pools==1 && $balance->{spending_enabled}
+    && $balance->{mode} eq 'measured' && $pools[0]{grant}{access} eq 'metered';
+my $limit = $pools[0]{units}{cost_ceiling_microusd}{allocated};
+die "Missing Verda spending ceiling\n" unless $limit && $limit > 0;
+my $route = decode_json($ENV{SERVITOR_EXECUTOR_ROUTE} || '{}');
+my $write = $route->{git_write} && !$ENV{SERVITOR_READ_ONLY} && !$ENV{SERVITOR_RECOVERY};
+die "Verda needs a checkout with private .git directory\n" if $write && (!-d '.git' || -l '.git');
+my $result = $ENV{SERVITOR_RESULT_FILE};
+my $contract = $ENV{SERVITOR_RESULT_CONTRACT} ? ExecutionResult::read_contract($ENV{SERVITOR_RESULT_CONTRACT}) : undef;
+delete $ENV{SERVITOR_TEST_RUN_DIR};
+my $stage = $write && $contract ? ExecutorArtifact::stage_report($contract,$result) : undef;
+# Scheduler spool is disposable. Keep a failed private workspace reachable
+# across controller restarts, including any uncommitted linked worktrees.
+my $base = "$Runs::dir/verda/workspaces/$id";
+make_path($base,{mode=>0700});
+my $tmp = File::Temp::tempdir('visit-XXXXXXXX',DIR=>$base,CLEANUP=>0);
+my $attempt = $ENV{SERVITOR_ATTEMPT_ID} // 'manual';
+die "Invalid attempt identifier" unless $attempt =~ /\A[a-zA-Z0-9-]+\z/;
+open my $receipt,'>>',"$base/attempts" or die "Workspace receipt: $!";
+print {$receipt} "$attempt $tmp\n" or die $!;
+close $receipt or die $!;
+$ENV{VERDA_REPORTED} = $pools[0]{units}{cost_ceiling_microusd}{reported} // 0;
+my @roots = ($write ? (getcwd()) : (), $stage ? ($ENV{SERVITOR_TEST_RUN_DIR}) : ());
+my @sandbox = AgySandbox::verda("$tmp",@roots);
+my $root = dirname($FindBin::RealBin);
+my @read = ('/usr','/etc','/dev','/sys',getcwd(),$root,"$tmp",@roots,
+    ExecutorArtifact::directory(),$ENV{SERVITOR_EXECUTOR_REQUEST});
+# Do not expose the inference key, other home directories or the usage ledger.
+for my $path (split /:/,$ENV{PATH}) {
+    next unless -x "$path/node";
+    push @read,dirname(dirname(abs_path("$path/node")));
+    last;
+}
+push @sandbox,'--landlock-access','fs:read-file,read-dir';
+for my $dir (@read) {
+    next unless defined $dir && -e $dir;
+    my $access = -d $dir ? 'read-file,read-dir' : 'read-file';
+    push @sandbox,'--landlock-rule',"path-beneath:$access:$dir";
+}
+$ENV{VERDA_STATE_HOME} = dirname($Runs::dir);
+$ENV{VERDA_SANDBOX} = encode_json(\@sandbox);
+$ENV{VERDA_SCRATCH} = "$tmp";
+$ENV{VERDA_CEILING} = $limit;
+$ENV{VERDA_WRITE} = $write ? 1 : 0;
+open my $pipe,'-|','node',"$FindBin::RealBin/verda-general.mjs" or die "Start Pi: $!";
+local $/;
+my $answer = <$pipe>;
+close $pipe or die "Verda executor failed. Retained workspace $tmp\n";
+die "Empty answer\n" unless length $answer;
+if ($contract) {
+    my $parsed = decode_json($answer);
+    ExecutorArtifact::finish_report($stage,$contract,$parsed);
+}
+if ($result) {
+    my $fh = File::Temp->new(DIR=>dirname($result));
+    print {$fh} $answer or die "Write result: $!";
+    close $fh or die "Close result: $!";
+    rename $fh->filename,$result or die "Publish result: $!";
+}
+# A successful write visit may still own a dirty worktree. Only discard
+# disposable read-only scratch here.
+remove_tree($tmp) unless $write;
+print $answer,"\n";

@@ -40,6 +40,8 @@ if ($text =~ /^implement/) {
     open my $inside,'>','implemented' or die "checkout: $!";
     close $inside or die $!;
     die "write outside checkout" if open my $outside,'>','../outside';
+} elsif ($text =~ /^(?:telos|planning)/) {
+    die "planning tool approval" unless $args{'--dangerously-skip-permissions'} && !exists $args{'--settings'};
 } else {
     die "unexpected tool approval" if exists $args{'--dangerously-skip-permissions'};
 }
@@ -54,8 +56,7 @@ if ($ENV{SERVITOR_READ_ONLY} || $ENV{SERVITOR_RECOVERY}) {
     die "write allowed" if open my $fh,'>','forbidden';
     my $permissions = decode_json($args{'--settings'} // '{}')->{permissions}{allow} // [];
     my $actual = join ' ',@$permissions;
-    my $expected = $text =~ /^planning/ ? 'command(servitor)'
-        : $text =~ /^review/ ? 'command(bash) command(git) command(node) command(servitor)' : '';
+    my $expected = $text =~ /^review/ ? 'command(bash) command(git) command(node) command(servitor)' : '';
     die "unexpected terminal settings: $actual" unless $actual eq $expected;
     die "staging grant" if defined $ENV{SERVITOR_TEST_RUN_DIR};
 }
@@ -112,15 +113,18 @@ unlink 'usage' or die $!;
 is_deeply(ExecutionResult::read_json('usage'),{input_tokens=>12},'do not invent missing token counts');
 SKIP: {
     my ($check) = WorkflowCheck::command('','setpriv','--no-new-privs','--landlock-access','fs:write-file,truncate','true');
-    skip 'requires setpriv with Landlock',8 if $check;
+    skip 'requires setpriv with Landlock',12 if $check;
     local $ENV{SERVITOR_EXECUTOR_ROUTE} = encode_json({model=>'chosen',effort=>'high',git_write=>JSON::PP::true});
     local $ENV{SERVITOR_EXECUTOR_REQUEST} = "$dir/visit";
     local $ENV{SERVITOR_TEST_RUN_DIR} = "$dir/inherited";
     for my $fixture (
         ['workspace',{initial_refs=>{brief=>'prompt'}}],
         ['planning',{initial_refs=>{project_id=>'local'}}],
-        ['planning',{workflow_catalog=>{}}],
-        ['review',{delivery_check=>{kind=>'git_commit'}}],
+        ['telos',{initial_refs=>{project_id=>'local'},definition=>'telos-'.('a' x 24)}],
+        ['telos',{initial_refs=>{project_id=>'local'},definition=>'telos-interview'}],
+        ['planning',{initial_refs=>{project_id=>'local'},definition=>'telos-work-'.('a' x 24)}],
+        ['planning',{workflow_catalog=>{},definition=>'setup-'.('a' x 24)}],
+        ['review',{definition=>'telos-'.('a' x 24),initial_refs=>{project_id=>'local'},delivery_check=>{kind=>'git_commit'}}],
     ) {
         local $ENV{SERVITOR_READ_ONLY} = 1;
         open my $visit,'>','visit' or die $!;
@@ -128,6 +132,14 @@ SKIP: {
         close $visit or die $!;
         ($status,$out,$err) = invoke($fixture->[0]);
         ok(!$status && !-e 'forbidden',"$fixture->[0] command policy and write restrictions") or diag $err;
+    }
+    open my $recovery,'>','visit' or die $!;
+    print {$recovery} encode_json({definition=>'telos-'.('a' x 24),initial_refs=>{project_id=>'local'}});
+    close $recovery or die $!;
+    {
+        local $ENV{SERVITOR_RECOVERY} = 1;
+        ($status,$out,$err) = invoke('probe');
+        ok(!$status && !-e 'forbidden','Telos recovery keeps restricted tools and checkout') or diag $err;
     }
     delete $ENV{SERVITOR_EXECUTOR_REQUEST};
     {

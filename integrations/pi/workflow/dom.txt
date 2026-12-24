@@ -1,0 +1,31 @@
+import fs from 'node:fs';
+import {createExecutionInspector} from './web/public/execution.js';
+class Element {
+ constructor(tag){this.tagName=tag.toUpperCase()}
+ className=''; textContent=''; dataset={}; children=[]; hidden=false;
+ classList={contains:k=>this.className.split(/\s+/).includes(k),toggle:(k,on)=>{let s=new Set(this.className.split(/\s+/));if(on)s.add(k);else s.delete(k);this.className=[...s].join(' ')}};
+ setAttribute(k,v){this[k]=v}
+ append(...nodes){this.children.push(...nodes)}
+ prepend(...nodes){this.children.unshift(...nodes)}
+ replaceChildren(...nodes){this.children=nodes}
+ get firstChild(){return this.children[0]}
+}
+globalThis.document={createElement:t=>new Element(t),addEventListener(){}};
+let now=10000,tick,next,page;
+Date.now=()=>now*1000;
+globalThis.setInterval=f=>{tick=f};
+globalThis.setTimeout=f=>{next=f};
+globalThis.clearTimeout=()=>{next=null};
+const root=new Element('section');
+const inspector=createExecutionInspector(root,async()=>{if(page instanceof Error)throw page;return page});
+const model={tracks:[{stage:'work',runs:[{id:'one',label:'run'}]}]};
+function response(props={},state='running'){
+ return {state,attempt:{provider:'fixture',attempt_id:'a',started_at:9500,...props},events:[],attempts:[],cursor:0};
+}
+const line=()=>root.children.find(x=>x.classList?.contains('attempt-activity')&&!x.hidden);
+const results=[];
+function check(label,pass){results.push([label,!!pass])}
+const css=fs.readFileSync('web/public/style.css','utf8');
+async function show(value){
+ page=value; inspector.clear(); inspector.show('one',model,()=>{});await new Promise(r=>setImmediate(r));
+}

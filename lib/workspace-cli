@@ -20,7 +20,7 @@ my $root = abs_path("$FindBin::Bin/..");
 my $json = JSON::PP->new->canonical->utf8;
 my $help = <<'HELP';
 Usage: servitor workspace init [--name NAME] [--model MODEL] [--effort EFFORT]
-          [--preset codex|agy | --provider NAME [--executable PATH] [--subscription]]
+          [--preset codex|agy|verda | --provider NAME [--executable PATH] [--subscription]]
        servitor workspace show [--name NAME]
        servitor workspace telos [--name NAME] [--project PROJECT_ID] [--id ID] [MESSAGE | --file PATH]
        servitor workspace telos [--name NAME] --from SAVED_ID [--id NEW_ID]

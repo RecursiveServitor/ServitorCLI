@@ -20,7 +20,7 @@ sub validate {
 sub annotate {
     my ($policy,$definition) = @_;
     my $stages = $policy->{states};
-    my (%sources,@pending);
+    my (%sources,%forwarded,@pending);
     for my $name (keys %$stages) {
         my $stage = $stages->{$name};
         delete $stage->{retained_candidate};
@@ -33,15 +33,25 @@ sub annotate {
         next unless ref($edge) eq 'HASH' && ref($edge->{requires}) eq 'ARRAY';
         next unless grep { $_ eq 'candidate' } @{$edge->{requires} // []};
         my $source = $stages->{$edge->{from}} or next;
-        next if $source->{delivery_check} || $source->{job};
+        if ($source->{delivery_check} || $source->{job}) {
+            $forwarded{$edge->{to}} = 1;
+            next;
+        }
         push @{$sources{$edge->{to}}},$edge->{from};
+    }
+    # A repair can send the previous candidate back into the writer.
+    # This edge does not make the diagnostician the original producer.
+    for my $target (keys %sources) {
+        @{$sources{$target}} = grep {
+            !($forwarded{$_} && $stages->{$_}{recovery} && $stages->{$_}{recovery}{read_only})
+        } @{$sources{$target}};
     }
     my %seen;
     while (@pending) {
         my $target = shift @pending;
         next if $seen{$target}++;
         for my $name (@{$sources{$target} // []}) {
-            if ($name eq $definition->{initial} || !$sources{$name}) {
+            if ($name eq $definition->{initial} || !@{$sources{$name} // []}) {
                 $stages->{$name}{retained_candidate} = 1 if $stages->{$name}{executor_profile};
             } else {
                 push @pending,$name;
@@ -55,7 +65,7 @@ sub annotate {
 sub probe_git {
     my ($write,$name) = @_;
     $name //= 'codex';
-    return 'agy needs an explicit Git grant' if $name eq 'agy' && !$write;
+    return "$name needs an explicit Git grant" if $name =~ /^(?:agy|verda)$/ && !$write;
     require WorkflowCheck;
     local %ENV = %ENV;
     delete @ENV{grep { /^GIT_/ } keys %ENV};
@@ -71,10 +81,10 @@ sub probe_git {
         'sandbox_workspace_write.writable_roots='.encode_json(["$dir/.git"]) if $write;
     my @sandbox = ('codex','sandbox',@mode,'--');
     my $tmp;
-    if ($name eq 'agy') {
+    if ($name eq 'agy' || $name eq 'verda') {
         require AgySandbox;
         $tmp = File::Temp->newdir();
-        @sandbox = eval { AgySandbox::command("$tmp",1,$dir) };
+        @sandbox = eval { $name eq 'verda' ? AgySandbox::verda("$tmp",$dir) : AgySandbox::command("$tmp",1,$dir) };
         return $@ if $@;
     }
     my ($status) = WorkflowCheck::command('', 'timeout','-k','1','5','env','-C',$dir,
@@ -109,7 +119,7 @@ sub assess {
     for my $candidate (@$routes) {
         my %route = %$candidate;
         my $name = $route{provider};
-        my $bundled = $name =~ /\A(?:codex|agy)\z/ && !-x "$catalog->{root}/.servitor/providers/$name";
+        my $bundled = $name =~ /\A(?:codex|agy|verda)\z/ && !-x "$catalog->{root}/.servitor/providers/$name";
         my $write = delete $route{git_write};
         my $claims = delete $route{capabilities};
         my %claims = map { $_=>1 } @{$claims // []};
@@ -159,7 +169,15 @@ sub failure {
 # Check the entire delivery before its first visit. Later visits re-resolve
 # their own profile. Only eligible alternatives enter the pinned dispatch plan.
 sub preflight {
-    my ($policy,$instance) = @_;
+    my ($policy,$instance,$definition) = @_;
+    # Older pinned policies carry the inferred flags. Recompute only
+    # derived data on a copy using the original definition revision.
+    if ($definition && grep { $_->{retained_candidate} && $_->{recovery} && $_->{recovery}{read_only} }
+            values %{$policy->{states}}) {
+        my $states = $policy->{states};
+        $policy = {%$policy, states=>{map { $_=>{%{$states->{$_}}} } keys %$states}};
+        annotate($policy,$definition->());
+    }
     my $catalog;
     my $current = $instance->{state};
     my $binding;

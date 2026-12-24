@@ -59,8 +59,25 @@ sub descriptor {
     return $retry;
 }
 
-# Only the final scheduler attempt for this launch can establish a timeout.
-# A stop, runner loss or provider exit without supervisor evidence cannot.
+# Only consider a settled, measured, read-only failure with a matching usage receipt.
+sub repeated_tools {
+    my ($d,$state,$attempt,$usage) = @_;
+    return unless $state eq 'failed' && $d->{scheduled} && $d->{recovery_policy}{read_only}
+        && !$d->{recovery_policy}{verify} && !$d->{delivery_check} && !$d->{work} && !$d->{task}
+        && !$d->{effect} && !$d->{publication} && !$d->{repetition_escalated}
+        && $d->{authorization_id} && $d->{executor_route} && !$d->{executor_route}{git_write}
+        && $attempt->{run_id} eq $d->{launch_id} && $attempt->{attempt_id} eq $d->{attempt_id}
+        && defined $attempt->{ended_at} && ($attempt->{exit_status}//0) != 0
+        && $usage && $usage->{state} eq 'reported' && $usage->{provider} eq $attempt->{provider}
+        && $usage->{run} eq $d->{launch_id} && $usage->{attempt} eq $d->{attempt_id}
+        && ($usage->{authorization_id}//'') eq $d->{authorization_id};
+    my $metrics=$usage->{metrics};
+    return unless ($metrics->{repetition_warnings}//0)>0 && ($metrics->{repetition_exhausted}//0)==1;
+    return unless @{$usage->{units}//[]} && !grep { !exists $metrics->{$_} } @{$usage->{units}};
+    return $d->{executor_route}{profile};
+}
+
+# Only a final scheduler attempt can establish a timeout.
 sub timed_out {
     my ($data,$state,$attempt) = @_;
     my $rule = $data->{delivery_check} // $data->{read_only_deadline} or return;

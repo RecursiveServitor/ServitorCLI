@@ -1,0 +1,1 @@
+const bad=results.filter(x=>!x[1]);console.log(bad.length,'failures out of',results.length,bad.map(x=>x[0]));if(bad.length)process.exitCode=1;

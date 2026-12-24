@@ -20,6 +20,12 @@
   "profile": "default",
   "default_preset": "codex",
   "presets": {
+    "verda": {
+      "provider": "verda",
+      "model": "deepseek-4-1-flash-1214",
+      "requires": ["node", "setpriv"],
+      "files": ["resources.json", "run-defaults.json"]
+    },
     "agy": {
       "provider": "agy",
       "model": "gemini-4-neon-medium",

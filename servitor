@@ -59,7 +59,7 @@ Usage: servitor COMMAND [options]
   pause | resume
   drain
   status
-  project init NAME --from CONVERSATION [--workspace NAME] --preset codex|agy
+  project init NAME --from CONVERSATION [--workspace NAME] --preset codex|agy|verda
       [--model MODEL] [--effort EFFORT] [--git-write | --no-git-write]
   project specification [--adopt SPEC_ID | --link PATH]
   project open [PATH | --id PROJECT_ID | --list] [--workspace NAME]
@@ -91,7 +91,7 @@ Usage: servitor COMMAND [options]
   action list [--instance ID] [--state STATE]
   action show ID
   action history ID
-  action retry --id ACTION --expected VISIT --attempt UUID --operation-id UUID
+  action retry --id ACTION --expected VISIT --attempt UUID --operation-id UUID [--inspected-head SHA]
   action archive --instance ID --expected SEQ
   actualization retry --instance ID
   action reassign ID --expected-launch UUID [--provider NAME | --executor PATH]
@@ -110,7 +110,7 @@ my %options = (
     'effect confirm' => [qw(id=s target=s candidate=s release=s authority=s reason=s)],
     step => [qw(policy=s)], run => [qw(policy=s interval=i)], pause => [], resume => [], drain => [],
     status => [qw(json)], 'workspace list' => [qw(json)], 'action list' => [qw(instance=s state=s json)],
-    'action retry' => [qw(id=s expected=s attempt=s operation-id=s)],
+    'action retry' => [qw(id=s expected=s attempt=s operation-id=s inspected-head=s)],
     'action archive' => [qw(instance=s expected=s)],
     'actualization retry' => [qw(instance=s)],
     'project specification' => [qw(adopt=s link=s json)],
@@ -699,7 +699,9 @@ sub prepare {
     }
     my $stage = $config->{states}{$instance->{state}} or return;
     require ExecutionCapabilities;
-    my $capable = ExecutionCapabilities::preflight($config,$instance);
+    my $capable = ExecutionCapabilities::preflight($config,$instance,sub {
+        component('workflow','definition','show','--id',$instance->{definition},'--revision',$instance->{revision})->[0]
+    });
     if (my $handoff = $stage->{handoff}) {
         die "Handoff requires an incoming result\n" unless $instance->{sequence} > 0;
         my $id = $existing // uuid();
@@ -1177,6 +1179,28 @@ sub recovery_failure {
         }
         return record($action,'failed','timeout_exhausted',"$reason Automatic retries exhausted ($limit).");
     }
+    if ($settled && $attempt && $run_state eq 'failed' && $d->{authorization_id}
+        && $d->{recovery_policy}{read_only} && $d->{executor_route} && !$d->{repetition_escalated}) {
+        my $binding = eval {
+            my $profile=$d->{executor_route}{profile};
+            my $catalog=ExecutorProfiles::catalog();
+            my $target=$catalog->{settings}{$profile}{repetition_profile};
+            if ($target) {
+                my $usage=meter_query('usage','--run',$d->{launch_id});
+                my ($entry)=grep { $_->{attempt} eq $d->{attempt_id} } @{$usage->{entries}};
+                if (WorkflowRecovery::repeated_tools($d,$run_state,$attempt,$entry)) {
+                    ExecutorProfiles::binding($target,ExecutorProfiles::inspect($catalog,$target));
+                }
+            }
+        };
+        if ($binding && $binding->{provider} ne $attempt->{provider}) {
+            $d->{failure}{reason}='Repeated tool cycle after strategy warning';
+            $d->{repetition_escalated}=1;
+            restart_attempt($action,uuid(),$binding->{provider});
+            @{$d}{qw(executor_route executor_plan)}=@{$binding}{qw(executor_route executor_plan)};
+            return record($action,'prepared','repetition_escalation','Repeated tool cycle after strategy warning');
+        }
+    }
     return record($action,'failed','attempt_failed',$reason) if $settled && $d->{recovery_policy}{read_only} && !$d->{task};
     return record($action,'recovery_checkpoint','recovery_checkpoint_requested',$reason)
         if $settled && $d->{task} && (task_row($d->{task})->{owner} // '') eq $action->{id};
@@ -1281,7 +1305,10 @@ sub retry_action {
     my $action = actions('id=' . sql_text($id))->[0];
     unless ($action) { print STDERR "Unknown action\n"; exit 44 }
     my $d = $action->{data};
+    my $inspected = $opt{'inspected-head'};
     my $stored = $d->{retry_receipts}{$operation};
+    die "Retry operation differs from recorded inspection\n"
+        if $stored && ($stored->{inspected_head}//'') ne ($inspected//'');
     return $stored if $stored && $stored->{previous_attempt} eq $attempt && $stored->{visit} == $visit;
     my $instance = component('workflow','instance','show','--id',$action->{instance})->[0];
     if (!$stored && $visit == $action->{sequence} && $attempt eq ($d->{launch_id} // $id)
@@ -1299,7 +1326,23 @@ sub retry_action {
     my $checkpoint = $mode eq 'investigate' && Actualization::is_child($instance) && $d->{failure}{settled}
         ? retained_checkpoint($d) : undef;
     my $retest = $mode eq 'investigate' && WorkflowRecovery::can_retest($d,\&original_settled);
-    if (($mode eq 'retry' && $next eq 'failed') || $checkpoint || $retest) {
+    # Explicit operator restart for a settled private Git writer without a
+    # recovery verifier. Never infer completion or repeat an external effect.
+    if (defined $inspected) {
+        die "Inspection requires a blocked, settled Git writer and operator context\n"
+            unless !$ENV{SERVITOR_EXECUTOR_REQUEST} && !$ENV{SERVITOR_RUN_ID}
+            && $action->{state} eq 'recovery_blocked' && $d->{failure}{settled}
+            && $d->{scheduled} && $d->{run_id} && $d->{actual_executor_route}{git_write}
+            && !$d->{task} && !$d->{work} && !$d->{delivery_check} && !$d->{effect}
+            && !$d->{publication} && !$d->{effect_checks} && !$d->{recovery_policy}{verify}
+            && !$d->{recovery_policy}{read_only} && !$d->{reserved}
+            && ($d->{cwd}//'') eq abs_path('.') && $inspected =~ /\A(?:[a-f0-9]{40}|[a-f0-9]{64})\z/;
+        my ($ok,$head) = capture('git','rev-parse','--verify','HEAD');
+        my ($clean,$changes) = capture('git','status','--porcelain');
+        die "Checkout changed since inspection\n" unless $ok && $head eq "$inspected\n" && $clean && !length $changes;
+        $d->{failure}{inspected_head} = $inspected;
+    }
+    if (defined($inspected) || ($mode eq 'retry' && $next eq 'failed') || $checkpoint || $retest) {
         $d->{failure}{checkpoint} = $checkpoint if $checkpoint;
         restart_attempt($action,$new);
         $next = 'prepared';
@@ -1323,6 +1366,7 @@ sub retry_action {
         $d->{retry_token} = $new;
     }
     my $receipt = {action=>$id,visit=>0+$visit,previous_attempt=>$attempt,attempt=>$new,
+        (defined $inspected ? (inspected_head=>$inspected) : ()),
         operation_id=>$operation,state=>$next};
     $d->{retry_receipts}{$operation} = $receipt;
     $d->{legacy_retry} = {instance=>$action->{instance},attempt=>$new} if $legacy;

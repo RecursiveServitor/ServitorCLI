@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "grants": {
+    "verda": {
+      "access": "metered",
+      "limits": {
+        "cost_ceiling_microusd": 1000000
+      }
+    }
+  }
+}
