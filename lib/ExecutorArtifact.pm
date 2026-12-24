@@ -4,7 +4,7 @@ use warnings;
 use Digest::SHA qw(sha256_hex);
 use Errno qw(EEXIST ENOENT);
 use File::Path qw(make_path);
-use File::Temp qw(tempfile);
+use File::Temp ();
 use IO::Handle;
 use Fcntl qw(O_RDONLY O_NOFOLLOW O_NONBLOCK O_DIRECTORY);
 use File::Basename qw(dirname);
@@ -21,7 +21,10 @@ sub put {
         $dir = directory();
         make_path($dir,{mode=>0700});
     }
-    my ($fh,$tmp) = tempfile(DIR=>$dir,UNLINK=>1);
+    # Scope cleanup to this handle. Deferred process-exit cleanup can
+    # unlink another file after a fork reuses this name.
+    my $fh = File::Temp->new(DIR=>$dir);
+    my $tmp = $fh->filename;
     my $sha = Digest::SHA->new(256);
     my $bytes = 0;
     while (1) {
@@ -41,6 +44,7 @@ sub put {
         die "Publish artifact: $!\n" unless $! == EEXIST;
         artifact($digest,$dir);
     }
+    $fh->unlink_on_destroy(0);
     unlink $tmp or die "Remove temporary file: $!\n";
     open my $directory,'<',$dir or die "Open artifact directory: $!\n";
     $directory->sync or die "Sync artifact directory: $!\n";

@@ -386,6 +386,36 @@ sub attempt_key {
 }
 
 # 12. Safe concurrent capture
+# A fork inherits the parent's random sequence. Force the next writer to
+# reuse both staging names before the previous process runs its END blocks.
+{
+    my $dir = "$tmp/j-reuse";
+    my $pid = fork();
+    die "fork: $!" unless defined $pid;
+    if (!$pid) {
+        my $binding = make_binding(attempt => 'reuse');
+        my $bytes = "first publication\n";
+        my $event = make_event($bytes, binding=>$binding, sequence=>1);
+        srand(143);
+        EvidenceJournal::record($dir, $event, $bytes);
+        srand(143);
+        my ($blob,$blob_path) = File::Temp::tempfile(DIR=>"$dir/artifacts",UNLINK=>0);
+        my ($obs,$obs_path) = File::Temp::tempfile('obs-XXXXXXXX',DIR=>"$dir/tmp",UNLINK=>0);
+        close $blob or die $!;
+        close $obs or die $!;
+        open my $names, '>', "$dir/names" or die $!;
+        print {$names} "$blob_path\n$obs_path\n";
+        close $names or die $!;
+        exit 0;
+    }
+    waitpid($pid,0);
+    is($?,0,'publication and staging name reuse succeeded');
+    open my $names, '<', "$dir/names" or die $!;
+    chomp(my @paths = <$names>);
+    is(scalar @paths,2,'two reused names');
+    ok(-f $paths[0], 'late cleanup leaves a new artifact at the reused name');
+    ok(-f $paths[1], 'late cleanup leaves a new event at the reused name');
+}
 {
     my $dir = "$tmp/j-concurrent";
 

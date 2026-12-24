@@ -5,7 +5,7 @@ use Digest::SHA qw(sha256_hex);
 use Errno qw(EEXIST ENOENT);
 use Fcntl qw(O_RDONLY O_RDWR O_CREAT O_NOFOLLOW O_NONBLOCK O_DIRECTORY LOCK_SH LOCK_EX);
 use File::Path qw(make_path);
-use File::Temp qw(tempfile);
+use File::Temp ();
 use IO::Handle;
 use JSON::PP ();
 use ExecutorArtifact ();
@@ -237,13 +237,16 @@ sub record {
     ExecutorArtifact::put($in, $artifact_dir, $digest);
     close $in or die "Close payload buffer: $!\n";
 
-    my ($tmp_fh, $tmp_path) = tempfile('obs-XXXXXXXX', DIR => "$dir/tmp", UNLINK => 1);
+    # Never leave a second unlink scheduled for this name at process exit.
+    my $tmp_fh = File::Temp->new(TEMPLATE=>'obs-XXXXXXXX', DIR=>"$dir/tmp");
+    my $tmp_path = $tmp_fh->filename;
     binmode $tmp_fh;
     print {$tmp_fh} $event_json or die "Write observation: $!\n";
     $tmp_fh->sync or die "Sync observation: $!\n";
     close $tmp_fh or die "Close observation: $!\n";
 
     link $tmp_path, $target or die "Publish observation: $!\n";
+    $tmp_fh->unlink_on_destroy(0);
     unlink $tmp_path or die "Remove temporary observation: $!\n";
     _sync_dir($attempt_dir);
 
